@@ -1,18 +1,17 @@
 # CryptoPredict X — Independent Crypto Forecasting
 
-Status: bootstrap repository. WP01 Oracle feasibility assessment is merged. Host setup and deployment controls are under review.
+Status: preparation repository. The direction is Supabase Free (PostgreSQL) and Rust (QUI-34). No cloud resource, database or production service exists.
 
 ## Purpose
 Build an independent cryptocurrency forecasting and research platform.
 
 ## Non-negotiable constraints
 - Additional monthly infrastructure cost: EUR 0.
-- Oracle Cloud Infrastructure Always Free only.
 - Private GitLab repository is the source of truth.
-- No Google, GitHub, or Cloudflare services.
+- No GitHub or Cloudflare. Oracle and Google Cloud are not active targets.
 - No paid market-data APIs or production AI API dependencies.
 - No automatic trading.
-- Stop if Always Free capacity is unavailable. Do not upgrade to a paid plan.
+- Stop if a free limit cannot be met. Do not upgrade to a paid plan.
 
 ## Delivery principles
 - Work in small, reviewable commits.
@@ -22,32 +21,29 @@ Build an independent cryptocurrency forecasting and research platform.
 - Keep production deployment separate from ordinary CI validation.
 - Require explicit approval before production changes.
 
-## Planned architecture
-- Oracle Always Free ARM64 virtual machine, subject to capacity.
-- Ubuntu LTS, Python and FastAPI.
-- PostgreSQL on the private host.
-- Mobile-first web dashboard.
-- GitLab CI for validation and controlled deployment.
-- Public market data only, subject to provider terms and rate limits.
-
-## Current state
-- Private GitLab repository exists.
-- WP01 Oracle Always Free feasibility assessment is merged.
-- No Oracle VM, application, database, live data pipeline or prediction model is provisioned.
-- Host bootstrap, runner security and deployment recovery instructions are under review.
+## Current architecture direction
+- Supabase Free PostgreSQL, Frankfurt, schema `cpx` (public endpoint accepted by the owner; roles, RLS and TLS required).
+- Rust core compiled to Wasm, run by a Supabase Edge Function wrapper (proof of concept not yet run).
+- GitLab CI for build, test, migration checks and backup/restore tests. Not a production scheduler.
+- Details and open gates: `docs/supabase/README.md`.
 
 ## Repository map
-- `docs/oracle/always-free-feasibility.md`: Oracle pre-flight.
-- `docs/deployment/host-bootstrap-and-recovery.md`: host setup and recovery.
-- `docs/deployment/gitlab-runner.md`: protected runner configuration.
-- `scripts/bootstrap-host.sh`: guarded host preparation; do not run before separate provisioning approval.
-- `scripts/package-release.sh`: packages a main-branch release.
-- `.gitlab-ci.yml`: shared-runner validation and manual production gate.
+- `crates/cpx-core`: pure Rust computation core (Wasm-safe).
+- `crates/cpx-wasm`: Wasm JSON boundary.
+- `supabase/migrations`: schema, immutable ledger, roles, RLS, storage views.
+- `supabase/functions/cpx-forecast`: Edge Function wrapper (PoC skeleton, not deployed).
+- `scripts/backup`: encrypted backup, restore test, local round trip.
+- `tests/`: SQL security tests, fixtures, growth model, Wasm smoke test, legacy deploy-guard tests.
+- `docs/supabase/README.md`: preflight checklist, runbook outline, measurements, open gates.
+- `docs/oracle/`, `docs/deployment/`, `scripts/bootstrap-host.sh`, `scripts/package-release.sh`: Oracle-era material, kept for history. Oracle is revoked.
+- `.gitlab-ci.yml`: validation jobs; the Oracle production gate is unchanged and inactive.
 
-## Next gates
-1. Reconcile existing Oracle account checks and confirm missing account facts.
-2. Verify a €0 network path.
-3. Obtain separate owner approval before creating Oracle resources.
-4. Prepare the host with the reviewed bootstrap script.
-5. Configure a protected project runner.
-6. Implement application services before enabling production activation.
+## Local checks
+```
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo build --release --locked -p cpx-wasm --target wasm32-unknown-unknown
+node tests/wasm/smoke.mjs target/wasm32-unknown-unknown/release/cpx_wasm.wasm
+PGHOST=... PGUSER=... bash scripts/backup/local-roundtrip.sh
+```

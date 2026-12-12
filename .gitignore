@@ -34,3 +34,19 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+
+# Rust
+target/
+.cargo-home/
+
+# Backups and keys: never commit
+backup-out/
+*.dump
+*.dump.age
+*identity*.txt
+age-key*.txt
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+supabase/functions/**/*.wasm

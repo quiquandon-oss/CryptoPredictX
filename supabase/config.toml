@@ -1,0 +1,16 @@
+# Supabase CLI local configuration. Local development only.
+# No project is linked. Do not add a project ref, keys or passwords here.
+project_id = "cryptopredict-x"
+
+[db]
+port = 54322
+# UNVERIFIED: match the major version that Supabase assigns at project creation.
+major_version = 17
+
+[api]
+# The cpx schema is NOT exposed through the REST API.
+schemas = ["public"]
+
+[functions.cpx-forecast]
+# The function checks its own shared-secret header.
+verify_jwt = false
