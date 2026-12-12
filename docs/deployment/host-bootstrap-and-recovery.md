@@ -22,7 +22,7 @@ Review `scripts/bootstrap-host.sh`. Run only after all preconditions pass:
 sudo CONFIRM_CRYPTOPREDICTX_HOST_SETUP=YES bash scripts/bootstrap-host.sh
 ```
 
-It accepts Ubuntu 22.04 or 24.04 LTS on ARM64. It installs Python, PostgreSQL and Caddy. It creates a non-login application account and controlled directories. It configures PostgreSQL to listen on localhost only. It installs a root-owned deployment helper and a narrow sudoers rule.
+It accepts Ubuntu 22.04 or 24.04 LTS on ARM64. It installs Python and PostgreSQL. It does not install or start a reverse proxy or any public listener; Caddy is added later with the approved network design. It creates a non-login application account and controlled directories. It configures PostgreSQL to listen on localhost only. It installs a root-owned deployment helper and a narrow sudoers rule.
 
 It does not create an OCI resource, database password, public endpoint or firewall rule.
 

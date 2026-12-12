@@ -23,6 +23,23 @@ validate:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+shellcheck:
+  stage: validate
+  image:
+    name: koalaman/shellcheck-alpine:v0.11.0
+  tags:
+    - saas-linux-small-amd64
+  script:
+    - shellcheck --version
+    - shellcheck scripts/bootstrap-host.sh scripts/package-release.sh
+    # The deploy helper is embedded as a heredoc. Extract it and check it too.
+    - sed -n "/^cat > \/usr\/local\/sbin\/cryptopredictx-deploy <<'DEPLOY'$/,/^DEPLOY$/p" scripts/bootstrap-host.sh | sed '1d;$d' > /tmp/cryptopredictx-deploy
+    - test -s /tmp/cryptopredictx-deploy
+    - shellcheck --shell=bash /tmp/cryptopredictx-deploy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
 package_production_release:
   stage: package
   image: alpine:3.20
@@ -33,6 +50,7 @@ package_production_release:
     - bash scripts/package-release.sh
   needs:
     - validate
+    - shellcheck
   artifacts:
     paths:
       - release.tar.gz

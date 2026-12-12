@@ -17,6 +17,8 @@ class DeploymentGuardTests(unittest.TestCase):
         self.assertIn('== main', text)
         self.assertIn('CI_COMMIT_SHA', text)
         self.assertIn('release.tar.gz', text)
+        # The archive must not be written inside the directory it archives.
+        self.assertIn('-czf "${WORK}/release.tar.gz" .', text)
 
     def test_bootstrap_has_explicit_confirmation_and_arm64_gates(self):
         text = (ROOT / "scripts/bootstrap-host.sh").read_text()
@@ -25,14 +27,33 @@ class DeploymentGuardTests(unittest.TestCase):
         self.assertIn('postgresql', text)
         self.assertIn("listen_addresses = 'localhost'", text)
 
+    def test_bootstrap_opens_no_public_listener(self):
+        text = (ROOT / "scripts/bootstrap-host.sh").read_text()
+        # The reverse proxy is deferred until the network design is approved.
+        self.assertNotIn('caddy', text.lower())
+
     def test_deploy_helper_is_fixed_and_has_health_check(self):
         text = (ROOT / "scripts/bootstrap-host.sh").read_text()
         self.assertIn('/usr/local/sbin/cryptopredictx-deploy', text)
         self.assertIn('cryptopredictx-web.service', text)
         self.assertIn('127.0.0.1:8000/health', text)
         self.assertIn('rollback() {', text)
-        self.assertIn('then rollback; echo "Restart failed; rollback attempted."', text)
-        self.assertIn('rollback; echo "Health check failed; rollback attempted."', text)
+        self.assertIn('"Restart failed; rollback attempted."', text)
+        self.assertIn('"Health check failed; rollback attempted."', text)
+
+    def test_deploy_helper_rejects_symlinked_release(self):
+        text = (ROOT / "scripts/bootstrap-host.sh").read_text()
+        self.assertIn('! -L "${RELEASE}"', text)
+        self.assertIn('realpath -e "${RELEASE}"', text)
+
+    def test_deploy_helper_retries_health_check(self):
+        text = (ROOT / "scripts/bootstrap-host.sh").read_text()
+        self.assertIn('for attempt in $(seq 1 15)', text)
+
+    def test_deploy_helper_reports_first_release_without_rollback(self):
+        text = (ROOT / "scripts/bootstrap-host.sh").read_text()
+        self.assertIn('No previous release; nothing to roll back', text)
+        self.assertIn('rollback || exit 7', text)
 
 
 if __name__ == "__main__":
