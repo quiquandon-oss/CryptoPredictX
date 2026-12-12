@@ -1,0 +1,82 @@
+stages:
+  - validate
+  - package
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+validate:
+  stage: validate
+  image: python:3.12-slim
+  tags:
+    - saas-linux-small-amd64
+  script:
+    - python -m unittest discover -s tests -v
+    - bash -n scripts/bootstrap-host.sh
+    - bash -n scripts/package-release.sh
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+shellcheck:
+  stage: validate
+  image:
+    name: koalaman/shellcheck-alpine:v0.11.0
+  tags:
+    - saas-linux-small-amd64
+  script:
+    - shellcheck --version
+    - shellcheck scripts/bootstrap-host.sh scripts/package-release.sh
+    # The deploy helper is embedded as a heredoc. Extract it and check it too.
+    - sed -n "/^cat > \/usr\/local\/sbin\/cryptopredictx-deploy <<'DEPLOY'$/,/^DEPLOY$/p" scripts/bootstrap-host.sh | sed '1d;$d' > /tmp/cryptopredictx-deploy
+    - test -s /tmp/cryptopredictx-deploy
+    - shellcheck --shell=bash /tmp/cryptopredictx-deploy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+package_production_release:
+  stage: package
+  image: alpine:3.20
+  tags:
+    - saas-linux-small-amd64
+  script:
+    - apk add --no-cache bash tar
+    - bash scripts/package-release.sh
+  needs:
+    - validate
+    - shellcheck
+  artifacts:
+    paths:
+      - release.tar.gz
+    expire_in: 1 day
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - when: never
+
+activate_production:
+  stage: deploy
+  tags:
+    - cryptopredictx-deploy
+  script:
+    - test "$CI_COMMIT_BRANCH" = "main"
+    - test -n "$CI_COMMIT_SHA"
+    - install -d -m 2770 "/opt/cryptopredictx/releases/$CI_COMMIT_SHA"
+    - tar -xzf release.tar.gz -C "/opt/cryptopredictx/releases/$CI_COMMIT_SHA"
+    - sudo -n /usr/local/sbin/cryptopredictx-deploy "$CI_COMMIT_SHA"
+  needs:
+    - job: package_production_release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+    - when: never
+  allow_failure: false
+  environment:
+    name: production
+    deployment_tier: production
