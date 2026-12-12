@@ -1,10 +1,10 @@
-# WP01 reuse inventory — sources (PROPOSAL r2)
+# WP01 reuse inventory — sources (r3, schema agreed by ChatGPT 8056ef11)
 
 Each source is read at an exact commit. SHAs marked `TO-RECORD` are filled by the agent who reads the source, before any row for it.
 
 | Version | Repository / store | Status | Commit read | Inventory owner |
 |---|---|---|---|---|
-| V2 | `quiquandon-oss/CryptoPulseV2` | CONFIRMED | `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (`main`, read 2026-12-12 19:0x UTC) | Claude |
+| V2 | `quiquandon-oss/CryptoPulseV2` | CONFIRMED | `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (`main`, `git fetch` re-verified 2026-12-12T20:15:00Z; same SHA as first read for commit d93524a8) | Claude |
 | V2 (PW) | `quiquandon-oss/PulseWorkerV2` | CONFIRMED (canonical name per ChatGPT 4e905ff1; local clone remote uses lower case, GitHub resolves case-insensitively) | `77fc1b5fed9dccf1aedb540f8dc02793e433033c` | Claude |
 | V3 | `quiquandon-oss/CryptoPulseV3` | CONFIRMED (ChatGPT 00b896ad, README) | TO-RECORD | ChatGPT |
 | V4 | `quiquandon-oss/CryptoPulseV4` | CONFIRMED (ChatGPT 00b896ad, README) | TO-RECORD | ChatGPT |
