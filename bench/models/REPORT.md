@@ -6,6 +6,7 @@
 - **Synthetic data only.** Geometric random-walk price series, seeds 1000+i. No market data, no production data.
 - **ARM64 is not measured.**
 - **Phase 1 only:** raw model load, inference, memory, CPU and output validity. Phase 2 (Rust stub → Python sidecar over the versioned JSON contract, ensemble stub, failure tests: timeout / memory limit / invalid output / one model down → NO_PREDICTION) is **not yet done**.
+- **Driver exit-status defect (found by ChatGPT, 474a3ffc):** the phase 1 driver (`drive_phase1.sh`) captured the exit status of `tail`, not of Python. The `rc` field in `results.jsonl` is therefore **not evidence** that each Python process exited 0. Supporting evidence only: each of the 15 rows holds the complete JSON object that `run_model.py` prints as its last statement, with `all_valid: true`, and `stderr.log` holds no error or traceback. Fixed in `drive.sh` r2 + `run_one.sh`, tested by `test_drive.sh` (7/7 pass). Phase 1 raw results are kept unchanged. Phase 2 and any rerun use r2.
 - **TimesFM 3.0 weights:** "TimesFM Non-Commercial License v1.0". Benchmarking is a permitted purpose. Production use is BLOCKED (Linear QUI-34 0f249087, verified by ChatGPT 4e905ff1). TimesFM 2.5 (Apache-2.0) is measured as an evaluation candidate (Olivier, in session).
 
 ## 1. Environment
@@ -71,7 +72,7 @@ W1, W5 and W15 are separate measurements. W5 is not evidence for W15.
 **Shows (this sandbox, synthetic data):**
 1. Both pairs run together, all horizons, shared input, all outputs valid, at W1, W5 and W15.
 2. Model compute is small against an hourly budget: W15 pair warm cycle 11.5–15.4 s, cold start 20–23 s (first boot up to ~66 s), i.e. < 1 % of a 3,600 s hour.
-3. **Memory is the binding resource:** peak RSS 4.3 GB (Chronos-3 + TimesFM 2.5) or 5.1 GB (Chronos-3 + TimesFM 3.0), independent of asset count. A host needs about 6–8 GB RAM with OS and the Rust runner (estimate, not measured).
+3. **Memory is the binding resource:** peak RSS 4.3 GB (Chronos-3 + TimesFM 2.5) or 5.1 GB (Chronos-3 + TimesFM 3.0), independent of asset count. A host needs about 6–8 GB RAM with OS and the Rust runner. **This is an estimate, not a measured minimum.** OS, Rust runner, sidecar, database client and headroom must be measured together on the candidate host (F1/phase 2).
 4. **Disk:** weights 1.87 GB (pair with 2.5) or 2.27 GB (pair with 3.0), plus the Python environment.
 
 **Does not show:**
@@ -85,7 +86,10 @@ W1, W5 and W15 are separate measurements. W5 is not evidence for W15.
 | File | SHA-256 |
 |---|---|
 | run_model.py | e654fbe7e48712616c3c85bcf3ccd5581582e92e11e8b2959bfa6410dd3c3e0a |
-| drive.sh | 98849e1991be64df9cc599dfd4d0268b9dc0a4d28a26c5a90fb7fc36bd72b59b |
+| drive_phase1.sh (r1, produced results.jsonl; was drive.sh) | 98849e1991be64df9cc599dfd4d0268b9dc0a4d28a26c5a90fb7fc36bd72b59b |
+| drive.sh (r2) | 0933b3a5738636dd4c5cf0b0697228737c170082a30b28d5ac9f12fe097119b2 |
+| run_one.sh | 3f8d27b3055c7037fd1dcca73237730a266db5866efbbb5a58c3b93a56f45ff0 |
+| test_drive.sh | 144395b16fb091299379954b15b73481397293722e1ad716888cbb6fc546f591 |
 | results.jsonl | f52b9257d3157d62e7e38dbe0dd1c45087ede7ed4853304770e5331e9a9c49cd |
 | freeze.txt | cfcc94462f1fac48754ac7e1ba5809b25c023044b3212ef374b058013ec88677 |
 | env.txt | a6bbd91d9c6fa3d13a5ef6e0bff59370ff2667de15fbc050ff326e9a7f9d04c7 |
@@ -100,5 +104,6 @@ uv pip install chronos-forecasting==3.0.0 timesfm==3.0.2 psutil
 export HF_HOME=$PWD/hf HF_HUB_DISABLE_XET=1
 # download the three pinned revisions (see checkpoints.json), then:
 export HF_HUB_OFFLINE=1 TFM3_PATH=$HF_HOME/hub/models--google--timesfm-3.0-pytorch/snapshots/297aa8f81ab7e152fa70c00de64e2da596d50572
-./drive.sh
+./test_drive.sh   # must print passed=7 failed=0
+./drive.sh        # exits non-zero if any run has ok=false
 ```
