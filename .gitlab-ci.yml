@@ -19,6 +19,8 @@ validate:
     - python -m unittest discover -s tests -v
     - bash -n scripts/bootstrap-host.sh
     - bash -n scripts/package-release.sh
+    # C2 driver regression tests (ChatGPT review 396a1f48).
+    - bash bench/models/test_drive.sh
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -36,6 +38,8 @@ shellcheck:
     - sed -n "/^cat > \/usr\/local\/sbin\/cryptopredictx-deploy <<'DEPLOY'$/,/^DEPLOY$/p" scripts/bootstrap-host.sh | sed '1d;$d' > /tmp/cryptopredictx-deploy
     - test -s /tmp/cryptopredictx-deploy
     - shellcheck --shell=bash /tmp/cryptopredictx-deploy
+    # C2 benchmark scripts (ChatGPT review 396a1f48).
+    - shellcheck -x --source-path=SCRIPTDIR bench/models/drive.sh bench/models/run_one.sh bench/models/test_drive.sh
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
