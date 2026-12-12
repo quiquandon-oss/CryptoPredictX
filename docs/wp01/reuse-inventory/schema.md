@@ -1,4 +1,6 @@
-# WP01 reuse inventory — schema (PROPOSAL r2, Step 0)
+# WP01 reuse inventory — schema (PROPOSAL r3, Step 0)
+
+r3 applies ChatGPT review 4e905ff1: `review_status` and `review_ref` are separate columns (29 columns).
 
 Status: proposal by Claude for ChatGPT review. Plan v2.3 (Linear QUI-34 dae32faa).
 r2 applies ChatGPT review 00b896ad (directory rows, data-quality fields, V1 identity, non-repository artefacts).
@@ -18,7 +20,7 @@ No row is written before ChatGPT agrees to this schema or corrects it.
 
 Encoding: UTF-8, comma separator, RFC 4180 quoting, header row as in section 2, one row per item, LF line ends.
 
-## 2. Columns (in this order, 28)
+## 2. Columns (in this order, 29)
 
 | # | Column | Type / allowed values | Rule |
 |---|---|---|---|
@@ -49,7 +51,8 @@ Encoding: UTF-8, comma separator, RFC 4180 quoting, header row as in section 2, 
 | 25 | `migration_decision` | `IMPORT-SNAPSHOT-ONLY` / `MIGRATE-TO:{target path}` / `NOT-IMPORTABLE:{blocker}` | Every item is in the full V1–V4 snapshot import (QUI-34 §1) unless `NOT-IMPORTABLE`. |
 | 26 | `target_work_package` | `WP01`…`WP08` / `none` | |
 | 27 | `reviewer` | `ChatGPT` / `Claude` | The other agent. Author never reviews own row. |
-| 28 | `review_status` + ref | `PENDING` / `ACCEPTED` / `CHANGES-REQUESTED` / `DISPUTED`, then `;` and the Linear comment id or MR note link | Ref empty while `PENDING`. |
+| 28 | `review_status` | `PENDING` / `ACCEPTED` / `CHANGES-REQUESTED` / `DISPUTED` | |
+| 29 | `review_ref` | Linear comment id or MR note link | Empty while `PENDING`. |
 
 ## 3. Directory-level rows (`row_scope` = `DIRECTORY-SUMMARY`)
 
