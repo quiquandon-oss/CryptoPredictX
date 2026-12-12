@@ -30,7 +30,9 @@ class DeploymentGuardTests(unittest.TestCase):
         self.assertIn('/usr/local/sbin/cryptopredictx-deploy', text)
         self.assertIn('cryptopredictx-web.service', text)
         self.assertIn('127.0.0.1:8000/health', text)
-        self.assertIn('Rollback attempted', text)
+        self.assertIn('rollback() {', text)
+        self.assertIn('then rollback; echo "Restart failed; rollback attempted."', text)
+        self.assertIn('rollback; echo "Health check failed; rollback attempted."', text)
 
 
 if __name__ == "__main__":
