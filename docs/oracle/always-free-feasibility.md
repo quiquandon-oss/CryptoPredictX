@@ -2,6 +2,7 @@
 
 **Work package:** WP01 — QUI-34  
 **Assessment date:** 2026-12-12  
+**Revision:** 2 — addresses independent review on MR !2 (A1 source conflict, boot-volume minimum, backup wording)  
 **Status:** PRE-FLIGHT ONLY — NO ORACLE RESOURCES CREATED  
 **Cost requirement:** €0 additional monthly cost  
 **Repository used:** `crypto-group9311650/Crypto-project`  
@@ -30,7 +31,7 @@ The €0 requirement can only be accepted if every selected resource is shown as
 | Ampere A1 compute | 1,500 OCPU-hours and 9,000 GB-hours monthly; equivalent to 2 OCPUs and 12 GB RAM for an Always Free tenancy | Use one 2 OCPU / 12 GB VM only |
 | A1 instances | One 2 OCPU instance or up to two 1 OCPU instances | Prefer one VM to avoid split operations |
 | Block storage | 200 GB combined boot and block volumes, in the home region | Keep boot volume at the 50 GB default; reserve remaining capacity |
-| Boot volume | 50 GB default; minimum 50 GB in current Always Free resource details | 50 GB boot volume |
+| Boot volume | 50 GB default. Oracle's Always Free page is inconsistent on the minimum: one section states 47 GB; the detailed block-volume section states 50 GB | 50 GB boot volume |
 | Volume backups | Five combined boot-volume and block-volume backups | Use a small, tested backup rotation |
 | Object Storage | 20 GB combined in an Always Free-only account; paid/trial accounts have tier-specific allowances | Do not depend on it until account state and tier are verified |
 | Outbound data transfer | 10 TB per month Always Free | Expected project traffic is well below this; monitor usage |
@@ -41,7 +42,12 @@ The €0 requirement can only be accepted if every selected resource is shown as
 
 Oracle's current Always Free page states that compute instances and Always Free block volumes must be created in the tenancy's home region. It also states that the A1 compute and memory allowance is shared across the tenancy. Existing use by other A1 instances reduces the capacity available to this project.
 
-**Important source detail:** Oracle's Always Free page currently describes 1,500 OCPU-hours and 9,000 GB-hours per month for Always Free tenancies. Do not treat this as permission to create additional A1 resources outside the 2 OCPU / 12 GB aggregate limit.
+**Source conflict — A1 allowance:** Oracle's documentation is inconsistent:
+
+- The Always Free Resources page states 1,500 OCPU-hours and 9,000 GB-hours per month. It equates this to 2 OCPUs and 12 GB for Always Free tenancies.
+- The Arm-Based Compute page still states 3,000 OCPU-hours and 18,000 GB-hours per month.
+
+Use the Always Free Resources page as the tenancy-specific authority. Do not infer a 4 OCPU / 24 GB Always Free entitlement. The A1 quota shown in the owner's Console is decisive. Do not create A1 resources outside the 2 OCPU / 12 GB aggregate limit.
 
 ## 3. Home region, quota and capacity checks
 
@@ -85,7 +91,7 @@ Oracle states that capacity is dynamic by shape, region, availability domain and
 
 Start with the default 50 GB boot volume. Keep PostgreSQL data on this volume during the feasibility stage. Do not add a separate block volume until measured data growth requires it.
 
-The tenancy allowance is 200 GB total for boot and block volumes combined. Five volume backups are shared across boot and block volumes. Backup count and volume size must be monitored. Do not assume that a snapshot, backup, or volume outside the home region is free.
+The tenancy allowance is 200 GB total for boot and block volumes combined. Five volume backups are shared across boot and block volumes. When the five-backup quota is full, a new backup attempt fails. Do not create paid backups. Backup count and volume size must be monitored. Do not assume that a snapshot, backup, or volume outside the home region is free.
 
 Use GitLab as the source-of-truth for code and configuration. Database backups must be encrypted, tested, and stored within a verified free allowance. A local backup on the same VM is not a disaster-recovery backup.
 
@@ -149,7 +155,7 @@ Mitigations:
 | Paid image or licence | Image/licence charge | Select Ubuntu LTS marked Always Free eligible |
 | Boot/block volumes above 200 GB | Storage charges | Keep total at or below 200 GB |
 | Volumes outside home region | Standard block-volume charges | Create volumes in home region only |
-| More than five backups | Backup operation fails; paid backups may create charges depending on account/resource state | Stay within five Always Free backups |
+| Five-backup Always Free quota full | Oracle states that a new backup attempt fails when the free quota is full. Oracle does not state that a sixth backup becomes paid | Stay within five backups. Paid backups are prohibited. Owner verifies backup count in the Console |
 | Public IPv4 address | Potential hourly charge | Verify exact resource pricing before assignment |
 | NAT Gateway, paid load balancer or other network service | Hourly or bandwidth charges | Do not create unless explicitly verified free |
 | Outbound transfer above free allowance | Data transfer charge | Monitor usage; remain below 10 TB/month |
