@@ -329,9 +329,11 @@ pub const MAX_MACRO_EVENT_HISTORIES: usize = 20;
 fn relevant_macro_event(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     [
-        "cpi", "pce", "payroll", "unemployment", "pmi", "gdp",
+        "cpi", "pce", "ppi", "payroll", "unemployment", "pmi", "gdp",
         "retail sales", "jobless", "fomc", "interest rate", "federal funds",
-        "ism", "existing home sales",
+        "ism", "existing home sales", "consumer confidence", "consumer sentiment",
+        "housing starts", "durable goods", "industrial production", "trade balance",
+        "personal income", "fed",
     ]
     .iter()
     .any(|token| n.contains(token))
