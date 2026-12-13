@@ -7,7 +7,7 @@
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
 | Curated reuse candidate rows | 88: 86 PulseWorkerV2; 2 CryptoPulseV2 |
 | Candidate review status | 87 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 38 · REFERENCE ONLY 49 · REJECT 1 · REUSE AS-IS 0 |
+| Classification | PORT/ADAPT 39 · REFERENCE ONLY 48 · REJECT 1 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
 | Manifest coverage | PulseWorkerV2: 86 candidate rows present; 447 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
