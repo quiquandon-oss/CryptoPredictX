@@ -55,6 +55,36 @@ impl Transport for Fake {
     }
     fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
         assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "pg-test-key")]);
+        if u.ends_with("/macro/events") {
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
+                "date": "2027-01-01",
+                "events": ["CPI (YoY)", "S&P Global Services PMI"]
+            }]})).unwrap());
+        }
+        if u.contains("/macro/events/") && u.contains("/history?limit=100") {
+            let rows = vec![json!({
+                "date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"
+            })];
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+        }
+        if u.contains("/macro/fomc-probabilities") {
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
+                "as_of": 1790000000000_i64, "rate_ranges": ["300-325"], "meetings": []
+            }})).unwrap());
+        }
+        if u.contains("/macro/rates/") {
+            let rows = vec![json!({
+                "date": "2026-12-12", "released_at": 1790000000000_i64,
+                "actual": "3.65", "previous": "3.66"
+            })];
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+        }
+        if u.ends_with("/macro/rates") {
+            let rows = vec![json!({
+                "code": "sofr", "unit": "percent", "latest_date": "2026-12-12", "latest_value": "3.65"
+            })];
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+        }
         if u.contains("/etfs/summary-history") {
             let symbol = u
                 .split("symbol=")
@@ -237,6 +267,18 @@ fn tick_end_to_end_as_writer() {
         ),
         4,
         "daily ETF archive covers BTC, ETH, SOL and LINK; HYPE is not in the provider enum"
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations
+               where source = 'sosovalue' and dataset like 'macro_event_%'
+                 and event_date = '2026-12-12'
+                 and request->>'attribution' = 'Credit SoSoValue'
+                 and position('pg-test-key' in request::text) = 0"
+        ),
+        2,
+        "macro release history is archived for event names returned by the calendar"
     );
     assert_eq!(
         count(
