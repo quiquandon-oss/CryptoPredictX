@@ -39,7 +39,7 @@ If either model fails to load or infer, the worker returns NOT_READY or NO_PREDI
 
 ## CPU smoke validation
 
-`requirements.in` pins CPU-only PyTorch from the official CPU wheel index; do not install CUDA wheels for this CPU runtime. The MR exposes an opt-in manual GitLab CI job, `model_inference_smoke`, which downloads both real checkpoints, runs five synthetic 15-minute series through all three horizons, and records load time, inference time, package versions and peak RSS. It runs only when manually started from the MR pipeline. This is amd64 CPU validation, not an ARM64 or production capacity test.
+`requirements.in` pins direct dependencies. The resolved Linux/amd64 CPU environment is recorded in `requirements.lock.linux-amd64`, including PyTorch 2.7.1+cpu from the official CPU wheel index; do not install CUDA wheels for this CPU runtime. This lock is not ARM64 evidence; resolve a separate ARM64 lock after target-platform testing. The MR exposes an opt-in manual GitLab CI job, `model_inference_smoke`, which downloads both real checkpoints, runs five synthetic 15-minute series through all three horizons, and records load time, inference time, package versions and peak RSS. It runs only when manually started from the MR pipeline. This is amd64 CPU validation, not an ARM64 or production capacity test.
 
 ## Dependency and deployment gates
 
