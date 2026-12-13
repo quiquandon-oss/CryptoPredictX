@@ -1,15 +1,15 @@
-# C3 Ã¢ÂÂ V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
+# C3 ÃÂ¢ÃÂÃÂ V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 176: 174 PulseWorkerV2; 2 CryptoPulseV2 |
-| Independent review status | 0 ACCEPTED; 176 PENDING (reviewer: Claude) |
-| Classification | PORT/ADAPT 81 ÃÂ· REFERENCE ONLY 84 ÃÂ· REJECT 3 ÃÂ· REUSE AS-IS 0 |
+| Curated reuse candidate rows | 184: 182 PulseWorkerV2; 2 CryptoPulseV2 |
+| Independent review status | 0 ACCEPTED; 184 PENDING (reviewer: Claude) |
+| Classification | PORT/ADAPT 81 ÃÂÃÂ· REFERENCE ONLY 84 ÃÂÃÂ· REJECT 3 ÃÂÃÂ· REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 174 candidate rows present; 359 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 182 candidate rows present; 351 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Inventory ownership record | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
@@ -18,7 +18,7 @@ The tree manifest records every file at both immutable source commits. A manifes
 
 The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
 
-## Tranche 15 Ã¢ÂÂ CMC and dispatcher boundaries
+## Tranche 15 ÃÂ¢ÃÂÃÂ CMC and dispatcher boundaries
 
 - CMC API, client, normalization, intelligence and storage reviewed as paid-provider legacy integration. Do not use CMC in the free new architecture.
 - Dispatcher isolation, fixed allowlist, owner authentication, duplicate prevention, rate limits and append-only audit retained as reference patterns only.
@@ -27,7 +27,7 @@ The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored sta
 
 ## Open review and migration gates
 
-9. **Independent review:** all 176 rows remain PENDING for Claude review. This includes the corrected 14 source hashes, the 28 corrected C3 security notes and tranche 16.
+9. **Independent review:** all 184 rows remain PENDING for Claude review. This includes the corrected 14 source hashes, the 28 corrected C3 security notes and tranche 16.
 
 1. **PW-026:** rerun the Stage 7 test from repository root with a correct import path. The current collection error is not an implementation test result.
 2. **Tests:** ChatGPT has not executed old JavaScript or Python tests. All added source, test, migration, workflow and design-document rows are static reviews.
