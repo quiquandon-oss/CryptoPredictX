@@ -1,0 +1,21 @@
+//! Public market-data adapters for CryptoPredict X (QUI-35).
+//!
+//! Rules for this crate:
+//! - Parse and request-building functions are pure. They take the current
+//!   time from the caller. Tests use recorded fixtures, not the network.
+//! - Network access goes only through [`transport::Transport`].
+//! - No database access. The runner (QUI-43) stores the results.
+//! - No API key. Every endpoint used here is public market data.
+//! - Never fill a missing interval. A missing interval is a gap.
+
+#![forbid(unsafe_code)]
+
+pub mod error;
+pub mod hyperliquid;
+pub mod kraken;
+pub mod source;
+pub mod transport;
+pub mod universe;
+
+pub use error::IngestError;
+pub use source::{SourceBatch, SourceCandle};
