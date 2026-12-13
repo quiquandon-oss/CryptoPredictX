@@ -1,22 +1,22 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 4)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 5)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 59: 57 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 58 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 25 · REFERENCE ONLY 33 · REJECT 1 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 64: 62 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 63 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 26 · REFERENCE ONLY 37 · REJECT 1 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 57 candidate rows present; 476 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 62 candidate rows present; 471 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every tracked file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance and coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 59 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 64 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
 ## Tranche 1 carried forward
 
@@ -43,6 +43,7 @@ The 59 rows in `v2.csv` are the curated, individually reviewed candidate set. Th
 - Chronological evaluation, point-in-time feature and outcome resolution, and prospective statistical checkpoints.
 - Bounded GLM citation/corroboration and no-flip design references.
 - Display-only cross-model comparison and controlled event-reaction analysis.
+- Pre-declared feature diagnostics, event-source relevance and read-only learning governance.
 
 ## Open review and migration gates
 
