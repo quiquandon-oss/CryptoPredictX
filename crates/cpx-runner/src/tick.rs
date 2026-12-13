@@ -1,24 +1,53 @@
 //! One scheduler tick: ingest the current 15-minute slot, record missed
-//! hourly slots, and write the hourly ledger rows if the slot is on time.
+//! hourly slots, write the hourly ledger rows if the slot is on time, and
+//! run the daily SoSoValue archive once per UTC day.
+//!
+//! Each step is its own run with its own claim and lease. A failure in one
+//! step does not stop the others. A worker whose lease was taken over stops
+//! writing for that run, does not finish it, and reports `run_lease_lost`.
 
+use crate::archive::{archive_dataset, ArchiveError, DatasetReport};
 use crate::forecast::{checked, horizon_str, Forecaster, Prediction, HORIZONS};
 use crate::ingest::{ingest_instrument, with_retry, InstrumentReport, INTERVAL_S};
 use crate::plan::{plan_tick, TickPlan, DEFAULT_FORECAST_GRACE_MS};
-use crate::store::{Claim, PredictionRow, RunStatus, Store, StoreError};
-use cpx_core::jobs::{idempotency_key, JobKind};
+use crate::store::{Claim, Lease, PredictionRow, RunStatus, Store, StoreError, Writer};
+use cpx_core::jobs::{idempotency_key, slot_start, JobKind};
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
 use cpx_ingest::hyperliquid::{self, Market, SOURCE_PERP};
+use cpx_ingest::sosovalue;
 use cpx_ingest::transport::Transport;
 use cpx_ingest::universe::{ASSETS, ASSET_NAMES};
 use serde_json::json;
 use std::time::Duration;
 
 pub const MISSED_REASON: &str = "missed: not backdated";
+pub const ARCHIVE_NOT_CONFIGURED: &str =
+    "not configured: CPX_SOSOVALUE_API_KEY is not set (no SoSoValue call made)";
 
-#[derive(Debug, Clone)]
+/// The daily archive runs at or after this time of the UTC day.
+pub const DEFAULT_ARCHIVE_AFTER_MS: EpochMs = 2 * 3_600_000;
+
+#[derive(Clone)]
 pub struct Config {
     pub lease_s: i32,
     pub grace_ms: EpochMs,
+    pub archive_after_ms: EpochMs,
+    /// SoSoValue API key. Never printed (see the Debug impl).
+    pub sosovalue_api_key: Option<String>,
+}
+
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("lease_s", &self.lease_s)
+            .field("grace_ms", &self.grace_ms)
+            .field("archive_after_ms", &self.archive_after_ms)
+            .field(
+                "sosovalue_api_key",
+                &self.sosovalue_api_key.as_ref().map(|_| "<set>"),
+            )
+            .finish()
+    }
 }
 
 impl Default for Config {
@@ -26,6 +55,8 @@ impl Default for Config {
         Self {
             lease_s: 600,
             grace_ms: DEFAULT_FORECAST_GRACE_MS,
+            archive_after_ms: DEFAULT_ARCHIVE_AFTER_MS,
+            sosovalue_api_key: None,
         }
     }
 }
@@ -36,6 +67,7 @@ pub struct IngestSummary {
     pub status: Option<RunStatus>,
     pub instruments: Vec<(String, String, Result<InstrumentReport, String>)>,
     pub error: Option<String>,
+    pub lease_lost: bool,
 }
 
 #[derive(Debug, Default)]
@@ -44,6 +76,18 @@ pub struct ForecastSummary {
     pub forecasts: usize,
     pub no_predictions: usize,
     pub duplicates: usize,
+    pub lease_lost: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct ArchiveSummary {
+    pub slot: EpochMs,
+    pub claim: Option<Claim>,
+    pub status: Option<RunStatus>,
+    /// True if this tick recorded the day as skipped (no API key).
+    pub skipped_not_configured: bool,
+    pub datasets: Vec<(&'static str, Result<DatasetReport, String>)>,
+    pub lease_lost: bool,
 }
 
 #[derive(Debug)]
@@ -52,6 +96,34 @@ pub struct TickReport {
     pub ingest: IngestSummary,
     pub skipped_recorded: usize,
     pub forecast: ForecastSummary,
+    /// None before `archive_after_ms` of the UTC day.
+    pub archive: Option<ArchiveSummary>,
+}
+
+/// Record that this worker lost the lease of `key`. Not fenced.
+fn report_lease_lost<S: Store>(store: &mut S, key: &str, e: &StoreError) -> Result<(), StoreError> {
+    store.system_event(
+        "run_lease_lost",
+        &json!({"run_key": key, "error": e.to_string()}),
+    )
+}
+
+/// Finish a run. Returns Ok(false) if the lease was lost (already reported).
+fn finish<S: Store>(
+    store: &mut S,
+    lease: &Lease,
+    status: RunStatus,
+    watermark: Option<EpochMs>,
+    error: Option<&str>,
+) -> Result<bool, StoreError> {
+    match store.finish_run(lease, status, watermark, error) {
+        Ok(()) => Ok(true),
+        Err(e) if e.is_lease_lost() => {
+            report_lease_lost(store, &lease.run_key, &e)?;
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 pub fn tick<S: Store, T: Transport, F: Forecaster>(
@@ -90,23 +162,35 @@ pub fn tick<S: Store, T: Transport, F: Forecaster>(
     let mut forecast = ForecastSummary::default();
     if let Some(fs) = plan.forecast_slot {
         let key = idempotency_key(JobKind::ForecastHourly, fs);
-        let claim = store.claim_run(&key, JobKind::ForecastHourly, fs, cfg.lease_s)?;
-        forecast.claim = Some(claim);
-        if claim.owns() {
-            match write_ledger(store, forecaster, fs, &key, &ids, &mut forecast) {
-                Ok(()) => store.finish_run(&key, RunStatus::Succeeded, Some(fs), None)?,
+        let co = store.claim_run(&key, JobKind::ForecastHourly, fs, cfg.lease_s)?;
+        forecast.claim = Some(co.claim);
+        if let Some(lease) = co.lease {
+            match write_ledger(store, forecaster, fs, &lease, &ids, &mut forecast) {
+                Ok(()) => {
+                    forecast.lease_lost =
+                        !finish(store, &lease, RunStatus::Succeeded, Some(fs), None)?;
+                }
+                Err(e) if e.is_lease_lost() => {
+                    report_lease_lost(store, &key, &e)?;
+                    forecast.lease_lost = true;
+                }
                 Err(e) => {
-                    store.finish_run(&key, RunStatus::Failed, None, Some(&e.to_string()))?;
+                    finish(store, &lease, RunStatus::Failed, None, Some(&e.to_string()))?;
                     return Err(e);
                 }
             }
         }
     }
+
+    // Last, so a slow or failing source cannot delay the forecast slot.
+    let archive = run_archive(store, transport, sleep, now, cfg)?;
+
     Ok(TickReport {
         plan,
         ingest,
         skipped_recorded,
         forecast,
+        archive,
     })
 }
 
@@ -122,11 +206,18 @@ fn run_ingest<S: Store, T: Transport>(
     let slot = plan.ingest_slot;
     let key = idempotency_key(JobKind::Ingest15m, slot);
     let mut sum = IngestSummary::default();
-    let claim = store.claim_run(&key, JobKind::Ingest15m, slot, cfg.lease_s)?;
-    sum.claim = Some(claim);
-    if !claim.owns() {
+    let co = store.claim_run(&key, JobKind::Ingest15m, slot, cfg.lease_s)?;
+    sum.claim = Some(co.claim);
+    let Some(lease) = co.lease else {
         return Ok(sum);
-    }
+    };
+    let w = Writer::Run(&lease);
+    let lost = |store: &mut S, mut sum: IngestSummary, e: &StoreError| {
+        report_lease_lost(store, &key, e)?;
+        sum.lease_lost = true;
+        sum.error = Some(e.to_string());
+        Ok(sum)
+    };
     let universe = match with_retry(sleep, || hyperliquid::fetch_universe(transport, &ASSETS)) {
         Ok(u) => u,
         Err(e) => {
@@ -135,7 +226,7 @@ fn run_ingest<S: Store, T: Transport>(
                 "ingest_mapping_failed",
                 &json!({"run_key": key, "error": msg}),
             )?;
-            store.finish_run(&key, RunStatus::Failed, None, Some(&msg))?;
+            sum.lease_lost = !finish(store, &lease, RunStatus::Failed, None, Some(&msg))?;
             sum.status = Some(RunStatus::Failed);
             sum.error = Some(msg);
             return Ok(sum);
@@ -147,13 +238,18 @@ fn run_ingest<S: Store, T: Transport>(
         let id = *ids
             .get(&inst.asset)
             .ok_or_else(|| StoreError(format!("asset {} has no id", inst.asset)))?;
-        store.record_instrument(id, inst, &key)?;
-        let r = match ingest_instrument(store, transport, sleep, id, inst, slot, now, &key) {
+        match store.record_instrument(id, inst, &w) {
+            Ok(()) => {}
+            Err(e) if e.is_lease_lost() => return lost(store, sum, &e),
+            Err(e) => return Err(e),
+        }
+        let r = match ingest_instrument(store, transport, sleep, id, inst, slot, now, &w) {
             Ok(r) => Ok(r),
+            Err(crate::ingest::InstrumentError::Store(e)) if e.is_lease_lost() => {
+                return lost(store, sum, &e);
+            }
             Err(crate::ingest::InstrumentError::Store(e)) => {
-                store
-                    .finish_run(&key, RunStatus::Failed, None, Some(&e.to_string()))
-                    .ok();
+                finish(store, &lease, RunStatus::Failed, None, Some(&e.to_string())).ok();
                 return Err(e);
             }
             Err(crate::ingest::InstrumentError::Source(e)) => {
@@ -188,20 +284,95 @@ fn run_ingest<S: Store, T: Transport>(
     } else {
         None
     };
-    store.finish_run(&key, status, watermark, err.as_deref())?;
-    sum.status = Some(status);
-    sum.error = err;
+    if finish(store, &lease, status, watermark, err.as_deref())? {
+        sum.status = Some(status);
+        sum.error = err;
+    } else {
+        sum.lease_lost = true;
+    }
     Ok(sum)
+}
+
+fn run_archive<S: Store, T: Transport>(
+    store: &mut S,
+    transport: &T,
+    sleep: &mut dyn FnMut(Duration),
+    now: EpochMs,
+    cfg: &Config,
+) -> Result<Option<ArchiveSummary>, StoreError> {
+    let job = JobKind::ArchiveSosovalueDaily;
+    let day = slot_start(job, now);
+    if now < day + cfg.archive_after_ms {
+        return Ok(None);
+    }
+    let key = idempotency_key(job, day);
+    let mut sum = ArchiveSummary {
+        slot: day,
+        ..Default::default()
+    };
+    let Some(api_key) = cfg.sosovalue_api_key.as_deref().filter(|k| !k.is_empty()) else {
+        // Visible once per day in job_runs; never a silent gap.
+        sum.skipped_not_configured =
+            store.record_skipped(&key, job, day, ARCHIVE_NOT_CONFIGURED)?;
+        return Ok(Some(sum));
+    };
+    let co = store.claim_run(&key, job, day, cfg.lease_s)?;
+    sum.claim = Some(co.claim);
+    let Some(lease) = co.lease else {
+        return Ok(Some(sum));
+    };
+    let w = Writer::Run(&lease);
+    let mut failures = 0;
+    for d in sosovalue::DATASETS {
+        match archive_dataset(store, transport, sleep, api_key, d, &w) {
+            Ok(r) => sum.datasets.push((d.name, Ok(r))),
+            Err(ArchiveError::Store(e)) if e.is_lease_lost() => {
+                report_lease_lost(store, &key, &e)?;
+                sum.lease_lost = true;
+                return Ok(Some(sum));
+            }
+            Err(ArchiveError::Store(e)) => {
+                finish(store, &lease, RunStatus::Failed, None, Some(&e.to_string())).ok();
+                return Err(e);
+            }
+            Err(e @ ArchiveError::Source(..)) => {
+                failures += 1;
+                store.system_event(
+                    "archive_dataset_failed",
+                    &json!({"run_key": key, "source": sosovalue::SOURCE, "dataset": d.name,
+                            "error": e.to_string()}),
+                )?;
+                sum.datasets.push((d.name, Err(e.to_string())));
+            }
+        }
+    }
+    // A failed dataset fails the run, so a later tick of the same day
+    // retries it (at most 3 attempts). Stored items are not duplicated.
+    let (status, err) = if failures > 0 {
+        (
+            RunStatus::Failed,
+            Some(format!("{failures} dataset(s) failed")),
+        )
+    } else {
+        (RunStatus::Succeeded, None)
+    };
+    if finish(store, &lease, status, None, err.as_deref())? {
+        sum.status = Some(status);
+    } else {
+        sum.lease_lost = true;
+    }
+    Ok(Some(sum))
 }
 
 fn write_ledger<S: Store, F: Forecaster>(
     store: &mut S,
     forecaster: &mut F,
     fs: EpochMs,
-    key: &str,
+    lease: &Lease,
     ids: &std::collections::HashMap<String, i16>,
     sum: &mut ForecastSummary,
 ) -> Result<(), StoreError> {
+    let key = lease.run_key.as_str();
     for asset in ASSETS {
         let id = ids[asset];
         let data_end = store
@@ -258,7 +429,7 @@ fn write_ledger<S: Store, F: Forecaster>(
                     }
                 }
             };
-            if !store.insert_prediction(&row)? {
+            if !store.insert_prediction(lease, &row)? {
                 sum.duplicates += 1;
             }
         }
@@ -311,6 +482,27 @@ mod tests {
         }
         fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
             unreachable!()
+        }
+        /// SoSoValue: 3 items on page 1, then an empty page. "soso" in
+        /// `down` makes every call fail.
+        fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "test-key")]);
+            if self.down.contains(&"soso") {
+                return Err(IngestError::Http { status: 503 });
+            }
+            let list: Vec<Value> = if u.contains("page_num=1&") {
+                (1..=3).map(|i| json!({"id": i, "title": "t"})).collect()
+            } else {
+                vec![]
+            };
+            Ok(serde_json::to_vec(&json!({"data": {"list": list}})).unwrap())
+        }
+    }
+
+    fn with_key() -> Config {
+        Config {
+            sosovalue_api_key: Some("test-key".into()),
+            ..Config::default()
         }
     }
 
@@ -465,5 +657,163 @@ mod tests {
             .predictions
             .iter()
             .all(|p| p.probabilities == Some([0.2, 0.5, 0.3])));
+    }
+
+    #[test]
+    fn worker_taken_over_during_ingest_stops_and_does_not_finish() {
+        let mut st = MemStore {
+            take_over_after_writes: Some(4),
+            ..Default::default()
+        };
+        let r = run(&mut st, &Fake { down: vec![] }, T0 + 30_000);
+        assert!(r.ingest.lease_lost);
+        assert_eq!(r.ingest.status, None, "the old worker does not finish");
+        let run = &st.runs[&format!("ingest_15m:{T0}")];
+        assert_eq!(
+            (run.status, run.generation),
+            ("running", 2),
+            "left to the new owner"
+        );
+        assert_eq!(
+            st.system.iter().filter(|s| s.0 == "run_lease_lost").count(),
+            1
+        );
+        // Only the writes before the takeover reached the store: the
+        // instruments after it were not recorded and have no candles.
+        let n = st.instruments.len();
+        assert!((1..6).contains(&n), "instruments recorded: {n}");
+        let series: std::collections::BTreeSet<_> =
+            st.candles.keys().map(|k| (k.0, k.1.clone())).collect();
+        assert!(series.len() <= n);
+        // The forecast run is a separate run and is not affected.
+        assert_eq!(st.predictions.len(), 15);
+    }
+
+    #[test]
+    fn worker_taken_over_during_forecast_writes_no_more_rows() {
+        let t = Fake { down: vec![] };
+        let mut probe = MemStore::default();
+        run(&mut probe, &t, T0 + 30_000);
+        let total = probe.fenced_writes;
+        let mut st = MemStore {
+            take_over_after_writes: Some(total - 10),
+            ..Default::default()
+        };
+        let r = run(&mut st, &t, T0 + 30_000);
+        assert_eq!(r.ingest.status, Some(RunStatus::Succeeded));
+        assert!(r.forecast.lease_lost);
+        assert_eq!(st.predictions.len(), 5);
+        assert_eq!(
+            st.runs[&format!("forecast_hourly:{T0}")].status,
+            "running",
+            "not finished by the old worker"
+        );
+    }
+
+    #[test]
+    fn archive_runs_once_per_day_with_a_key() {
+        let mut st = MemStore::default();
+        let t = Fake { down: vec![] };
+        let r = tick(
+            &mut st,
+            &t,
+            &mut Unavailable,
+            &mut |_| {},
+            T0 + 30_000,
+            &with_key(),
+        )
+        .unwrap();
+        let a = r.archive.unwrap();
+        assert_eq!(a.status, Some(RunStatus::Succeeded));
+        assert_eq!(a.datasets[0].1.as_ref().unwrap().inserted, 3);
+        assert_eq!(st.observations.len(), 3);
+        let r = tick(
+            &mut st,
+            &t,
+            &mut Unavailable,
+            &mut |_| {},
+            T0 + 16 * 60_000,
+            &with_key(),
+        )
+        .unwrap();
+        assert_eq!(r.archive.unwrap().claim, Some(Claim::Done));
+    }
+
+    #[test]
+    fn archive_failure_does_not_affect_ingest_or_forecast() {
+        let mut st = MemStore::default();
+        let t = Fake { down: vec!["soso"] };
+        let r = tick(
+            &mut st,
+            &t,
+            &mut Unavailable,
+            &mut |_| {},
+            T0 + 30_000,
+            &with_key(),
+        )
+        .unwrap();
+        assert_eq!(r.ingest.status, Some(RunStatus::Succeeded));
+        assert_eq!(st.predictions.len(), 15);
+        let a = r.archive.unwrap();
+        assert_eq!(a.status, Some(RunStatus::Failed));
+        assert_eq!(
+            st.system
+                .iter()
+                .filter(|s| s.0 == "archive_dataset_failed")
+                .count(),
+            1
+        );
+        // The next tick of the same day retries (attempt 2).
+        let t = Fake { down: vec![] };
+        let r = tick(
+            &mut st,
+            &t,
+            &mut Unavailable,
+            &mut |_| {},
+            T0 + 16 * 60_000,
+            &with_key(),
+        )
+        .unwrap();
+        assert_eq!(r.archive.unwrap().claim, Some(Claim::Retried));
+        assert_eq!(st.observations.len(), 3);
+    }
+
+    #[test]
+    fn archive_without_key_is_recorded_as_skipped_once() {
+        let mut st = MemStore::default();
+        let t = Fake { down: vec![] };
+        let r = run(&mut st, &t, T0 + 30_000);
+        let a = r.archive.unwrap();
+        assert!(a.skipped_not_configured);
+        let day = slot_start(JobKind::ArchiveSosovalueDaily, T0);
+        let run_ = &st.runs[&format!("archive_sosovalue_daily:{day}")];
+        assert_eq!(
+            (run_.status, run_.error.as_deref()),
+            ("skipped", Some(ARCHIVE_NOT_CONFIGURED))
+        );
+        let r = run(&mut st, &t, T0 + 16 * 60_000);
+        assert!(!r.archive.unwrap().skipped_not_configured);
+    }
+
+    #[test]
+    fn archive_waits_for_its_time_of_day() {
+        let mut st = MemStore::default();
+        let day = slot_start(JobKind::ArchiveSosovalueDaily, T0);
+        let r = tick(
+            &mut st,
+            &Fake { down: vec![] },
+            &mut Unavailable,
+            &mut |_| {},
+            day + 3_600_000 + 30_000,
+            &with_key(),
+        )
+        .unwrap();
+        assert!(r.archive.is_none());
+    }
+
+    #[test]
+    fn config_debug_does_not_print_the_key() {
+        let d = format!("{:?}", with_key());
+        assert!(!d.contains("test-key") && d.contains("<set>"));
     }
 }
