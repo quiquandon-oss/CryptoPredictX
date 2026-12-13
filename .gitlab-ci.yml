@@ -73,7 +73,7 @@ rust:
     - test_exit=$?
     - set -e
     - python3 scripts/ci/cargo-text-to-junit.py rust-tests.log junit/rust.xml
-    - exit "$test_exit"
+    - if [ "$test_exit" -ne 0 ]; then exit "$test_exit"; fi
     - cargo build --release --locked -p cpx-wasm --target wasm32-unknown-unknown
     - mkdir -p dist && cp target/wasm32-unknown-unknown/release/cpx_wasm.wasm dist/
     - sha256sum dist/cpx_wasm.wasm | tee dist/cpx_wasm.wasm.sha256
