@@ -19,8 +19,25 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$src" -f "$root/tests/fixtures/seed.sql"
 age-keygen -o "$work/test-identity.txt" 2>/dev/null
 recipient="$(age-keygen -y "$work/test-identity.txt")"
 
-CPX_DATABASE_URL="postgresql:///$src" AGE_RECIPIENT="$recipient" OUT_DIR="$work/out" \
+# Commit a source row after the exported snapshot is fixed but before pg_dump
+# reads it. The restored database and manifest must both exclude this row.
+snapshot_ready="$work/snapshot-ready"
+(
+  for _ in $(seq 1 200); do
+    [[ -e "$snapshot_ready" ]] && break
+    sleep 0.05
+  done
+  [[ -e "$snapshot_ready" ]] || { echo "FAIL: backup did not export a snapshot" >&2; exit 30; }
+  psql -X -q -v ON_ERROR_STOP=1 -d "$src" -c \
+    "insert into cpx.system_events (kind, detail) values ('backup_snapshot_concurrency_test', '{}')"
+) &
+writer_pid=$!
+
+BACKUP_TEST_SNAPSHOT_READY_FILE="$snapshot_ready" BACKUP_TEST_DELAY_SECONDS=2 \
+  CPX_DATABASE_URL="postgresql:///$src" AGE_RECIPIENT="$recipient" OUT_DIR="$work/out" \
   bash "$here/backup.sh"
+wait "$writer_pid"
+
 dump="$(ls "$work"/out/*.dump.age)"
 manifest="$(ls "$work"/out/*.manifest.json)"
 
@@ -41,6 +58,16 @@ echo "PASS: corrupted backup rejected"
 
 TARGET_DATABASE_URL="postgresql:///$dst" bash "$here/restore-test.sh" \
   "$dump" "$manifest" "$work/test-identity.txt"
+
+source_concurrent_rows="$(psql -X -A -t -d "$src" -c \
+  "select count(*) from cpx.system_events where kind = 'backup_snapshot_concurrency_test'")"
+restored_concurrent_rows="$(psql -X -A -t -d "$dst" -c \
+  "select count(*) from cpx.system_events where kind = 'backup_snapshot_concurrency_test'")"
+[[ "$source_concurrent_rows" = "1" && "$restored_concurrent_rows" = "0" ]] || {
+  echo "FAIL: backup snapshot was not consistent (source=$source_concurrent_rows restored=$restored_concurrent_rows)" >&2
+  exit 22
+}
+echo "PASS: manifest counts and dump share one snapshot during concurrent writes"
 
 # The restored copy must still enforce the security tests.
 psql -X -A -t -v ON_ERROR_STOP=1 -d "$dst" -f "$root/tests/sql/test_security.sql" 2>/dev/null | grep -q "ALL SECURITY TESTS PASSED"
