@@ -1,3 +1,11 @@
+> **SUPERSEDED — OUT OF SCOPE — DO NOT EXECUTE**
+>
+> Owner decision: Oracle Cloud and Google Cloud are excluded from CryptoPredict X. This document is retained only as historical evidence. Do not use it to assess, provision, configure, recover, or deploy infrastructure. No Oracle resource or host is authorised.
+>
+> Active direction: Supabase + Rust, with GitLab for source control and CI. The €0 feasibility gate is deferred to production-data validation. This does not authorise paid services, new accounts, billing changes, resource creation, or deployment.
+
+---
+
 # Oracle Always Free feasibility assessment
 
 **Work package:** WP01 — QUI-34  
