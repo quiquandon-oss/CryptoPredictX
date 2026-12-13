@@ -511,6 +511,36 @@ mod tests {
             if self.down.contains(&"soso") {
                 return Err(IngestError::Http { status: 503 });
             }
+            if u.ends_with("/macro/events") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
+                    "date": "2026-12-13",
+                    "events": ["CPI (YoY)", "S&P Global Services PMI"]
+                }]})).unwrap());
+            }
+            if u.contains("/macro/events/") && u.contains("/history?limit=100") {
+                let rows = vec![json!({
+                    "date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"
+                })];
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+            }
+            if u.contains("/macro/fomc-probabilities") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
+                    "as_of": 1790000000000_i64, "rate_ranges": ["300-325"], "meetings": []
+                }})).unwrap());
+            }
+            if u.contains("/macro/rates/") {
+                let rows = vec![json!({
+                    "date": "2026-12-12", "released_at": 1790000000000_i64,
+                    "actual": "3.65", "previous": "3.66"
+                })];
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+            }
+            if u.ends_with("/macro/rates") {
+                let rows = vec![json!({
+                    "code": "sofr", "unit": "percent", "latest_date": "2026-12-12", "latest_value": "3.65"
+                })];
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+            }
             if u.contains("/etfs/summary-history") {
                 let symbol = u
                     .split("symbol=")
@@ -758,7 +788,7 @@ mod tests {
         let a = r.archive.unwrap();
         assert_eq!(a.status, Some(RunStatus::Succeeded));
         assert_eq!(a.datasets[0].1.as_ref().unwrap().inserted, 3);
-        assert_eq!(st.observations.len(), 7);
+        assert_eq!(st.observations.len(), 16);
         let r = tick(
             &mut st,
             &t,
@@ -793,7 +823,7 @@ mod tests {
                 .iter()
                 .filter(|s| s.0 == "archive_dataset_failed")
                 .count(),
-            5
+            12
         );
         // The next tick of the same day retries (attempt 2).
         let t = Fake { down: vec![] };
@@ -807,7 +837,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.archive.unwrap().claim, Some(Claim::Retried));
-        assert_eq!(st.observations.len(), 7);
+        assert_eq!(st.observations.len(), 16);
     }
 
     #[test]
