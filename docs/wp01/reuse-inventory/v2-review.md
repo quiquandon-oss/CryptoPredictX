@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **258 curated item-level rows**: 198 PulseWorkerV2 rows and 60 CryptoPulseV2 rows.
+The inventory contains **268 curated item-level rows**: 198 PulseWorkerV2 rows and 70 CryptoPulseV2 rows.
 
-- All 258 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 268 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 122 PORT/ADAPT, 133 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 122 PORT/ADAPT, 143 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 60 are in the curated candidate inventory; 235 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 70 are in the curated candidate inventory; 225 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,10 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 26 — CryptoPulseV2 legacy browser E2E tests
+
+Ten files were added as V2-061 to V2-070. All ten are REFERENCE ONLY. They cover the former Sentiment V2 Forecast, nine-area navigation, old Forecast/Learning screens, Portfolio, Comparison, Market Pulse, CMC beginner view, CMC, Sentiment V3 and Gemini Trader Analysis. Several tests expose LIVE or RECORD modes, production-derived fixtures or legacy V1/Worker calls. Do not execute or import these tests into the new system. Preserve only high-level test scenarios such as responsive layout, unavailable states and explicit no-network behavior; implement fresh synthetic-only tests for the new app.
 
 ## Tranche 25 — CryptoPulseV2 workflows and smoke-test controls
 
