@@ -160,6 +160,7 @@ db_backup_restore:
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_ci -f "$f"; done
     - psql -X -q -v ON_ERROR_STOP=1 -d cpx_ci -f tests/fixtures/seed.sql
     - psql -X -v ON_ERROR_STOP=1 -d cpx_ci -f tests/sql/test_security.sql
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_ci -f tests/sql/test_provenance.sql
     - bash scripts/backup/local-roundtrip.sh
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
