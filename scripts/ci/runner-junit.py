@@ -24,7 +24,7 @@ def main() -> int:
             continue
         current_target = path.name
         for line in path.read_text(errors="replace").splitlines():
-            running = re.search(r"Running (?:unittests|tests) (.+?) \(target/", line)
+            running = re.search(r"Running (?:unittests\s+|tests/)(.+?) \(target/", line)
             if running:
                 current_target = running.group(1)
                 continue
