@@ -197,9 +197,11 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
 
     for symbol in assets {
         let Some(currency_id) = currency_ids.get(symbol) else {
-            store.system_event(
+            store.quality_event(
+                None,
                 "sosovalue_currency_missing",
                 &json!({"source": sosovalue::SOURCE, "asset": symbol, "run_key": writer.run_key()}),
+                writer,
             )?;
             continue;
         };
@@ -271,9 +273,11 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
         }) {
             Ok(body) => body,
             Err(IngestError::Http { status: 404 }) => {
-                store.system_event(
+                store.quality_event(
+                    None,
                     "sosovalue_token_economics_missing",
                     &json!({"source": sosovalue::SOURCE, "asset": symbol, "currency_id": currency_id}),
+                    writer,
                 )?;
                 continue;
             }
