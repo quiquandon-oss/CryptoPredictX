@@ -29,7 +29,7 @@
 | Ops tests | same, in `ops` | 56 passed (suite-level: 6 test files; rows PW-022…025 name their exact test file) |
 | Stage 7 tests | same, in `stage7-research-pipeline` | **FAIL**: collection error, `No module named 'event_detector'` |
 | Indicator tests | `npm ci --ignore-scripts` then `npx vitest run tests/technical-indicators.test.js` | 17 passed |
-| Secret-pattern scan | `git grep` for common key formats in both HEAD trees | 3 hits, all test fixtures or dummy values. **Git history not scanned** |
+| Secret-pattern scan | `git grep` in both HEAD trees; then gitleaks 8.21.2 over full history, all refs (`v2-history-secret-scan.md`) | HEAD: 3 hits, all fixtures or dummy values. History: 23 findings, 0 real credentials |
 | Licence | search for LICENSE files | none in either repository → `NONE-FOUND` on every row |
 
 ## Not yet inventoried (no omission: each area gets rows in later tranches)
@@ -50,5 +50,5 @@
 1. **Repository licence:** no licence file in either repository (`NONE-FOUND`). The owner confirmed rights to all V2 code and data (Q9, QUI-34 8d037ed7). This is an owner statement, not a legal review.
 2. **Model checkpoint licence (separate gate):** the repository licence does not cover the TimesFM 2.5 (`google/timesfm-2.5-200m-pytorch`) or Chronos checkpoints. Their licence and terms are NOT VERIFIED. This gate must close before production use (PW-012, PW-014).
 3. **Data acceptance:** the `data-exports` CSVs are not the accepted QUI-13 export (`cdded840`). They stay UNACCEPTED evidence (schema §6).
-4. **Git history:** the secret scan covered the checked-out tree only. A full-history scan is required before any snapshot import. Owner authorised it (Q11, 8d037ed7); not run yet.
+4. **Git history:** DONE 2026-12-13 (Q11): 0 real credentials in 23 findings (`v2-history-secret-scan.md`). Merge commits and non-repository stores NOT TESTED. Re-run at the import commit before any snapshot import.
 5. **Other artefact stores** (CI artefacts, release assets, evidence branches such as `ccr-9831b729-flxado`): not inventoried yet (sources.md).
