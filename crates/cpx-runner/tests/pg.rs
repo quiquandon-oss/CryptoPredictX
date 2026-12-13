@@ -55,6 +55,11 @@ impl Transport for Fake {
     }
     fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
         assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "pg-test-key")]);
+        if u.contains("/etfs/summary-history") {
+            let symbol = u.split("symbol=").nth(1).and_then(|v| v.split('&').next()).unwrap();
+            let rows = vec![json!({"date": "2027-01-01", "total_net_inflow": 123.5, "symbol": symbol})];
+            return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+        }
         let list: Vec<Value> = if u.contains("page_num=1&") {
             vec![
                 json!({"id": "n1", "title": "a"}),
@@ -214,6 +219,19 @@ fn tick_end_to_end_as_writer() {
                            and length(payload_sha256) = 64"
         ),
         2
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations
+               where source = 'sosovalue' and dataset like 'etf_%'
+                 and event_date = '2027-01-01'
+                 and payload ? 'total_net_inflow'
+                 and request->>'attribution' = 'Credit SoSoValue'
+                 and position('pg-test-key' in request::text) = 0"
+        ),
+        4,
+        "daily ETF archive covers BTC, ETH, SOL and LINK; HYPE is not in the provider enum"
     );
     assert_eq!(
         count(
