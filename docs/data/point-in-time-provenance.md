@@ -1,0 +1,35 @@
+# Point-in-time provenance contract (QUI-36 / QUI-38)
+
+## Candle provenance
+
+- `open_time` remains the canonical bar-open key.
+- `event_time` is generated as `open_time + interval_s` and represents the canonical end of the bar.
+- `source_record_id` is stable across revisions; `revision` remains separate.
+- `content_sha256` fingerprints canonical stored identity + OHLCV values. It is not a hash of the raw HTTP payload.
+- `first_seen_at` records when this revision was first stored; existing `ingested_at` remains the ingestion timestamp.
+- `source_terms_version` is nullable until the exact provider terms version is recorded. Null does not imply permission.
+- `quality_status` distinguishes accepted from review-required records. Rejected records should not be inserted into the canonical candle table.
+
+## External observations
+
+`source_observations` already contains source/dataset/record key/revision, event date, published time, first-seen time, ingested time, request description, payload and payload SHA-256. The migration adds `source_time`, `source_terms_version` and `quality_status`. A missing provider publication time remains null; ingestion time must never be substituted.
+
+For SoSoValue ETF rows, the verified provider `date` is stored as `event_date`. News publication time remains unknown until the actual provider payload field is evidenced.
+
+## Forecast provenance
+
+The immutable prediction ledger gains:
+- `input_snapshot_sha256`: exact point-in-time input snapshot fingerprint.
+- `feature_version`: version of horizon-specific feature generation.
+- `component_versions`: Chronos, TimesFM and calibration versions/checkpoints.
+- `component_health`: freshness/availability/quality of each required component.
+- `calibration_version`: version of the probability calibration layer.
+- `diagnostics`: context length, horizon steps, regime and quality/eligibility diagnostics.
+
+Existing columns already include `information_cutoff`, `regime`, `data_quality` and `model_version`.
+
+## Not yet closed
+
+This is a schema foundation only. Current Rust ingestion does not yet populate all optional source metadata; the model worker does not yet create input snapshots, feature versions or component diagnostics; and no calibrated integrated forecasts are emitted. These fields must be populated and verified by QUI-35/36/37/38 before any forecast is promoted.
+
+Do not infer `published_at`, terms version, or quality approval when the provider does not supply evidence. Point-in-time replay must use `information_cutoff` and source availability timestamps, and must reject any observation first seen after the cutoff.
