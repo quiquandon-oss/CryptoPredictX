@@ -7,9 +7,10 @@
 //! - News: at most `MAX_PAGES` pages. Four ETF series, macro rates, FOMC
 //!   probabilities and four rate histories are daily requests. The macro
 //!   calendar is fetched once, then up to 20 relevant event histories.
-//!   Normal steady-state is at most 32 calls/day; worst-case with 3 attempts
-//!   and 20 News pages is 153 calls/day (about 4,590/month), below the 10k
-//!   monthly quota. No 15-minute polling.
+//!   With five listed assets, 20 event names and two supply pages per asset,
+//!   normal usage is at most 43 calls/day. Worst-case with 3 attempts and 20
+//!   News pages is 201 calls/day (about 6,030/month), below the 10k quota.
+//!   No 15-minute polling.
 //! - A failed run is retried by the next ticks of the same day, at most 3
 //!   attempts (claim rules). No 15-minute polling.
 //!
@@ -177,14 +178,16 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
         let Some(symbol) = symbol.filter(|s| assets.contains(&s.as_str())) else {
             continue;
         };
-        let Some(currency_id) = item
-            .payload
-            .get("currency_id")
-            .and_then(serde_json::Value::as_str)
-        else {
+        let Some(currency_id) = item.payload.get("currency_id").and_then(|value| {
+            value
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| value.as_i64().map(|id| id.to_string()))
+                .or_else(|| value.as_u64().map(|id| id.to_string()))
+        }) else {
             continue;
         };
-        currency_ids.insert(symbol, currency_id.to_string());
+        currency_ids.insert(symbol, currency_id);
         match put_observation(store, writer, "currency_catalog", item, &catalog_request)? {
             Put::Inserted => report.inserted += 1,
             Put::Unchanged => report.unchanged += 1,

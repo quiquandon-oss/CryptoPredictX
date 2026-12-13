@@ -1,29 +1,61 @@
-# SoSoValue source contracts — legacy evidence and forward archive
+# SoSoValue source contracts — daily forward archive
 
-## Enabled daily datasets
+## Enabled datasets and exact contracts
 
-| Dataset | Verified legacy request | Response | Archive identity / event time | Coverage |
-|---|---|---|---|---|
-| News | `GET /openapi/v1/news?page_num=1&page_size=15&category_list=1,2,3,4,7,13` | `data.list[]` | Provider `id` where available; publication date/time not extracted yet | Global news; feature parsing remains QUI-36 |
-| ETF BTC | `GET /openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=30` | `data[]` with `date`, `total_net_inflow` | `date:YYYY-MM-DD`; event_date populated | BTC US spot ETF aggregate |
-| ETF ETH | Same path, `symbol=ETH` | `data[]` | Date-keyed | ETH US spot ETF aggregate |
-| ETF SOL | Same path, `symbol=SOL` | `data[]` | Date-keyed | SOL US spot ETF aggregate |
-| ETF LINK | Same path, `symbol=LINK` | `data[]` | Date-keyed | LINK US spot ETF aggregate |
+| Dataset | Verified request | Response envelope / key fields | Archive behaviour |
+|---|---|---|---|
+| News | `GET /openapi/v1/news?page_num=1&page_size=15&category_list=1,2,3,4,7,13` | `data.list[]`; provider `id` where present | Paginated, max 20 pages/run |
+| ETF BTC, ETH, SOL, LINK | `GET /openapi/v1/etfs/summary-history?symbol=...&country_code=US&limit=30` | `data[]`; `date`, `total_net_inflow` | One request per symbol/day; date-keyed |
+| Macro calendar | `GET /openapi/v1/macro/events` | `data[]`; `date`, `events[]` | One request/day |
+| Macro event history | `GET /openapi/v1/macro/events/{event}/history?limit=100` | `data[]`; `date`, `actual`, `forecast`, `previous` | Exact names discovered from calendar; at most 20 relevant event histories/day |
+| Macro rates | `GET /openapi/v1/macro/rates` | `data[]`; `code`, `latest_date`, `latest_value`, `unit` | One request/day |
+| Rate history | `GET /openapi/v1/macro/rates/{code}/history?limit=1000` | `data[]`; `date`, `released_at`, `actual`, `previous` | SOFR, TGCR, BGCR and ON RRP; one request each/day |
+| FOMC probabilities | `GET /openapi/v1/macro/fomc-probabilities` | `data{}`; `as_of`, `rate_ranges`, `meetings` | One snapshot/day; keyed by provider `as_of` |
+| Currency catalog | `GET /openapi/v1/currencies` | `data[]`; `currency_id`, `symbol`, `name` | One request/day; dynamically maps the five governed assets |
+| Supply history | `GET /openapi/v1/currencies/{currency_id}/supply?page=1&page_size=100` | Paginated `data.list[]`; `date`, `max_supply`, `total_supply`, `circulating_supply` | At most two 100-row pages per listed asset/day |
+| Token economics | `GET /openapi/v1/currencies/{currency_id}/token-economics` | `data{}`; `token_allocation`, `token_unlock`, `unlock_timeline` | One current snapshot per listed asset/day; changed payloads append a revision |
 
-Legacy evidence was retrieved from `quiquandon-oss/CryptoPulse` `index.html`: `fetchSosoEtfFlows()` documents the exact ETF endpoint, query, `x-soso-api-key` header and `data` array response. It aggregates daily rows by `date` and `total_net_inflow`. The legacy symbol allow-list is `BTC`, `ETH`, `SOL`, `LINK`. The same file's `srcSosoValueNews()` confirms the News request and `data.list` envelope.
+## Legacy and official documentation evidence
 
-## Explicit exclusions
+Legacy evidence was retrieved from `quiquandon-oss/CryptoPulse` `index.html`:
+- `srcSosoValueNews()` confirms the News request and `data.list` envelope.
+- `fetchSosoEtfFlows()` confirms the ETF endpoint, query, `x-soso-api-key` header and `data[]` response. The legacy supported ETF symbols are BTC, ETH, SOL and LINK.
 
-- HYPE ETF aggregate is not supported by the legacy provider enum; no HYPE value is fabricated.
-- ETF macro, ETF supply and other SoSoValue datasets are not enabled because no exact legacy request/response contract was evidenced.
-- News publication timestamp is not inferred. `published_at` remains null until the provider field is proven from a real legacy payload or a source schema.
+The macro and currency/supply contracts are based on the official SoSoValue OpenAPI reference:
+- https://docs.sosovalue.com/reference/macro
+- https://docs.sosovalue.com/reference/currency
+- https://docs.sosovalue.com/reference/currency-supply
+- https://docs.sosovalue.com/reference/token-economics
+- https://docs.sosovalue.com/reference/pagination-and-queries
 
-## Quota and scheduling
+No new live provider reachability test was performed. Currency IDs are discovered from `/currencies`; no IDs are hard-coded.
 
-The collector runs once per UTC day. Normal steady-state is one News request plus four ETF requests (five calls/day). The first News archive may require an additional empty page; worst-case with 20 News pages and three attempts per request is 72 calls/day, about 2,160 calls/month. This is below the approved Free quota of 10,000 calls/month and avoids 15-minute polling.
+## Data handling rules
 
-All requests use the key only in the `x-soso-api-key` header. The key is not stored in request metadata, URLs, payloads, logs or tests. The product must show the required attribution `Credit SoSoValue` wherever these data are used.
+- The API key is sent only in the `x-soso-api-key` header. It is not stored in URLs, request descriptions, payload metadata or logs.
+- The required product attribution is `Credit SoSoValue`.
+- Macro event names are read from the calendar and URL-encoded. Only relevant names are selected, with a hard cap of 20 per daily run.
+- Empty event-history strings are preserved as empty strings; they do not mean zero and may indicate a release that has not occurred.
+- FOMC probability values and their `rate_ranges` are preserved as returned; array positions are not reinterpreted in the collector.
+- `released_at` is preserved in the original rate-history payload. No timestamp is inferred from ingestion time.
+- ON RRP is a liquidity amount, not a policy interest rate.
+- Supply pages are limited to the two most recent pages per asset per daily run. This is a forward archive, not an unlimited historical backfill.
+- Token economics uses stable record key `current`; each changed snapshot becomes a new append-only revision.
+- HYPE ETF aggregate is not supported by the legacy ETF endpoint. HYPE supply/token-economics collection occurs only if the currency catalog returns HYPE.
+- No SoSoValue dataset is polled every 15 minutes. All enabled SoSoValue datasets run once per UTC day.
 
-## Limitations
+## Free-tier request budget
 
-The API contract is grounded in the existing legacy code; this change does not perform new live provider verification. The collector stores the received payload and date. Mapping `total_net_inflow` into features, source freshness/quality rules, and point-in-time treatment belong to QUI-36. News publication-time extraction remains outstanding.
+The approved Free plan allows 10,000 calls/month and 100 calls/minute. With five listed assets, 20 event names and two supply pages per asset:
+- Normal upper bound: 43 calls/day (about 1,290/month).
+- Worst-case retry/page bound: 201 calls/day (about 6,030/month), including three attempts per request and 20 News pages.
+- Requests run sequentially; no high-frequency polling.
+
+## Remaining work
+
+- Actual provider payload/field presence has not been re-tested live, per owner instruction. Runtime failures must be recorded per dataset and must not stop Hyperliquid ingestion.
+- If HYPE is absent from the currency catalog, the collector records a missing-asset event; other sources must cover HYPE.
+- Macro event feature extraction, units/normalization, release-time availability and freshness gates remain QUI-36 work.
+- Supply and token-economics feature mapping, unlock event-time semantics and point-in-time treatment remain QUI-36 work.
+- News publication timestamp is not inferred; it remains null until the provider field is proven.
+- Terms-version evidence remains separate from the provider's API request contract.
