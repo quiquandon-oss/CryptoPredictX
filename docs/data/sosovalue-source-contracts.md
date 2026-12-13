@@ -22,11 +22,16 @@ Legacy evidence was retrieved from `quiquandon-oss/CryptoPulse` `index.html`:
 - `fetchSosoEtfFlows()` confirms the ETF endpoint, query, `x-soso-api-key` header and `data[]` response. The legacy supported ETF symbols are BTC, ETH, SOL and LINK.
 
 The macro and currency/supply contracts are based on the official SoSoValue OpenAPI reference:
-- https://docs.sosovalue.com/reference/macro
-- https://docs.sosovalue.com/reference/currency
-- https://docs.sosovalue.com/reference/currency-supply
-- https://docs.sosovalue.com/reference/token-economics
-- https://docs.sosovalue.com/reference/pagination-and-queries
+- All endpoint catalog: https://sosovalue.com/developer/docs/reference
+- Macro product and contracts: https://sosovalue.com/developer/data/macro
+- Macro events: https://sosovalue.com/developer/docs/reference/macro-events
+- Macro event history: https://sosovalue.com/developer/docs/reference/macro-event-history
+- Macro rates: https://sosovalue.com/developer/docs/reference/macro-rates
+- Macro rate history: https://sosovalue.com/developer/docs/reference/macro-rate-history
+- FOMC probabilities: https://sosovalue.com/developer/docs/reference/macro-fomc-probabilities
+- Currency product and contracts: https://sosovalue.com/developer/data/currency
+- Currency supply: https://sosovalue.com/developer/docs/reference/currency-supply
+- Token economics: https://sosovalue.com/developer/docs/reference/currency-token-economics
 
 No new live provider reachability test was performed. Currency IDs are discovered from `/currencies`; no IDs are hard-coded.
 
