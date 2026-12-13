@@ -166,6 +166,7 @@ def main() -> int:
     for line in sys.stdin:
         if not line.strip():
             continue
+        request: Any = None
         try:
             request = json.loads(line)
             response = runtime.forecast(request)
