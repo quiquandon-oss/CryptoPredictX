@@ -11,7 +11,7 @@
 | Macro rates | `GET /openapi/v1/macro/rates` | `data[]`; `code`, `latest_date`, `latest_value`, `unit` | One request/day |
 | Rate history | `GET /openapi/v1/macro/rates/{code}/history?limit=1000` | `data[]`; `date`, `released_at`, `actual`, `previous` | SOFR, TGCR, BGCR and ON RRP; one request each/day |
 | FOMC probabilities | `GET /openapi/v1/macro/fomc-probabilities` | `data{}`; `as_of`, `rate_ranges`, `meetings` | One snapshot/day; keyed by provider `as_of` |
-| Currency catalog | `GET /openapi/v1/currencies` | `data[]`; `currency_id`, `symbol`, `name` | One request/day; dynamically maps the five governed assets |
+| Currency catalog | `GET /openapi/v1/currencies` | `data[]`; `currency_id`, `symbol`, `name` | One request/day; maps a governed asset only if the symbol matches and the name contains the expected word (bitcoin, chainlink, ethereum, solana, hyperliquid). More than one match gives `sosovalue_currency_ambiguous` and no fetch for that asset |
 | Supply history | `GET /openapi/v1/currencies/{currency_id}/supply?page=1&page_size=100` | Paginated `data.list[]`; `date`, `max_supply`, `total_supply`, `circulating_supply` | At most two 100-row pages per listed asset/day |
 | Token economics | `GET /openapi/v1/currencies/{currency_id}/token-economics` | `data{}`; `token_allocation`, `token_unlock`, `unlock_timeline` | One current snapshot per listed asset/day; changed payloads append a revision |
 
@@ -52,8 +52,11 @@ No new live provider reachability test was performed. Currency IDs are discovere
 ## Free-tier request budget
 
 The approved Free plan allows 10,000 calls/month and 100 calls/minute. With five listed assets, 20 event names and two supply pages per asset:
-- Normal upper bound: 48 calls/day (about 1,440/month).
-- Worst-case retry/page bound: 201 calls/day (about 6,030/month), including three attempts per request and 20 News pages.
+- Normal upper bound: 48 calls per run, one run per day (about 1,440/month).
+- A failed run is retried by later ticks of the same day: at most 3 runs per day, and each run repeats all datasets. Without a limit, the worst case is 3 runs x 201 calls (three attempts per request, 20 News pages) = 603 calls/day, about 18,700/month. This is above the quota.
+- Thus each run is limited to `MAX_CALLS_PER_RUN` = 100 calls, retries included (`CallBudget` in `crates/cpx-runner/src/archive.rs`). At most 300 calls/day and 9,300 per 31-day month. A compile-time check keeps this bound. When the limit is reached, the remaining datasets fail without a network call and `archive_call_limit_reached` is recorded.
+- 100 calls per run also keeps a run at or below 100 calls/minute.
+- A macro event name without history (HTTP 404) gives the quality event `sosovalue_macro_event_history_missing`. It does not fail the run, so it does not cause retries.
 - Requests run sequentially; no high-frequency polling.
 
 ## Remaining work

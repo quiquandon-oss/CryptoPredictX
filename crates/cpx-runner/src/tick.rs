@@ -8,7 +8,7 @@
 
 use crate::archive::{
     archive_currency_supply, archive_dataset, archive_macro_event_histories, ArchiveError,
-    DatasetReport,
+    CallBudget, DatasetReport, MAX_CALLS_PER_RUN,
 };
 use crate::forecast::{checked, horizon_str, Forecaster, Prediction, HORIZONS};
 use crate::ingest::{ingest_instrument, with_retry, InstrumentReport, INTERVAL_S};
@@ -91,6 +91,8 @@ pub struct ArchiveSummary {
     pub skipped_not_configured: bool,
     pub datasets: Vec<(&'static str, Result<DatasetReport, String>)>,
     pub lease_lost: bool,
+    /// SoSoValue calls sent by this run, retries included.
+    pub sosovalue_calls: u32,
 }
 
 #[derive(Debug)]
@@ -325,6 +327,9 @@ fn run_archive<S: Store, T: Transport>(
         return Ok(Some(sum));
     };
     let w = Writer::Run(&lease);
+    // All SoSoValue calls of this run share one limit (quota, see archive.rs).
+    let budget = CallBudget::new(transport, MAX_CALLS_PER_RUN);
+    let transport = &budget;
     let mut failures = 0;
     for d in sosovalue::DATASETS {
         match archive_dataset(store, transport, sleep, api_key, d, &w) {
@@ -392,6 +397,13 @@ fn run_archive<S: Store, T: Transport>(
             sum.datasets
                 .push(("currency_supply_tokenomics", Err(e.to_string())));
         }
+    }
+    sum.sosovalue_calls = budget.used();
+    if budget.exhausted() {
+        store.system_event(
+            "archive_call_limit_reached",
+            &json!({"run_key": key, "source": sosovalue::SOURCE, "limit": MAX_CALLS_PER_RUN}),
+        )?;
     }
     // A failed dataset fails the run, so a later tick of the same day
     // retries it (at most 3 attempts). Stored items are not duplicated.
@@ -844,6 +856,9 @@ mod tests {
         let a = r.archive.unwrap();
         assert_eq!(a.status, Some(RunStatus::Succeeded));
         assert_eq!(a.datasets[0].1.as_ref().unwrap().inserted, 3);
+        // news 2 pages + 4 ETF + rates + FOMC + 4 rate histories + calendar
+        // + 2 event histories + catalog + 5 x (supply + token economics).
+        assert_eq!(a.sosovalue_calls, 26);
         assert_eq!(st.observations.len(), 31);
         let r = tick(
             &mut st,

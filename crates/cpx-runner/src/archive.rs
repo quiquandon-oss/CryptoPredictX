@@ -8,11 +8,13 @@
 //!   probabilities and four rate histories are daily requests. The macro
 //!   calendar is fetched once, then up to 20 relevant event histories.
 //!   With five listed assets, 20 event names and two supply pages per asset,
-//!   normal usage is at most 48 calls/day. Worst-case with 3 attempts and 20
-//!   News pages is 201 calls/day (about 6,030/month), below the 10k quota.
-//!   No 15-minute polling.
+//!   normal usage is at most 48 calls per run.
 //! - A failed run is retried by the next ticks of the same day, at most 3
-//!   attempts (claim rules). No 15-minute polling.
+//!   runs (claim rules). Each run repeats all datasets. Without a limit, the
+//!   worst case is 3 runs x 201 calls = 603 calls/day (about 18,700/month),
+//!   above the quota. Thus each run is limited to `MAX_CALLS_PER_RUN` (100)
+//!   calls, retries included: at most 300 calls/day and 9,300 per 31-day
+//!   month. No 15-minute polling.
 //!
 //! A SoSoValue failure does not affect Hyperliquid ingestion or the
 //! forecast ledger: it fails only its own run.
@@ -28,6 +30,72 @@ use std::time::Duration;
 
 /// Pages read per dataset and day, at most.
 pub const MAX_PAGES: u32 = 20;
+
+/// SoSoValue calls allowed in one archive run, retries included. A day has at
+/// most 3 runs (claim rules): at most 300 calls/day, 9,300 per 31-day month,
+/// below the Free quota of 10,000. 100 calls per run also keeps one run at or
+/// below the limit of 100 calls per minute.
+pub const MAX_CALLS_PER_RUN: u32 = 100;
+// Compile-time check of the quota bound: 3 runs a day, 31 days, 100 per minute.
+const _: () = assert!(3 * MAX_CALLS_PER_RUN * 31 <= 10_000);
+const _: () = assert!(MAX_CALLS_PER_RUN <= 100);
+
+/// A transport that refuses calls after `limit` calls. A refused call does not
+/// reach the network. The error is `Mapping`, which is not retried.
+pub struct CallBudget<'a, T: Transport> {
+    inner: &'a T,
+    limit: u32,
+    used: std::cell::Cell<u32>,
+}
+
+impl<'a, T: Transport> CallBudget<'a, T> {
+    pub fn new(inner: &'a T, limit: u32) -> Self {
+        CallBudget {
+            inner,
+            limit,
+            used: std::cell::Cell::new(0),
+        }
+    }
+
+    /// Calls that reached the inner transport.
+    pub fn used(&self) -> u32 {
+        self.used.get()
+    }
+
+    pub fn exhausted(&self) -> bool {
+        self.used.get() >= self.limit
+    }
+
+    fn take(&self) -> Result<(), IngestError> {
+        if self.exhausted() {
+            return Err(IngestError::Mapping(format!(
+                "sosovalue: call limit of {} per run is used",
+                self.limit
+            )));
+        }
+        self.used.set(self.used.get() + 1);
+        Ok(())
+    }
+}
+
+impl<T: Transport> Transport for CallBudget<'_, T> {
+    fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<Vec<u8>, IngestError> {
+        self.take()?;
+        self.inner.post_json(url, body)
+    }
+    fn get(&self, url: &str) -> Result<Vec<u8>, IngestError> {
+        self.take()?;
+        self.inner.get(url)
+    }
+    fn get_with_headers(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<Vec<u8>, IngestError> {
+        self.take()?;
+        self.inner.get_with_headers(url, headers)
+    }
+}
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct DatasetReport {
@@ -164,7 +232,8 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
         "verified_from": "SoSoValue API Docs: GET /currencies",
     });
     let assets = ["BTC", "LINK", "ETH", "SOL", "HYPE"];
-    let mut currency_ids = std::collections::HashMap::<String, String>::new();
+    // symbol -> currency IDs whose name also matches CURRENCY_NAMES.
+    let mut candidates = std::collections::HashMap::<String, Vec<String>>::new();
     for item in &currencies {
         let symbol = item
             .payload
@@ -183,7 +252,17 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
         }) else {
             continue;
         };
-        currency_ids.insert(symbol, currency_id);
+        let name_matches = item
+            .payload
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|name| currency_name_matches(&symbol, name));
+        if name_matches {
+            let ids = candidates.entry(symbol).or_default();
+            if !ids.contains(&currency_id) {
+                ids.push(currency_id);
+            }
+        }
         match put_observation(store, writer, "currency_catalog", item, &catalog_request)? {
             Put::Inserted => report.inserted += 1,
             Put::Unchanged => report.unchanged += 1,
@@ -192,14 +271,28 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
     }
 
     for symbol in assets {
-        let Some(currency_id) = currency_ids.get(symbol) else {
-            store.quality_event(
-                None,
-                "sosovalue_currency_missing",
-                &json!({"source": sosovalue::SOURCE, "asset": symbol, "run_key": writer.run_key()}),
-                writer,
-            )?;
-            continue;
+        let currency_id = match candidates.get(symbol).map(Vec::as_slice) {
+            Some([id]) => id,
+            Some(ids) if ids.len() > 1 => {
+                // Do not guess between tokens: archive nothing for this asset.
+                store.quality_event(
+                    None,
+                    "sosovalue_currency_ambiguous",
+                    &json!({"source": sosovalue::SOURCE, "asset": symbol,
+                            "currency_ids": ids, "run_key": writer.run_key()}),
+                    writer,
+                )?;
+                continue;
+            }
+            _ => {
+                store.quality_event(
+                    None,
+                    "sosovalue_currency_missing",
+                    &json!({"source": sosovalue::SOURCE, "asset": symbol, "run_key": writer.run_key()}),
+                    writer,
+                )?;
+                continue;
+            }
         };
 
         // Historical supply is paginated: page/page_size, data.list[].
@@ -308,6 +401,24 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
     Ok(report)
 }
 
+/// Name word that a catalog row must contain (case-insensitive) to map to a
+/// governed asset. A symbol alone is not unique: other tokens use the same
+/// ticker (for example "HYPE").
+const CURRENCY_NAMES: [(&str, &str); 5] = [
+    ("BTC", "bitcoin"),
+    ("LINK", "chainlink"),
+    ("ETH", "ethereum"),
+    ("SOL", "solana"),
+    ("HYPE", "hyperliquid"),
+];
+
+fn currency_name_matches(symbol: &str, name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    CURRENCY_NAMES
+        .iter()
+        .any(|(s, word)| *s == symbol && name.contains(word))
+}
+
 /// Maximum distinct macro event histories fetched from the daily calendar.
 pub const MAX_MACRO_EVENT_HISTORIES: usize = 20;
 
@@ -407,17 +518,42 @@ pub fn archive_macro_event_histories<S: Store, T: Transport>(
         }
     }
 
+    let mut used_datasets = HashSet::new();
     for event in event_names.into_iter().take(MAX_MACRO_EVENT_HISTORIES) {
         let dataset_name = macro_event_dataset_name(&event);
+        if !used_datasets.insert(dataset_name.clone()) {
+            // Two calendar names give the same dataset name. Do not mix two
+            // series under one record key.
+            store.quality_event(
+                None,
+                "sosovalue_macro_event_name_collision",
+                &json!({"source": sosovalue::SOURCE, "event_name": event, "dataset": dataset_name}),
+                w,
+            )?;
+            continue;
+        }
         let path = format!(
             "/openapi/v1/macro/events/{}/history",
             sosovalue::encode_path_segment(&event)
         );
         let url = format!("{BASE_URL}{path}?limit=100", BASE_URL = sosovalue::BASE_URL);
-        let body = with_retry(sleep, || {
+        let body = match with_retry(sleep, || {
             transport.get_with_headers(&url, &[(sosovalue::API_KEY_HEADER, api_key)])
-        })
-        .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
+        }) {
+            Ok(body) => body,
+            Err(IngestError::Http { status: 404 }) => {
+                // A calendar name can have no history. This must not fail
+                // the run: a failed run repeats every dataset (quota).
+                store.quality_event(
+                    None,
+                    "sosovalue_macro_event_history_missing",
+                    &json!({"source": sosovalue::SOURCE, "event_name": event, "dataset": dataset_name}),
+                    w,
+                )?;
+                continue;
+            }
+            Err(e) => return Err(ArchiveError::Source(dataset_name.clone(), e)),
+        };
         let items = sosovalue::parse_dynamic_array(&body, &dataset_name, "date", Some("date"))
             .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
         report.pages += 1;
@@ -737,6 +873,140 @@ mod tests {
             .iter()
             .any(|u| u.contains("/currencies/15/token-economics")));
         assert_eq!(st.observations.len(), 15);
+    }
+
+    #[test]
+    fn call_budget_stops_calls_at_the_limit() {
+        let t = FakeEtf {
+            calls: RefCell::new(vec![]),
+        };
+        let budget = CallBudget::new(&t, 2);
+        let mut st = MemStore::default();
+        for d in [&sosovalue::ETF_BTC, &sosovalue::ETF_ETH] {
+            archive_dataset(&mut st, &budget, &mut |_| {}, "k1", d, &Writer::Manual("t")).unwrap();
+        }
+        assert!(budget.exhausted());
+        let err = archive_dataset(
+            &mut st,
+            &budget,
+            &mut |_| {},
+            "k1",
+            &sosovalue::ETF_SOL,
+            &Writer::Manual("t"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("call limit"));
+        assert_eq!(t.calls.borrow().len(), 2, "the refused call is not sent");
+        assert_eq!(budget.used(), 2);
+    }
+
+    struct FakeMacroGaps;
+
+    impl Transport for FakeMacroGaps {
+        fn post_json(&self, _u: &str, _b: &Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, u: &str, _h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            if u.ends_with("/macro/events") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
+                    "date": "2026-12-13",
+                    "events": ["PPI (MoM)", "CPI (YoY)", "CPI YoY"]
+                }]}))
+                .unwrap());
+            }
+            if u.contains("CPI%20%28YoY%29") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
+                    {"date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"}
+                ]}))
+                .unwrap());
+            }
+            Err(IngestError::Http { status: 404 })
+        }
+    }
+
+    #[test]
+    fn missing_event_history_and_name_collision_do_not_fail_the_run() {
+        let mut st = MemStore::default();
+        let report = archive_macro_event_histories(
+            &mut st,
+            &FakeMacroGaps,
+            &mut |_| {},
+            "k1",
+            &Writer::Manual("macro-gaps"),
+        )
+        .unwrap();
+        // calendar + PPI (404) + CPI (YoY); "CPI YoY" has the same dataset name.
+        assert_eq!(report.inserted, 2);
+        let kinds: Vec<&str> = st.quality.iter().map(|q| q.1.as_str()).collect();
+        assert!(kinds.contains(&"sosovalue_macro_event_history_missing"));
+        assert!(kinds.contains(&"sosovalue_macro_event_name_collision"));
+    }
+
+    struct FakeCatalog(Value, RefCell<Vec<String>>);
+
+    impl Transport for FakeCatalog {
+        fn post_json(&self, _u: &str, _b: &Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            self.1.borrow_mut().push(u.to_string());
+            if u.ends_with("/currencies") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": self.0})).unwrap());
+            }
+            FakeCurrency {
+                calls: RefCell::new(vec![]),
+            }
+            .get_with_headers(u, h)
+        }
+    }
+
+    #[test]
+    fn currency_symbol_needs_a_matching_name_and_one_candidate() {
+        // HYPE: another token with the same ticker is ignored by name.
+        // SOL: two rows named Solana -> ambiguous, nothing is fetched.
+        let catalog = json!([
+            {"currency_id": "11", "symbol": "BTC", "name": "Bitcoin"},
+            {"currency_id": "99", "symbol": "HYPE", "name": "HypeCoin"},
+            {"currency_id": "15", "symbol": "HYPE", "name": "Hyperliquid"},
+            {"currency_id": "14", "symbol": "SOL", "name": "Solana"},
+            {"currency_id": "16", "symbol": "SOL", "name": "Solana (Wormhole)"}
+        ]);
+        let mut st = MemStore::default();
+        let t = FakeCatalog(catalog, RefCell::new(vec![]));
+        archive_currency_supply(
+            &mut st,
+            &t,
+            &mut |_| {},
+            "k1",
+            &Writer::Manual("currency-names"),
+        )
+        .unwrap();
+        let datasets: HashSet<String> = st.observations.keys().map(|k| k.1.clone()).collect();
+        assert!(datasets.contains("supply_hype") && datasets.contains("supply_btc"));
+        assert!(!datasets.contains("supply_sol"));
+        let calls = t.1.borrow();
+        assert!(calls.iter().any(|u| u.contains("/currencies/15/supply")));
+        assert!(!calls.iter().any(
+            |u| ["/currencies/99/", "/currencies/14/", "/currencies/16/"]
+                .iter()
+                .any(|id| u.contains(id))
+        ));
+        let kinds: Vec<&str> = st.quality.iter().map(|q| q.1.as_str()).collect();
+        assert!(kinds.contains(&"sosovalue_currency_ambiguous"));
+        // LINK and ETH are not in this catalog.
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| **k == "sosovalue_currency_missing")
+                .count(),
+            2
+        );
     }
 
     #[test]
