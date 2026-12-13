@@ -1,0 +1,293 @@
+{
+ "schema": "c3-secret-scan-evidence/1",
+ "generated_utc": "2026-12-13T08:30:21Z",
+ "tool": {
+  "name": "gitleaks",
+  "version": "8.21.2",
+  "rules": "built-in default"
+ },
+ "value_policy": "All reports --redact. Committed finding records keep RuleID, Commit, File, StartLine, EndLine, Date, Fingerprint, Secret (always REDACTED) and Entropy; Author, Email, Message, Tags and Match are removed. No secret value in this folder.",
+ "repositories": {
+  "CryptoPulseV2": {
+   "mirror": {
+    "url": "https://github.com/quiquandon-oss/CryptoPulseV2",
+    "clone": "git clone --mirror",
+    "fetched_utc": "2026-12-13T07:50Z (approx., from session log)",
+    "refs_count": 177,
+    "refs_listing_sha256": "33da6fa19987883fd5c3f717bb72bf6270fa35b7b03dd56fe76e494fb2a96dad",
+    "commits_all_refs": 402,
+    "commit_list_sha256": "f976ffdd38788ee0e3fb4fdc2d129b94762fdc97304b9ace7a7c52839cae0775"
+   },
+   "categories": {
+    "TEXT-ADDITIONS": 308,
+    "NO-ADDED-LINES (deletions/mode only in text files)": 2,
+    "DELETION-ONLY": 1,
+    "BINARY-ONLY": 3,
+    "EMPTY (no file change)": 1,
+    "MERGE": 87
+   },
+   "excluded_commit_shas": {
+    "DELETION-ONLY": [
+     "7caaa4b303aeaec7631aace546e4f9bc1fbba9e1"
+    ],
+    "BINARY-ONLY": [
+     "880b6ba49a5741f5fa6d1b70293818e643e074fb",
+     "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+     "c6ebc16143e2db636d9af485edd4f4fc7430f334"
+    ],
+    "EMPTY (no file change)": [
+     "33856a6b921d5506584198dd31abdf9cc008acdf"
+    ]
+   },
+   "passA": {
+    "command": "gitleaks git CryptoPulseV2.git --log-opts=\"--all\" --redact --report-format json",
+    "tool_reported_commits_scanned": 310,
+    "reconstructed_scan_set": "commits with >=1 diff hunk in a file that is not deleted by that commit, from `git log -p -U0 --full-history --all` (merges show no hunk; hunks of deleted files are excluded, matching gitleaks, which skips deleted-file patches)",
+    "reconstructed_count": 310,
+    "reconstructed_equals_text_categories": true,
+    "scan_set_sha256": "eb1c529fe413a0d852d66a45d2f411292c295b1e83a61d06a25ff01f4e1a3815",
+    "findings_file": "CryptoPulseV2-passA.findings.json",
+    "findings": 1,
+    "scan_set_derivation": "scan set = `git rev-list --all` minus `git rev-list --all --merges` minus the SHAs in excluded_commit_shas (except the NO-ADDED-LINES category, which gitleaks scans: those commits have hunks in text files that stay). Verified equal to the reconstructed set. scan_set_sha256 = SHA-256 of the sorted SHAs, one per line, trailing newline."
+   },
+   "passB": {
+    "command": "git -C CryptoPulseV2.git log --all --merges --cc -p --format='commit %H' | gitleaks stdin --redact --report-format json",
+    "merges_total": 87,
+    "merges_with_resolution_diff": [
+     {
+      "commit": "091a0c51de4910c477e80b1ea39fbc083a519a99",
+      "files_with_cc_diff": 1
+     },
+     {
+      "commit": "ac96f786764bf5fb7731aa4f0a0c543f26cb23eb",
+      "files_with_cc_diff": 1
+     },
+     {
+      "commit": "ae418ad0c242db02b2925eea8eda0f274528c38b",
+      "files_with_cc_diff": 2
+     },
+     {
+      "commit": "fa8c1a3f1ad2705d44e0a4982ab29d795b25b713",
+      "files_with_cc_diff": 1
+     }
+    ],
+    "merge_list_sha256": "e8d6512c6dc052bef0953f9ec409f71f3cb726b237112237bec961d485f3bd42",
+    "findings_file": "CryptoPulseV2-passB.findings.json",
+    "findings": 0,
+    "files_with_cc_diff_total": 5,
+    "note": "r2 report text gave 5 (V2) and 12 (PW): those were counts of `diff --cc` file sections, not merges. Correct merge counts: 4 merges, 5 file sections."
+   },
+   "passC": {
+    "command": "git cat-file blob <commit>:<path> > binblobs/<commit8>_<path>; gitleaks dir binblobs --redact --report-format json",
+    "blobs": [
+     {
+      "commit": "880b6ba49a5741f5fa6d1b70293818e643e074fb",
+      "path": "docs/qui18/captures/mockup2-p2-alternative.png",
+      "blob": "c30cdc43fee7c8dea2dda426f762112bacada8a9",
+      "status": "A"
+     },
+     {
+      "commit": "880b6ba49a5741f5fa6d1b70293818e643e074fb",
+      "path": "docs/qui18/captures/mockup2-p2-tabs-1280.png",
+      "blob": "b5fa7241b457b70967265c3dc3405c5275202f21",
+      "status": "A"
+     },
+     {
+      "commit": "880b6ba49a5741f5fa6d1b70293818e643e074fb",
+      "path": "docs/qui18/captures/mockup2-p2-tabs.png",
+      "blob": "1b8d45787db49c0ce411c0704a720105c65b80ea",
+      "status": "A"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/captures/mockup1-1280.png",
+      "blob": "52d0e4d75edb3825c68199976b913eb2351e6548",
+      "status": "M"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/captures/mockup1-320.png",
+      "blob": "f9c025cfec6bb40eaa23269170a4f71d17b856ba",
+      "status": "M"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/captures/mockup1-390.png",
+      "blob": "ea9993ddebeb4aaffc5fd68c9b692b7f9be3b14f",
+      "status": "M"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/mockups/captures/comparison-1280.png",
+      "blob": "7cc7498c15fba1f15386d6dc8f920d44415507bd",
+      "status": "M"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/mockups/captures/comparison-320.png",
+      "blob": "3258b599a7332015a6d2dbfb91d9d76b4b6ead67",
+      "status": "M"
+     },
+     {
+      "commit": "f6a9af13c0f30c2059e42e68965e1e158d613a91",
+      "path": "docs/qui18/mockups/captures/comparison-390.png",
+      "blob": "e39798e786371d1ba372094d9839579e9141516a",
+      "status": "M"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-live-desktop-full.png",
+      "blob": "8e2879f7e2c175936863bc1685db3b4576392b96",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-live-desktop.png",
+      "blob": "b8f5269fafdfa3f3efec56d4e1a5d210dd0eda2f",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-live-phone.png",
+      "blob": "1d513499dfc4346629b06f43fc242411dec7440b",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-live-tablet.png",
+      "blob": "2d5e70524e6f78931d43dfd08d9b08503774b52c",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-state-disabled.png",
+      "blob": "b1a9aad8ca68b0be8e23e88ada187f7d001c2e91",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-state-outage-stale.png",
+      "blob": "044e1a36ce334fe41eb1bff2511b1894fea90d38",
+      "status": "A"
+     },
+     {
+      "commit": "c6ebc16143e2db636d9af485edd4f4fc7430f334",
+      "path": "docs/hackathon/staging/staging-state-recovered.png",
+      "blob": "100e0ccaf2e2680ebd51862304c89dd93c5bcf82",
+      "status": "A"
+     }
+    ],
+    "binary_handling": "gitleaks 8.21.2 dir mode reads PNG bytes: canary test 2026-12-13 (generated fake github-pat token appended to a PNG copy) was detected. Not covered: zlib-compressed PNG text chunks and text rendered in pixels.",
+    "visual_check": "2 of 16 by Claude (staging-live-desktop.png, staging-state-disabled.png): no secret visible; 14 NOT TESTED",
+    "findings_file": "CryptoPulseV2-passC.findings.json",
+    "findings": 0
+   },
+   "scanned_but_no_added_lines_commit_shas": [
+    "99bd75125a723ee3f76f9ffa642a092ccee8658e",
+    "063f8a846264de5421050c5c7361947c6d434e11"
+   ]
+  },
+  "PulseWorkerV2": {
+   "mirror": {
+    "url": "https://github.com/quiquandon-oss/PulseWorkerV2",
+    "clone": "git clone --mirror",
+    "fetched_utc": "2026-12-13T07:50Z (approx., from session log)",
+    "refs_count": 494,
+    "refs_listing_sha256": "ed91ff48849deb669a200f986a73c42634a12eb386259ce7e96d048d42691651",
+    "commits_all_refs": 1627,
+    "commit_list_sha256": "c7ba61c8011809484940a533ed95c6982bb918500761a6f85970b10163be2911"
+   },
+   "categories": {
+    "TEXT-ADDITIONS": 1397,
+    "DELETION-ONLY": 23,
+    "MERGE": 207
+   },
+   "excluded_commit_shas": {
+    "DELETION-ONLY": [
+     "29e355c50007cf075d091486a6dd8c566709cc23",
+     "f6d92d5ffadbbcb34c19048ed00377b8821492c7",
+     "ba498453943a139dea8f9a15e86c15aafae4a0e4",
+     "9ab645c1757f9bbadb9d69042bd38f0e168a2b43",
+     "104f4c4dd80c8389724f0d8009e574d3004c8349",
+     "5935f2fd47a71b1b5f61820258c29297a8d5197f",
+     "ccaf8223bf81c6bc38769502872f2aefba06b017",
+     "3aa5d6543ad8851a8c83333fbd84e884f133a392",
+     "acea16409c2e83193ded90228f3a2fe853fff4bc",
+     "8de907e95a81b1514b69b3f68b55bb5d3b8c2991",
+     "9a36371422fc5a6bc2d897ae4b5dd3447c1d0219",
+     "d86208e3a3a8de6fc35abf795bb575c27c5d5970",
+     "4da4d793935e10f12c99a8057b1401c1d3807a15",
+     "2f42ddeec1bca0d61b4999fc8ac43b15a15c3e32",
+     "9a366a900cf67e06bd6bb6a53b7b7c07190c563e",
+     "a44027d1364d919a17769ce41abee2234f66051e",
+     "0a0ab740518f15c803e0e3fcdf6ffa8e8f679ec1",
+     "c9010e589fc634b9ed84adc646ad70819e535e6a",
+     "f4bc5b0378d553ca2fd87a623b1aaed9bf9c1a6e",
+     "88831ef314a5214c104be80c60f5e07e5389eb10",
+     "f65c463aaa6b39644862a0641edbc44091161518",
+     "f61bc77ec6fb47e2374d2ea576cd2581df9f27fd",
+     "a44d37eae3c37b8b3a6587d6fef592ae9f57236b"
+    ]
+   },
+   "passA": {
+    "command": "gitleaks git PulseWorkerV2.git --log-opts=\"--all\" --redact --report-format json",
+    "tool_reported_commits_scanned": 1397,
+    "reconstructed_scan_set": "commits with >=1 diff hunk in a file that is not deleted by that commit, from `git log -p -U0 --full-history --all` (merges show no hunk; hunks of deleted files are excluded, matching gitleaks, which skips deleted-file patches)",
+    "reconstructed_count": 1397,
+    "reconstructed_equals_text_categories": true,
+    "scan_set_sha256": "8e8a44f44f079459d54587477bd0f5e815e8a246bd2940df88a664a80ceacbe5",
+    "findings_file": "PulseWorkerV2-passA.findings.json",
+    "findings": 22,
+    "scan_set_derivation": "scan set = `git rev-list --all` minus `git rev-list --all --merges` minus the SHAs in excluded_commit_shas (except the NO-ADDED-LINES category, which gitleaks scans: those commits have hunks in text files that stay). Verified equal to the reconstructed set. scan_set_sha256 = SHA-256 of the sorted SHAs, one per line, trailing newline."
+   },
+   "passB": {
+    "command": "git -C PulseWorkerV2.git log --all --merges --cc -p --format='commit %H' | gitleaks stdin --redact --report-format json",
+    "merges_total": 207,
+    "merges_with_resolution_diff": [
+     {
+      "commit": "0dbb269d2c91e9612284b6cb940ef65fd14a43f5",
+      "files_with_cc_diff": 1
+     },
+     {
+      "commit": "172fda53efba272af123ab96b02067e1fbf72c6d",
+      "files_with_cc_diff": 1
+     },
+     {
+      "commit": "267f1a641c039f8ad44e460a79b901ce0d196cfe",
+      "files_with_cc_diff": 1
+     },
+     {
+      "commit": "3ed24ceb5d6439ab4e5f805b18bea28de59c48dc",
+      "files_with_cc_diff": 4
+     },
+     {
+      "commit": "c5ccf1c3fd22be6f9970fb3bb17bda510a110edb",
+      "files_with_cc_diff": 3
+     },
+     {
+      "commit": "c73549c94ede5f35444ed5e98eb5d99e4a2bae8c",
+      "files_with_cc_diff": 2
+     }
+    ],
+    "merge_list_sha256": "77b0985a9b6a54108e78f3440fd8f73be7670f9efac0bb5514f6e39264fdbe30",
+    "findings_file": "PulseWorkerV2-passB.findings.json",
+    "findings": 0,
+    "files_with_cc_diff_total": 12,
+    "note": "r2 report text gave 5 (V2) and 12 (PW): those were counts of `diff --cc` file sections, not merges. Correct merge counts: 6 merges, 12 file sections."
+   }
+  }
+ },
+ "evidence_files_sha256": {
+  "CryptoPulseV2-passA.findings.json": "a413bcd1b4b6726ef914aa439d56afd73d08c41eb002c7618e1f858a49008472",
+  "CryptoPulseV2-passA.log": "24a5c1c488dcf6e047a5cfb443aab87ec605258c48c81f20c8afedfe1ec7de5d",
+  "CryptoPulseV2-passB.findings.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "CryptoPulseV2-passB.log": "68ff780fcde27426ded020e3e5bfee90d10d568cd814fdefe933300ed2b2328d",
+  "CryptoPulseV2-passC.findings.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "CryptoPulseV2-passC.log": "6bd7e6af06ee1632c5cb0d9b0afd7f873ffcc5be57b60f9078ba3e1df8fe048c",
+  "PulseWorkerV2-passA.findings.json": "6f3bc8e9c36000c2b3d0c46fb4657520840447db2707574be88ff949e8eb3300",
+  "PulseWorkerV2-passA.log": "ddf493857c73307bcdd44da1794dfbe6c40aefe0b1ee23be11e6078aa78e55be",
+  "PulseWorkerV2-passB.findings.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "PulseWorkerV2-passB.log": "f9a3042d78b33c40150c2d51212ae92b26644abdcc31bab1e12521c375e5b550"
+ },
+ "manifest_revision": "r2 (scan-set rule excludes deleted-file hunks; merge counts per commit; slim findings records)"
+}

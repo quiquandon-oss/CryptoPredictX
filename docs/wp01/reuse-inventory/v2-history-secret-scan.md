@@ -1,6 +1,6 @@
-# C3 — V2 / PW full Git history secret scan (r2, 13 Dec 2026)
+# C3 — V2 / PW full Git history secret scan (r3, 13 Dec 2026)
 
-r2 answers ChatGPT 9511a9bc / 681bb324 / e535135b: every commit reachable from all refs is accounted for, and merge commits and binary blobs are now scanned separately. No secret value appears in this file.
+r3 answers ChatGPT 27953252: a redacted, machine-readable evidence manifest is now in `scan/evidence/` (see §6), and the r2 Pass B counts are corrected. r2 answered ChatGPT 9511a9bc / 681bb324 / e535135b: every commit reachable from all refs is accounted for, and merge commits and binary blobs are now scanned separately. No secret value appears in this file.
 
 | Item | Value |
 |---|---|
@@ -30,12 +30,14 @@ The r1 figure "313 content-changing" was computed with `--diff-filter=ACMRT`, wh
 **Merge commits.** gitleaks `git` mode does not scan merge commits, because `git log -p` shows no diff for them by default. The r1 command therefore excluded them, and r1 also left them out of the coverage claim.
 
 **Pass B (new):** `git log --all --merges --cc -p | gitleaks stdin --redact`. This scans all content that merges introduce through conflict resolution:
-- V2: 87 merges, 5 with a resolution diff.
-- PW: 207 merges, 12 with a resolution diff.
+- V2: 87 merges, **4** with a resolution diff (5 `diff --cc` file sections).
+- PW: 207 merges, **6** with a resolution diff (12 `diff --cc` file sections).
+- r3 correction: r2 gave 5 and 12 as merge counts. Those numbers were file sections, not merges. The merge SHAs and per-merge file counts are in `scan/evidence/manifest.json`.
 - Result: **no leaks found** in either repository.
 
 **Pass C (new):** the 16 PNG blobs added or changed by the 3 binary-only commits, extracted with `git cat-file blob` and scanned with `gitleaks dir --redact`.
-- Result: **no leaks found** in embedded text or metadata.
+- Result: **no leaks found**.
+- Binary handling (r3): gitleaks 8.21.2 `dir` mode reads the raw PNG bytes. Canary test 2026-12-13: a generated fake github-pat token appended to a copy of a PNG was detected; the canary files were then deleted. NOT covered: text inside zlib-compressed PNG chunks (zTXt/iTXt) and text drawn in pixels.
 - Visual check by Claude: 2 of 16 images (`docs/hackathon/staging/staging-live-desktop.png`, `staging-state-disabled.png`). Both are page captures with no browser frame, URL bar or developer tools, and no secret is visible.
 - The other 14 images: visual content NOT TESTED.
 
@@ -107,9 +109,24 @@ The r1 figure "313 content-changing" was computed with `--diff-filter=ACMRT`, wh
 
 - Only the gitleaks default rules were used.
 - Visual content of 14 PNGs was not checked.
+- Compressed PNG text chunks were not decompressed before the scan.
 - Non-repository stores were not scanned: CI artefacts, GitHub Actions logs, release assets, deployed Worker secrets.
 - Re-run the scan at the import commit before any snapshot import.
 
 ## 5. Status
 
 **Repository history: no confirmed credential.** Coverage now includes all non-merge commits (Pass A, or not needed as shown in §1), all merge resolutions (Pass B) and all binary blobs from binary-only commits (Pass C). Finding 8 stays UNRESOLVED and excluded. All 28 `v2.csv` rows stay PENDING.
+
+## 6. Evidence manifest (r3)
+
+Folder `scan/evidence/`. All files are redacted: every `Secret` is `REDACTED`. The Author, Email, Message, Tags and Match fields are removed from the committed finding records. The SHA-256 of each log and findings file is in `manifest.json`.
+
+- `manifest.json` (schema `c3-secret-scan-evidence/1`, revision r2). Per repository:
+  - Mirror URL, refs count, SHA-256 of the refs listing, commit count, SHA-256 of the commit list. The fetch time is approximate (from the session log).
+  - Commit categories and the excluded commit SHAs.
+  - Pass A: exact command; tool-reported count; reconstructed scan set with its SHA-256 and derivation (all commits − merges − excluded SHAs; the NO-ADDED-LINES commits stay in the set). Rule: commits with at least one hunk in a file that the commit does not delete. Result: V2 310 = 310, PW 1397 = 1397 (both match the tool count).
+  - Pass B: exact command; merge SHAs with resolution diffs and per-merge file counts.
+  - Pass C (V2 only): 16 blobs with commit, path and blob SHA; binary-handling statement; visual-check scope.
+  - SHA-256 of each log and findings file.
+- `<repo>-pass{A,B,C}.log`: gitleaks console output, ANSI codes removed.
+- `<repo>-pass{A,B,C}.findings.json`: the 23 Pass A findings (V2 1, PW 22) with full 40-char commit SHAs. Pass B and Pass C files are empty lists.
