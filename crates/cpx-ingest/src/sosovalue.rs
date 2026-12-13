@@ -210,7 +210,12 @@ pub fn page_url(d: &Dataset, page: u32) -> String {
     for (key, value) in d.query {
         params.push(format!("{key}={value}"));
     }
-    format!("{BASE_URL}{}?{}", d.path, params.join("&"))
+    let base = format!("{BASE_URL}{}", d.path);
+    if params.is_empty() {
+        base
+    } else {
+        format!("{base}?{}", params.join("&"))
+    }
 }
 
 /// Description of a request, safe to store: no key or header values.
@@ -322,6 +327,66 @@ pub fn parse_response(body: &[u8], d: &Dataset) -> Result<Vec<Item>, IngestError
         .collect()
 }
 
+/// URL-encode one provider path segment. Event names can contain spaces and '&'.
+pub fn encode_path_segment(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Parse a dynamic SoSoValue data[] response using the documented row identity.
+pub fn parse_dynamic_array(
+    body: &[u8],
+    dataset_name: &str,
+    record_key_field: &str,
+    event_date_field: Option<&str>,
+) -> Result<Vec<Item>, IngestError> {
+    let v: Value =
+        serde_json::from_slice(body).map_err(|e| IngestError::Parse(format!("sosovalue: {e}")))?;
+    let list = v
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data is not an array")))?;
+    list.iter()
+        .map(|item| {
+            if !item.is_object() {
+                return Err(IngestError::Parse(format!(
+                    "sosovalue {dataset_name}: item is not an object"
+                )));
+            }
+            let key = item
+                .get(record_key_field)
+                .and_then(scalar_text)
+                .map(|value| format!("{record_key_field}:{value}"))
+                .unwrap_or_else(|| format!("sha256:{}", sha256_hex(item.to_string().as_bytes())));
+            let event_date = match event_date_field {
+                Some(field) => item
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|value| valid_iso_date(value))
+                    .map(str::to_string),
+                None => None,
+            };
+            if event_date_field.is_some() && event_date.is_none() {
+                return Err(IngestError::Parse(format!(
+                    "sosovalue {dataset_name}: item has no valid event date"
+                )));
+            }
+            Ok(Item {
+                record_key: key,
+                event_date,
+                payload: item.clone(),
+            })
+        })
+        .collect()
+}
+
 pub fn fetch_page<T: Transport>(
     t: &T,
     api_key: &str,
@@ -400,11 +465,11 @@ mod tests {
     fn macro_urls_and_response_shapes_match_official_contracts() {
         assert_eq!(
             page_url(&MACRO_EVENTS, 1),
-            "https://openapi.sosovalue.com/openapi/v1/macro/events?"
+            "https://openapi.sosovalue.com/openapi/v1/macro/events"
         );
         assert_eq!(
             page_url(&MACRO_RATES, 1),
-            "https://openapi.sosovalue.com/openapi/v1/macro/rates?"
+            "https://openapi.sosovalue.com/openapi/v1/macro/rates"
         );
         assert_eq!(
             page_url(&RATE_HISTORY_SOFR, 1),
@@ -429,6 +494,24 @@ mod tests {
         let items = parse_response(fomc, &FOMC_PROBABILITIES).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].record_key, "as_of:1790000000000");
+    }
+
+    #[test]
+    fn dynamic_macro_event_contract_encodes_names_and_preserves_values() {
+        assert_eq!(
+            encode_path_segment("S&P Global Services PMI"),
+            "S%26P%20Global%20Services%20PMI"
+        );
+        let body = br#"{"code":0,"data":[
+            {"date":"2026-07-14","actual":"3.5%","forecast":"3.8%","previous":"4.2%"},
+            {"date":"2026-06-14","actual":"","forecast":"3.9%","previous":"3.7%"}
+        ]}"#;
+        let items = parse_dynamic_array(body, "macro_event_cpi_yoy", "date", Some("date")).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].record_key, "date:2026-07-14");
+        assert_eq!(items[0].event_date.as_deref(), Some("2026-07-14"));
+        assert_eq!(items[0].payload["actual"], "3.5%");
+        assert_eq!(items[1].payload["actual"], "");
     }
 
     #[test]
