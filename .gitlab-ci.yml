@@ -69,7 +69,8 @@ model_inference_smoke:
   timeout: 30m
   allow_failure: true
   rules:
-    - if: '$CPX_RUN_MODEL_SMOKE == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
     - when: never
 
 # Rust: format, lint, tests, and the Wasm release build. rust-toolchain.toml pins 1.97.0.
