@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **149 curated item-level rows**: 147 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **158 curated item-level rows**: 156 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 148 rows are ACCEPTED as inventory decisions.
+- 157 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 77 PORT/ADAPT, 69 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 80 PORT/ADAPT, 75 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 147 are in the curated candidate inventory; 386 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 156 are in the curated candidate inventory; 377 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -44,6 +44,9 @@ The exact immutable source trees contain 828 tracked files:
 - Deterministic research agent loop with append-only decisions, outcome waiting and hard status cap at OBSERVATION/MONITOR. No automatic promotion.
 - Event evidence sufficiency with separate relevance, interpretation, conflict and publisher-independence checks. A publisher count alone is not proof of evidence quality.
 - Research governance: point-in-time inputs, no retrospective predictive claims, out-of-sample validation and human approval.
+- Human-confirmed research-case flow and untrusted AI-response parsing. Keep AI outputs as drafts until evidence and a human reviewer confirm them.
+- Permanent experiment IDs and explicit proposal, implementation, validation, review and promotion lifecycle.
+- Three event timestamps: event occurrence, first credible public availability and system discovery. Do not substitute one for another.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
 - QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
@@ -56,6 +59,9 @@ The exact immutable source trees contain 828 tracked files:
 ### REFERENCE ONLY
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
 - V1 learning-candidate and methodology-version schema; retain approval/versioning concepts only.
+- Legacy V1 learning API, candidate manager, methodology formula and session authentication. Do not import V1 weights, D1 writes or Worker token/cookie scheme.
+- Legacy Research Lab UI and handoff workflow, tied to V1 routes and methodology.
+- Historical V1/D1 architecture audit and Gemini planning document context except the three-timestamp distinction.
 - Replace-in-place prediction snapshots, which are serving caches rather than research truth.
 - Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
 - V1 source-dialogue validation and D1/SQLite mirror orchestration.

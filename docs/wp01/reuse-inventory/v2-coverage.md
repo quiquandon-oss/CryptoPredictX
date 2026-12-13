@@ -1,30 +1,30 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 13)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 14)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 149: 147 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 148 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 77 · REFERENCE ONLY 69 · REJECT 3 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 158: 156 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 157 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 80 · REFERENCE ONLY 75 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 147 candidate rows present; 386 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 156 candidate rows present; 377 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 149 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 158 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
-## Tranche 13 — research governance and Stage 7
+## Tranche 14 — learning workflow and human governance
 
-- Deterministic research agent loop with append-only decisions and hard status cap.
-- Event evidence sufficiency, source relevance and conflict classification.
-- Research governance principles: point-in-time inputs, no retrospective predictive claims, out-of-sample validation and human approval.
-- Legacy EXP-002 pairing and progress scripts, FNG robustness study and PEV-1 independent check retained as reference only.
-- Legacy Stage 7 event sentiment recalculation and structural checks retained as reference only, including the warning that V1 market sentiment is not a validated event-sentiment formula.
+- Human-confirmed research-case workflow and untrusted AI-response parsing.
+- Separate approval and activation states; no automatic production changes.
+- Permanent experiment registry and proposal-to-validation lifecycle.
+- Three distinct timestamps: event occurrence, first public availability and system discovery.
+- Legacy V1 methodology formula, D1 API, session security, UI and historical architecture retained as reference only.
 
 ## Open review and migration gates
 
