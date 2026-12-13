@@ -1,4 +1,4 @@
-# C3 — V2 reuse inventory: coverage (tranche 1)
+# C3 — V2 reuse inventory: coverage (tranche 1, r2)
 
 | Item | Value |
 |---|---|
@@ -6,6 +6,7 @@
 | Authority | Owner decision 32890f85 (13 Dec 2026): C3 inventory and documentation only |
 | Sources read | `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (295 files); `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c` (533 files). Both fetched by exact SHA, read-only |
 | Rows in `v2.csv` | 28 FILE rows (PW-001…PW-026, V2-001…V2-002). All `review_status` = PENDING |
+| Revision | r2: corrections from ChatGPT review a00c2e78 (full 40-char SHAs in `tests` and `provenance`, exact ops test paths, model-checkpoint licence gate, `sources.md` r4) |
 | Classification count | PORT/ADAPT 8 · REFERENCE ONLY 19 · REJECT 1 · REUSE AS-IS 0 |
 
 ## Tranche 1 scope (priority: items that feed the new architecture)
@@ -25,7 +26,7 @@
 |---|---|---|
 | EXP-004 tests | `python3 -m pytest -q` in `exp004-timesfm`, Python 3.13.18 | 30 passed, 1 skipped |
 | EXP-008 tests | same, in `exp008-chronos` | 18 passed, 1 skipped |
-| Ops tests | same, in `ops` | 56 passed |
+| Ops tests | same, in `ops` | 56 passed (suite-level: 6 test files; rows PW-022…025 name their exact test file) |
 | Stage 7 tests | same, in `stage7-research-pipeline` | **FAIL**: collection error, `No module named 'event_detector'` |
 | Indicator tests | `npm ci --ignore-scripts` then `npx vitest run tests/technical-indicators.test.js` | 17 passed |
 | Secret-pattern scan | `git grep` for common key formats in both HEAD trees | 3 hits, all test fixtures or dummy values. **Git history not scanned** |
@@ -46,7 +47,8 @@
 
 ## Blockers and open items
 
-1. **Licence:** no licence file in either repository. Owner confirmation is needed that the owner holds the rights to all V2 code and data, including AI-generated parts. This is a legal question; get real legal advice if in doubt.
-2. **Data acceptance:** the `data-exports` CSVs are not the accepted QUI-13 export (`cdded840`). They stay UNACCEPTED evidence (schema §6).
-3. **Git history:** the secret scan covered the checked-out tree only. A full-history scan is required before any snapshot import.
-4. **Other artefact stores** (CI artefacts, release assets, evidence branches such as `ccr-9831b729-flxado`): not inventoried yet (sources.md).
+1. **Repository licence:** no licence file in either repository (`NONE-FOUND`). The owner confirmed rights to all V2 code and data (Q9, QUI-34 8d037ed7). This is an owner statement, not a legal review.
+2. **Model checkpoint licence (separate gate):** the repository licence does not cover the TimesFM 2.5 (`google/timesfm-2.5-200m-pytorch`) or Chronos checkpoints. Their licence and terms are NOT VERIFIED. This gate must close before production use (PW-012, PW-014).
+3. **Data acceptance:** the `data-exports` CSVs are not the accepted QUI-13 export (`cdded840`). They stay UNACCEPTED evidence (schema §6).
+4. **Git history:** the secret scan covered the checked-out tree only. A full-history scan is required before any snapshot import. Owner authorised it (Q11, 8d037ed7); not run yet.
+5. **Other artefact stores** (CI artefacts, release assets, evidence branches such as `ccr-9831b729-flxado`): not inventoried yet (sources.md).
