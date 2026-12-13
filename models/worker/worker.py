@@ -92,6 +92,12 @@ class ModelRuntime:
 
         # Chronos-3 returns probabilistic forecasts for all five series in one batch.
         context_frame = self.pd.DataFrame(context_rows)
+        # Chronos-3's dataframe adapter views timestamps as int64 nanoseconds.
+        # Pandas timezone-aware Series export as object arrays, so normalize
+        # to naive UTC datetime64[ns] after preserving the UTC instant.
+        context_frame["timestamp"] = self.pd.to_datetime(
+            context_frame["timestamp"], utc=True
+        ).dt.tz_localize(None)
         chronos_frame = self.chronos.predict_df(
             context_frame,
             prediction_length=96,
