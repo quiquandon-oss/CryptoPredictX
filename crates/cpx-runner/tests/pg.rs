@@ -104,14 +104,16 @@ impl Transport for Fake {
             })];
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
                 "list": rows, "page": 1, "page_size": 100, "total": 1
-            }})).unwrap());
+            }}))
+            .unwrap());
         }
         if u.contains("/token-economics") {
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
                 "token_allocation": [{"holder": "Community Reserve", "percentage": 38}],
                 "token_unlock": {"unlocked": "40500000", "total_locked": "1000000"},
                 "unlock_timeline": []
-            }})).unwrap());
+            }}))
+            .unwrap());
         }
         if u.contains("/etfs/summary-history") {
             let symbol = u
