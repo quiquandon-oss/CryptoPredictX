@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod archive;
 pub mod forecast;
 pub mod ingest;
 pub mod pg;

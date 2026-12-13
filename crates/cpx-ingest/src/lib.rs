@@ -14,6 +14,7 @@
 pub mod error;
 pub mod hyperliquid;
 pub mod kraken;
+pub mod sosovalue;
 pub mod source;
 pub mod transport;
 pub mod universe;
