@@ -43,6 +43,34 @@ shellcheck:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+# Opt-in real-checkpoint smoke test. Never runs in normal CI pipelines.
+model_inference_smoke:
+  stage: validate
+  image: python:3.12-slim
+  tags:
+    - saas-linux-small-amd64
+  variables:
+    HF_HUB_DISABLE_TELEMETRY: "1"
+    HF_HUB_DISABLE_XET: "1"
+    TOKENIZERS_PARALLELISM: "false"
+    PIP_NO_CACHE_DIR: "1"
+  script:
+    - python -m pip install --upgrade pip
+    - python -m pip install -r models/worker/requirements.in
+    - python -m pip freeze | tee model-smoke-requirements.lock
+    - python -m models.worker.smoke_test
+  artifacts:
+    when: always
+    paths:
+      - model-smoke-summary.json
+      - model-smoke-requirements.lock
+    expire_in: 30 days
+  timeout: 30m
+  allow_failure: true
+  rules:
+    - if: '$CPX_RUN_MODEL_SMOKE == "true"'
+    - when: never
+
 # Rust: format, lint, tests, and the Wasm release build. rust-toolchain.toml pins 1.97.0.
 rust:
   stage: validate
