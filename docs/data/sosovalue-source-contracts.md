@@ -39,7 +39,7 @@ No new live provider reachability test was performed. Currency IDs are discovere
 
 - The API key is sent only in the `x-soso-api-key` header. It is not stored in URLs, request descriptions, payload metadata or logs.
 - The required product attribution is `Credit SoSoValue`.
-- Macro event names are read from the calendar and URL-encoded. Only relevant names are selected, with a hard cap of 20 per daily run.
+- Macro event names are read from the calendar and URL-encoded. The selector prioritizes inflation (CPI/PCE/PPI), payroll/unemployment, PMI/GDP, retail sales/jobless claims, FOMC/rates, ISM, consumer confidence/sentiment, housing, durable goods, industrial production, trade balance, personal income and Fed events. It preserves calendar order and caps requests at 20 names per daily run.
 - Empty event-history strings are preserved as empty strings; they do not mean zero and may indicate a release that has not occurred.
 - FOMC probability values and their `rate_ranges` are preserved as returned; array positions are not reinterpreted in the collector.
 - `released_at` is preserved in the original rate-history payload. No timestamp is inferred from ingestion time.
