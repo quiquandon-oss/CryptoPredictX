@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **218 curated item-level rows**: 198 PulseWorkerV2 rows and 20 CryptoPulseV2 rows.
+The inventory contains **228 curated item-level rows**: 198 PulseWorkerV2 rows and 30 CryptoPulseV2 rows.
 
-- All 218 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 228 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 119 PORT/ADAPT, 96 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 119 PORT/ADAPT, 106 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 20 are in the curated candidate inventory; 275 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 30 are in the curated candidate inventory; 265 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,10 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 22 — CryptoPulseV2 governance and historical documentation
+
+Ten historical documents were added as V2-021 to V2-030. All ten are REFERENCE ONLY. They cover the former Cloudflare/D1/Worker architecture, owner decisions, implementation roadmap, security register, backend handoff, Phase 0 readiness/closure, Phase A audit, and historical Aurora Learning and portfolio screen handoffs. Their access, production, quota, endpoint, model and design claims are time-bound or superseded. They do not establish current CryptoPredict X requirements, current production state or permission to access legacy services. Preserve only historical provenance and selected UI validation principles.
 
 ## Tranche 21 — CryptoPulseV2 architecture, data and design documentation
 
