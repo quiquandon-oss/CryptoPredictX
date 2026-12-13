@@ -1,4 +1,4 @@
-# WP01 reuse inventory — schema (PROPOSAL r3, Step 0)
+# WP01 reuse inventory — schema (AGREED r3, Step 0)
 
 r3 applies ChatGPT review 4e905ff1: `review_status` and `review_ref` are separate columns (29 columns).
 
