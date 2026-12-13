@@ -13,12 +13,12 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 ## V1 identity decision
 
-**UNRESOLVED.** Candidate A is explicitly described by CryptoPulseV3's README as an unrelated portfolio/DCA app. Candidate B is a plausible V1 backend: its worker identifies itself as the backend for the CryptoPulse app, and its provenance documentation references the `sentiment-ff75` Worker and `sentiment-history` database. This is not sufficient to close the conflict between the project records. No V1 identity is asserted in this inventory.
+**PARTIALLY RESOLVED.** Evidence strongly identifies `PulseWorker` as the original V1 backend: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, says the original PulseWorker writes to `sentiment-history` and distinguishes it from PulseWorkerV2; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository remains contradictory: V2 README links it as the working V1 app, while V3 README describes it as an unrelated portfolio/DCA tracker. The complete V1 frontend/repository mapping remains unresolved.
 
 ## Inventory limitations
 
 - This is a first evidence pass, not a complete file-by-file inventory of every repository path.
-- Git blob SHAs are recorded where known, but are not SHA-256. Rows therefore use `NOT-COMPUTABLE` until byte-level SHA-256 evidence is produced.
+- SHA-256 values are now recorded for all nine file rows. They were calculated over UTF-8 encoded file content returned by the GitHub connector; the SHA-256 implementation passed the standard `abc` test vector. A second independent byte-level recomputation remains advisable before any source snapshot import.
 - Tests were not executed. Test paths were checked against the repository test directories; execution evidence remains pending.
 - Licence files, full secret scans, historical data coverage, source terms, data checksums and runtime tests remain to be inspected.
 - No code was copied, ported, deployed or changed in any legacy repository.
@@ -27,12 +27,12 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 - V3: useful strict-validation and data-integrity patterns; current API contracts, coin set and horizon set require adaptation.
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
-- V1: PulseWorker is a candidate backend only; no implementation is accepted as V1 until provenance is reconciled. The unversioned CryptoPulse frontend is rejected as a V1 prediction source based on current evidence.
+- V1: PulseWorker is strongly evidenced as the original backend. The current unversioned CryptoPulse frontend remains unresolved because V2 and V3 README evidence conflicts.
 
 ## Delivery record
 
 - Branch: `wp01/chatgpt-reuse-g1`
-- Latest commit: `b9412cef518ad5950a84552ca7e4596a7742cf37`.
+- Branch head: use the current source head shown in Draft MR !5; this record is not a fixed commit pointer.
 - Draft MR: https://gitlab.com/crypto-group9311650/Crypto-project/-/merge_requests/5
 - State: first evidence pass; not complete and not approved for merge.
 
