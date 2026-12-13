@@ -61,6 +61,7 @@ rust:
       - .cargo-home/registry/
       - target/
   script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null
     - rustup show active-toolchain
     - cargo fmt --all -- --check
     - cargo clippy --all-targets --locked -- -D warnings
@@ -134,7 +135,7 @@ runner_db:
       - target/
     policy: pull
   script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-client >/dev/null
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-client python3 >/dev/null
     - for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
     - createdb cpx_sql
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_sql -f "$f"; done

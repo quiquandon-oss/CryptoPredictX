@@ -7,7 +7,8 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-RUNNING_RE = re.compile(r"^\s*Running (?:unittests|tests) (.+?) \(")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+RUNNING_RE = re.compile(r"^\s*Running ((?:unittests|tests)(?:\s+|/).+?) \(")
 TEST_RE = re.compile(r"^test (.+) \.\.\. (ok|FAILED|ignored)$")
 RESULT_RE = re.compile(
     r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; "
@@ -26,7 +27,7 @@ def main() -> int:
     suites: list[dict] = []
     current: dict | None = None
     for raw in source.read_text(errors="replace").splitlines():
-        line = raw.strip()
+        line = ANSI_RE.sub("", raw).strip()
         running = RUNNING_RE.match(line)
         if running:
             current = {
