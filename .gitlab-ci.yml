@@ -19,6 +19,8 @@ validate:
     - python -m unittest discover -s tests -v
     - bash -n scripts/bootstrap-host.sh
     - bash -n scripts/package-release.sh
+    # F1 storage model tests (ChatGPT review 45bb5907, item B).
+    - python -m unittest discover -s docs/wp01/feasibility -p "test_*.py" -v
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'

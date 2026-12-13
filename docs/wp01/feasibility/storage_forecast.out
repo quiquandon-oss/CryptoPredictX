@@ -1,5 +1,8 @@
-Per asset per year: raw 5.3 MB, forecasts+components+outcomes 66.2 MB, ops 13.1 MB, total 84.6 MB
-W1: 85 MB per year of live operation -> 500 MB reached after ~70.9 months (no backfill, features not stored)
-W5: 423 MB per year of live operation -> 500 MB reached after ~14.2 months (no backfill, features not stored)
-W15: 1269 MB per year of live operation -> 500 MB reached after ~4.7 months (no backfill, features not stored)
-Raw 15m backfill: 5 portfolio assets 145 MB; 15 assets (10 extra x 5 y assumed) 408 MB
+Per asset per year (live): raw 5.3 MB, forecasts+components+outcomes 66.2 MB, ops 13.1 MB, total 84.6 MB
+Assumed system reserve: 50 MB of 500 MB
+W1: backfill 49 MB; live growth 85 MB/year
+  backfill in DB : start 99 MB used -> limit after ~56.9 months
+  backfill archived outside DB: start 50 MB used -> limit after ~63.8 months
+W5: backfill 174 MB; live growth 423 MB/year
+  backfill in DB : start 224 MB used -> limit after ~7.8 months
+  backfill archived outside DB: start 50 MB used -> limit after ~12.8 months
