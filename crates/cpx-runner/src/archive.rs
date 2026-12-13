@@ -8,7 +8,7 @@
 //!   probabilities and four rate histories are daily requests. The macro
 //!   calendar is fetched once, then up to 20 relevant event histories.
 //!   With five listed assets, 20 event names and two supply pages per asset,
-//!   normal usage is at most 43 calls/day. Worst-case with 3 attempts and 20
+//!   normal usage is at most 48 calls/day. Worst-case with 3 attempts and 20
 //!   News pages is 201 calls/day (about 6,030/month), below the 10k quota.
 //!   No 15-minute polling.
 //! - A failed run is retried by the next ticks of the same day, at most 3

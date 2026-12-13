@@ -47,7 +47,7 @@ No new live provider reachability test was performed. Currency IDs are discovere
 ## Free-tier request budget
 
 The approved Free plan allows 10,000 calls/month and 100 calls/minute. With five listed assets, 20 event names and two supply pages per asset:
-- Normal upper bound: 43 calls/day (about 1,290/month).
+- Normal upper bound: 48 calls/day (about 1,440/month).
 - Worst-case retry/page bound: 201 calls/day (about 6,030/month), including three attempts per request and 20 News pages.
 - Requests run sequentially; no high-frequency polling.
 
