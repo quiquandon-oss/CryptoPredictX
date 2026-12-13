@@ -8,23 +8,36 @@ Source commits:
 
 ## Result
 
-The inventory now contains **52 item-level rows**: 50 PulseWorkerV2 rows and 2 CryptoPulseV2 rows. It includes the original 28 tranche-1 rows and 24 additional source rows for technical features, GLM, event evidence, sentiment research and evidence-quality controls.
+The inventory contains **64 curated item-level rows**: 62 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 51 rows are ACCEPTED as inventory decisions.
-- PW-026 is CHANGES-REQUESTED because its test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- All existing and new rows retain their explicit classifications and migration decisions.
-- No row is marked REUSE AS-IS. The new architecture is Rust + Supabase, not Cloudflare/D1.
+- 63 rows are ACCEPTED as inventory decisions.
+- PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
+- Classifications: 26 PORT/ADAPT, 37 REFERENCE ONLY, 1 REJECT, 0 REUSE AS-IS.
+- No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
+
+## Full source-tree manifest
+
+The exact immutable source trees contain 828 tracked files:
+- PulseWorkerV2: 533 files. 62 are in the curated candidate inventory; 471 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
+
+`v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
 ## Key reuse decisions
 
 ### PORT/ADAPT
-- Technical candle retrieval and deterministic snapshot structure. Add 15-minute input and recalibrate provisional thresholds.
+- Technical candle acquisition, snapshot interpretation and API contract. Adapt to the approved 15-minute multi-asset input contract.
 - GLM output validation, versioned contracts, bounded learning, evidence-package construction, lanes and regime logic. Replace Cloudflare Workers AI and D1 dependencies.
-- Event identity, robust baselines and deterministic event-quality logic. Keep event detection separate from prediction.
+- Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints and pre-declared feature diagnostics. Adapt to the new assets and horizons.
+- Event identity and deterministic event-quality logic. Keep event detection separate from prediction.
 - Prediction-time evidence eligibility and categorical evidence-quality checks. Port the cutoff rules to Rust.
+- Append-only candle archive and retrieval-revision provenance. Adapt 1-hour Hyperliquid BTC/ETH/LINK assumptions to the approved 15-minute data contract.
 
 ### REFERENCE ONLY
-- Cloudflare/D1 GLM runner and data adapters.
+- Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
+- Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only the bounded GLM citation/corroboration/no-flip concepts as design references.
+- Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
+- D1-backed research learning API and admin workflow. Do not copy its legacy Worker token handling or D1 writes.
 - Event evaluation and adapters whose coverage is venue-limited or whose provider inputs are unavailable.
 - V1 sentiment lexicon and research-only forecast-family score.
 - Historical event detector. Its frozen BTC thresholds and event-detection metrics are not a validated five-asset forecast model.
@@ -35,12 +48,12 @@ The inventory now contains **52 item-level rows**: 50 PulseWorkerV2 rows and 2 C
 
 ## Evidence and limits
 
-- All new source hashes are SHA-256 over UTF-8 file content retrieved at the exact recorded commit. Git blob IDs are recorded separately.
-- Static review only. ChatGPT did not run the old JavaScript or Python tests.
-- Claude's earlier local test results remain agent-reported. The inventory records test paths and known results; it does not claim independent reproduction.
-- The accepted QUI-13 export remains a separate dependency. The current CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
+- All curated source hashes are SHA-256 over UTF-8 file content retrieved at the exact recorded commit. Git blob IDs are recorded separately.
+- Static review only. ChatGPT did not run the old JavaScript or Python tests. All added test paths are recorded as not run by ChatGPT.
+- Claude's earlier local test results remain agent-reported until independently reproduced.
+- The accepted QUI-13 export remains a separate dependency. Current V2 CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
 - TimesFM 2.5 and Chronos checkpoint licence/terms remain a separate gate.
-- The full source trees contain 533 PulseWorkerV2 files and 295 CryptoPulseV2 files. This is a curated reuse-candidate inventory, not a line-by-line inventory of every tracked file. The full source snapshots remain separate archive/import items; unreviewed files are not approved for direct reuse.
+- The C3 r4 redacted history scan and ChatGPT triage are recorded in `v2-history-secret-scan.md` and `v2-security-review.md`. No confirmed project credential is identified by the documented scan. Re-run the scan at the actual import commit. External CI artefacts, Actions logs, release assets, deployed secrets, PNG embedded text and MP4 content are outside the verified scope.
 
 ## Operational boundary
 
