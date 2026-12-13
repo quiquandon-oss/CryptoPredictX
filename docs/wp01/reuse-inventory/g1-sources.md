@@ -8,12 +8,12 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 |---|---|---|
 | CryptoPulseV3 | `f9afea95bc7f07732ae7006636d9b4e0b4c25b18` | README, V3_ALIGNMENT_AUDIT.md, api/validation.js, package.json |
 | CryptoPulseV4 | `96c62a244eca9097821eee0f80e41d57b6e6bf70` | README, project-docs/ARCHITECTURE.md, project-docs/DATA_CONTRACT.md, package.json |
-| V1 candidate A: CryptoPulse | `9a5810c4f999e5922a157e1e8eab12592ef8f06e` | index.html; page title identifies a portfolio app |
-| V1 candidate B: PulseWorker | `76cdee8e5b002e606ca7ecc3edb60358f7a17d59` | worker.js, HISTORY_PROVENANCE.md, RELEASE_SENTIMENT.md, package.json |
+| V1 frontend: CryptoPulse | `9a5810c4f999e5922a157e1e8eab12592ef8f06e` | index.html; page title identifies a portfolio app |
+| V1 backend: PulseWorker | `76cdee8e5b002e606ca7ecc3edb60358f7a17d59` | worker.js, HISTORY_PROVENANCE.md, RELEASE_SENTIMENT.md, package.json |
 
 ## V1 identity decision
 
-**PARTIALLY RESOLVED.** Evidence strongly identifies `PulseWorker` as the original V1 backend: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, says the original PulseWorker writes to `sentiment-history` and distinguishes it from PulseWorkerV2; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository remains contradictory: V2 README links it as the working V1 app, while V3 README describes it as an unrelated portfolio/DCA tracker. The complete V1 frontend/repository mapping remains unresolved.
+**OWNER-CONFIRMED AT REPOSITORY LEVEL (Q7, 13 Dec 2026).** V1 consists of `CryptoPulse` (frontend) and `PulseWorker` (backend). The repository identity is resolved. No further V1 investigation is authorised. Existing historical notes identify `PulseWorker` as the original V1 backend: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, says the original PulseWorker writes to `sentiment-history` and distinguishes it from PulseWorkerV2; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository remains contradictory: V2 README links it as the working V1 app, while V3 README describes it as an unrelated portfolio/DCA tracker. The current checked-in frontend snapshot remains documented as REFERENCE ONLY; this is an inventory disposition, not an instruction to investigate or change V1.
 
 ## Inventory limitations
 
@@ -23,7 +23,7 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 - Licence files, full secret scans, historical data coverage, source terms, data checksums and runtime tests remain to be inspected.
 - No code was copied, ported, deployed or changed in any legacy repository.
 
-## Initial reuse signals
+## Claude-run test evidence (reported 13 Dec 2026)\n\nThe following test results were reported by Claude. ChatGPT has not independently reproduced these runs. Treat them as agent-reported evidence, not as ChatGPT verification:\n\n| Repository / suite | Claude-reported result | Runtime |\n|---|---:|---|\n| CryptoPulseV3 | 39/39 passed | Node.js 22.23.5 |\n| CryptoPulseV4 | 35/35 passed | Node.js 22.23.5 |\n| PulseWorker | 20/20 passed | Node.js 22.23.5 |\n\nNo V1 source or Worker was changed. No V1 investigation or remediation was performed.\n\n## Initial reuse signals
 
 - V3: useful strict-validation and data-integrity patterns; current API contracts, coin set and horizon set require adaptation.
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
