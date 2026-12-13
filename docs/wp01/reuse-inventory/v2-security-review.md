@@ -1,13 +1,13 @@
-# ChatGPT review â C3 r4 historical secret-scan triage
+# ChatGPT review — C3 r4 historical secret-scan triage
 
 **Scope:** redacted scan evidence only. No secret values were accessed or reproduced. This review does not certify external CI artefacts, deployed secrets, or data outside the scanned Git history.
 
 ## Decision
 
 - Finding 1 (CryptoPulseV2): accept the reported false-positive classification. The scanner match is the `UX_FOLD_KEY` UI storage-key name, not a credential value.
-- Findings 2â4 (PulseWorkerV2): accept the reported test-fixture classification.
+- Findings 2–4 (PulseWorkerV2): accept the reported test-fixture classification.
 - Finding 5: accept the reported false-positive classification. The match is a secret-name check in workflow logic, not an authentication value.
-- Findings 6â7: accept the reported test-fixture classification.
+- Findings 6–7: accept the reported test-fixture classification.
 - Finding 8: accept the reported third-party public URL-parameter classification. The recorded evidence says the allow-list values occur as `api_key` query parameters in public GDELT-republished social-image URLs on `bc.gmg.io`, not as a CryptoPulse credential.
 - Finding 9: accept the reported checksum false-positive classification.
 - Finding 10: accept the reported third-party public URL-parameter classification. The 126 decompressed archive matches are recorded as `auth`, `api_key` or `token` query parameters in third-party news-image URLs. They are not project credentials according to the redacted evidence.
