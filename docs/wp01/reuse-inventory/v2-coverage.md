@@ -1,14 +1,22 @@
-# C3 — V2 reuse inventory coverage (ChatGPT takeover, tranche 2)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 3)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
-| Source tree size | PulseWorkerV2: 533 files; CryptoPulseV2: 295 files |
-| Rows in `v2.csv` | 52 FILE rows: PW-001…PW-050 and V2-001…V2-002 |
-| Row status | 51 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
+| Curated reuse candidate rows | 52: 50 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 51 ACCEPTED; PW-026 CHANGES-REQUESTED |
 | Classification | PORT/ADAPT 21 · REFERENCE ONLY 30 · REJECT 1 · REUSE AS-IS 0 |
-| Review reference | QUI-34 comment `QUI-34 comment 2d2adf2d-3447-4f62-81f4-a76cc557a766` |
+| Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
+| Manifest coverage | PulseWorkerV2: 51 candidate rows present; 482 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Review reference | QUI-34 comment `2d2adf2d-3447-7f62-81f4-a76cc557a766` |
+
+## Inventory status
+
+The tree manifest now records every tracked file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance and coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
+
+The 52 rows in `v2.csv` remain the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
 ## Tranche 1 carried forward
 
@@ -21,7 +29,7 @@
 - Stage 7 research pipeline.
 - CryptoPulseV2 dashboard and README.
 
-## Tranche 2 added by ChatGPT
+## Tranche 2 carried forward
 
 - Technical candle acquisition, snapshot interpretation and API contract.
 - GLM contract, output validation, bounded learning, orchestration, package assembly, lanes, regime and read adapters.
@@ -29,15 +37,16 @@
 - Sentiment V2 evidence scoring and research-only forecast-family logic.
 - Prediction-time evidence eligibility, categorical evidence-quality controls and deterministic event detection.
 
-## Open items
+## Open review and migration gates
 
 1. **PW-026:** rerun the Stage 7 test from repository root with a correct import path. The current collection error is not an implementation test result.
 2. **Tests:** ChatGPT has not executed old repository suites. Claude's test results remain agent-reported until reproduced.
 3. **Data:** the QUI-13 accepted export is still not in the reviewed tranche. Existing V2 CSV exports are not approved 15-minute OHLCV input.
 4. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
-5. **Full source-tree inventory:** 483 PulseWorkerV2 files and 293 CryptoPulseV2 files are not individually listed in this curated reuse-candidate inventory. The source snapshots remain separate archive/import items. Unreviewed files are not approved for direct code reuse.
+5. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
 6. **External artefacts:** CI artefacts, release assets and external evidence stores remain outside this repository inventory.
+7. **Security:** the C3 r4 history scan reports historical scanner findings. Do not describe the repositories as having no secret findings. Review the redacted finding records and archive allow-list context before deciding whether any credential requires rotation. No secret values are included in this inventory.
 
 ## Status
 
-This is a completed review of the curated reuse candidates recorded in `v2.csv`, not a claim that every file in both source repositories has been individually reviewed. The remaining items above stay open. No source code was copied or deployed.
+The source-tree listing is complete for the two exact commits. The curated reuse review is not complete for all 828 files. No source code was copied or deployed.
