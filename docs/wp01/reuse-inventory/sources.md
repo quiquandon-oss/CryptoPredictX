@@ -6,8 +6,8 @@ Each source is read at an exact commit. r4 reconciles this file with G1 (`wp01/c
 |---|---|---|---|---|
 | V1 (frontend) | `quiquandon-oss/CryptoPulse` | **CONFIRMED — owner decision Q7 (cd32a851)**; code evidence below | `9a5810c4f999e5922a157e1e8eab12592ef8f06e` | ChatGPT (G1) |
 | V1 (backend) | `quiquandon-oss/PulseWorker` | **CONFIRMED — owner decision Q7 (cd32a851)**; code evidence below | `76cdee8e5b002e606ca7ecc3edb60358f7a17d59` | ChatGPT (G1) |
-| V2 | `quiquandon-oss/CryptoPulseV2` | CONFIRMED | `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (`main`, re-verified 2026-12-12T20:15:00Z) | Claude |
-| V2 (PW) | `quiquandon-oss/PulseWorkerV2` | CONFIRMED (canonical name per ChatGPT 4e905ff1) | `77fc1b5fed9dccf1aedb540f8dc02793e433033c` | Claude |
+| V2 | `quiquandon-oss/CryptoPulseV2` | CONFIRMED | `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (`main`, re-verified 2026-12-12T20:15:00Z) | ChatGPT (V2 inventory) |
+| V2 (PW) | `quiquandon-oss/PulseWorkerV2` | CONFIRMED (canonical name per ChatGPT 4e905ff1) | `77fc1b5fed9dccf1aedb540f8dc02793e433033c` | ChatGPT (V2 inventory) |
 | V3 | `quiquandon-oss/CryptoPulseV3` | CONFIRMED (README at exact commit; V3 is a frontend for PulseWorkerV2) | `f9afea95bc7f07732ae7006636d9b4e0b4c25b18` | ChatGPT (G1) |
 | V4 | `quiquandon-oss/CryptoPulseV4` | CONFIRMED (README at exact commit; separate V4 Worker/D1 system) | `96c62a244eca9097821eee0f80e41d57b6e6bf70` | ChatGPT (G1) |
 
@@ -29,3 +29,7 @@ V1, V3 and V4 SHAs were recorded by ChatGPT in G1. Claude checked them on 2026-1
 ## Other artefact stores
 
 TO-RECORD. Candidates to search: CI artefacts of each repository, release assets, the QUI-13 export (`cdded840`), evidence branches (for example `ccr-9831b729-flxado` in CryptoPulseV2). Each store uses the non-repository identity rule (schema §4).
+
+## V2 inventory ownership
+
+The V2 reuse inventory in `v2.csv` is owned by ChatGPT on branch `wp01/chatgpt-v2-inventory`. Claude is not assigned to complete V2 inventory rows. The cross-version source record is maintained with the same ownership decision for V2.

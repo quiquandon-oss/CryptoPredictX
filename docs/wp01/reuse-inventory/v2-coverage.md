@@ -1,54 +1,43 @@
-# C3 — V2 reuse inventory: coverage (tranche 1, r2)
+# C3 — V2 reuse inventory coverage (ChatGPT takeover, tranche 2)
 
 | Item | Value |
 |---|---|
-| Owner / reviewer | Claude / ChatGPT |
-| Authority | Owner decision 32890f85 (13 Dec 2026): C3 inventory and documentation only |
-| Sources read | `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` (295 files); `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c` (533 files). Both fetched by exact SHA, read-only |
-| Rows in `v2.csv` | 28 FILE rows (PW-001…PW-026, V2-001…V2-002). All `review_status` = PENDING |
-| Revision | r2: corrections from ChatGPT review a00c2e78 (full 40-char SHAs in `tests` and `provenance`, exact ops test paths, model-checkpoint licence gate, `sources.md` r4) |
-| Classification count | PORT/ADAPT 8 · REFERENCE ONLY 19 · REJECT 1 · REUSE AS-IS 0 |
+| Inventory owner | ChatGPT |
+| Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
+| Source tree size | PulseWorkerV2: 533 files; CryptoPulseV2: 295 files |
+| Rows in `v2.csv` | 52 FILE rows: PW-001…PW-050 and V2-001…V2-002 |
+| Row status | 51 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 21 · REFERENCE ONLY 30 · REJECT 1 · REUSE AS-IS 0 |
+| Review reference | QUI-34 comment `QUI-34 comment 2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
-## Tranche 1 scope (priority: items that feed the new architecture)
+## Tranche 1 carried forward
 
-- All 11 `data-exports/*.csv` datasets (row counts, SHA-256, time coverage, acceptance status).
-- Foundation-model experiments: EXP-004 TimesFM 2.5, EXP-008 Chronos-2.
-- Technical indicators and their tests.
-- Leakage audit document.
-- Core runtime (`worker.js`, `wrangler.toml`) as single reference/reject rows.
-- Ops staleness, scheduler-gap, alert-state and D1-usage checks.
-- Stage 7 pipeline (test failure recorded).
-- V2 front end and README.
+- V2 price and prediction exports; legacy model selection and outcome records.
+- TimesFM 2.5 and Chronos-2 experiment code and evaluation.
+- Technical indicators and tests.
+- Leakage audit.
+- Worker runtime and Cloudflare configuration.
+- Monitoring and scheduler health.
+- Stage 7 research pipeline.
+- CryptoPulseV2 dashboard and README.
 
-## Evidence produced in this tranche
+## Tranche 2 added by ChatGPT
 
-| Check | Command | Result |
-|---|---|---|
-| EXP-004 tests | `python3 -m pytest -q` in `exp004-timesfm`, Python 3.13.18 | 30 passed, 1 skipped |
-| EXP-008 tests | same, in `exp008-chronos` | 18 passed, 1 skipped |
-| Ops tests | same, in `ops` | 56 passed (suite-level: 6 test files; rows PW-022…025 name their exact test file) |
-| Stage 7 tests | same, in `stage7-research-pipeline` | **FAIL**: collection error, `No module named 'event_detector'` |
-| Indicator tests | `npm ci --ignore-scripts` then `npx vitest run tests/technical-indicators.test.js` | 17 passed |
-| Secret-pattern scan | `git grep` in both HEAD trees; then gitleaks 8.21.2 over full history, all refs (`v2-history-secret-scan.md`) | HEAD: 3 hits, all fixtures or dummy values. History: 23 findings, 0 real credentials |
-| Licence | search for LICENSE files | none in either repository → `NONE-FOUND` on every row |
+- Technical candle acquisition, snapshot interpretation and API contract.
+- GLM contract, output validation, bounded learning, orchestration, package assembly, lanes, regime and read adapters.
+- Event core, event evaluation, event orchestration and Deribit, OKX/Binance, FRED and SEC adapters.
+- Sentiment V2 evidence scoring and research-only forecast-family logic.
+- Prediction-time evidence eligibility, categorical evidence-quality controls and deterministic event detection.
 
-## Not yet inventoried (no omission: each area gets rows in later tranches)
+## Open items
 
-| Repository | Area | Files | Note |
-|---|---|---|---|
-| PulseWorkerV2 | `research/` | 133 | heterogeneous research code and data |
-| PulseWorkerV2 | `tests/` (except indicator test) | 114 | vitest suite; full run not done |
-| PulseWorkerV2 | `docs/`, `.ai/`, `learning/` (except leakage audit) | 112 | governance and design documents |
-| PulseWorkerV2 | `.github/` | 32 | CI/CD workflows, GitHub Actions (excluded platform) |
-| PulseWorkerV2 | `scripts/`, `artifacts/`, `events/`, `glm/`, `cmc/`, `sentiment-v2/`, `sentiment-v3/`, `dispatcher/`, `observability/`, `comparison/`, `qui11/`, `exp005`, `exp009`, `exp010` | ~100 | source adapters, audits, experiments |
-| PulseWorkerV2 | remaining `ops/`, `exp004`/`exp008` support files, `data-exports/README.md`, `STATUS.md`, `scripts/convert.js` | ~20 | |
-| CryptoPulseV2 | `docs/` | 205 | mostly `docs/qui18` (125), `docs/qui17` (33), `docs/hackathon` (30) |
-| CryptoPulseV2 | `tests/`, `reports/`, `.ai/`, `assets/`, `.github/`, others | 88 | |
+1. **PW-026:** rerun the Stage 7 test from repository root with a correct import path. The current collection error is not an implementation test result.
+2. **Tests:** ChatGPT has not executed old repository suites. Claude's test results remain agent-reported until reproduced.
+3. **Data:** the QUI-13 accepted export is still not in the reviewed tranche. Existing V2 CSV exports are not approved 15-minute OHLCV input.
+4. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
+5. **Full source-tree inventory:** 483 PulseWorkerV2 files and 293 CryptoPulseV2 files are not individually listed in this curated reuse-candidate inventory. The source snapshots remain separate archive/import items. Unreviewed files are not approved for direct code reuse.
+6. **External artefacts:** CI artefacts, release assets and external evidence stores remain outside this repository inventory.
 
-## Blockers and open items
+## Status
 
-1. **Repository licence:** no licence file in either repository (`NONE-FOUND`). The owner confirmed rights to all V2 code and data (Q9, QUI-34 8d037ed7). This is an owner statement, not a legal review.
-2. **Model checkpoint licence (separate gate):** the repository licence does not cover the TimesFM 2.5 (`google/timesfm-2.5-200m-pytorch`) or Chronos checkpoints. Their licence and terms are NOT VERIFIED. This gate must close before production use (PW-012, PW-014).
-3. **Data acceptance:** the `data-exports` CSVs are not the accepted QUI-13 export (`cdded840`). They stay UNACCEPTED evidence (schema §6).
-4. **Git history:** DONE 2026-12-13 (Q11): 0 real credentials in 23 findings (`v2-history-secret-scan.md`). Merge commits and non-repository stores NOT TESTED. Re-run at the import commit before any snapshot import.
-5. **Other artefact stores** (CI artefacts, release assets, evidence branches such as `ccr-9831b729-flxado`): not inventoried yet (sources.md).
+This is a completed review of the curated reuse candidates recorded in `v2.csv`, not a claim that every file in both source repositories has been individually reviewed. The remaining items above stay open. No source code was copied or deployed.
