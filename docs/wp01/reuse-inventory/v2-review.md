@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **248 curated item-level rows**: 198 PulseWorkerV2 rows and 50 CryptoPulseV2 rows.
+The inventory contains **258 curated item-level rows**: 198 PulseWorkerV2 rows and 60 CryptoPulseV2 rows.
 
-- All 248 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 258 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 120 PORT/ADAPT, 125 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 122 PORT/ADAPT, 133 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 50 are in the curated candidate inventory; 245 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 60 are in the curated candidate inventory; 235 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,10 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 25 — CryptoPulseV2 workflows and smoke-test controls
+
+Ten files were added as V2-051 to V2-060. The generic smoke runner and its unit tests (V2-057/058) are PORT/ADAPT for fail-closed acceptance: non-zero exit, explicit FAIL, failed summary or missing PASS evidence must fail the gate. Eight files are REFERENCE ONLY: Claude-specific permissions, GitHub Pages deploy/test workflows, old PWA manifest, API fixture interceptor (including live mode), portfolio backup smoke test and two Node fixture scripts. Do not reuse the API fixture live/record modes; they can call legacy production endpoints. New tests must use synthetic fixtures and block external network by default.
 
 ## Tranche 24 — CryptoPulseV2 legacy audit and staging documentation
 
