@@ -61,30 +61,30 @@ rust:
       - .cargo-home/registry/
       - target/
   script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null
     - rustup show active-toolchain
     - cargo fmt --all -- --check
     - cargo clippy --all-targets --locked -- -D warnings
     - cargo clippy --locked -p cpx-wasm --target wasm32-unknown-unknown -- -D warnings
-    - mkdir -p junit
-    - set -o pipefail
-    - set +e
-    - cargo test --locked -- --test-threads=1 2>&1 | tee rust-tests.log
-    - test_exit=$?
-    - set -e
-    - python3 scripts/ci/cargo-text-to-junit.py rust-tests.log junit/rust.xml
-    - if [ "$test_exit" -ne 0 ]; then exit "$test_exit"; fi
+    - cargo test --locked
+    # A release build must never include the test-only remote plaintext feature.
+    - |
+      set +e
+      cargo check --release --locked -p cpx-runner --features plaintext-test-db > /tmp/plaintext-feature-guard.log 2>&1
+      guard_status=$?
+      set -e
+      if [ "$guard_status" -eq 0 ] || ! grep -q "plaintext-test-db is test-only and cannot be enabled in release builds" /tmp/plaintext-feature-guard.log; then
+        cat /tmp/plaintext-feature-guard.log
+        echo "FAIL: release plaintext feature guard did not reject the build" >&2
+        exit 1
+      fi
+      echo "PASS: release build rejects plaintext-test-db"
     - cargo build --release --locked -p cpx-wasm --target wasm32-unknown-unknown
     - mkdir -p dist && cp target/wasm32-unknown-unknown/release/cpx_wasm.wasm dist/
     - sha256sum dist/cpx_wasm.wasm | tee dist/cpx_wasm.wasm.sha256
     - stat -c 'wasm size %s bytes' dist/cpx_wasm.wasm
   artifacts:
-    when: always
-    reports:
-      junit: junit/rust.xml
     paths:
       - dist/
-      - junit/rust.xml
     expire_in: 7 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -135,30 +135,27 @@ runner_db:
       - target/
     policy: pull
   script:
+    - set -o pipefail
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-client python3 >/dev/null
     - for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
     - createdb cpx_sql
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_sql -f "$f"; done
     - psql -X -q -v ON_ERROR_STOP=1 -d cpx_sql -f tests/fixtures/seed.sql
-    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_security.sql
-    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_runner.sql
+    - mkdir -p reports
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_security.sql 2>&1 | tee /tmp/test_security.log
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_runner.sql 2>&1 | tee /tmp/test_runner.log
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_lease_expiry.sql 2>&1 | tee /tmp/test_lease_expiry.log
     - createdb cpx_runner
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -f "$f"; done
     - psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -c "create role cpx_runner_ci login in role cpx_writer"
-    - mkdir -p junit
-    - set -o pipefail
-    - set +e
-    - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --features plaintext-test-db --test pg -- --ignored --test-threads=1 2>&1 | tee runner-db-tests.log
-    - test_exit=$?
-    - set -e
-    - python3 scripts/ci/cargo-text-to-junit.py runner-db-tests.log junit/runner-db.xml
-    - exit "$test_exit"
+    - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --features plaintext-test-db --test pg -- --ignored 2>&1 | tee /tmp/cargo-pg.log
+    - python3 scripts/ci/runner-junit.py reports/runner-junit.xml /tmp/test_security.log /tmp/test_runner.log /tmp/test_lease_expiry.log /tmp/cargo-pg.log
   artifacts:
     when: always
     reports:
-      junit: junit/runner-db.xml
+      junit: reports/runner-junit.xml
     paths:
-      - junit/runner-db.xml
+      - reports/runner-junit.xml
     expire_in: 7 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
