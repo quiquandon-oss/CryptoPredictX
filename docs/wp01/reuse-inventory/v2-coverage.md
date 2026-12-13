@@ -1,22 +1,22 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 3)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 4)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 52: 50 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 51 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 21 · REFERENCE ONLY 30 · REJECT 1 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 59: 57 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 58 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 25 · REFERENCE ONLY 33 · REJECT 1 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 50 candidate rows present; 483 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 57 candidate rows present; 476 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every tracked file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance and coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 52 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 59 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
 ## Tranche 1 carried forward
 
@@ -37,15 +37,22 @@ The 52 rows in `v2.csv` are the curated, individually reviewed candidate set. Th
 - Sentiment V2 evidence scoring and research-only forecast-family logic.
 - Prediction-time evidence eligibility, categorical evidence-quality controls and deterministic event detection.
 
+## Tranche 3 added by ChatGPT
+
+- Append-only candle archive and retrieval-revision provenance.
+- Chronological evaluation, point-in-time feature and outcome resolution, and prospective statistical checkpoints.
+- Bounded GLM citation/corroboration and no-flip design references.
+- Display-only cross-model comparison and controlled event-reaction analysis.
+
 ## Open review and migration gates
 
 1. **PW-026:** rerun the Stage 7 test from repository root with a correct import path. The current collection error is not an implementation test result.
-2. **Tests:** ChatGPT has not executed old repository suites. Claude's test results remain agent-reported until reproduced.
+2. **Tests:** ChatGPT has not executed old repository suites. All new rows are static reviews; test paths exist but were not run.
 3. **Data:** the QUI-13 accepted export is still not in the reviewed tranche. Existing V2 CSV exports are not approved 15-minute OHLCV input.
 4. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 5. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
 6. **External artefacts:** CI artefacts, release assets and external evidence stores remain outside this repository inventory.
-7. **Security:** the C3 r4 scan reports 23 Pass A findings and 126 decompressed archive findings. The scan report classifies them as test fixtures, false positives, checksums, and proposed third-party URL parameters. No confirmed project credential is identified in the report. Finding 8 and Finding 10 are triaged as third-party URL parameters based on the recorded source-host and parameter evidence; keep `research/archive/` excluded. Re-run the scan at the import commit. Scan limitations remain as stated in `v2-history-secret-scan.md`.
+7. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The r4 triage found no confirmed project credential; re-run at the actual import commit.
 
 ## Status
 
