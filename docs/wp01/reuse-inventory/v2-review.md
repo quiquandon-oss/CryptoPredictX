@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **88 curated item-level rows**: 86 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **102 curated item-level rows**: 100 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 87 rows are ACCEPTED as inventory decisions.
+- 101 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 39 PORT/ADAPT, 48 REFERENCE ONLY, 1 REJECT, 0 REUSE AS-IS.
+- Classifications: 43 PORT/ADAPT, 56 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 86 are in the curated candidate inventory; 447 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 100 are in the curated candidate inventory; 433 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -34,6 +34,7 @@ The exact immutable source trees contain 828 tracked files:
 - Bounded as-of observation joins. Validate indexes and semantics in Supabase/PostgreSQL.
 - Append-only candle archive and retrieval-revision provenance. Adapt 1-hour Hyperliquid BTC/ETH/LINK assumptions to the approved 15-minute data contract.
 - Database design: deterministic event identity, one-to-many evidence, immutable research request snapshots, selection provenance, distinct sentiment measures, evidence freshness and run accounting, GLM run/signal/adjustment lineage, and per-lane audit records. All schemas require a Rust/PostgreSQL redesign; no D1 SQL is approved for copying.
+- Workflow patterns for bounded live evidence collection, TimesFM 2.5 and Chronos-2 pinned CPU execution, duplicate-run protection, common forecast origins, and append-only candle archiving. Rebuild on GitLab and Supabase.
 
 ### REFERENCE ONLY
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
@@ -42,8 +43,9 @@ The exact immutable source trees contain 828 tracked files:
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only bounded GLM citation/corroboration/no-flip concepts as design references.
 - Event API and D1 event storage. Preserve separation of derived events from forecasts and idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
-- k-NN shadow, GLM outcome and regime tables specific to legacy assets, horizons and prediction IDs.
 - D1-backed research learning API and admin workflow. Do not copy its legacy Worker token handling or D1 writes.
+- GitHub Actions CI, canary audit, Stage 7 workflow, frozen BTC experiment, legacy freshness/staleness monitors, risk-regime schedule and read-only production-chain audit. Use only control patterns; replace GitHub, Worker, D1 and issue integrations.
+- k-NN shadow, GLM outcome and regime tables specific to legacy assets, horizons and prediction IDs.
 - Legacy RSS event collector and event adapters; review source policy and V1 overlap before any new connector.
 - Legacy V2 prediction data and selection logs. In particular, selection decisions are rolling state, not per-prediction labels.
 - CMC credit and Sentiment V3 persistence; paid provider integration conflicts with the free architecture.
@@ -51,11 +53,12 @@ The exact immutable source trees contain 828 tracked files:
 
 ### REJECT
 - Cloudflare-only `wrangler.toml` as a new runtime configuration.
+- Cloudflare Worker production deployment and Cloudflare D1 production migration workflows.
 
 ## Evidence and limits
 
 - All curated source hashes are SHA-256 over UTF-8 file content retrieved at the exact recorded commit. Git blob IDs are recorded separately.
-- Static review only. ChatGPT did not run old JavaScript or Python tests. SQL migrations were not applied or executed.
+- Static review only. ChatGPT did not run old JavaScript or Python tests. SQL migrations were not applied or executed; workflows were not dispatched.
 - Claude's earlier local test results remain agent-reported until independently reproduced.
 - The accepted QUI-13 export remains a separate dependency. Current V2 CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
 - TimesFM 2.5 and Chronos checkpoint licence/terms remain a separate gate.
@@ -63,4 +66,4 @@ The exact immutable source trees contain 828 tracked files:
 
 ## Operational boundary
 
-No source code was copied into the new project. No legacy repository, Cloudflare account, D1 database, production secret, or production service was changed or accessed. No infrastructure, deployment, migration execution, or merge is authorised by this review.
+No source code was copied into the new project. No legacy repository, Cloudflare account, D1 database, production secret, or production service was changed or accessed. No infrastructure, deployment, migration execution, workflow dispatch, or merge is authorised by this review.
