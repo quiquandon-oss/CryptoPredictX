@@ -23,7 +23,7 @@ use cpx_ingest::sosovalue::{self, Dataset};
 use cpx_ingest::transport::Transport;
 use cpx_ingest::IngestError;
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// Pages read per dataset and day, at most.
@@ -373,12 +373,13 @@ pub fn archive_macro_event_histories<S: Store, T: Transport>(
 
     let calendar_request = sosovalue::request_description(calendar, 1);
     let mut report = DatasetReport { pages: 1, ..Default::default() };
-    let mut event_names = BTreeSet::new();
+    let mut event_names = Vec::new();
+    let mut seen_event_names = HashSet::new();
     for item in &calendar_items {
         if let Some(events) = item.payload.get("events").and_then(serde_json::Value::as_array) {
             for event in events.iter().filter_map(serde_json::Value::as_str) {
-                if relevant_macro_event(event) {
-                    event_names.insert(event.to_string());
+                if relevant_macro_event(event) && seen_event_names.insert(event.to_string()) {
+                    event_names.push(event.to_string());
                 }
             }
         }
