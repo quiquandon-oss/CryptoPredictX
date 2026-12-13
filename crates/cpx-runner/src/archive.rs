@@ -106,6 +106,200 @@ pub fn archive_dataset<S: Store, T: Transport>(
     Ok(rep)
 }
 
+/// At most two 100-row pages per asset are archived per daily run. This seeds
+/// recent history while keeping the Free monthly request budget bounded.
+pub const MAX_SUPPLY_PAGES: u32 = 2;
+pub const SUPPLY_PAGE_SIZE: u32 = 100;
+
+fn put_observation<S: Store>(
+    store: &mut S,
+    writer: &Writer,
+    dataset: &str,
+    item: &sosovalue::Item,
+    request: &serde_json::Value,
+) -> Result<Put, StoreError> {
+    let observation = Observation {
+        source: sosovalue::SOURCE,
+        dataset,
+        record_key: &item.record_key,
+        event_date: item.event_date.as_deref(),
+        published_at: None,
+        request,
+        payload: &item.payload,
+    };
+    store.put_observation(writer, &observation)
+}
+
+/// Archive the listed currency IDs, recent supply history and token economics
+/// for the governed five-asset universe. IDs are discovered from /currencies;
+/// no provider IDs are hard-coded.
+pub fn archive_currency_supply<S: Store, T: Transport>(
+    store: &mut S,
+    transport: &T,
+    sleep: &mut dyn FnMut(Duration),
+    api_key: &str,
+    writer: &Writer,
+) -> Result<DatasetReport, ArchiveError> {
+    let mut report = DatasetReport { pages: 1, ..Default::default() };
+    let catalog_path = "/openapi/v1/currencies";
+    let catalog_url = format!("{}{}", sosovalue::BASE_URL, catalog_path);
+    let catalog_body = with_retry(sleep, || {
+        transport.get_with_headers(
+            &catalog_url,
+            &[(sosovalue::API_KEY_HEADER, api_key)],
+        )
+    })
+    .map_err(|e| ArchiveError::Source("currency_catalog".into(), e))?;
+    let currencies = sosovalue::parse_dynamic_array(
+        &catalog_body,
+        "currency_catalog",
+        "currency_id",
+        None,
+    )
+    .map_err(|e| ArchiveError::Source("currency_catalog".into(), e))?;
+
+    let catalog_request = json!({
+        "method": "GET",
+        "base_url": sosovalue::BASE_URL,
+        "path": catalog_path,
+        "query": {},
+        "attribution": sosovalue::ATTRIBUTION,
+        "verified_from": "SoSoValue API Docs: GET /currencies",
+    });
+    let assets = ["BTC", "LINK", "ETH", "SOL", "HYPE"];
+    let mut currency_ids = std::collections::HashMap::<String, String>::new();
+    for item in &currencies {
+        let symbol = item
+            .payload
+            .get("symbol")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_ascii_uppercase);
+        let Some(symbol) = symbol.filter(|s| assets.contains(&s.as_str())) else {
+            continue;
+        };
+        let Some(currency_id) = item
+            .payload
+            .get("currency_id")
+            .and_then(serde_json::Value::as_str)
+        else {
+            continue;
+        };
+        currency_ids.insert(symbol, currency_id.to_string());
+        match put_observation(store, writer, "currency_catalog", item, &catalog_request)? {
+            Put::Inserted => report.inserted += 1,
+            Put::Unchanged => report.unchanged += 1,
+            Put::Revised => report.revised += 1,
+        }
+    }
+
+    for symbol in assets {
+        let Some(currency_id) = currency_ids.get(symbol) else {
+            store.system_event(
+                "sosovalue_currency_missing",
+                &json!({"source": sosovalue::SOURCE, "asset": symbol, "run_key": writer.run_key()}),
+            )?;
+            continue;
+        };
+
+        // Historical supply is paginated: page/page_size, data.list[].
+        let supply_dataset = format!("supply_{}", symbol.to_ascii_lowercase());
+        for page in 1..=MAX_SUPPLY_PAGES {
+            let path = format!("/openapi/v1/currencies/{currency_id}/supply");
+            let url = format!(
+                "{}{}?page={page}&page_size={SUPPLY_PAGE_SIZE}",
+                sosovalue::BASE_URL,
+                path
+            );
+            let body = with_retry(sleep, || {
+                transport.get_with_headers(
+                    &url,
+                    &[(sosovalue::API_KEY_HEADER, api_key)],
+                )
+            })
+            .map_err(|e| ArchiveError::Source(supply_dataset.clone(), e))?;
+            let items = sosovalue::parse_dynamic_list(
+                &body,
+                &supply_dataset,
+                "date",
+                Some("date"),
+            )
+            .map_err(|e| ArchiveError::Source(supply_dataset.clone(), e))?;
+            report.pages += 1;
+            let request = json!({
+                "method": "GET",
+                "base_url": sosovalue::BASE_URL,
+                "path": path,
+                "query": {"page": page, "page_size": SUPPLY_PAGE_SIZE},
+                "currency_id": currency_id,
+                "symbol": symbol,
+                "attribution": sosovalue::ATTRIBUTION,
+                "verified_from": "SoSoValue API Docs: GET /currencies/{currency_id}/supply",
+            });
+            let row_count = items.len();
+            let mut new_items = 0;
+            for item in &items {
+                match put_observation(store, writer, &supply_dataset, item, &request)? {
+                    Put::Inserted => {
+                        report.inserted += 1;
+                        new_items += 1;
+                    }
+                    Put::Unchanged => report.unchanged += 1,
+                    Put::Revised => {
+                        report.revised += 1;
+                        new_items += 1;
+                    }
+                }
+            }
+            if row_count < SUPPLY_PAGE_SIZE as usize || new_items == 0 {
+                break;
+            }
+        }
+
+        // Token economics is a current object snapshot; stable key "current"
+        // makes changed allocations/unlocks append a new observation revision.
+        let token_dataset = format!("token_economics_{}", symbol.to_ascii_lowercase());
+        let token_path = format!("/openapi/v1/currencies/{currency_id}/token-economics");
+        let token_url = format!("{}{}", sosovalue::BASE_URL, token_path);
+        let token_body = match with_retry(sleep, || {
+            transport.get_with_headers(
+                &token_url,
+                &[(sosovalue::API_KEY_HEADER, api_key)],
+            )
+        }) {
+            Ok(body) => body,
+            Err(IngestError::Http { status: 404 }) => {
+                store.system_event(
+                    "sosovalue_token_economics_missing",
+                    &json!({"source": sosovalue::SOURCE, "asset": symbol, "currency_id": currency_id}),
+                )?;
+                continue;
+            }
+            Err(e) => return Err(ArchiveError::Source(token_dataset, e)),
+        };
+        let items = sosovalue::parse_dynamic_object(&token_body, &token_dataset, "current")
+            .map_err(|e| ArchiveError::Source(token_dataset.clone(), e))?;
+        report.pages += 1;
+        let request = json!({
+            "method": "GET",
+            "base_url": sosovalue::BASE_URL,
+            "path": token_path,
+            "query": {},
+            "currency_id": currency_id,
+            "symbol": symbol,
+            "attribution": sosovalue::ATTRIBUTION,
+            "verified_from": "SoSoValue API Docs: GET /currencies/{currency_id}/token-economics",
+        });
+        for item in &items {
+            match put_observation(store, writer, &token_dataset, item, &request)? {
+                Put::Inserted => report.inserted += 1,
+                Put::Unchanged => report.unchanged += 1,
+                Put::Revised => report.revised += 1,
+            }
+        }
+    }
+    Ok(report)
+}
+
 /// Maximum distinct macro event histories fetched from the daily calendar.
 pub const MAX_MACRO_EVENT_HISTORIES: usize = 20;
 
