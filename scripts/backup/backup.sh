@@ -41,7 +41,7 @@ snapshot_out="${SNAPSHOT_SESSION[0]}"
 
 cleanup_snapshot() {
   if [[ -n "${snapshot_in:-}" ]]; then
-    printf 'ROLLBACK;\n\\q\n' >&"$snapshot_in" 2>/dev/null || true
+    printf 'ROLLBACK;\n\\q\n' 1>&"$snapshot_in" 2>/dev/null || true
     exec {snapshot_in}>&- 2>/dev/null || true
   fi
   if [[ -n "${snapshot_out:-}" ]]; then
