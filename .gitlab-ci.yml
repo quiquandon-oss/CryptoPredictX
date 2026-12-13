@@ -93,6 +93,51 @@ wasm_smoke:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+# Runner (QUI-43): SQL tests for claim/lease and candle revisions, then the
+# end-to-end tick test as a role that is only a member of cpx_writer. The
+# network is not used: the test serves recorded Hyperliquid metadata.
+# Trust auth is for this throw-away service only. This job is validation,
+# not a scheduler.
+runner_db:
+  stage: validate
+  image: rust:1-slim-bookworm
+  tags:
+    - saas-linux-small-amd64
+  services:
+    - name: postgres:16-alpine
+      alias: pg
+  variables:
+    POSTGRES_HOST_AUTH_METHOD: trust
+    PGHOST: pg
+    PGPORT: "5432"
+    PGUSER: postgres
+    CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
+    CARGO_INCREMENTAL: "0"
+  cache:
+    key:
+      files:
+        - Cargo.lock
+        - rust-toolchain.toml
+    paths:
+      - .cargo-home/registry/
+      - target/
+    policy: pull
+  script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-client >/dev/null
+    - for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
+    - createdb cpx_sql
+    - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_sql -f "$f"; done
+    - psql -X -q -v ON_ERROR_STOP=1 -d cpx_sql -f tests/fixtures/seed.sql
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_security.sql
+    - psql -X -v ON_ERROR_STOP=1 -d cpx_sql -f tests/sql/test_runner.sql
+    - createdb cpx_runner
+    - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -f "$f"; done
+    - psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -c "create role cpx_runner_ci login in role cpx_writer"
+    - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --test pg -- --ignored
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
 # Migrations, security tests and the encrypted backup/restore round trip on a
 # disposable PostgreSQL service. Trust auth is for this throw-away service only.
 db_backup_restore:
