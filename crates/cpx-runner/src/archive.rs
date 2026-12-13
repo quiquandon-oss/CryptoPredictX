@@ -628,6 +628,66 @@ mod tests {
         assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_s_p_global_services_pmi"));
     }
 
+    struct FakeCurrency {
+        calls: RefCell<Vec<String>>,
+    }
+
+    impl Transport for FakeCurrency {
+        fn post_json(&self, _u: &str, _b: &Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "k1")]);
+            self.calls.borrow_mut().push(u.to_string());
+            if u.ends_with("/currencies") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
+                    {"currency_id": "11", "symbol": "BTC", "name": "Bitcoin"},
+                    {"currency_id": "12", "symbol": "LINK", "name": "Chainlink"},
+                    {"currency_id": "13", "symbol": "ETH", "name": "Ethereum"},
+                    {"currency_id": "14", "symbol": "SOL", "name": "Solana"},
+                    {"currency_id": "15", "symbol": "HYPE", "name": "Hyperliquid"}
+                ]})).unwrap());
+            }
+            if u.contains("/supply?page=1&page_size=100") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
+                    "list": [{"date": "2026-12-12", "max_supply": "1000",
+                              "total_supply": "900", "circulating_supply": 800}],
+                    "page": 1, "page_size": 100, "total": 1
+                }})).unwrap());
+            }
+            if u.contains("/token-economics") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
+                    "token_allocation": [{"holder": "Community Reserve", "percentage": 38}],
+                    "token_unlock": {"unlocked": "40500000", "total_locked": "1000000"},
+                    "unlock_timeline": []
+                }})).unwrap());
+            }
+            Err(IngestError::Http { status: 404 })
+        }
+    }
+
+    #[test]
+    fn currency_catalog_drives_supply_and_token_economics_requests() {
+        let mut st = MemStore::default();
+        let t = FakeCurrency { calls: RefCell::new(vec![]) };
+        let report = archive_currency_supply(
+            &mut st,
+            &t,
+            &mut |_| {},
+            "k1",
+            &Writer::Manual("currency-test"),
+        ).unwrap();
+        assert_eq!(report.pages, 11);
+        assert_eq!(report.inserted, 15);
+        assert_eq!(t.calls.borrow().len(), 11);
+        assert!(t.calls.borrow().iter().any(|u| u.contains("/currencies/11/supply")));
+        assert!(t.calls.borrow().iter().any(|u| u.contains("/currencies/15/token-economics")));
+        assert_eq!(st.observations.len(), 15);
+    }
+
     #[test]
     fn a_taken_over_run_cannot_archive() {
         let mut st = MemStore::default();
