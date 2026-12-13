@@ -9,7 +9,7 @@ Each source is read at an exact commit. SHAs marked `TO-RECORD` are filled by th
 | V3 | `quiquandon-oss/CryptoPulseV3` | CONFIRMED (README at exact commit; V3 is a frontend for PulseWorkerV2) | `f9afea95bc7f07732ae7006636d9b4e0b4c25b18` | ChatGPT |
 | V4 | `quiquandon-oss/CryptoPulseV4` | CONFIRMED (README at exact commit; separate V4 Worker/D1 system) | `96c62a244eca9097821eee0f80e41d57b6e6bf70` | ChatGPT |
 | V1 candidate A | `quiquandon-oss/CryptoPulse` | **UNRESOLVED — DOCUMENTATION CONFLICT; V3 README says unrelated portfolio/DCA app (lines 27–28)** | `9a5810c4f999e5922a157e1e8eab12592ef8f06e` | ChatGPT (identity reconciliation) |
-| V1 candidate B | `quiquandon-oss/PulseWorker` | **UNRESOLVED — plausible legacy backend; provenance not enough to settle identity** | `76cdee8e5b002e606ca7ecc3edb60358f7a17d59` | ChatGPT (identity reconciliation) |
+| V1 backend candidate B | `quiquandon-oss/PulseWorker` | **STRONGLY EVIDENCED AS ORIGINAL V1 BACKEND; frontend/repository mapping remains unresolved** | `76cdee8e5b002e606ca7ecc3edb60358f7a17d59` | ChatGPT (identity reconciliation) |
 
 ## V1 identity conflict — evidence
 
@@ -22,7 +22,7 @@ Each source is read at an exact commit. SHAs marked `TO-RECORD` are filled by th
 **Statement 2 — CryptoPulseV3 `README.md`** (reported by ChatGPT 00b896ad): the unversioned `CryptoPulse` repository is a different, unrelated portfolio/DCA app.
 **Evidence status: RECORDED.** `quiquandon-oss/CryptoPulseV3/README.md` at commit `f9afea95bc7f07732ae7006636d9b4e0b4c25b18`, lines 27–28, states that `quiquandon-oss/CryptoPulse` is a different, unrelated portfolio/DCA tracker against a different Worker. This supports rejecting candidate A as the V1 prediction frontend, but does not identify candidate B conclusively.
 
-**Rule:** neither candidate is classified as V1 until the conflict is reconciled with project records or Git history. Rows for these repositories use `source_version` = `V1-CANDIDATE`. If the conflict stays unresolved, it remains an explicit blocker in F1; both candidates are still inspected and listed.
+**Assessment:** the evidence strongly identifies `PulseWorker` as the original V1 backend: V2's README says the original PulseWorker writes to `sentiment-history` and that PulseWorkerV2 is isolated from the original `sentiment-ff75` Worker; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository is still contradictory: V2 README calls it the working V1 app, while V3 README calls it an unrelated portfolio/DCA tracker. Therefore, the backend identity is strongly evidenced, but the complete V1 frontend/repository map remains unresolved. Keep the two source rows labelled `V1-CANDIDATE` until this repository-level conflict is reconciled.
 
 ## Other artefact stores
 

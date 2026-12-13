@@ -32,6 +32,13 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 ## Delivery record
 
 - Branch: `wp01/chatgpt-reuse-g1`
-- Latest commit: pending verification after evidence correction commit.
+- Latest commit: `c2d1da56a8f458a66859be8dc89009339fa6db81`.
 - Draft MR: https://gitlab.com/crypto-group9311650/Crypto-project/-/merge_requests/5
 - State: first evidence pass; not complete and not approved for merge.
+
+## Verification correction
+
+- SHA-256 values were computed over UTF-8 encoded file content returned by the GitHub connector. The SHA-256 implementation was checked against the standard `abc` test vector.
+- Git blob IDs are recorded separately and are not represented as SHA-256.
+- Test file paths were checked against the exact repository tree. Test suites were not executed as part of this G1 pass.
+- V1 backend evidence is stronger than the initial note: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, identifies the original PulseWorker as the writer to `sentiment-history` and distinguishes it from PulseWorkerV2. The current unversioned CryptoPulse frontend identity remains contradictory.
