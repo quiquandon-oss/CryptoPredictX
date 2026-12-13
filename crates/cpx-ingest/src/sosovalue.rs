@@ -53,10 +53,14 @@ pub const NEWS: Dataset = Dataset {
     verified_from: "CryptoPulse V1 index.html, srcSosoValueNews",
 };
 
-const ETF_QUERY_BTC: &[(&str, &str)] = &[("symbol", "BTC"), ("country_code", "US"), ("limit", "30")];
-const ETF_QUERY_ETH: &[(&str, &str)] = &[("symbol", "ETH"), ("country_code", "US"), ("limit", "30")];
-const ETF_QUERY_SOL: &[(&str, &str)] = &[("symbol", "SOL"), ("country_code", "US"), ("limit", "30")];
-const ETF_QUERY_LINK: &[(&str, &str)] = &[("symbol", "LINK"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_BTC: &[(&str, &str)] =
+    &[("symbol", "BTC"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_ETH: &[(&str, &str)] =
+    &[("symbol", "ETH"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_SOL: &[(&str, &str)] =
+    &[("symbol", "SOL"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_LINK: &[(&str, &str)] =
+    &[("symbol", "LINK"), ("country_code", "US"), ("limit", "30")];
 
 pub const ETF_BTC: Dataset = Dataset {
     name: "etf_btc",
@@ -142,7 +146,10 @@ pub fn request_description(d: &Dataset, page: u32) -> Value {
 }
 
 fn sha256_hex(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
 }
 
 fn scalar_text(value: &Value) -> Option<String> {
@@ -158,7 +165,9 @@ fn valid_iso_date(value: &str) -> bool {
     b.len() == 10
         && b[4] == b'-'
         && b[7] == b'-'
-        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
 /// Parse one response using the response envelope proven for this dataset.
@@ -241,9 +250,33 @@ mod tests {
             page_url(&ETF_BTC, 1),
             "https://openapi.sosovalue.com/openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=30"
         );
-        assert_eq!(page_url(&ETF_ETH, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("ETH"));
-        assert_eq!(page_url(&ETF_SOL, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("SOL"));
-        assert_eq!(page_url(&ETF_LINK, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("LINK"));
+        assert_eq!(
+            page_url(&ETF_ETH, 1)
+                .split("symbol=")
+                .nth(1)
+                .unwrap()
+                .split('&')
+                .next(),
+            Some("ETH")
+        );
+        assert_eq!(
+            page_url(&ETF_SOL, 1)
+                .split("symbol=")
+                .nth(1)
+                .unwrap()
+                .split('&')
+                .next(),
+            Some("SOL")
+        );
+        assert_eq!(
+            page_url(&ETF_LINK, 1)
+                .split("symbol=")
+                .nth(1)
+                .unwrap()
+                .split('&')
+                .next(),
+            Some("LINK")
+        );
         assert!(ETF_BTC.page_parameter.is_none());
     }
 
@@ -289,8 +322,15 @@ mod tests {
         assert!(parse_response(br#"{"data":{"list":{}}}"#, &NEWS).is_err());
         assert!(parse_response(br#"{"data":{"list":[1]}}"#, &NEWS).is_err());
         assert!(parse_response(b"not json", &NEWS).is_err());
-        assert_eq!(parse_response(br#"{"data":{"list":[]}}"#, &NEWS).unwrap(), vec![]);
-        assert!(parse_response(br#"{"data":[{"date":"12/12/2026","total_net_inflow":1}]}"#, &ETF_BTC).is_err());
+        assert_eq!(
+            parse_response(br#"{"data":{"list":[]}}"#, &NEWS).unwrap(),
+            vec![]
+        );
+        assert!(parse_response(
+            br#"{"data":[{"date":"12/12/2026","total_net_inflow":1}]}"#,
+            &ETF_BTC
+        )
+        .is_err());
     }
 
     type Call = (String, Vec<(String, String)>);
@@ -305,7 +345,9 @@ mod tests {
         fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
             self.0.borrow_mut().push((
                 u.into(),
-                h.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+                h.iter()
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .collect(),
             ));
             Err(IngestError::Http { status: 401 })
         }
@@ -318,7 +360,10 @@ mod tests {
         assert!(!err.to_string().contains("SECRET-123"));
         let calls = t.0.borrow();
         assert!(!calls[0].0.contains("SECRET-123"));
-        assert_eq!(calls[0].1, vec![(API_KEY_HEADER.to_string(), "SECRET-123".to_string())]);
+        assert_eq!(
+            calls[0].1,
+            vec![(API_KEY_HEADER.to_string(), "SECRET-123".to_string())]
+        );
         assert!(fetch_page(&t, "", &NEWS, 1).is_err());
     }
 }

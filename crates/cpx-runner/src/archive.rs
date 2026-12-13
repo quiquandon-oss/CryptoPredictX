@@ -215,14 +215,17 @@ mod tests {
             Ok(serde_json::to_vec(&json!({"code": 0, "data": [
                 {"date": "2026-12-12", "total_net_inflow": 123.5},
                 {"date": "2026-12-11", "total_net_inflow": -10.0}
-            ]})).unwrap())
+            ]}))
+            .unwrap())
         }
     }
 
     #[test]
     fn etf_archive_is_one_daily_request_and_preserves_daily_rows() {
         let mut st = MemStore::default();
-        let t = FakeEtf { calls: RefCell::new(vec![]) };
+        let t = FakeEtf {
+            calls: RefCell::new(vec![]),
+        };
         let r = archive_dataset(
             &mut st,
             &t,
@@ -230,7 +233,8 @@ mod tests {
             "k1",
             &sosovalue::ETF_BTC,
             &Writer::Manual("t"),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!((r.pages, r.inserted), (1, 2));
         assert_eq!(t.calls.borrow().len(), 1);
         assert!(t.calls.borrow()[0].contains("symbol=BTC"));

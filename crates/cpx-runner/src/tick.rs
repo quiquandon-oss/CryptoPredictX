@@ -491,8 +491,14 @@ mod tests {
                 return Err(IngestError::Http { status: 503 });
             }
             if u.contains("/etfs/summary-history") {
-                let symbol = u.split("symbol=").nth(1).and_then(|v| v.split('&').next()).unwrap();
-                let rows = vec![json!({"date": "2026-12-13", "total_net_inflow": 123.5, "symbol": symbol})];
+                let symbol = u
+                    .split("symbol=")
+                    .nth(1)
+                    .and_then(|v| v.split('&').next())
+                    .unwrap();
+                let rows = vec![
+                    json!({"date": "2026-12-13", "total_net_inflow": 123.5, "symbol": symbol}),
+                ];
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
             }
             let list: Vec<Value> = if u.contains("page_num=1&") {

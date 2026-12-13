@@ -56,8 +56,13 @@ impl Transport for Fake {
     fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
         assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "pg-test-key")]);
         if u.contains("/etfs/summary-history") {
-            let symbol = u.split("symbol=").nth(1).and_then(|v| v.split('&').next()).unwrap();
-            let rows = vec![json!({"date": "2027-01-01", "total_net_inflow": 123.5, "symbol": symbol})];
+            let symbol = u
+                .split("symbol=")
+                .nth(1)
+                .and_then(|v| v.split('&').next())
+                .unwrap();
+            let rows =
+                vec![json!({"date": "2027-01-01", "total_net_inflow": 123.5, "symbol": symbol})];
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
         }
         let list: Vec<Value> = if u.contains("page_num=1&") {
