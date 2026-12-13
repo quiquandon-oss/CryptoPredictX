@@ -17,7 +17,7 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 ## Inventory limitations
 
-- This is a first evidence pass, not a complete file-by-file inventory of every repository path.
+- This is a first evidence pass, not a complete file-by-file inventory of the V3/V4 repositories or external artefact stores. V1 inventory scope is frozen at the two owner-confirmed repository records under Q7; no further V1 investigation is authorised.
 - SHA-256 values are now recorded for all nine file rows. They were calculated over UTF-8 encoded file content returned by the GitHub connector; the SHA-256 implementation passed the standard `abc` test vector. A second independent byte-level recomputation remains advisable before any source snapshot import.
 - Test paths were checked against the exact repository trees. Claude-reported test evidence is listed below; ChatGPT has not independently reproduced these runs.
 - Licence files and source terms, historical data coverage and data checksums remain open for the in-scope inventory. No further V1 investigation or remediation is authorised.
