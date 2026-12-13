@@ -78,7 +78,7 @@ pub fn archive_dataset<S: Store, T: Transport>(
                 source: sosovalue::SOURCE,
                 dataset: d.name,
                 record_key: &it.record_key,
-                event_date: None,
+                event_date: it.event_date.as_deref(),
                 published_at: None,
                 request: &request,
                 payload: &it.payload,
@@ -95,7 +95,7 @@ pub fn archive_dataset<S: Store, T: Transport>(
                 }
             }
         }
-        if new_items == 0 {
+        if d.page_parameter.is_none() || new_items == 0 {
             break;
         }
     }
@@ -196,6 +196,46 @@ mod tests {
         assert!(matches!(e, ArchiveError::Source(..)));
         assert_eq!(*t.calls.borrow(), 3);
         assert!(st.observations.is_empty());
+    }
+
+    struct FakeEtf {
+        calls: RefCell<Vec<String>>,
+    }
+
+    impl Transport for FakeEtf {
+        fn post_json(&self, _u: &str, _b: &Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "k1")]);
+            self.calls.borrow_mut().push(u.to_string());
+            Ok(serde_json::to_vec(&json!({"code": 0, "data": [
+                {"date": "2026-12-12", "total_net_inflow": 123.5},
+                {"date": "2026-12-11", "total_net_inflow": -10.0}
+            ]})).unwrap())
+        }
+    }
+
+    #[test]
+    fn etf_archive_is_one_daily_request_and_preserves_daily_rows() {
+        let mut st = MemStore::default();
+        let t = FakeEtf { calls: RefCell::new(vec![]) };
+        let r = archive_dataset(
+            &mut st,
+            &t,
+            &mut |_| {},
+            "k1",
+            &sosovalue::ETF_BTC,
+            &Writer::Manual("t"),
+        ).unwrap();
+        assert_eq!((r.pages, r.inserted), (1, 2));
+        assert_eq!(t.calls.borrow().len(), 1);
+        assert!(t.calls.borrow()[0].contains("symbol=BTC"));
+        assert!(!t.calls.borrow()[0].contains("page_num"));
+        assert_eq!(st.observations.len(), 2);
     }
 
     #[test]
