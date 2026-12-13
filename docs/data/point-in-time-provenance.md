@@ -8,7 +8,7 @@
 - `content_sha256` is trigger-maintained and fingerprints canonical stored identity + OHLCV values. It is not a hash of the raw HTTP payload.
 - `first_seen_at` records when this revision was first stored; existing `ingested_at` remains the ingestion timestamp.
 - `source_terms_version` is nullable until the exact provider terms version is recorded. Null does not imply permission.
-- `quality_status` distinguishes accepted from review-required records. Rejected records should not be inserted into the canonical candle table.
+- `quality_status` defaults to `REVIEW_REQUIRED`; a trusted quality gate must explicitly accept a candle before it can feed features. Rejected records should not be inserted into the canonical candle table.
 
 ## External observations
 

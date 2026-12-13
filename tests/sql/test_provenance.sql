@@ -31,7 +31,7 @@ begin
 
   if candle_event_time <> '2026-12-13 00:15:00+00'
      or candle_id is null or length(candle_hash) <> 64
-     or candle_quality <> 'ACCEPTED' then
+     or candle_quality <> 'REVIEW_REQUIRED' then
     raise exception 'FAIL: candle provenance generated columns/defaults invalid';
   end if;
 
@@ -74,4 +74,7 @@ begin
 end $$;
 
 rollback;
-select 'POINT-IN-TIME PROVENANCE TEST PASSED' as result;
+do $
+begin
+  raise notice 'PASS: point-in-time provenance contract';
+end $;

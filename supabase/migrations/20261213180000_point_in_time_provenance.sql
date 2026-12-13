@@ -11,7 +11,7 @@ alter table cpx.market_candles
   add column source_record_id text,
   add column content_sha256 text,
   add column source_terms_version text,
-  add column quality_status text not null default 'ACCEPTED'
+  add column quality_status text not null default 'REVIEW_REQUIRED'
     check (quality_status in ('ACCEPTED', 'REVIEW_REQUIRED'));
 
 -- Backfill first_seen_at from the existing ingestion timestamp. Do not assign
