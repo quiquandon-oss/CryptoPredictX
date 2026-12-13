@@ -1,4 +1,4 @@
-# ChatGPT review Ã¢ÂÂ V2 reuse inventory
+# ChatGPT review ÃÂ¢ÃÂÃÂ V2 reuse inventory
 
 Date: 2026-12-13  
 Owner: ChatGPT  
@@ -8,14 +8,14 @@ Source commits:
 
 ## Result
 
-The inventory contains **176 curated item-level rows**: 174 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **184 curated item-level rows**: 182 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- All 176 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 184 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 88 PORT/ADAPT, 85 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 96 PORT/ADAPT, 85 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
-## Tranche 16 — forecasting evaluation and outcome tests
+## Tranche 16 â forecasting evaluation and outcome tests
 
 Eight test files were added as candidate rows PW-167 to PW-174. Static review only; ChatGPT did not execute these tests.
 
@@ -36,7 +36,7 @@ Claude identified 14 incorrect SHA-256 values among PW-027 to PW-071. ChatGPT in
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 174 are in the curated candidate inventory; 359 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 182 are in the curated candidate inventory; 351 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
