@@ -12,7 +12,7 @@ The inventory contains **133 curated item-level rows**: 131 PulseWorkerV2 rows a
 
 - 132 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 69 PORT/ADAPT, 61 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 68 PORT/ADAPT, 62 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
