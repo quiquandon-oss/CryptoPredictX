@@ -9,14 +9,14 @@
 | Candidate review status | 51 ACCEPTED; PW-026 CHANGES-REQUESTED |
 | Classification | PORT/ADAPT 21 · REFERENCE ONLY 30 · REJECT 1 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 51 candidate rows present; 482 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
-| Review reference | QUI-34 comment `2d2adf2d-3447-7f62-81f4-a76cc557a766` |
+| Manifest coverage | PulseWorkerV2: 50 candidate rows present; 483 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
-The tree manifest now records every tracked file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance and coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
+The tree manifest records every tracked file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance and coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 52 rows in `v2.csv` remain the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 52 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
 ## Tranche 1 carried forward
 
@@ -45,7 +45,7 @@ The 52 rows in `v2.csv` remain the curated, individually reviewed candidate set.
 4. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 5. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
 6. **External artefacts:** CI artefacts, release assets and external evidence stores remain outside this repository inventory.
-7. **Security:** the C3 r4 history scan reports historical scanner findings. Do not describe the repositories as having no secret findings. Review the redacted finding records and archive allow-list context before deciding whether any credential requires rotation. No secret values are included in this inventory.
+7. **Security:** the C3 r4 scan reports 23 Pass A findings and 126 decompressed archive findings. The scan report classifies them as test fixtures, false positives, checksums, and proposed third-party URL parameters. No confirmed project credential is identified in the report. Finding 8 and Finding 10 are triaged as third-party URL parameters based on the recorded source-host and parameter evidence; keep `research/archive/` excluded. Re-run the scan at the import commit. Scan limitations remain as stated in `v2-history-secret-scan.md`.
 
 ## Status
 
