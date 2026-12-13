@@ -14,7 +14,7 @@ The local round-trip test now starts a concurrent writer after snapshot export a
 
 ## Remaining independent-backup gate
 
-This change proves snapshot consistency and local restore behaviour only. It does **not** prove:
+This change proves snapshot consistency and local restore behaviour only. The branch also adds an opt-in GitLab Generic Package Registry uploader/downloader. Upload is disabled unless `BACKUP_UPLOAD_ENABLED=true` is explicitly set, and the scripts use `CI_JOB_TOKEN` in the request header rather than a URL. A mocked transfer test verifies upload/download path, manifest hash validation and token redaction. No real package was uploaded.\n\nIt does **not** prove:
 - An independent, durable, owner-controlled off-provider destination.
 - GitLab Generic Package Registry quota, retention or long-term availability.
 - Offline age private-key recovery.
