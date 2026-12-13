@@ -1,4 +1,4 @@
-# ChatGPT review — V2 reuse inventory
+# ChatGPT review â V2 reuse inventory
 
 Date: 2026-12-13  
 Owner: ChatGPT  
@@ -10,10 +10,14 @@ Source commits:
 
 The inventory contains **168 curated item-level rows**: 166 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 167 rows are ACCEPTED as inventory decisions.
-- PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
+- All 168 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
 - Classifications: 81 PORT/ADAPT, 84 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
+
+## Independent integrity correction
+
+Claude identified 14 incorrect SHA-256 values among PW-027 to PW-071. ChatGPT independently fetched the exact source files at `PulseWorkerV2@77fc1b5fed9dccf1aedb540f8dc02793e433033c` as base64, decoded the original file bytes, and recomputed SHA-256. All 14 corrected values match the raw file bytes. All 14 Git blob IDs also match the source commit. The CSV records the corrected hashes and the actual byte-level method. Claude must re-review the corrected rows before any row is marked ACCEPTED.
 
 ## Full source-tree manifest
 
