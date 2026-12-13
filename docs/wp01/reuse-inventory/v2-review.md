@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **208 curated item-level rows**: 198 PulseWorkerV2 rows and 10 CryptoPulseV2 rows.
+The inventory contains **218 curated item-level rows**: 198 PulseWorkerV2 rows and 20 CryptoPulseV2 rows.
 
-- All 208 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 218 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 115 PORT/ADAPT, 90 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 119 PORT/ADAPT, 96 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 10 are in the curated candidate inventory; 285 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 20 are in the curated candidate inventory; 275 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,21 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 21 — CryptoPulseV2 architecture, data and design documentation
+
+Ten documentation files were added as V2-011 to V2-020. Static review only; no runtime behavior or tests were verified.
+
+- `.ai/AI_COLLABORATION.md` and `.ai/ARCHITECTURE.md`: REFERENCE ONLY. Their old ownership split and Cloudflare D1/Worker design do not control the current project.
+- `.ai/DATA_CONTRACT.md`: PORT/ADAPT. Preserve immutable prediction snapshots, separate outcomes, source freshness and model/Git provenance. Add explicit origin and cutoff timestamps; do not retain legacy k-NN fields or horizons as requirements.
+- `.ai/EXPERIMENT_PROTOCOL.md`: PORT/ADAPT. Preserve hypothesis, baseline, temporal validation, leakage review, multiple-testing awareness, challenger duration and human approval.
+- `.ai/IMPLEMENTATION_PLAN.md`: REFERENCE ONLY. Its D1/Worker endpoints and migrations do not transfer unchanged.
+- `.ai/MARKET_CATALYST.md`: PORT/ADAPT. Preserve event, first-public and discovery timestamps; unknown first-public time stays unknown. AI attribution is not ground truth or a forecast feature by default.
+- `docs/DESIGN_SYSTEM.md`: PORT/ADAPT. Reuse accessibility and responsive-design principles, not legacy CSS or data components.
+- `docs/BEGINNER_VIEW.md`: REFERENCE ONLY. CMC data and legacy Worker endpoints are excluded from the new free architecture.
+- `docs/SENTIMENT_V2_BUILD_SPEC.md` and `docs/SENTIMENT_V2_TECHNICAL_REPORT.md`: REFERENCE ONLY. They document the previous Cloudflare/D1 Sentiment V2 system, not the new Rust + Supabase platform.
+
+Four files are PORT/ADAPT; six are REFERENCE ONLY.
 
 ## Tranche 20 — CryptoPulseV2 frontend tests
 
