@@ -27,11 +27,13 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 The following test results were reported by Claude. ChatGPT has not independently reproduced these runs. Treat them as agent-reported evidence, not as ChatGPT verification:
 
-| Repository / suite | Claude-reported result | Runtime |
+| Repository / test scope | Claude-reported result | Runtime |
 |---|---:|---|
-| CryptoPulseV3 | 39/39 passed | Node.js 22.23.5 |
-| CryptoPulseV4 | 35/35 passed | Node.js 22.23.5 |
-| PulseWorker | 20/20 passed | Node.js 22.23.5 |
+| CryptoPulseV3 test run | 39/39 passed | Node.js 22.23.5 |
+| CryptoPulseV4 test run | 35/35 passed | Node.js 22.23.5 |
+| PulseWorkerV2 `tests/history-provenance.test.js` (one test file) | 20/20 passed | Node.js 22.23.5 |
+
+The PulseWorkerV2 result is for one test file only; it is not a result for the full PulseWorkerV2 test suite.
 
 No V1 source or Worker was changed. No V1 investigation or remediation was performed.
 
