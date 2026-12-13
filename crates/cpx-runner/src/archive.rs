@@ -686,7 +686,8 @@ mod tests {
                     {"currency_id": "13", "symbol": "ETH", "name": "Ethereum"},
                     {"currency_id": "14", "symbol": "SOL", "name": "Solana"},
                     {"currency_id": "15", "symbol": "HYPE", "name": "Hyperliquid"}
-                ]})).unwrap());
+                ]}))
+                .unwrap());
             }
             if u.contains("/supply?page=1&page_size=100") {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
@@ -701,7 +702,8 @@ mod tests {
                     "token_allocation": [{"holder": "Community Reserve", "percentage": 38}],
                     "token_unlock": {"unlocked": "40500000", "total_locked": "1000000"},
                     "unlock_timeline": []
-                }})).unwrap());
+                }}))
+                .unwrap());
             }
             Err(IngestError::Http { status: 404 })
         }
