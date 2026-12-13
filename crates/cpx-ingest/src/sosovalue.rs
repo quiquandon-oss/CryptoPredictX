@@ -27,6 +27,7 @@ pub const ATTRIBUTION: &str = "Credit SoSoValue";
 pub enum ResponseShape {
     DataList,
     DataArray,
+    DataObject,
 }
 
 /// One archived dataset with an exact, legacy-verified request contract.
@@ -103,9 +104,95 @@ pub const ETF_LINK: Dataset = Dataset {
     verified_from: "CryptoPulse V1 index.html, fetchSosoEtfFlows",
 };
 
+pub const MACRO_EVENTS: Dataset = Dataset {
+    name: "macro_events",
+    path: "/openapi/v1/macro/events",
+    query: &[],
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "SoSoValue API Docs: GET /macro/events",
+};
+pub const MACRO_RATES: Dataset = Dataset {
+    name: "macro_rates",
+    path: "/openapi/v1/macro/rates",
+    query: &[],
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "code",
+    event_date_field: Some("latest_date"),
+    verified_from: "SoSoValue API Docs: GET /macro/rates",
+};
+pub const FOMC_PROBABILITIES: Dataset = Dataset {
+    name: "macro_fomc_probabilities",
+    path: "/openapi/v1/macro/fomc-probabilities",
+    query: &[],
+    page_parameter: None,
+    response_shape: ResponseShape::DataObject,
+    record_key_field: "as_of",
+    event_date_field: None,
+    verified_from: "SoSoValue API Docs: GET /macro/fomc-probabilities",
+};
+
+const RATE_HISTORY_LIMIT: &[(&str, &str)] = &[("limit", "1000")];
+pub const RATE_HISTORY_SOFR: Dataset = Dataset {
+    name: "macro_rate_history_sofr",
+    path: "/openapi/v1/macro/rates/sofr/history",
+    query: RATE_HISTORY_LIMIT,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "SoSoValue API Docs: GET /macro/rates/{code}/history",
+};
+pub const RATE_HISTORY_TGCR: Dataset = Dataset {
+    name: "macro_rate_history_tgcr",
+    path: "/openapi/v1/macro/rates/tgcr/history",
+    query: RATE_HISTORY_LIMIT,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "SoSoValue API Docs: GET /macro/rates/{code}/history",
+};
+pub const RATE_HISTORY_BGCR: Dataset = Dataset {
+    name: "macro_rate_history_bgcr",
+    path: "/openapi/v1/macro/rates/bgcr/history",
+    query: RATE_HISTORY_LIMIT,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "SoSoValue API Docs: GET /macro/rates/{code}/history",
+};
+pub const RATE_HISTORY_ON_RRP: Dataset = Dataset {
+    name: "macro_rate_history_on_rrp",
+    path: "/openapi/v1/macro/rates/on-rrp/history",
+    query: RATE_HISTORY_LIMIT,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "SoSoValue API Docs: GET /macro/rates/{code}/history",
+};
+
 /// One daily run: one paginated News collector and four single-request ETF series.
 /// HYPE ETF coverage is explicitly unsupported by the legacy provider contract.
-pub const DATASETS: &[Dataset] = &[NEWS, ETF_BTC, ETF_ETH, ETF_SOL, ETF_LINK];
+pub const DATASETS: &[Dataset] = &[
+    NEWS,
+    ETF_BTC,
+    ETF_ETH,
+    ETF_SOL,
+    ETF_LINK,
+    MACRO_EVENTS,
+    MACRO_RATES,
+    FOMC_PROBABILITIES,
+    RATE_HISTORY_SOFR,
+    RATE_HISTORY_TGCR,
+    RATE_HISTORY_BGCR,
+    RATE_HISTORY_ON_RRP,
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
@@ -180,6 +267,23 @@ pub fn parse_response(body: &[u8], d: &Dataset) -> Result<Vec<Item>, IngestError
     let list = match d.response_shape {
         ResponseShape::DataList => data.get("list").and_then(Value::as_array),
         ResponseShape::DataArray => data.as_array(),
+        ResponseShape::DataObject => {
+            if data.is_object() {
+                return Ok(vec![Item {
+                    record_key: data
+                        .get(d.record_key_field)
+                        .and_then(scalar_text)
+                        .map(|value| format!("{}:{value}", d.record_key_field))
+                        .unwrap_or_else(|| format!("sha256:{}", sha256_hex(data.to_string().as_bytes()))),
+                    event_date: None,
+                    payload: data.clone(),
+                }]);
+            }
+            return Err(IngestError::Parse(format!(
+                "sosovalue {}: response data is not an object",
+                d.name
+            )));
+        }
     }
     .ok_or_else(|| IngestError::Parse("sosovalue: response data has the wrong shape".into()))?;
 
@@ -290,6 +394,41 @@ mod tests {
         let etf = request_description(&ETF_BTC, 1);
         assert!(etf.get("page_num").is_none());
         assert_eq!(etf["query"]["symbol"], "BTC");
+    }
+
+    #[test]
+    fn macro_urls_and_response_shapes_match_official_contracts() {
+        assert_eq!(
+            page_url(&MACRO_EVENTS, 1),
+            "https://openapi.sosovalue.com/openapi/v1/macro/events?"
+        );
+        assert_eq!(
+            page_url(&MACRO_RATES, 1),
+            "https://openapi.sosovalue.com/openapi/v1/macro/rates?"
+        );
+        assert_eq!(
+            page_url(&RATE_HISTORY_SOFR, 1),
+            "https://openapi.sosovalue.com/openapi/v1/macro/rates/sofr/history?limit=1000"
+        );
+        assert_eq!(
+            page_url(&RATE_HISTORY_ON_RRP, 1),
+            "https://openapi.sosovalue.com/openapi/v1/macro/rates/on-rrp/history?limit=1000"
+        );
+
+        let calendar = br#"{"code":0,"data":[{"date":"2026-12-14","events":["CPI (YoY)"]}]}"#;
+        let items = parse_response(calendar, &MACRO_EVENTS).unwrap();
+        assert_eq!(items[0].record_key, "date:2026-12-14");
+        assert_eq!(items[0].event_date.as_deref(), Some("2026-12-14"));
+
+        let rates = br#"{"code":0,"data":[{"code":"sofr","unit":"percent","latest_date":"2026-12-12","latest_value":"3.65"}]}"#;
+        let items = parse_response(rates, &MACRO_RATES).unwrap();
+        assert_eq!(items[0].record_key, "code:sofr");
+        assert_eq!(items[0].event_date.as_deref(), Some("2026-12-12"));
+
+        let fomc = br#"{"code":0,"data":{"as_of":1790000000000,"rate_ranges":["300-325"],"meetings":[]}}"#;
+        let items = parse_response(fomc, &FOMC_PROBABILITIES).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].record_key, "as_of:1790000000000");
     }
 
     #[test]
