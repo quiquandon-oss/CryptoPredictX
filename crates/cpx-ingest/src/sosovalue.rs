@@ -1,36 +1,44 @@
-//! SoSoValue OpenAPI adapter (Free plan, owner-approved; QUI-34 comment 3cc7dcf3).
+//! SoSoValue OpenAPI adapter. Only legacy-verified Free-plan contracts are enabled.
 //!
-//! Rules:
-//! - Only request contracts that are proven by a working legacy integration
-//!   are enabled. Today that is the news list used by the CryptoPulse V1
-//!   Worker (`GET /openapi/v1/news`, header `x-soso-api-key`, items under
-//!   `data.list`). Other datasets (ETF flows, macro, supply) are added to
-//!   [`DATASETS`] only with a verified contract. No field name is guessed.
-//! - The API key comes from the caller and is sent only as a request header.
-//!   It is never part of a URL, a stored request description or an error.
-//! - Items are archived as received. Parsing into features is QUI-36 work.
-//! - The Free plan requires the credit "SoSoValue" in the product
-//!   ([`ATTRIBUTION`]); QUI-40 shows it wherever SoSoValue data is used.
+//! Verified legacy integrations:
+//! - News: GET /openapi/v1/news?page_num=1&page_size=15&category_list=...
+//!   response envelope data.list; records keyed by id when available.
+//! - ETF net flows: GET /openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=30
+//!   response envelope data[] with date and total_net_inflow. Supported symbols
+//!   evidenced by the V1 collector are BTC, ETH, SOL and LINK. HYPE has no
+//!   aggregate ETF history on this endpoint.
+//!
+//! No ETF macro/supply endpoint is enabled: no exact legacy request/response
+//! contract was found. Do not infer field names or substitute an endpoint.
+//! The API key is supplied by the caller and sent only as a request header.
+//! It is never included in a URL, request description or error.
 
 use crate::transport::Transport;
 use crate::IngestError;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 pub const SOURCE: &str = "sosovalue";
 pub const BASE_URL: &str = "https://openapi.sosovalue.com";
 pub const API_KEY_HEADER: &str = "x-soso-api-key";
-/// Attribution that the SoSoValue Free plan requires in the product.
 pub const ATTRIBUTION: &str = "Credit SoSoValue";
 
-/// One archived dataset with a verified request contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseShape {
+    DataList,
+    DataArray,
+}
+
+/// One archived dataset with an exact, legacy-verified request contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dataset {
     pub name: &'static str,
     pub path: &'static str,
-    /// Fixed query parameters, without the page number.
     pub query: &'static [(&'static str, &'static str)],
-    /// Where the contract was proven.
+    pub page_parameter: Option<&'static str>,
+    pub response_shape: ResponseShape,
+    pub record_key_field: &'static str,
+    pub event_date_field: Option<&'static str>,
     pub verified_from: &'static str,
 }
 
@@ -38,88 +46,169 @@ pub const NEWS: Dataset = Dataset {
     name: "news",
     path: "/openapi/v1/news",
     query: &[("page_size", "15"), ("category_list", "1,2,3,4,7,13")],
-    verified_from: "CryptoPulse V1 Worker (worker.js, SoSoValue news source)",
+    page_parameter: Some("page_num"),
+    response_shape: ResponseShape::DataList,
+    record_key_field: "id",
+    event_date_field: None,
+    verified_from: "CryptoPulse V1 index.html, srcSosoValueNews",
 };
 
-/// Datasets the daily archive collects. Add an entry only with a verified
-/// contract (endpoint, parameters and response envelope).
-pub const DATASETS: &[Dataset] = &[NEWS];
+const ETF_QUERY_BTC: &[(&str, &str)] = &[("symbol", "BTC"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_ETH: &[(&str, &str)] = &[("symbol", "ETH"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_SOL: &[(&str, &str)] = &[("symbol", "SOL"), ("country_code", "US"), ("limit", "30")];
+const ETF_QUERY_LINK: &[(&str, &str)] = &[("symbol", "LINK"), ("country_code", "US"), ("limit", "30")];
 
-/// One received item, ready to archive.
+pub const ETF_BTC: Dataset = Dataset {
+    name: "etf_btc",
+    path: "/openapi/v1/etfs/summary-history",
+    query: ETF_QUERY_BTC,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "CryptoPulse V1 index.html, fetchSosoEtfFlows",
+};
+pub const ETF_ETH: Dataset = Dataset {
+    name: "etf_eth",
+    path: "/openapi/v1/etfs/summary-history",
+    query: ETF_QUERY_ETH,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "CryptoPulse V1 index.html, fetchSosoEtfFlows",
+};
+pub const ETF_SOL: Dataset = Dataset {
+    name: "etf_sol",
+    path: "/openapi/v1/etfs/summary-history",
+    query: ETF_QUERY_SOL,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "CryptoPulse V1 index.html, fetchSosoEtfFlows",
+};
+pub const ETF_LINK: Dataset = Dataset {
+    name: "etf_link",
+    path: "/openapi/v1/etfs/summary-history",
+    query: ETF_QUERY_LINK,
+    page_parameter: None,
+    response_shape: ResponseShape::DataArray,
+    record_key_field: "date",
+    event_date_field: Some("date"),
+    verified_from: "CryptoPulse V1 index.html, fetchSosoEtfFlows",
+};
+
+/// One daily run: one paginated News collector and four single-request ETF series.
+/// HYPE ETF coverage is explicitly unsupported by the legacy provider contract.
+pub const DATASETS: &[Dataset] = &[NEWS, ETF_BTC, ETF_ETH, ETF_SOL, ETF_LINK];
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
-    /// `id:<provider id>` when the item has an `id`, else `sha256:<hex>` of
-    /// the item.
     pub record_key: String,
+    /// YYYY-MM-DD when the verified source contract provides a date.
+    pub event_date: Option<String>,
     pub payload: Value,
 }
 
 pub fn page_url(d: &Dataset, page: u32) -> String {
-    let mut u = format!("{BASE_URL}{}?page_num={page}", d.path);
-    for (k, v) in d.query {
-        u.push('&');
-        u.push_str(k);
-        u.push('=');
-        u.push_str(v);
+    let mut params: Vec<String> = Vec::new();
+    if let Some(parameter) = d.page_parameter {
+        params.push(format!("{parameter}={page}"));
     }
-    u
+    for (key, value) in d.query {
+        params.push(format!("{key}={value}"));
+    }
+    format!("{BASE_URL}{}?{}", d.path, params.join("&"))
 }
 
-/// Description of a request, safe to store: no key, no header values.
+/// Description of a request, safe to store: no key or header values.
 pub fn request_description(d: &Dataset, page: u32) -> Value {
-    let q: serde_json::Map<String, Value> = d
-        .query
-        .iter()
-        .map(|(k, v)| (k.to_string(), Value::from(*v)))
-        .collect();
+    let mut query = Map::new();
+    for (key, value) in d.query {
+        query.insert((*key).to_string(), Value::from(*value));
+    }
+    if let Some(parameter) = d.page_parameter {
+        query.insert(parameter.to_string(), Value::from(page));
+    }
     json!({
         "method": "GET",
         "base_url": BASE_URL,
         "path": d.path,
-        "page_num": page,
-        "query": q,
+        "query": query,
         "attribution": ATTRIBUTION,
+        "verified_from": d.verified_from,
     })
 }
 
 fn sha256_hex(b: &[u8]) -> String {
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Parse one list page. The envelope is `{"data": {"list": [ ... ]}}`.
-/// An empty list is the end of the data.
-pub fn parse_list_page(body: &[u8]) -> Result<Vec<Item>, IngestError> {
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) if !s.is_empty() && s.len() <= 100 => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn valid_iso_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+/// Parse one response using the response envelope proven for this dataset.
+pub fn parse_response(body: &[u8], d: &Dataset) -> Result<Vec<Item>, IngestError> {
     let v: Value =
         serde_json::from_slice(body).map_err(|e| IngestError::Parse(format!("sosovalue: {e}")))?;
-    let list = v
+    let data = v
         .get("data")
-        .and_then(|d| d.get("list"))
-        .and_then(Value::as_array)
-        .ok_or_else(|| IngestError::Parse("sosovalue: response has no data.list".into()))?;
+        .ok_or_else(|| IngestError::Parse("sosovalue: response has no data".into()))?;
+    let list = match d.response_shape {
+        ResponseShape::DataList => data.get("list").and_then(Value::as_array),
+        ResponseShape::DataArray => data.as_array(),
+    }
+    .ok_or_else(|| IngestError::Parse("sosovalue: response data has the wrong shape".into()))?;
+
     list.iter()
-        .map(|it| {
-            if !it.is_object() {
+        .map(|item| {
+            if !item.is_object() {
                 return Err(IngestError::Parse(
                     "sosovalue: list item is not an object".into(),
                 ));
             }
-            let record_key = match it.get("id") {
-                Some(Value::String(s)) if !s.is_empty() && s.len() <= 100 => format!("id:{s}"),
-                Some(Value::Number(n)) => format!("id:{n}"),
-                _ => format!("sha256:{}", sha256_hex(it.to_string().as_bytes())),
+            let key = item
+                .get(d.record_key_field)
+                .and_then(scalar_text)
+                .map(|value| format!("{}:{value}", d.record_key_field))
+                .unwrap_or_else(|| format!("sha256:{}", sha256_hex(item.to_string().as_bytes())));
+            let event_date = match d.event_date_field {
+                Some(field) => item
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|value| valid_iso_date(value))
+                    .map(str::to_string),
+                None => None,
             };
+            if d.event_date_field.is_some() && event_date.is_none() {
+                return Err(IngestError::Parse(format!(
+                    "sosovalue {}: record has no valid event date",
+                    d.name
+                )));
+            }
             Ok(Item {
-                record_key,
-                payload: it.clone(),
+                record_key: key,
+                event_date,
+                payload: item.clone(),
             })
         })
         .collect()
 }
 
-/// Fetch one page of a dataset.
 pub fn fetch_page<T: Transport>(
     t: &T,
     api_key: &str,
@@ -130,7 +219,7 @@ pub fn fetch_page<T: Transport>(
         return Err(IngestError::Mapping("sosovalue: API key is empty".into()));
     }
     let body = t.get_with_headers(&page_url(d, page), &[(API_KEY_HEADER, api_key)])?;
-    parse_list_page(&body)
+    parse_response(&body, d)
 }
 
 #[cfg(test)]
@@ -139,7 +228,7 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
-    fn url_matches_the_legacy_contract() {
+    fn news_url_matches_the_legacy_contract() {
         assert_eq!(
             page_url(&NEWS, 1),
             "https://openapi.sosovalue.com/openapi/v1/news?page_num=1&page_size=15&category_list=1,2,3,4,7,13"
@@ -147,39 +236,63 @@ mod tests {
     }
 
     #[test]
-    fn request_description_has_no_secret() {
-        let d = request_description(&NEWS, 2);
-        let t = d.to_string();
-        assert!(!t.contains(API_KEY_HEADER) && !t.contains("key"));
-        assert_eq!(d["page_num"], 2);
-        assert_eq!(d["attribution"], ATTRIBUTION);
+    fn etf_urls_match_the_legacy_contract_and_are_single_request() {
+        assert_eq!(
+            page_url(&ETF_BTC, 1),
+            "https://openapi.sosovalue.com/openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=30"
+        );
+        assert_eq!(page_url(&ETF_ETH, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("ETH"));
+        assert_eq!(page_url(&ETF_SOL, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("SOL"));
+        assert_eq!(page_url(&ETF_LINK, 1).split("symbol=").nth(1).unwrap().split('&').next(), Some("LINK"));
+        assert!(ETF_BTC.page_parameter.is_none());
     }
 
     #[test]
-    fn items_get_stable_record_keys() {
+    fn request_description_has_attribution_and_no_secret() {
+        let d = request_description(&NEWS, 2);
+        let text = d.to_string();
+        assert!(!text.contains(API_KEY_HEADER) && !text.contains("SECRET"));
+        assert_eq!(d["query"]["page_num"], 2);
+        assert_eq!(d["attribution"], ATTRIBUTION);
+        let etf = request_description(&ETF_BTC, 1);
+        assert!(etf.get("page_num").is_none());
+        assert_eq!(etf["query"]["symbol"], "BTC");
+    }
+
+    #[test]
+    fn news_records_get_stable_ids_and_keep_payloads() {
         let body = br#"{"code":0,"data":{"list":[
             {"id":"a1","title":"x"},{"id":77,"title":"y"},{"title":"no id"}]}}"#;
-        let items = parse_list_page(body).unwrap();
+        let items = parse_response(body, &NEWS).unwrap();
         assert_eq!(items[0].record_key, "id:a1");
         assert_eq!(items[1].record_key, "id:77");
         assert!(items[2].record_key.starts_with("sha256:") && items[2].record_key.len() == 71);
-        assert_eq!(
-            parse_list_page(body).unwrap()[2].record_key,
-            items[2].record_key
-        );
         assert_eq!(items[0].payload["title"], "x");
+        assert!(items[0].event_date.is_none());
     }
 
     #[test]
-    fn bad_envelopes_are_errors() {
-        assert!(parse_list_page(b"{}").is_err());
-        assert!(parse_list_page(br#"{"data":{"list":{}}}"#).is_err());
-        assert!(parse_list_page(br#"{"data":{"list":[1]}}"#).is_err());
-        assert!(parse_list_page(b"not json").is_err());
-        assert_eq!(parse_list_page(br#"{"data":{"list":[]}}"#).unwrap(), vec![]);
+    fn etf_rows_are_keyed_by_date_and_expose_event_date() {
+        let body = br#"{"code":0,"message":"success","data":[
+            {"date":"2026-12-12","total_net_inflow":123456.78},
+            {"date":"2026-12-11","total_net_inflow":-987.5}]}"#;
+        let items = parse_response(body, &ETF_BTC).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].record_key, "date:2026-12-12");
+        assert_eq!(items[0].event_date.as_deref(), Some("2026-12-12"));
+        assert_eq!(items[0].payload["total_net_inflow"], 123456.78);
     }
 
-    /// (url, headers) of each call.
+    #[test]
+    fn bad_envelopes_and_invalid_etf_dates_are_errors() {
+        assert!(parse_response(b"{}", &NEWS).is_err());
+        assert!(parse_response(br#"{"data":{"list":{}}}"#, &NEWS).is_err());
+        assert!(parse_response(br#"{"data":{"list":[1]}}"#, &NEWS).is_err());
+        assert!(parse_response(b"not json", &NEWS).is_err());
+        assert_eq!(parse_response(br#"{"data":{"list":[]}}"#, &NEWS).unwrap(), vec![]);
+        assert!(parse_response(br#"{"data":[{"date":"12/12/2026","total_net_inflow":1}]}"#, &ETF_BTC).is_err());
+    }
+
     type Call = (String, Vec<(String, String)>);
     struct Rec(RefCell<Vec<Call>>);
     impl Transport for Rec {
@@ -192,9 +305,7 @@ mod tests {
         fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
             self.0.borrow_mut().push((
                 u.into(),
-                h.iter()
-                    .map(|(a, b)| (a.to_string(), b.to_string()))
-                    .collect(),
+                h.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
             ));
             Err(IngestError::Http { status: 401 })
         }
@@ -207,10 +318,7 @@ mod tests {
         assert!(!err.to_string().contains("SECRET-123"));
         let calls = t.0.borrow();
         assert!(!calls[0].0.contains("SECRET-123"));
-        assert_eq!(
-            calls[0].1,
-            vec![(API_KEY_HEADER.to_string(), "SECRET-123".to_string())]
-        );
+        assert_eq!(calls[0].1, vec![(API_KEY_HEADER.to_string(), "SECRET-123".to_string())]);
         assert!(fetch_page(&t, "", &NEWS, 1).is_err());
     }
 }
