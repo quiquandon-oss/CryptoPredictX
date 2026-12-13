@@ -1,4 +1,4 @@
-# WP01 reuse inventory Ã¢ÂÂ G1 source record (ChatGPT)
+# WP01 reuse inventory — G1 source record (ChatGPT)
 
 Schema: r3, 29 columns, as agreed in `schema.md`.
 
@@ -13,7 +13,7 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 ## V1 identity decision
 
-**OWNER-CONFIRMED AT REPOSITORY LEVEL (Q7, 13 Dec 2026).** V1 consists of `CryptoPulse` (frontend) and `PulseWorker` (backend). The repository identity is resolved. No further V1 investigation is authorised. Existing historical notes identify `PulseWorker` as the original V1 backend: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12Ã¢ÂÂ18, says the original PulseWorker writes to `sentiment-history` and distinguishes it from PulseWorkerV2; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository remains contradictory: V2 README links it as the working V1 app, while V3 README describes it as an unrelated portfolio/DCA tracker. The current checked-in frontend snapshot remains documented as REFERENCE ONLY; this is an inventory disposition, not an instruction to investigate or change V1.
+**OWNER-CONFIRMED AT REPOSITORY LEVEL (Q7, 13 Dec 2026).** V1 consists of `CryptoPulse` (frontend) and `PulseWorker` (backend). The repository identity is resolved. No further V1 investigation is authorised. Existing historical notes identify `PulseWorker` as the original V1 backend: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, says the original PulseWorker writes to `sentiment-history` and distinguishes it from PulseWorkerV2; `HISTORY_PROVENANCE.md` also identifies a secret embedded in the public V1 page. The current unversioned `CryptoPulse` repository remains contradictory: V2 README links it as the working V1 app, while V3 README describes it as an unrelated portfolio/DCA tracker. The current checked-in frontend snapshot remains documented as REFERENCE ONLY; this is an inventory disposition, not an instruction to investigate or change V1.
 
 ## Inventory limitations
 
