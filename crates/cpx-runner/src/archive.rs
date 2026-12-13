@@ -4,10 +4,10 @@
 //!
 //! Quota (SoSoValue Free: 10,000 calls per month, 100 per minute):
 //! - One run per UTC day, at or after `Config::archive_after_ms`.
-//! - At most `MAX_PAGES` pages per dataset and 3 attempts per page.
-//!   Worst case per day: 1 dataset x 20 pages x 3 attempts = 60 calls,
-//!   about 1,860 per month. Normal case: a few calls per day, because
-//!   paging stops at the first page that has no new item.
+//! - News: at most `MAX_PAGES` pages and 3 attempts per page. Four ETF
+//!   series: one request each and 3 attempts per request. Worst case is
+//!   72 calls/day (about 2,160/month); normal case is about 6/day.
+//!   No 15-minute polling.
 //! - A failed run is retried by the next ticks of the same day, at most 3
 //!   attempts (claim rules). No 15-minute polling.
 //!
