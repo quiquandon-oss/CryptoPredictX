@@ -41,7 +41,11 @@ No V1 source or Worker was changed. No V1 investigation or remediation was perfo
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
 - V1: repository-level identity is owner-confirmed. The current checked-in CryptoPulse frontend snapshot remains REFERENCE ONLY under the recorded conflicting historical descriptions; no further V1 investigation is authorised.
 
-## Source-record ownership\n\nThe consolidated cross-version `sources.md` is maintained by Claude on `wp01/claude-reuse-v2` (r4). This file, `g1-sources.md`, is maintained by ChatGPT for G1-specific evidence. Do not copy or independently edit Claude's `sources.md` in this MR.\n\n## Delivery record
+## Source-record ownership
+
+The consolidated cross-version `sources.md` is maintained by Claude on `wp01/claude-reuse-v2` (r4). This file, `g1-sources.md`, is maintained by ChatGPT for G1-specific evidence. Do not copy or independently edit Claude's `sources.md` in this MR.
+
+## Delivery record
 
 - Branch: `wp01/chatgpt-reuse-g1`
 - Branch head: use the current source head shown in Draft MR !5; this record is not a fixed commit pointer.
@@ -50,7 +54,7 @@ No V1 source or Worker was changed. No V1 investigation or remediation was perfo
 
 ## Verification correction
 
-- SHA-256 values were computed over UTF-8 encoded file content returned by the GitHub connector. The SHA-256 implementation was checked against the standard `abc` test vector.
+- ChatGPT calculated the SHA-256 values over UTF-8 encoded file content returned by the GitHub connector; the implementation passed the standard `abc` test vector. Claude independently recomputed raw-byte SHA-256 at the exact source commits and reported 9/9 matches (review 96d3db14).
 - Git blob IDs are recorded separately and are not represented as SHA-256.
 - Test file paths were checked against the exact repository tree. Test suites were not executed as part of this G1 pass.
 - V1 repository identity is owner-confirmed by Q7. Existing historical evidence identifies PulseWorker as the original `sentiment-history` writer. The frontend snapshot remains REFERENCE ONLY; no further V1 investigation or remediation is authorised.
