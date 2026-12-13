@@ -3,9 +3,9 @@
 ## Candle provenance
 
 - `open_time` remains the canonical bar-open key.
-- `event_time` is generated as `open_time + interval_s` and represents the canonical end of the bar.
-- `source_record_id` is stable across revisions; `revision` remains separate.
-- `content_sha256` fingerprints canonical stored identity + OHLCV values. It is not a hash of the raw HTTP payload.
+- `event_time` is trigger-maintained as `open_time + interval_s` and represents the canonical end of the bar.
+- `source_record_id` is trigger-maintained and stable across revisions; `revision` remains separate.
+- `content_sha256` is trigger-maintained and fingerprints canonical stored identity + OHLCV values. It is not a hash of the raw HTTP payload.
 - `first_seen_at` records when this revision was first stored; existing `ingested_at` remains the ingestion timestamp.
 - `source_terms_version` is nullable until the exact provider terms version is recorded. Null does not imply permission.
 - `quality_status` distinguishes accepted from review-required records. Rejected records should not be inserted into the canonical candle table.

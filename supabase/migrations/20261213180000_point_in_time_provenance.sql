@@ -6,27 +6,72 @@
 -- source_record_id is stable across revisions; content_sha256 fingerprints
 -- the canonical stored candle values, not the raw HTTP response bytes.
 alter table cpx.market_candles
-  add column first_seen_at timestamptz not null default now(),
-  add column event_time timestamptz generated always as
-    (open_time + make_interval(secs => interval_s)) stored,
-  add column source_record_id text generated always as
-    (source || ':' || asset_id::text || ':' || interval_s::text || ':' ||
-     (extract(epoch from open_time) * 1000)::bigint::text) stored,
-  add column content_sha256 text generated always as
-    (encode(sha256(convert_to(jsonb_build_object(
-      'asset_id', asset_id,
-      'source', source,
-      'interval_s', interval_s,
-      'open_time_epoch_ms', (extract(epoch from open_time) * 1000)::bigint,
-      'open', open,
-      'high', high,
-      'low', low,
-      'close', close,
-      'volume', volume
-    )::text, 'UTF8')), 'hex')) stored,
+  add column first_seen_at timestamptz,
+  add column event_time timestamptz,
+  add column source_record_id text,
+  add column content_sha256 text,
   add column source_terms_version text,
   add column quality_status text not null default 'ACCEPTED'
     check (quality_status in ('ACCEPTED', 'REVIEW_REQUIRED'));
+
+-- Backfill first_seen_at from the existing ingestion timestamp. Do not assign
+-- the migration time to historical rows, because that would rewrite history.
+update cpx.market_candles
+   set first_seen_at = ingested_at,
+       event_time = open_time + make_interval(secs => interval_s),
+       source_record_id = source || ':' || asset_id::text || ':' || interval_s::text || ':' ||
+         (extract(epoch from open_time) * 1000)::bigint::text,
+       content_sha256 = encode(sha256(convert_to(jsonb_build_object(
+         'asset_id', asset_id,
+         'source', source,
+         'interval_s', interval_s,
+         'open_time_epoch_ms', (extract(epoch from open_time) * 1000)::bigint,
+         'open', open,
+         'high', high,
+         'low', low,
+         'close', close,
+         'volume', volume
+       )::text, 'UTF8')), 'hex');
+
+alter table cpx.market_candles
+  alter column first_seen_at set not null,
+  alter column event_time set not null,
+  alter column source_record_id set not null,
+  alter column content_sha256 set not null;
+
+-- Trigger-maintained rather than generated: PostgreSQL classifies timestamptz
+-- arithmetic as non-immutable, so a generated event_time column is invalid.
+create function cpx.set_market_candle_provenance()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, cpx
+as $$
+begin
+  if new.first_seen_at is null then
+    new.first_seen_at := coalesce(new.ingested_at, now());
+  end if;
+  new.event_time := new.open_time + make_interval(secs => new.interval_s);
+  new.source_record_id := new.source || ':' || new.asset_id::text || ':' ||
+    new.interval_s::text || ':' ||
+    (extract(epoch from new.open_time) * 1000)::bigint::text;
+  new.content_sha256 := encode(sha256(convert_to(jsonb_build_object(
+    'asset_id', new.asset_id,
+    'source', new.source,
+    'interval_s', new.interval_s,
+    'open_time_epoch_ms', (extract(epoch from new.open_time) * 1000)::bigint,
+    'open', new.open,
+    'high', new.high,
+    'low', new.low,
+    'close', new.close,
+    'volume', new.volume
+  )::text, 'UTF8')), 'hex');
+  return new;
+end $$;
+
+create trigger market_candles_provenance
+before insert or update of asset_id, source, interval_s, open_time, open, high, low, close, volume
+on cpx.market_candles
+for each row execute function cpx.set_market_candle_provenance();
 
 create index market_candles_source_record_idx
   on cpx.market_candles (source_record_id, revision);
