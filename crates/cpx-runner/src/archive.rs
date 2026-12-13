@@ -4,10 +4,12 @@
 //!
 //! Quota (SoSoValue Free: 10,000 calls per month, 100 per minute):
 //! - One run per UTC day, at or after `Config::archive_after_ms`.
-//! - News: at most `MAX_PAGES` pages and 3 attempts per page. Four ETF
-//!   series: one request each and 3 attempts per request. Worst case is
-//!   72 calls/day (about 2,160/month); normal case is about 6/day.
-//!   No 15-minute polling.
+//! - News: at most `MAX_PAGES` pages. Four ETF series, macro rates, FOMC
+//!   probabilities and four rate histories are daily requests. The macro
+//!   calendar is fetched once, then up to 20 relevant event histories.
+//!   Normal steady-state is at most 32 calls/day; worst-case with 3 attempts
+//!   and 20 News pages is 153 calls/day (about 4,590/month), below the 10k
+//!   monthly quota. No 15-minute polling.
 //! - A failed run is retried by the next ticks of the same day, at most 3
 //!   attempts (claim rules). No 15-minute polling.
 //!
@@ -19,6 +21,8 @@ use crate::store::{Observation, Put, Store, StoreError, Writer};
 use cpx_ingest::sosovalue::{self, Dataset};
 use cpx_ingest::transport::Transport;
 use cpx_ingest::IngestError;
+use serde_json::json;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 /// Pages read per dataset and day, at most.
@@ -100,6 +104,132 @@ pub fn archive_dataset<S: Store, T: Transport>(
         }
     }
     Ok(rep)
+}
+
+/// Maximum distinct macro event histories fetched from the daily calendar.
+pub const MAX_MACRO_EVENT_HISTORIES: usize = 20;
+
+fn relevant_macro_event(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    [
+        "cpi", "pce", "payroll", "unemployment", "pmi", "gdp",
+        "retail sales", "jobless", "fomc", "interest rate", "federal funds",
+        "ism", "existing home sales",
+    ]
+    .iter()
+    .any(|token| n.contains(token))
+}
+
+fn macro_event_dataset_name(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.ends_with('_') {
+            slug.push('_');
+        }
+    }
+    let slug = slug.trim_matches('_');
+    format!("macro_event_{}", &slug[..slug.len().min(48)])
+}
+
+/// Archive the daily macro calendar and release histories for relevant events.
+/// Event names come from the provider calendar itself, not from guessed labels.
+pub fn archive_macro_event_histories<S: Store, T: Transport>(
+    store: &mut S,
+    transport: &T,
+    sleep: &mut dyn FnMut(Duration),
+    api_key: &str,
+    w: &Writer,
+) -> Result<DatasetReport, ArchiveError> {
+    let calendar = &sosovalue::MACRO_EVENTS;
+    let calendar_url = sosovalue::page_url(calendar, 1);
+    let calendar_body = with_retry(sleep, || {
+        transport.get_with_headers(
+            &calendar_url,
+            &[(sosovalue::API_KEY_HEADER, api_key)],
+        )
+    })
+    .map_err(|e| ArchiveError::Source(calendar.name.into(), e))?;
+    let calendar_items = sosovalue::parse_response(&calendar_body, calendar)
+        .map_err(|e| ArchiveError::Source(calendar.name.into(), e))?;
+
+    let calendar_request = sosovalue::request_description(calendar, 1);
+    let mut report = DatasetReport { pages: 1, ..Default::default() };
+    let mut event_names = BTreeSet::new();
+    for item in &calendar_items {
+        if let Some(events) = item.payload.get("events").and_then(serde_json::Value::as_array) {
+            for event in events.iter().filter_map(serde_json::Value::as_str) {
+                if relevant_macro_event(event) {
+                    event_names.insert(event.to_string());
+                }
+            }
+        }
+        let observation = Observation {
+            source: sosovalue::SOURCE,
+            dataset: calendar.name,
+            record_key: &item.record_key,
+            event_date: item.event_date.as_deref(),
+            published_at: None,
+            request: &calendar_request,
+            payload: &item.payload,
+        };
+        match store.put_observation(w, &observation)? {
+            Put::Inserted => report.inserted += 1,
+            Put::Unchanged => report.unchanged += 1,
+            Put::Revised => report.revised += 1,
+        }
+    }
+
+    for event in event_names.into_iter().take(MAX_MACRO_EVENT_HISTORIES) {
+        let dataset_name = macro_event_dataset_name(&event);
+        let path = format!(
+            "/openapi/v1/macro/events/{}/history",
+            sosovalue::encode_path_segment(&event)
+        );
+        let url = format!("{BASE_URL}{path}?limit=100", BASE_URL = sosovalue::BASE_URL);
+        let body = with_retry(sleep, || {
+            transport.get_with_headers(
+                &url,
+                &[(sosovalue::API_KEY_HEADER, api_key)],
+            )
+        })
+        .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
+        let items = sosovalue::parse_dynamic_array(
+            &body,
+            &dataset_name,
+            "date",
+            Some("date"),
+        )
+        .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
+        report.pages += 1;
+        let request = json!({
+            "method": "GET",
+            "base_url": sosovalue::BASE_URL,
+            "path": path,
+            "query": {"limit": 100},
+            "event_name": event,
+            "attribution": sosovalue::ATTRIBUTION,
+            "verified_from": "SoSoValue API Docs: GET /macro/events/{event}/history",
+        });
+        for item in &items {
+            let observation = Observation {
+                source: sosovalue::SOURCE,
+                dataset: &dataset_name,
+                record_key: &item.record_key,
+                event_date: item.event_date.as_deref(),
+                published_at: None,
+                request: &request,
+                payload: &item.payload,
+            };
+            match store.put_observation(w, &observation)? {
+                Put::Inserted => report.inserted += 1,
+                Put::Unchanged => report.unchanged += 1,
+                Put::Revised => report.revised += 1,
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -240,6 +370,61 @@ mod tests {
         assert!(t.calls.borrow()[0].contains("symbol=BTC"));
         assert!(!t.calls.borrow()[0].contains("page_num"));
         assert_eq!(st.observations.len(), 2);
+    }
+
+    struct FakeMacro {
+        calls: RefCell<Vec<String>>,
+    }
+
+    impl Transport for FakeMacro {
+        fn post_json(&self, _u: &str, _b: &Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "k1")]);
+            self.calls.borrow_mut().push(u.to_string());
+            if u.ends_with("/macro/events") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
+                    "date": "2026-12-13",
+                    "events": ["CPI (YoY)", "S&P Global Services PMI", "Movie Premiere"]
+                }]})).unwrap());
+            }
+            if u.contains("CPI%20(YoY)") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
+                    {"date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"}
+                ]})).unwrap());
+            }
+            if u.contains("S%26P%20Global%20Services%20PMI") {
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
+                    {"date": "2026-12-11", "actual": "53.6", "forecast": "54.0", "previous": "53.1"}
+                ]})).unwrap());
+            }
+            Err(IngestError::Http { status: 404 })
+        }
+    }
+
+    #[test]
+    fn macro_archive_uses_calendar_names_and_encoded_event_paths() {
+        let mut st = MemStore::default();
+        let t = FakeMacro { calls: RefCell::new(vec![]) };
+        let report = archive_macro_event_histories(
+            &mut st,
+            &t,
+            &mut |_| {},
+            "k1",
+            &Writer::Manual("macro-test"),
+        ).unwrap();
+        assert_eq!(report.pages, 3);
+        assert_eq!(report.inserted, 3);
+        assert_eq!(t.calls.borrow().len(), 3);
+        assert!(t.calls.borrow().iter().any(|u| u.contains("CPI%20(YoY)")));
+        assert!(t.calls.borrow().iter().any(|u| u.contains("S%26P%20Global%20Services%20PMI")));
+        assert!(!t.calls.borrow().iter().any(|u| u.contains("Movie")));
+        assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_cpi_yoy"));
+        assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_s_p_global_services_pmi"));
     }
 
     #[test]
