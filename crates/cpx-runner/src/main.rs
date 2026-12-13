@@ -1,6 +1,7 @@
 //! `cpx-runner` command line.
 //!
-//!   cpx-runner tick                       one scheduler tick (needs CPX_DATABASE_URL)
+//!   cpx-runner tick                       one scheduler tick (needs CPX_DATABASE_URL;
+//!                                         CPX_SOSOVALUE_API_KEY enables the daily archive)
 //!   cpx-runner plan                       print the slot plan for now (no database)
 //!   cpx-runner resolve                    print the Hyperliquid instrument mapping (no database)
 //!   cpx-runner import-kraken-csv ASSET FILE
@@ -16,7 +17,7 @@ use cpx_runner::forecast::Unavailable;
 use cpx_runner::ingest::INTERVAL_S;
 use cpx_runner::pg::PgStore;
 use cpx_runner::plan::{plan_tick, DEFAULT_FORECAST_GRACE_MS};
-use cpx_runner::store::{Put, RunStatus, Store};
+use cpx_runner::store::{Put, RunStatus, Store, Writer};
 use cpx_runner::tick::{tick, Config};
 use serde_json::json;
 use std::process::ExitCode;
@@ -68,15 +69,13 @@ fn cmd_tick() -> Result<ExitCode, String> {
     let mut store = PgStore::from_env().map_err(|e| e.to_string())?;
     let t = HttpTransport::default();
     let mut sleep = |d| std::thread::sleep(d);
-    let r = tick(
-        &mut store,
-        &t,
-        &mut Unavailable,
-        &mut sleep,
-        now_ms(),
-        &Config::default(),
-    )
-    .map_err(|e| e.to_string())?;
+    // The key is read here and passed on. It is never printed.
+    let cfg = Config {
+        sosovalue_api_key: std::env::var("CPX_SOSOVALUE_API_KEY").ok(),
+        ..Config::default()
+    };
+    let r = tick(&mut store, &t, &mut Unavailable, &mut sleep, now_ms(), &cfg)
+        .map_err(|e| e.to_string())?;
     println!(
         "ingest slot={} claim={:?} status={:?} | skipped_recorded={} | forecast slot={:?} claim={:?} forecasts={} no_predictions={}",
         r.plan.ingest_slot, r.ingest.claim, r.ingest.status, r.skipped_recorded,
@@ -89,6 +88,24 @@ fn cmd_tick() -> Result<ExitCode, String> {
                 x.fetched, x.inserted, x.unchanged, x.revised, x.rejected, x.gaps, x.not_closed
             ),
             Err(e) => println!("  {asset:<5} {src:<17} FAILED: {e}"),
+        }
+    }
+    if r.ingest.lease_lost || r.forecast.lease_lost {
+        println!("  lease lost: another worker owns a run of this tick (see system_events)");
+    }
+    if let Some(a) = &r.archive {
+        println!(
+            "archive_sosovalue_daily slot={} claim={:?} status={:?} not_configured={} lease_lost={}",
+            a.slot, a.claim, a.status, a.skipped_not_configured, a.lease_lost
+        );
+        for (name, res) in &a.datasets {
+            match res {
+                Ok(x) => println!(
+                    "  {name:<8} pages={} inserted={} unchanged={} revised={}",
+                    x.pages, x.inserted, x.unchanged, x.revised
+                ),
+                Err(e) => println!("  {name:<8} FAILED: {e}"),
+            }
         }
     }
     Ok(if r.ingest.status == Some(RunStatus::Failed) {
@@ -128,13 +145,15 @@ fn cmd_import(asset: &str, file: &str) -> Result<ExitCode, String> {
         first.open_time, last.open_time
     );
     let mut store = PgStore::from_env().map_err(|e| e.to_string())?;
+    // An operator import, not a scheduled run: it has no lease.
+    let w = Writer::Manual(&key);
     let ids = store
         .ensure_assets(&[(ASSETS[pos], ASSET_NAMES[pos])])
         .map_err(|e| e.to_string())?;
     let id = ids[asset];
     let (mut ins, mut same, mut rev) = (0, 0, 0);
     for p in store
-        .put_candles(id, kraken::SOURCE, INTERVAL_S, &b.accepted, &key)
+        .put_candles(id, kraken::SOURCE, INTERVAL_S, &b.accepted, &w)
         .map_err(|e| e.to_string())?
     {
         match p {
@@ -145,7 +164,7 @@ fn cmd_import(asset: &str, file: &str) -> Result<ExitCode, String> {
     }
     for g in &b.gaps {
         store
-            .quality_event(Some(id), "candle_gap", &json!({"source": kraken::SOURCE, "from": g.from, "missing": g.missing, "run_key": key}))
+            .quality_event(Some(id), "candle_gap", &json!({"source": kraken::SOURCE, "from": g.from, "missing": g.missing, "run_key": key}), &w)
             .map_err(|e| e.to_string())?;
     }
     for i in &b.issues {
@@ -154,6 +173,7 @@ fn cmd_import(asset: &str, file: &str) -> Result<ExitCode, String> {
                 Some(id),
                 "candle_rejected",
                 &json!({"source": kraken::SOURCE, "issue": i, "run_key": key}),
+                &w,
             )
             .map_err(|e| e.to_string())?;
     }

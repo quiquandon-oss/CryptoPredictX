@@ -1,6 +1,6 @@
 //! Ingestion of closed 15-minute candles for one slot (archive forward).
 
-use crate::store::{Put, Store, StoreError};
+use crate::store::{Put, Store, StoreError, Writer};
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
 use cpx_ingest::hyperliquid::{self, Instrument, MAX_CANDLES_PER_CALL};
 use cpx_ingest::transport::Transport;
@@ -89,8 +89,9 @@ pub fn ingest_instrument<S: Store, T: Transport>(
     inst: &Instrument,
     slot: EpochMs,
     now: EpochMs,
-    run_key: &str,
+    w: &Writer,
 ) -> Result<InstrumentReport, InstrumentError> {
+    let run_key = w.run_key();
     let src = inst.source();
     let latest = store.latest_open_time(asset_id, src, INTERVAL_S)?;
     let from = read_from(latest, slot);
@@ -110,6 +111,7 @@ pub fn ingest_instrument<S: Store, T: Transport>(
             Some(asset_id),
             "candle_rejected",
             &json!({"source": src, "coin": inst.coin, "issue": issue, "run_key": run_key}),
+            w,
         )?;
     }
     // A gap after the latest stored bar is also a gap.
@@ -125,9 +127,10 @@ pub fn ingest_instrument<S: Store, T: Transport>(
             Some(asset_id),
             "candle_gap",
             &json!({"source": src, "coin": inst.coin, "from": from, "missing": missing, "run_key": run_key}),
+            w,
         )?;
     }
-    for p in store.put_candles(asset_id, src, INTERVAL_S, &b.accepted, run_key)? {
+    for p in store.put_candles(asset_id, src, INTERVAL_S, &b.accepted, w)? {
         match p {
             Put::Inserted => rep.inserted += 1,
             Put::Unchanged => rep.unchanged += 1,
@@ -215,8 +218,17 @@ mod tests {
         let mut st = MemStore::default();
         let t = FakeHl::new();
         let now = SLOT + 5_000;
-        let r =
-            ingest_instrument(&mut st, &t, &mut |_| {}, 1, &perp("BTC"), SLOT, now, "k").unwrap();
+        let r = ingest_instrument(
+            &mut st,
+            &t,
+            &mut |_| {},
+            1,
+            &perp("BTC"),
+            SLOT,
+            now,
+            &Writer::Manual("k"),
+        )
+        .unwrap();
         assert_eq!(r.inserted as i64, INITIAL_BACKFILL_BARS);
         assert_eq!(r.not_closed, 1);
         assert_eq!(r.watermark, Some(SLOT));
@@ -239,7 +251,7 @@ mod tests {
             &perp("BTC"),
             SLOT,
             SLOT + 1,
-            "k1",
+            &Writer::Manual("k1"),
         )
         .unwrap();
         t.close = "100.6".into();
@@ -251,7 +263,7 @@ mod tests {
             &perp("BTC"),
             SLOT + I,
             SLOT + I + 1,
-            "k2",
+            &Writer::Manual("k2"),
         )
         .unwrap();
         // Read from latest - 2 bars: the latest bar and the 2 before it are
@@ -278,7 +290,7 @@ mod tests {
             &perp("BTC"),
             SLOT,
             SLOT + 1,
-            "k1",
+            &Writer::Manual("k1"),
         )
         .unwrap();
         // Outage: the provider has no bars for SLOT and SLOT + I.
@@ -291,7 +303,7 @@ mod tests {
             &perp("BTC"),
             SLOT + 3 * I,
             SLOT + 3 * I + 1,
-            "k2",
+            &Writer::Manual("k2"),
         )
         .unwrap();
         assert_eq!(r.gaps, 1);
@@ -315,7 +327,7 @@ mod tests {
             &perp("BTC"),
             SLOT,
             SLOT + 1,
-            "k",
+            &Writer::Manual("k"),
         );
         assert!(r.is_ok());
         assert_eq!(sleeps.len(), 2);
@@ -329,7 +341,7 @@ mod tests {
             &perp("ETH"),
             SLOT,
             SLOT + 1,
-            "k",
+            &Writer::Manual("k"),
         );
         assert!(matches!(
             r,
