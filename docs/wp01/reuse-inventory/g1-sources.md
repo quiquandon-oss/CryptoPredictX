@@ -32,7 +32,7 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 ## Delivery record
 
 - Branch: `wp01/chatgpt-reuse-g1`
-- Latest commit: `c2d1da56a8f458a66859be8dc89009339fa6db81`.
+- Latest commit: `b9412cef518ad5950a84552ca7e4596a7742cf37`.
 - Draft MR: https://gitlab.com/crypto-group9311650/Crypto-project/-/merge_requests/5
 - State: first evidence pass; not complete and not approved for merge.
 
