@@ -245,7 +245,7 @@ fn tick_end_to_end_as_writer() {
     assert_eq!(r.forecast.claim, None);
     // 03:20 UTC: the daily SoSoValue archive runs once.
     let a = r.archive.expect("archive is due");
-    assert_eq!(a.status, Some(RunStatus::Succeeded));
+    assert_eq!(a.status, Some(RunStatus::Succeeded), "archive summary: {a:#?}");
     assert_eq!(
         count(
             &mut st,
