@@ -1,4 +1,4 @@
-# ChatGPT review â V2 reuse inventory
+# ChatGPT review Ã¢ÂÂ V2 reuse inventory
 
 Date: 2026-12-13  
 Owner: ChatGPT  
@@ -8,12 +8,26 @@ Source commits:
 
 ## Result
 
-The inventory contains **168 curated item-level rows**: 166 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **176 curated item-level rows**: 174 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- All 168 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 176 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 81 PORT/ADAPT, 84 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 88 PORT/ADAPT, 85 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
+
+## Tranche 16 — forecasting evaluation and outcome tests
+
+Eight test files were added as candidate rows PW-167 to PW-174. Static review only; ChatGPT did not execute these tests.
+
+- `research/test_prediction_eval.py` (19 tests): seal boundaries, past-only features, gap handling, as-of joins, no-lookahead, common eligible sets, deterministic metrics, abstention and non-overlapping units. Adapt the legacy seal and horizon set to the new 15-minute / 1h, 4h and 24h protocol.
+- `research/test_prospective_eval.py` (6 tests): frozen population start, checkpoint-only reporting, unresolved exclusions, Holm correction, duplicate/tie handling and first-window decisions. Legacy EXP-003/004 and 12h/24h assumptions require adaptation.
+- `research/test_resolver.py` (18 tests): mandatory bounds, indexed and bounded queries, as-of no-lookahead and read-only behavior. SQLite/D1 schema and legacy horizon assumptions require adaptation.
+- `research/test_outcome_engine.py` (29 tests) and `research/test_outcome_engine_history_anchor.py` (12 tests): exact horizon selection, strict future timestamps, unresolved outcomes, bounded reads and read-only behavior. BTC-only D1/SQLite fixtures and legacy 1/3/6/12/24h horizons are not reusable as-is.
+- `research/test_resolution_slot_audit.py` (4 tests): documents how a legacy 3-hour slot rule can change resolved prices and correctness. REFERENCE ONLY; retain as a warning case, not as the new 15-minute resolution rule.
+- `research/test_feature_information.py` (2 tests): Spearman screening and past-only volatility checks. Revalidate sample thresholds and features.
+- `research/test_power.py` (5 tests): correlation and exact sign-test power calculations. Recalculate all sample sizes for the new protocol; do not reuse old experiment plan constants.
+
+Seven test files are PORT/ADAPT candidates; the 3-hour resolution-slot audit is REFERENCE ONLY.
 
 ## Independent integrity correction
 
@@ -22,7 +36,7 @@ Claude identified 14 incorrect SHA-256 values among PW-027 to PW-071. ChatGPT in
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 166 are in the curated candidate inventory; 367 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 174 are in the curated candidate inventory; 359 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
