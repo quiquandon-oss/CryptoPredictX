@@ -87,32 +87,6 @@ impl Transport for Fake {
             })];
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
         }
-        if u.ends_with("/currencies") {
-            let rows = vec![
-                json!({"currency_id": "1", "symbol": "BTC", "name": "Bitcoin"}),
-                json!({"currency_id": "2", "symbol": "LINK", "name": "Chainlink"}),
-                json!({"currency_id": "3", "symbol": "ETH", "name": "Ethereum"}),
-                json!({"currency_id": "4", "symbol": "SOL", "name": "Solana"}),
-                json!({"currency_id": "5", "symbol": "HYPE", "name": "Hyperliquid"}),
-            ];
-            return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
-        }
-        if u.contains("/supply?page=") {
-            let rows = vec![json!({
-                "date": "2026-12-12", "max_supply": "21000000",
-                "total_supply": "19000000", "circulating_supply": 19000000
-            })];
-            return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
-                "list": rows, "page": 1, "page_size": 100, "total": 1
-            }})).unwrap());
-        }
-        if u.contains("/token-economics") {
-            return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
-                "token_allocation": [{"holder": "Community Reserve", "percentage": 38}],
-                "token_unlock": {"unlocked": "40500000", "total_locked": "1000000"},
-                "unlock_timeline": []
-            }})).unwrap());
-        }
         if u.contains("/etfs/summary-history") {
             let symbol = u
                 .split("symbol=")
@@ -271,7 +245,11 @@ fn tick_end_to_end_as_writer() {
     assert_eq!(r.forecast.claim, None);
     // 03:20 UTC: the daily SoSoValue archive runs once.
     let a = r.archive.expect("archive is due");
-    assert_eq!(a.status, Some(RunStatus::Succeeded), "archive summary: {a:#?}");
+    assert_eq!(
+        a.status,
+        Some(RunStatus::Succeeded),
+        "archive summary: {a:#?}"
+    );
     assert_eq!(
         count(
             &mut st,
