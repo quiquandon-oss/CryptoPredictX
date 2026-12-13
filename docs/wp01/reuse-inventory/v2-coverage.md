@@ -5,18 +5,22 @@
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 228: 198 PulseWorkerV2; 30 CryptoPulseV2 |
-| Independent review status | 0 ACCEPTED; 228 PENDING (reviewer: Claude) |
-| Classification | PORT/ADAPT 119 · REFERENCE ONLY 106 · REJECT 3 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 238: 198 PulseWorkerV2; 40 CryptoPulseV2 |
+| Independent review status | 0 ACCEPTED; 238 PENDING (reviewer: Claude) |
+| Classification | PORT/ADAPT 120 · REFERENCE ONLY 115 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 198 candidate rows present; 335 files not individually reviewed. CryptoPulseV2: 30 candidate rows present; 265 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 198 candidate rows present; 335 files not individually reviewed. CryptoPulseV2: 40 candidate rows present; 255 files not individually reviewed. |
 | Inventory ownership record | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 228 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
+The 238 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
+
+## Tranche 23 — CryptoPulseV2 audit and hackathon documentation
+
+Added V2-031 to V2-040. The daily audit concepts are PORT/ADAPT; nine Gemini/portfolio/CMC/hackathon documents are REFERENCE ONLY. CMC licensing, cost and production evidence is historical and does not apply to the new architecture.
 
 ## Tranche 22 — CryptoPulseV2 historical governance and implementation documents
 
@@ -63,7 +67,7 @@ Added PW-167 to PW-174: 95 test cases. Seven are PORT/ADAPT candidates. The 3-ho
 6. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 7. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
 8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The redacted r4 triage found no confirmed project credential under the documented scan scope; this is not a clean bill of health. Keep `research/archive/` excluded and re-run the scan at the actual import commit.
-9. **Independent review:** all 228 rows remain PENDING for Claude review. This includes the 14 corrected hashes, the 28 corrected C3 security notes and tranches 16–17.
+9. **Independent review:** all 238 rows remain PENDING for Claude review. This includes the 14 corrected hashes, the 28 corrected C3 security notes and tranches 16–17.
 
 ## Status
 
