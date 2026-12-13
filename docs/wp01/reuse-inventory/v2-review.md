@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **158 curated item-level rows**: 156 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **168 curated item-level rows**: 166 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 157 rows are ACCEPTED as inventory decisions.
+- 167 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 80 PORT/ADAPT, 75 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 81 PORT/ADAPT, 84 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 156 are in the curated candidate inventory; 377 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 166 are in the curated candidate inventory; 367 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -55,6 +55,7 @@ The exact immutable source trees contain 828 tracked files:
 - Database design: deterministic event identity, one-to-many evidence, immutable research request snapshots, selection provenance, distinct sentiment measures, evidence freshness and run accounting, GLM run/signal/adjustment lineage, and per-lane audit records. All schemas require a Rust/PostgreSQL redesign; no D1 SQL is approved for copying.
 - Workflow patterns for bounded live evidence collection, TimesFM 2.5 and Chronos-2 pinned CPU execution, duplicate-run protection, common forecast origins, and append-only candle archiving. Rebuild on GitLab and Supabase.
 - Chronos acceptance tests for shared origins, no-lookahead, duplicate prevention, immutable storage, pending outcomes and explicit failure handling. Extend to 15-minute and multi-asset scope.
+- Chronos package version pinning, with compatibility and licence checks required before runtime selection.
 
 ### REFERENCE ONLY
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
@@ -62,6 +63,8 @@ The exact immutable source trees contain 828 tracked files:
 - Legacy V1 learning API, candidate manager, methodology formula and session authentication. Do not import V1 weights, D1 writes or Worker token/cookie scheme.
 - Legacy Research Lab UI and handoff workflow, tied to V1 routes and methodology.
 - Historical V1/D1 architecture audit and Gemini planning document context except the three-timestamp distinction.
+- CMC API, client, normalized indicators and snapshot store. This is a paid CoinMarketCap integration, descriptive-only and not validated as predictive. Do not use it in the free architecture.
+- Legacy dispatcher and event scheduler, tied to GitHub Actions, GitHub credentials and Cloudflare Durable Objects. Keep only allowlist, isolation, duplicate-prevention and audit principles.
 - Replace-in-place prediction snapshots, which are serving caches rather than research truth.
 - Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
 - V1 source-dialogue validation and D1/SQLite mirror orchestration.

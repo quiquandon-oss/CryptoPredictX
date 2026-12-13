@@ -1,30 +1,29 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 14)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 158: 156 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 157 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 80 · REFERENCE ONLY 75 · REJECT 3 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 168: 166 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 167 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 81 · REFERENCE ONLY 84 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 156 candidate rows present; 377 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 166 candidate rows present; 367 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 158 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 168 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
-## Tranche 14 — learning workflow and human governance
+## Tranche 15 — CMC and dispatcher boundaries
 
-- Human-confirmed research-case workflow and untrusted AI-response parsing.
-- Separate approval and activation states; no automatic production changes.
-- Permanent experiment registry and proposal-to-validation lifecycle.
-- Three distinct timestamps: event occurrence, first public availability and system discovery.
-- Legacy V1 methodology formula, D1 API, session security, UI and historical architecture retained as reference only.
+- CMC API, client, normalization, intelligence and storage reviewed as paid-provider legacy integration. Do not use CMC in the free new architecture.
+- Dispatcher isolation, fixed allowlist, owner authentication, duplicate prevention, rate limits and append-only audit retained as reference patterns only.
+- Legacy event detection schedule retained as fallback scheduling reference; do not deploy it.
+- Chronos package lock `chronos-forecasting==2.3.2` recorded as provenance for the legacy Chronos-2 experiment; compatibility and licence review remain open.
 
 ## Open review and migration gates
 
@@ -39,4 +38,4 @@ The 158 rows in `v2.csv` are the curated, individually reviewed candidate set. T
 
 ## Status
 
-The source-tree listing is complete for the two exact commits. The curated reuse review is not complete for all 828 files. No old test suite was executed, no migration was applied, no source code was copied, and no deployment occurred.
+The source-tree listing is complete for the two exact commits. The curated reuse review is not complete for all 828 files. No old test suite was executed, no migration was applied, no workflow was dispatched, no source code was copied, and no deployment occurred.
