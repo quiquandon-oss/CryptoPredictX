@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **192 curated item-level rows**: 190 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **200 curated item-level rows**: 198 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- All 192 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 200 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 103 PORT/ADAPT, 86 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 109 PORT/ADAPT, 88 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 190 are in the curated candidate inventory; 343 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -35,6 +35,20 @@ Eight test files were added as PW-183 to PW-190. They contain 159 test cases. St
 - `research/test_source_family_discrimination.py` (21): incremental source-family value, chronological holdout, redundancy and family-versus-candidate counts. Other horizons are context, not independent confirmation.
 
 Seven files are PORT/ADAPT candidates; the fixed PEV-1 input manifest test is REFERENCE ONLY.
+
+## Tranche 19 — Stage 7 and statistical diagnostics tests
+
+Eight test files were added as PW-191 to PW-198. They contain 210 test cases. Static review only; ChatGPT did not execute these tests.
+
+- `research/test_stage7_evidence_sufficiency.py` (11): pre/post-event evidence, source relevance, conflict and publisher-independence checks. Do not treat source count or same-window evidence as proof of predictive quality.
+- `research/test_stage7_sentiment_recalculation.py` (47): legacy sentiment draft and provenance normalization. REFERENCE ONLY; no validated event-polarity formula exists. Keep scores null unless a separately validated contract is approved.
+- `research/test_structural_check_exp009_010.py` (7): structural checks for legacy EXP-009/010, not predictive outcomes. REFERENCE ONLY; old seal dates and batch rules are study-specific.
+- `research/test_error_classification.py` (47) and `research/test_error_overlap_analysis.py` (25): bounded error analysis, no-lookahead event matching, sample sufficiency and winner-versus-matched category diagnostics. Keep descriptive overlap separate from causal claims.
+- `research/test_movement_distribution.py` (18): descriptive movement distributions, unresolved exclusions and proposed-only buckets. Recalculate thresholds.
+- `research/test_stats_utils.py` (30): correlation, Fisher-z confidence intervals, Benjamini-Hochberg, partial correlation, OLS and RMSE edge cases.
+- `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
+
+Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
 
 ## Independent integrity correction
 
