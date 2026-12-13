@@ -6,13 +6,15 @@
 - `event_time` is trigger-maintained as `open_time + interval_s` and represents the canonical end of the bar.
 - `source_record_id` is trigger-maintained and stable across revisions; `revision` remains separate.
 - `content_sha256` is trigger-maintained and fingerprints canonical stored identity + OHLCV values. It is not a hash of the raw HTTP payload.
-- `first_seen_at` records when this revision was first stored; existing `ingested_at` remains the ingestion timestamp.
+- `first_seen_at` records when this revision was first stored. The insert trigger always sets it to the database time `now()`; a value given by the writer is ignored. Existing `ingested_at` remains the ingestion timestamp. Historical rows keep `first_seen_at = ingested_at` from the backfill.
 - `source_terms_version` is nullable until the exact provider terms version is recorded. Null does not imply permission.
-- `quality_status` defaults to `REVIEW_REQUIRED`; a trusted quality gate must explicitly accept a candle before it can feed features. Rejected records should not be inserted into the canonical candle table.
+- `quality_status` is always `REVIEW_REQUIRED` on insert; a value given by the writer is ignored. An update that changes the content hash sets it back to `REVIEW_REQUIRED`. `cpx_writer` has no UPDATE grant, so only the table owner can set `ACCEPTED`. A trusted quality gate must explicitly accept a candle before it can feed features. Rejected records should not be inserted into the canonical candle table.
+- Not yet enforced: no feature or forecast reader filters on `quality_status` yet.
+- Open owner decision: acceptance is now an in-place UPDATE of an append-only history table. An alternative is a separate append-only review table (record key, revision, content hash, status, reviewer, time). Decide before a quality gate is built.
 
 ## External observations
 
-`source_observations` already contains source/dataset/record key/revision, event date, published time, first-seen time, ingested time, request description, payload and payload SHA-256. The migration adds `source_time`, `source_terms_version` and `quality_status`. A missing provider publication time remains null; ingestion time must never be substituted.
+`source_observations` already contains source/dataset/record key/revision, event date, published time, first-seen time, ingested time, request description, payload and payload SHA-256. The migration adds `source_time`, `source_terms_version` and `quality_status`. The insert trigger always sets `first_seen_at` to `now()` and `quality_status` to `UNASSESSED`; values given by the writer are ignored. A missing provider publication time remains null; ingestion time must never be substituted.
 
 For SoSoValue ETF rows, the verified provider `date` is stored as `event_date`. News publication time remains unknown until the actual provider payload field is evidenced.
 

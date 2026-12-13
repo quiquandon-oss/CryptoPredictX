@@ -47,8 +47,12 @@ language plpgsql
 set search_path = pg_catalog, cpx
 as $$
 begin
-  if new.first_seen_at is null then
-    new.first_seen_at := coalesce(new.ingested_at, now());
+  -- Point-in-time: the database, not the writer, records when a revision was
+  -- first seen, and a new revision always starts as REVIEW_REQUIRED. A writer
+  -- cannot backdate a candle or accept it on insert.
+  if tg_op = 'INSERT' then
+    new.first_seen_at := now();
+    new.quality_status := 'REVIEW_REQUIRED';
   end if;
   new.event_time := new.open_time + make_interval(secs => new.interval_s);
   new.source_record_id := new.source || ':' || new.asset_id::text || ':' ||
@@ -65,6 +69,10 @@ begin
     'close', new.close,
     'volume', new.volume
   )::text, 'UTF8')), 'hex');
+  -- Changed values are not the values that were reviewed.
+  if tg_op = 'UPDATE' and new.content_sha256 is distinct from old.content_sha256 then
+    new.quality_status := 'REVIEW_REQUIRED';
+  end if;
   return new;
 end $$;
 
@@ -84,6 +92,24 @@ alter table cpx.source_observations
   add column source_terms_version text,
   add column quality_status text not null default 'UNASSESSED'
     check (quality_status in ('UNASSESSED', 'ACCEPTED', 'REVIEW_REQUIRED', 'REJECTED'));
+
+-- Same rule as candles: the database sets first_seen_at, and a new
+-- observation is always UNASSESSED. The writer cannot set either on insert.
+-- cpx_writer has no UPDATE grant on this table; only the owner can assess.
+create function cpx.set_source_observation_provenance()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, cpx
+as $$
+begin
+  new.first_seen_at := now();
+  new.quality_status := 'UNASSESSED';
+  return new;
+end $$;
+
+create trigger source_observations_provenance
+before insert on cpx.source_observations
+for each row execute function cpx.set_source_observation_provenance();
 
 -- Forecast ledger must be able to identify the exact input and every component
 -- used by a future integrated model. Defaults preserve existing NO_PREDICTION
