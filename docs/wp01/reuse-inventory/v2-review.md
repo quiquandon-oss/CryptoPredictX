@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **140 curated item-level rows**: 138 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **149 curated item-level rows**: 147 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 139 rows are ACCEPTED as inventory decisions.
+- 148 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 74 PORT/ADAPT, 63 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 77 PORT/ADAPT, 69 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 138 are in the curated candidate inventory; 395 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 147 are in the curated candidate inventory; 386 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -36,11 +36,14 @@ The exact immutable source trees contain 828 tracked files:
 - Hypothesis lifecycle with deterministic evidence gates, repeatability, association, incremental-value and out-of-sample checks. No automatic promotion.
 - Source coverage, association, incremental-value and family-discrimination analyses. Rebuild for new assets and source families; association is not causation.
 - Source dynamics, stale/missing distinction, recurrence and independent-source confirmation. Recalibrate thresholds and independence keys.
-- Statistical primitives for correlation, OLS, RMSE and multiple-testing correction. Validate assumptions and numeric edge cases before porting.
+- Statistical primitives for correlation, OLS, RMSE and multiple-testing correction. Validate assumptions and numeric edge cases.
 - Error taxonomy with facts, descriptive classifications and candidate hypotheses kept separate; error overlap analysis remains diagnostic.
 - Descriptive movement distributions and predeclared power/sample-size calculations. Recalculate thresholds and sample sizes for the new assets and horizons.
 - Append-only observation archive with required provenance and conflict-on-different-content behavior.
 - Provider-agnostic source support/contradiction classification, kept separate from whole-series redundancy.
+- Deterministic research agent loop with append-only decisions, outcome waiting and hard status cap at OBSERVATION/MONITOR. No automatic promotion.
+- Event evidence sufficiency with separate relevance, interpretation, conflict and publisher-independence checks. A publisher count alone is not proof of evidence quality.
+- Research governance: point-in-time inputs, no retrospective predictive claims, out-of-sample validation and human approval.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
 - QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
@@ -57,6 +60,9 @@ The exact immutable source trees contain 828 tracked files:
 - Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
 - V1 source-dialogue validation and D1/SQLite mirror orchestration.
 - Legacy resolution-slot audit; it identifies a potential 3h-tick horizon distortion and must not be reused as the new resolution rule.
+- EXP-002 shadow/production selection comparison and progress scripts. The pairing may compare different latest-resolved predictions and different cutoffs, not forecasts of the same cycle.
+- FNG-24h robustness and PEV-1 independent check; both are tied to the legacy PEV-1 data window and source-specific study.
+- Stage 7 event sentiment recalculation, which explicitly lacks a validated existing event-sentiment formula; do not infer polarity from relevance or evidence count.
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only bounded GLM citation/corroboration/no-flip concepts as design references.
 - Event API and D1 event storage. Preserve separation of derived events from forecasts and idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
@@ -68,6 +74,7 @@ The exact immutable source trees contain 828 tracked files:
 - Legacy Sentiment V2 architecture/implementation and Cloudflare-specific operations documents; use only as historical evidence.
 - CMC credit and Sentiment V3 persistence; paid provider integration conflicts with the free architecture.
 - Historical event detector. Its frozen BTC thresholds and event-detection metrics are not a validated five-asset forecast model.
+- Seal-safe EXP-009/010 structural checks retained as a historical audit pattern, not new-project validation evidence.
 
 ### REJECT
 - Cloudflare-only `wrangler.toml` as a new runtime configuration.
