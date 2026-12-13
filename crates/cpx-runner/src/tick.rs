@@ -490,6 +490,11 @@ mod tests {
             if self.down.contains(&"soso") {
                 return Err(IngestError::Http { status: 503 });
             }
+            if u.contains("/etfs/summary-history") {
+                let symbol = u.split("symbol=").nth(1).and_then(|v| v.split('&').next()).unwrap();
+                let rows = vec![json!({"date": "2026-12-13", "total_net_inflow": 123.5, "symbol": symbol})];
+                return Ok(serde_json::to_vec(&json!({"code": 0, "data": rows})).unwrap());
+            }
             let list: Vec<Value> = if u.contains("page_num=1&") {
                 (1..=3).map(|i| json!({"id": i, "title": "t"})).collect()
             } else {
@@ -726,7 +731,7 @@ mod tests {
         let a = r.archive.unwrap();
         assert_eq!(a.status, Some(RunStatus::Succeeded));
         assert_eq!(a.datasets[0].1.as_ref().unwrap().inserted, 3);
-        assert_eq!(st.observations.len(), 3);
+        assert_eq!(st.observations.len(), 7);
         let r = tick(
             &mut st,
             &t,
@@ -761,7 +766,7 @@ mod tests {
                 .iter()
                 .filter(|s| s.0 == "archive_dataset_failed")
                 .count(),
-            1
+            5
         );
         // The next tick of the same day retries (attempt 2).
         let t = Fake { down: vec![] };
