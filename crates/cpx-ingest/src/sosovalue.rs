@@ -177,15 +177,14 @@ pub const RATE_HISTORY_ON_RRP: Dataset = Dataset {
     verified_from: "SoSoValue API Docs: GET /macro/rates/{code}/history",
 };
 
-/// One daily run: one paginated News collector and four single-request ETF series.
-/// HYPE ETF coverage is explicitly unsupported by the legacy provider contract.
+/// Static daily datasets. Macro event history is handled dynamically from
+/// the exact names returned by MACRO_EVENTS; HYPE ETF coverage is unsupported.
 pub const DATASETS: &[Dataset] = &[
     NEWS,
     ETF_BTC,
     ETF_ETH,
     ETF_SOL,
     ETF_LINK,
-    MACRO_EVENTS,
     MACRO_RATES,
     FOMC_PROBABILITIES,
     RATE_HISTORY_SOFR,
