@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **200 curated item-level rows**: 198 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **208 curated item-level rows**: 198 PulseWorkerV2 rows and 10 CryptoPulseV2 rows.
 
-- All 200 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 208 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 109 PORT/ADAPT, 88 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 115 PORT/ADAPT, 90 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 10 are in the curated candidate inventory; 285 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,21 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 20 — CryptoPulseV2 frontend tests
+
+Eight frontend test files were added as V2-003 to V2-010. They contain 211 test cases. Static review only; ChatGPT did not execute these tests.
+
+- `tests/qui17-forecast-screen.test.mjs` (9): forecast navigation, shared TimesFM/Chronos renderer, actual-at-target labels, NO SIGNAL wording and non-ranking comparisons.
+- `tests/qui17-learning-p6-graph.test.mjs` (7): display-only chart, gap preservation, axes and non-performance wording.
+- `tests/qui17-learning-screen.test.mjs` (9): Learning navigation, read-only view loading, scale and Wilson interval helpers. Replace legacy Worker endpoints.
+- `tests/technical-view.test.mjs` (10): technical view states, stale/unavailable handling and no invented interpretation.
+- `tests/beginner-view.test.mjs` (8): beginner-facing summaries and missing-model handling. CMC fixtures are paid legacy data and are excluded.
+- `tests/market-pulse.test.mjs` (12): market-pulse classification and stale/missing states. Legacy 45/55 thresholds and 36h freshness rules are not approved.
+- `tests/view-models.test.mjs` (142): large mixed legacy suite across V1/V2, CMC, D1, portfolio, alerts, GLM and old horizons. REFERENCE ONLY; select only individually approved behaviors.
+- `tests/ops-panel.test.mjs` (14): GitHub Actions cron and workflow-usage display. REFERENCE ONLY; the new scheduler is not GitHub Actions.
+
+Six files are PORT/ADAPT; two are REFERENCE ONLY. The repo's only directly reviewed application file remains the legacy `index.html`; these tests do not approve its Worker or D1 runtime.
 
 ## Independent integrity correction
 
