@@ -23,12 +23,18 @@ command -v jq >/dev/null || { echo "missing tool: jq" >&2; exit 5; }
 command -v sha256sum >/dev/null || { echo "missing tool: sha256sum" >&2; exit 5; }
 
 file_name="$(basename "$dump")"
+manifest_file_name="$(basename "$manifest")"
+expected_manifest_name="cpx-$package_version.manifest.json"
+expected_dump_name="cpx-$package_version.dump.age"
 manifest_name="$(jq -er '.file' "$manifest")"
 manifest_sha="$(jq -er '.sha256' "$manifest")"
 actual_sha="$(sha256sum "$dump" | cut -d' ' -f1)"
 size="$(stat -c %s "$dump")"
 max_size=$((5 * 1024 * 1024 * 1024))
 
+[[ "$file_name" == "$expected_dump_name" && "$manifest_file_name" == "$expected_manifest_name" ]] || {
+  echo "backup filenames do not match package version" >&2; exit 6;
+}
 [[ "$manifest_name" == "$file_name" ]] || { echo "manifest file name does not match dump" >&2; exit 6; }
 [[ "$manifest_sha" == "$actual_sha" ]] || { echo "manifest SHA-256 does not match dump" >&2; exit 6; }
 (( size <= max_size )) || { echo "backup exceeds GitLab Generic Package 5 GB per-file limit" >&2; exit 7; }

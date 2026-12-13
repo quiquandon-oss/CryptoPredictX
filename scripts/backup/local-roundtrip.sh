@@ -72,6 +72,7 @@ echo "PASS: manifest counts and dump share one snapshot during concurrent writes
 # The restored copy must still enforce the security tests.
 psql -X -A -t -v ON_ERROR_STOP=1 -d "$dst" -f "$root/tests/sql/test_security.sql" 2>/dev/null | grep -q "ALL SECURITY TESTS PASSED"
 echo "PASS: security tests on the restored copy"
+bash "$here/test-gitlab-package-transfer.sh"
 jq -c '{size_bytes, schema_version: .database.schema_version}' "$manifest"
 dropdb "$src"; dropdb "$dst"
 echo "local-roundtrip: PASS"
