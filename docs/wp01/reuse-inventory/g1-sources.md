@@ -19,7 +19,7 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 - This is a first evidence pass, not a complete file-by-file inventory of every repository path.
 - Git blob SHAs are recorded where known, but are not SHA-256. Rows therefore use `NOT-COMPUTABLE` until byte-level SHA-256 evidence is produced.
-- Tests were not executed. The test paths are candidate paths and must be confirmed against the complete tree before test execution.
+- Tests were not executed. Test paths were checked against the repository test directories; execution evidence remains pending.
 - Licence files, full secret scans, historical data coverage, source terms, data checksums and runtime tests remain to be inspected.
 - No code was copied, ported, deployed or changed in any legacy repository.
 
@@ -28,3 +28,10 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 - V3: useful strict-validation and data-integrity patterns; current API contracts, coin set and horizon set require adaptation.
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
 - V1: PulseWorker is a candidate backend only; no implementation is accepted as V1 until provenance is reconciled. The unversioned CryptoPulse frontend is rejected as a V1 prediction source based on current evidence.
+
+## Delivery record
+
+- Branch: `wp01/chatgpt-reuse-g1`
+- Latest commit: `42f4461d42427c909691a5a3e3facd893d8616c9`
+- Draft MR: https://gitlab.com/crypto-group9311650/Crypto-project/-/merge_requests/5
+- State: first evidence pass; not complete and not approved for merge.
