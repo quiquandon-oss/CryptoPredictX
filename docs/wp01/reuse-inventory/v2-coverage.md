@@ -1,30 +1,32 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 10)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 11)
 
 | Item | Value |
 |---|---|
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 123: 121 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 122 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 60 · REFERENCE ONLY 60 · REJECT 3 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 133: 131 PulseWorkerV2; 2 CryptoPulseV2 |
+| Candidate review status | 132 ACCEPTED; PW-026 CHANGES-REQUESTED |
+| Classification | PORT/ADAPT 69 · REFERENCE ONLY 61 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 121 candidate rows present; 412 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 131 candidate rows present; 402 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 123 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 133 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
 
-## Tranche 10 — GLM and Sentiment design contracts
+## Tranche 11 — research analysis and source intelligence
 
-- GLM evidence provenance, source independence, strict citation and structured-output rules.
-- Deterministic technical indicators, closed-candle snapshots, quality metadata and bounded decision memory.
-- Legacy regime-lane learning, abstention and baseline-vs-adjusted evaluation (reference only; not validated).
-- Zero-additional-spend sentiment design, information families, event intelligence, point-in-time context and AI uncertainty.
-- Legacy architecture, implementation and operations documentation retained as historical references only.
+- PEV-1P frozen prospective counts/final evaluation guard.
+- Free evidence/event orchestration and idempotent collection.
+- Hypothesis lifecycle with deterministic evidence and out-of-sample gates.
+- Source coverage, association, incremental-value and family discrimination analyses.
+- Source dynamics, freshness, recurrence, unknown-source candidate detection and redundancy.
+- Pure statistical primitives with explicit Fisher-z and FDR assumptions.
+- Legacy source-dialogue and D1 mirror orchestration retained as reference only.
 
 ## Open review and migration gates
 

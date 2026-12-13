@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **123 curated item-level rows**: 121 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **133 curated item-level rows**: 131 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 122 rows are ACCEPTED as inventory decisions.
+- 132 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 60 PORT/ADAPT, 60 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 69 PORT/ADAPT, 61 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 121 are in the curated candidate inventory; 412 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 131 are in the curated candidate inventory; 402 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -31,6 +31,12 @@ The exact immutable source trees contain 828 tracked files:
 - GLM evidence provenance, source independence, strict citation, bounded output schema, explicit NO_SIGNAL and baseline separation.
 - Deterministic technical indicators and closed-candle snapshot quality. Recalculate for 15-minute/multi-asset scope; thresholds remain provisional and correlated indicators must not be counted as independent evidence.
 - Zero-additional-spend sentiment design, source families, event-vs-prediction separation, point-in-time context, uncertainty and evidence citations.
+- PEV-1P no-peeking guard and frozen prospective evaluation controls. Re-specify the window, assets and horizons; do not reinterpret the frozen legacy period.
+- Free event/evidence orchestration, deterministic event identity, idempotent persistence and source freshness.
+- Hypothesis lifecycle with deterministic evidence gates, repeatability, association, incremental-value and out-of-sample checks. No automatic promotion.
+- Source coverage, association, incremental-value and family-discrimination analyses. Rebuild for new assets and source families; association is not causation.
+- Source dynamics, stale/missing distinction, recurrence and independent-source confirmation. Recalibrate thresholds and independence keys.
+- Statistical primitives for correlation, OLS, RMSE and multiple-testing correction. Validate assumptions and numeric edge cases before porting.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
 - QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
@@ -45,6 +51,7 @@ The exact immutable source trees contain 828 tracked files:
 - V1 learning-candidate and methodology-version schema; retain approval/versioning concepts only.
 - Replace-in-place prediction snapshots, which are serving caches rather than research truth.
 - Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
+- V1 source-dialogue validation and D1/SQLite mirror orchestration.
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only bounded GLM citation/corroboration/no-flip concepts as design references.
 - Event API and D1 event storage. Preserve separation of derived events from forecasts and idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
