@@ -8,18 +8,18 @@ Source commits:
 
 ## Result
 
-The inventory contains **228 curated item-level rows**: 198 PulseWorkerV2 rows and 30 CryptoPulseV2 rows.
+The inventory contains **238 curated item-level rows**: 198 PulseWorkerV2 rows and 40 CryptoPulseV2 rows.
 
-- All 228 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 238 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 119 PORT/ADAPT, 106 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 120 PORT/ADAPT, 115 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
 - PulseWorkerV2: 533 files. 198 are in the curated candidate inventory; 335 remain individually unreviewed.
-- CryptoPulseV2: 295 files. 30 are in the curated candidate inventory; 265 remain individually unreviewed.
+- CryptoPulseV2: 295 files. 40 are in the curated candidate inventory; 255 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
@@ -49,6 +49,10 @@ Eight test files were added as PW-191 to PW-198. They contain 210 test cases. St
 - `research/test_fng_24h_robustness.py` (25): chronological 24h walk-forward and future-data isolation. FNG-only and 24h-only scope is not a new-model validation result.
 
 Six files are PORT/ADAPT candidates and two are REFERENCE ONLY. Legacy BTC/V1 thresholds, study-specific constants and Python/D1 dependencies require adaptation.
+
+## Tranche 23 — CryptoPulseV2 audit and hackathon documentation
+
+Ten files were added as V2-031 to V2-040. `.ai/DAILY_AUDIT.md` is PORT/ADAPT for its daily dataset-health, proper-scoring-rule, calibration and regime-analysis concepts; its old Worker schedule, D1 endpoints and confidence buckets are not reused. The other nine files are REFERENCE ONLY: historical Gemini market-intelligence role, portfolio projection, CMC hackathon submission, DoraHacks form, voiceover, credit usage, licensing, production release and safety audit. CMC is excluded from the new free architecture; historical cost, licence and production statements are not current evidence.
 
 ## Tranche 22 — CryptoPulseV2 governance and historical documentation
 
