@@ -18,8 +18,8 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 ## Inventory limitations
 
 - This is a first evidence pass, not a complete file-by-file inventory of the V3/V4 repositories or external artefact stores. V1 inventory scope is frozen at the two owner-confirmed repository records under Q7; no further V1 investigation is authorised.
-- SHA-256 values are now recorded for all nine file rows. They were calculated over UTF-8 encoded file content returned by the GitHub connector; the SHA-256 implementation passed the standard `abc` test vector. A second independent byte-level recomputation remains advisable before any source snapshot import.
-- Test paths were checked against the exact repository trees. Claude-reported test evidence is listed below; ChatGPT has not independently reproduced these runs.
+- SHA-256 values are recorded for all nine file rows. Claude independently recomputed SHA-256 over raw source-file bytes at the exact recorded commits and reported 9/9 matches in review 96d3db14. ChatGPT's earlier calculation used UTF-8 content returned by the GitHub connector and passed the standard `abc` test vector.
+- Test paths were checked against the exact repository trees. Claude's test results are recorded both in the relevant CSV row-level `test_evidence` fields and in the suite summary below. ChatGPT has not independently reproduced these runs.
 - Licence files and source terms, historical data coverage and data checksums remain open for the in-scope inventory. No further V1 investigation or remediation is authorised.
 - No code was copied, ported, deployed or changed in any legacy repository.
 
@@ -41,7 +41,7 @@ No V1 source or Worker was changed. No V1 investigation or remediation was perfo
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
 - V1: repository-level identity is owner-confirmed. The current checked-in CryptoPulse frontend snapshot remains REFERENCE ONLY under the recorded conflicting historical descriptions; no further V1 investigation is authorised.
 
-## Delivery record
+## Source-record ownership\n\nThe consolidated cross-version `sources.md` is maintained by Claude on `wp01/claude-reuse-v2` (r4). This file, `g1-sources.md`, is maintained by ChatGPT for G1-specific evidence. Do not copy or independently edit Claude's `sources.md` in this MR.\n\n## Delivery record
 
 - Branch: `wp01/chatgpt-reuse-g1`
 - Branch head: use the current source head shown in Draft MR !5; this record is not a fixed commit pointer.
