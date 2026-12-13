@@ -1,4 +1,9 @@
-//! SoSoValue OpenAPI adapter. Only legacy-verified Free-plan contracts are enabled.
+//! SoSoValue OpenAPI adapter (Free plan).
+//!
+//! Each dataset records its evidence in `verified_from`. News and ETF flows
+//! are verified by the legacy V1 integration. Macro, currency, supply and
+//! token-economics contracts come from the official API reference only; no
+//! live call has verified them yet.
 //!
 //! Verified legacy integrations:
 //! - News: GET /openapi/v1/news?page_num=1&page_size=15&category_list=...
@@ -8,8 +13,7 @@
 //!   evidenced by the V1 collector are BTC, ETH, SOL and LINK. HYPE has no
 //!   aggregate ETF history on this endpoint.
 //!
-//! No ETF macro/supply endpoint is enabled: no exact legacy request/response
-//! contract was found. Do not infer field names or substitute an endpoint.
+//! Do not infer field names or substitute an endpoint.
 //! The API key is supplied by the caller and sent only as a request header.
 //! It is never included in a URL, request description or error.
 
