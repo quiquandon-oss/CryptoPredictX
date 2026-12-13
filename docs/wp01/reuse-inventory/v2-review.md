@@ -8,20 +8,33 @@ Source commits:
 
 ## Result
 
-The inventory contains **184 curated item-level rows**: 182 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **192 curated item-level rows**: 190 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- All 184 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 192 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
-- Classifications: 96 PORT/ADAPT, 85 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 103 PORT/ADAPT, 86 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 182 are in the curated candidate inventory; 351 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 190 are in the curated candidate inventory; 343 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
+
+## Tranche 18 — candle, PEV and event-source tests
+
+Eight test files were added as PW-183 to PW-190. They contain 159 test cases. Static review only; ChatGPT did not execute these tests.
+
+- `research/test_candle_archive.py` (3): append-only candle storage, revision retention, manifest hashes and post-seal request bounds. Adapt to 15-minute candles and Supabase.
+- `research/test_pev1_inputs.py` (2): fixed legacy PEV-1 manifest hashes and seal exclusion. REFERENCE ONLY; do not import historical sealed inputs as new training data.
+- `research/test_pev1p_guard.py` (24): blocks evaluation before the checkpoint across builders, CLIs and direct model calls. Adapt to the new frozen prospective window and origin contract.
+- `research/test_evidence_collector.py` (26): event windows, content hashes, deduplication, bounded retries, feed caps and error propagation. Verify source policy before reusing feed patterns.
+- `research/test_event_source_evidence_join.py` (21), `research/test_event_source_reaction.py` (28) and `research/test_event_source_relevance.py` (34): point-in-time event/source interpretation, pre-event relevance, reaction quality and non-causal labels. Synthetic BTC fixtures only.
+- `research/test_source_family_discrimination.py` (21): incremental source-family value, chronological holdout, redundancy and family-versus-candidate counts. Other horizons are context, not independent confirmation.
+
+Seven files are PORT/ADAPT candidates; the fixed PEV-1 input manifest test is REFERENCE ONLY.
 
 ## Independent integrity correction
 
