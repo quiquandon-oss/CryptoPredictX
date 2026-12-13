@@ -386,6 +386,83 @@ pub fn parse_dynamic_array(
         .collect()
 }
 
+/// Parse a documented v1 page-number response: data.list[].
+pub fn parse_dynamic_list(
+    body: &[u8],
+    dataset_name: &str,
+    record_key_field: &str,
+    event_date_field: Option<&str>,
+) -> Result<Vec<Item>, IngestError> {
+    let v: Value =
+        serde_json::from_slice(body).map_err(|e| IngestError::Parse(format!("sosovalue: {e}")))?;
+    let list = v
+        .get("data")
+        .and_then(|d| d.get("list"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data.list is missing")))?;
+    parse_rows(list, dataset_name, record_key_field, event_date_field)
+}
+
+/// Parse a documented v1 single-object response. The caller supplies a stable
+/// record key (for current token-economics snapshots this is "current").
+pub fn parse_dynamic_object(
+    body: &[u8],
+    dataset_name: &str,
+    fixed_record_key: &str,
+) -> Result<Vec<Item>, IngestError> {
+    let v: Value =
+        serde_json::from_slice(body).map_err(|e| IngestError::Parse(format!("sosovalue: {e}")))?;
+    let data = v
+        .get("data")
+        .filter(|value| value.is_object())
+        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data object is missing")))?;
+    Ok(vec![Item {
+        record_key: fixed_record_key.to_string(),
+        event_date: None,
+        payload: data.clone(),
+    }])
+}
+
+fn parse_rows(
+    list: &[Value],
+    dataset_name: &str,
+    record_key_field: &str,
+    event_date_field: Option<&str>,
+) -> Result<Vec<Item>, IngestError> {
+    list.iter()
+        .map(|item| {
+            if !item.is_object() {
+                return Err(IngestError::Parse(format!(
+                    "sosovalue {dataset_name}: item is not an object"
+                )));
+            }
+            let key = item
+                .get(record_key_field)
+                .and_then(scalar_text)
+                .map(|value| format!("{record_key_field}:{value}"))
+                .unwrap_or_else(|| format!("sha256:{}", sha256_hex(item.to_string().as_bytes())));
+            let event_date = match event_date_field {
+                Some(field) => item
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|value| valid_iso_date(value))
+                    .map(str::to_string),
+                None => None,
+            };
+            if event_date_field.is_some() && event_date.is_none() {
+                return Err(IngestError::Parse(format!(
+                    "sosovalue {dataset_name}: item has no valid event date"
+                )));
+            }
+            Ok(Item {
+                record_key: key,
+                event_date,
+                payload: item.clone(),
+            })
+        })
+        .collect()
+}
+
 pub fn fetch_page<T: Transport>(
     t: &T,
     api_key: &str,
@@ -511,6 +588,24 @@ mod tests {
         assert_eq!(items[0].event_date.as_deref(), Some("2026-07-14"));
         assert_eq!(items[0].payload["actual"], "3.5%");
         assert_eq!(items[1].payload["actual"], "");
+    }
+
+    #[test]
+    fn dynamic_supply_and_token_economics_shapes_are_preserved() {
+        let supply = br#"{"code":0,"data":{"list":[
+            {"date":"2026-12-12","max_supply":"1000","total_supply":"900","circulating_supply":800}
+        ],"page":1,"page_size":100,"total":1}}"#;
+        let items = parse_dynamic_list(supply, "supply_btc", "date", Some("date")).unwrap();
+        assert_eq!(items[0].record_key, "date:2026-12-12");
+        assert_eq!(items[0].payload["max_supply"], "1000");
+        assert_eq!(items[0].payload["circulating_supply"], 800);
+
+        let token = br#"{"code":0,"data":{"token_allocation":[
+            {"holder":"Community Reserve","percentage":38}
+        ],"token_unlock":{"unlocked":"40500000","total_locked":"1000000"},"unlock_timeline":[]}}"#;
+        let items = parse_dynamic_object(token, "token_economics_btc", "current").unwrap();
+        assert_eq!(items[0].record_key, "current");
+        assert_eq!(items[0].payload["token_unlock"]["unlocked"], "40500000");
     }
 
     #[test]
