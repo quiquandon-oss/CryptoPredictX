@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **64 curated item-level rows**: 62 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **73 curated item-level rows**: 71 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 63 rows are ACCEPTED as inventory decisions.
+- 72 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 26 PORT/ADAPT, 37 REFERENCE ONLY, 1 REJECT, 0 REUSE AS-IS.
+- Classifications: 31 PORT/ADAPT, 41 REFERENCE ONLY, 1 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 62 are in the curated candidate inventory; 471 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 71 are in the curated candidate inventory; 462 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -28,20 +28,22 @@ The exact immutable source trees contain 828 tracked files:
 ### PORT/ADAPT
 - Technical candle acquisition, snapshot interpretation and API contract. Adapt to the approved 15-minute multi-asset input contract.
 - GLM output validation, versioned contracts, bounded learning, evidence-package construction, lanes and regime logic. Replace Cloudflare Workers AI and D1 dependencies.
-- Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints and pre-declared feature diagnostics. Adapt to the new assets and horizons.
-- Event identity and deterministic event-quality logic. Keep event detection separate from prediction.
-- Prediction-time evidence eligibility and categorical evidence-quality checks. Port the cutoff rules to Rust.
+- Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
+- QUI-13 evidence schemas and reject-preserving validation. Treat them as the source contract; verify the accepted export before implementation.
+- Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
+- Bounded as-of observation joins. Validate indexes and semantics in Supabase/PostgreSQL.
 - Append-only candle archive and retrieval-revision provenance. Adapt 1-hour Hyperliquid BTC/ETH/LINK assumptions to the approved 15-minute data contract.
 
 ### REFERENCE ONLY
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only the bounded GLM citation/corroboration/no-flip concepts as design references.
+- Event API and D1 event storage. Preserve separation of derived events from forecasts and the idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
 - D1-backed research learning API and admin workflow. Do not copy its legacy Worker token handling or D1 writes.
-- Event evaluation and adapters whose coverage is venue-limited or whose provider inputs are unavailable.
+- Legacy RSS event collector and event adapters; review source policy and V1 overlap before any new connector.
 - V1 sentiment lexicon and research-only forecast-family score.
+- Legacy V2 prediction data and selection logs. In particular, selection decisions are rolling state, not per-prediction labels.
 - Historical event detector. Its frozen BTC thresholds and event-detection metrics are not a validated five-asset forecast model.
-- Legacy V2 prediction data and selection logs.
 
 ### REJECT
 - Cloudflare-only `wrangler.toml` as a new runtime configuration.
