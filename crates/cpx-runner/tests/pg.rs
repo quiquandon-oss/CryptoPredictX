@@ -1,0 +1,238 @@
+//! Runner against a real PostgreSQL with all migrations applied.
+//!
+//! Ignored by default. CI job `runner_db` runs it with `--ignored` on a
+//! disposable database, connected as a role that is only a member of
+//! `cpx_writer`:
+//!   CPX_TEST_DATABASE_URL=postgresql://cpx_runner_ci@pg/cpx_runner?sslmode=disable
+
+use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
+use cpx_ingest::transport::Transport;
+use cpx_ingest::{IngestError, SourceCandle};
+use cpx_runner::forecast::{Unavailable, NOT_INTEGRATED};
+use cpx_runner::pg::PgStore;
+use cpx_runner::store::{Claim, Put, RunStatus, Store};
+use cpx_runner::tick::{tick, Config, MISSED_REASON};
+use serde_json::{json, Value};
+use std::cell::Cell;
+
+const META: &[u8] = include_bytes!("../../cpx-ingest/tests/fixtures/hyperliquid_meta.json");
+const SPOT: &[u8] = include_bytes!("../../cpx-ingest/tests/fixtures/hyperliquid_spot_meta.json");
+const H: EpochMs = 3_600_000;
+/// 2027-01-01 00:00 UTC. Far from the seed fixture times.
+const T0: EpochMs = 1_798_761_600_000;
+
+struct Fake {
+    close: Cell<&'static str>,
+}
+
+impl Transport for Fake {
+    fn post_json(&self, _u: &str, b: &Value) -> Result<Vec<u8>, IngestError> {
+        match b["type"].as_str().unwrap() {
+            "meta" => Ok(META.to_vec()),
+            "spotMeta" => Ok(SPOT.to_vec()),
+            _ => {
+                let coin = b["req"]["coin"].as_str().unwrap();
+                let s = b["req"]["startTime"].as_i64().unwrap();
+                let e = b["req"]["endTime"].as_i64().unwrap();
+                let v: Vec<Value> = (0..)
+                    .map(|k| s + k * I)
+                    .take_while(|t| *t <= e)
+                    .map(|t| {
+                        json!({"t": t, "T": t + I - 1, "s": coin, "i": "15m", "o": "60.1",
+                               "h": "61.25", "l": "59.5", "c": self.close.get(), "v": "1234.5", "n": 7})
+                    })
+                    .collect();
+                Ok(serde_json::to_vec(&v).unwrap())
+            }
+        }
+    }
+    fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
+        unreachable!()
+    }
+}
+
+fn store() -> PgStore {
+    let url = std::env::var("CPX_TEST_DATABASE_URL").expect("CPX_TEST_DATABASE_URL is required");
+    PgStore::connect(&url).expect("connect")
+}
+
+fn count(st: &mut PgStore, sql: &str) -> i64 {
+    st.client().query_one(sql, &[]).unwrap().get(0)
+}
+
+#[test]
+#[ignore = "needs CPX_TEST_DATABASE_URL (CI job runner_db)"]
+fn tick_end_to_end_as_writer() {
+    let mut st = store();
+    // The test role must not be a superuser or own the tables.
+    let su: bool = st
+        .client()
+        .query_one(
+            "select rolsuper from pg_roles where rolname = current_user",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert!(!su, "run this test as a cpx_writer member, not a superuser");
+
+    let fake = Fake {
+        close: Cell::new("60.75"),
+    };
+    let cfg = Config::default();
+
+    // 1. On-time tick.
+    let r = tick(
+        &mut st,
+        &fake,
+        &mut Unavailable,
+        &mut |_| {},
+        T0 + 30_000,
+        &cfg,
+    )
+    .unwrap();
+    assert_eq!(r.ingest.status, Some(RunStatus::Succeeded));
+    assert_eq!(r.forecast.claim, Some(Claim::Claimed));
+    assert_eq!(count(&mut st, "select count(*) from cpx.instruments"), 6);
+    assert_eq!(
+        count(&mut st, "select count(*) from cpx.instruments where source = 'hyperliquid_spot' and coin = '@107'"),
+        1
+    );
+    let bars = count(
+        &mut st,
+        "select count(*) from cpx.market_candles where source like 'hyperliquid%'",
+    );
+    assert_eq!(
+        bars,
+        6 * 5000,
+        "5,000 closed bars for each of 6 instruments"
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+                "select count(*) from cpx.market_candles where open_time >= to_timestamp({})",
+                T0 / 1000
+            )
+        ),
+        0,
+        "the forming bar is not stored"
+    );
+    // Decimal text is stored without float rounding.
+    let exact: bool = st
+        .client()
+        .query_one(
+            "select bool_and(close = 60.75 and high = 61.25 and volume = 1234.5)
+               from cpx.market_candles where source like 'hyperliquid%'",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert!(exact);
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+                "select count(*) from cpx.predictions where run_key = 'forecast_hourly:{T0}'
+               and status = 'NO_PREDICTION' and reason = '{NOT_INTEGRATED}'
+               and information_cutoff = to_timestamp({})",
+                T0 / 1000
+            )
+        ),
+        15
+    );
+    assert_eq!(
+        count(&mut st, &format!(
+            "select count(*) from cpx.job_runs where run_key in ('ingest_15m:{T0}', 'forecast_hourly:{T0}')
+               and status = 'succeeded' and lease_until is not null")),
+        2
+    );
+
+    // 2. A second tick in the same slots changes nothing.
+    let r = tick(
+        &mut st,
+        &fake,
+        &mut Unavailable,
+        &mut |_| {},
+        T0 + 90_000,
+        &cfg,
+    )
+    .unwrap();
+    assert_eq!(r.ingest.claim, Some(Claim::Done));
+    assert_eq!(r.forecast.claim, None);
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.market_candles where source like 'hyperliquid%'"
+        ),
+        bars
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.predictions where run_key like 'forecast_hourly:1798%'"
+        ),
+        15
+    );
+
+    // 3. A late tick 3 h 20 min later: three hourly slots are skipped, none is backdated,
+    //    and a provider correction of the overlap bars becomes a revision.
+    fake.close.set("60.80");
+    let late = T0 + 3 * H + 20 * 60_000;
+    let r = tick(&mut st, &fake, &mut Unavailable, &mut |_| {}, late, &cfg).unwrap();
+    assert_eq!(r.skipped_recorded, 3);
+    assert_eq!(r.forecast.claim, None);
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+            "select count(*) from cpx.job_runs where job = 'forecast_hourly' and status = 'skipped'
+               and error = '{MISSED_REASON}'")
+        ),
+        3
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.predictions where run_key like 'forecast_hourly:1798%'"
+        ),
+        15
+    );
+    // The latest stored bar and the 2 bars before it are read again:
+    // 3 revisions for each of 6 instruments, each with an event.
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.market_candles where revision = 1"
+        ),
+        18
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.data_quality_events where kind = 'candle_revision'"
+        ),
+        18
+    );
+
+    // 4. put_candle directly: unchanged with trailing zeros.
+    let id: i16 = st
+        .client()
+        .query_one("select asset_id from cpx.assets where symbol = 'BTC'", &[])
+        .unwrap()
+        .get(0);
+    let c = SourceCandle::new(T0 - I, "60.10", "61.250", "59.5", "60.75", "1234.50", None).unwrap();
+    assert_eq!(
+        st.put_candle(id, "kraken", 900, &c, "test").unwrap(),
+        Put::Inserted
+    );
+    assert_eq!(
+        st.put_candle(id, "kraken", 900, &c, "test").unwrap(),
+        Put::Unchanged
+    );
+
+    // 5. The writer cannot change history.
+    let upd = st
+        .client()
+        .execute("update cpx.market_candles set close = 1", &[]);
+    assert!(upd.is_err(), "writer must not update candles");
+}
