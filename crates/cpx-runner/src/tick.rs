@@ -6,7 +6,7 @@
 //! step does not stop the others. A worker whose lease was taken over stops
 //! writing for that run, does not finish it, and reports `run_lease_lost`.
 
-use crate::archive::{archive_dataset, archive_macro_event_histories, ArchiveError, DatasetReport};
+use crate::archive::{archive_currency_supply, archive_dataset, archive_macro_event_histories, ArchiveError, DatasetReport};
 use crate::forecast::{checked, horizon_str, Forecaster, Prediction, HORIZONS};
 use crate::ingest::{ingest_instrument, with_retry, InstrumentReport, INTERVAL_S};
 use crate::plan::{plan_tick, TickPlan, DEFAULT_FORECAST_GRACE_MS};
@@ -365,6 +365,27 @@ fn run_archive<S: Store, T: Transport>(
                         "dataset": "macro_event_history", "error": e.to_string()}),
             )?;
             sum.datasets.push(("macro_event_history", Err(e.to_string())));
+        }
+    }
+    match archive_currency_supply(store, transport, sleep, api_key, &w) {
+        Ok(r) => sum.datasets.push(("currency_supply_tokenomics", Ok(r))),
+        Err(ArchiveError::Store(e)) if e.is_lease_lost() => {
+            report_lease_lost(store, &key, &e)?;
+            sum.lease_lost = true;
+            return Ok(Some(sum));
+        }
+        Err(ArchiveError::Store(e)) => {
+            finish(store, &lease, RunStatus::Failed, None, Some(&e.to_string())).ok();
+            return Err(e);
+        }
+        Err(e @ ArchiveError::Source(..)) => {
+            failures += 1;
+            store.system_event(
+                "archive_dataset_failed",
+                &json!({"run_key": key, "source": sosovalue::SOURCE,
+                        "dataset": "currency_supply_tokenomics", "error": e.to_string()}),
+            )?;
+            sum.datasets.push(("currency_supply_tokenomics", Err(e.to_string())));
         }
     }
     // A failed dataset fails the run, so a later tick of the same day
