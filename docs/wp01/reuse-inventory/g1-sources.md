@@ -19,15 +19,27 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 
 - This is a first evidence pass, not a complete file-by-file inventory of every repository path.
 - SHA-256 values are now recorded for all nine file rows. They were calculated over UTF-8 encoded file content returned by the GitHub connector; the SHA-256 implementation passed the standard `abc` test vector. A second independent byte-level recomputation remains advisable before any source snapshot import.
-- Tests were not executed. Test paths were checked against the repository test directories; execution evidence remains pending.
-- Licence files, full secret scans, historical data coverage, source terms, data checksums and runtime tests remain to be inspected.
+- Test paths were checked against the exact repository trees. Claude-reported test evidence is listed below; ChatGPT has not independently reproduced these runs.
+- Licence files and source terms, historical data coverage and data checksums remain open for the in-scope inventory. No further V1 investigation or remediation is authorised.
 - No code was copied, ported, deployed or changed in any legacy repository.
 
-## Claude-run test evidence (reported 13 Dec 2026)\n\nThe following test results were reported by Claude. ChatGPT has not independently reproduced these runs. Treat them as agent-reported evidence, not as ChatGPT verification:\n\n| Repository / suite | Claude-reported result | Runtime |\n|---|---:|---|\n| CryptoPulseV3 | 39/39 passed | Node.js 22.23.5 |\n| CryptoPulseV4 | 35/35 passed | Node.js 22.23.5 |\n| PulseWorker | 20/20 passed | Node.js 22.23.5 |\n\nNo V1 source or Worker was changed. No V1 investigation or remediation was performed.\n\n## Initial reuse signals
+## Claude-run test evidence (reported 13 Dec 2026)
+
+The following test results were reported by Claude. ChatGPT has not independently reproduced these runs. Treat them as agent-reported evidence, not as ChatGPT verification:
+
+| Repository / suite | Claude-reported result | Runtime |
+|---|---:|---|
+| CryptoPulseV3 | 39/39 passed | Node.js 22.23.5 |
+| CryptoPulseV4 | 35/35 passed | Node.js 22.23.5 |
+| PulseWorker | 20/20 passed | Node.js 22.23.5 |
+
+No V1 source or Worker was changed. No V1 investigation or remediation was performed.
+
+## Initial reuse signals
 
 - V3: useful strict-validation and data-integrity patterns; current API contracts, coin set and horizon set require adaptation.
 - V4: deterministic indicator and regime logic are candidates for Rust adaptation; V4 outcome rules do not replace QUI-37's target label and walk-forward protocol.
-- V1: PulseWorker is strongly evidenced as the original backend. The current unversioned CryptoPulse frontend remains unresolved because V2 and V3 README evidence conflicts.
+- V1: repository-level identity is owner-confirmed. The current checked-in CryptoPulse frontend snapshot remains REFERENCE ONLY under the recorded conflicting historical descriptions; no further V1 investigation is authorised.
 
 ## Delivery record
 
@@ -41,4 +53,4 @@ Schema: r3, 29 columns, as agreed in `schema.md`.
 - SHA-256 values were computed over UTF-8 encoded file content returned by the GitHub connector. The SHA-256 implementation was checked against the standard `abc` test vector.
 - Git blob IDs are recorded separately and are not represented as SHA-256.
 - Test file paths were checked against the exact repository tree. Test suites were not executed as part of this G1 pass.
-- V1 backend evidence is stronger than the initial note: CryptoPulseV2 README at `71e47d5ad93b1e6e8656674c12c1290a1691e78c`, lines 12–18, identifies the original PulseWorker as the writer to `sentiment-history` and distinguishes it from PulseWorkerV2. The current unversioned CryptoPulse frontend identity remains contradictory.
+- V1 repository identity is owner-confirmed by Q7. Existing historical evidence identifies PulseWorker as the original `sentiment-history` writer. The frontend snapshot remains REFERENCE ONLY; no further V1 investigation or remediation is authorised.
