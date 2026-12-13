@@ -1,4 +1,4 @@
-# C3 ÃÂ¢ÃÂÃÂ V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
+# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 17)
 
 | Item | Value |
 |---|---|
@@ -7,7 +7,7 @@
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
 | Curated reuse candidate rows | 184: 182 PulseWorkerV2; 2 CryptoPulseV2 |
 | Independent review status | 0 ACCEPTED; 184 PENDING (reviewer: Claude) |
-| Classification | PORT/ADAPT 81 ÃÂÃÂ· REFERENCE ONLY 84 ÃÂÃÂ· REJECT 3 ÃÂÃÂ· REUSE AS-IS 0 |
+| Classification | PORT/ADAPT 96 · REFERENCE ONLY 85 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
 | Manifest coverage | PulseWorkerV2: 182 candidate rows present; 351 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
 | Inventory ownership record | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
@@ -16,9 +16,17 @@
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
+The 184 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
 
-## Tranche 15 ÃÂ¢ÃÂÃÂ CMC and dispatcher boundaries
+## Tranche 17 — evidence and research governance tests
+
+Added PW-175 to PW-182: 333 test cases for event/evidence persistence, archive idempotency, point-in-time eligibility, bounded OBSERVATION/MONITOR lifecycle, evidence quality, hypothesis gates, source analysis and source dialogue. All are PORT/ADAPT candidates. Static review only; ChatGPT did not execute these tests.
+
+## Tranche 16 — forecasting evaluation and outcome tests
+
+Added PW-167 to PW-174: 95 test cases. Seven are PORT/ADAPT candidates. The 3-hour resolution-slot audit is REFERENCE ONLY because it demonstrates a legacy rule that must not become the new 15-minute resolution convention.
+
+## Tranche 15 — CMC and dispatcher boundaries
 
 - CMC API, client, normalization, intelligence and storage reviewed as paid-provider legacy integration. Do not use CMC in the free new architecture.
 - Dispatcher isolation, fixed allowlist, owner authentication, duplicate prevention, rate limits and append-only audit retained as reference patterns only.
@@ -27,8 +35,6 @@ The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored sta
 
 ## Open review and migration gates
 
-9. **Independent review:** all 184 rows remain PENDING for Claude review. This includes the corrected 14 source hashes, the 28 corrected C3 security notes and tranche 16.
-
 1. **PW-026:** rerun the Stage 7 test from repository root with a correct import path. The current collection error is not an implementation test result.
 2. **Tests:** ChatGPT has not executed old JavaScript or Python tests. All added source, test, migration, workflow and design-document rows are static reviews.
 3. **Data:** the QUI-13 evidence bundle is designed to work offline. Its schema and validation logic are inventoried, but the actual accepted export is still outstanding. The optional D1 path consumes already-exported JSON files; it does not connect to D1. No source is accepted as 15-minute OHLCV input until the owner-approved export is received and validated.
@@ -36,11 +42,8 @@ The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored sta
 5. **Outcome resolution:** freeze the new 15m target-price resolution convention before computing training labels. Do not inherit the legacy 3h slot behavior.
 6. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 7. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
-8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The redacted r4 triage identified no confirmed project credential under the documented scan scope; this is not a clean bill of health. Keep `research/archive/` excluded and re-run the scan at the actual import commit.
-
-## Integrity correction
-
-Claude identified 14 incorrect SHA-256 values in rows PW-036 to PW-050 and PW-063 to PW-071. ChatGPT independently recomputed all 14 from base64-decoded source-file bytes at the pinned PulseWorkerV2 commit. All 14 corrected hashes and Git blob IDs match. Claude must re-review these corrections.
+8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The redacted r4 triage found no confirmed project credential under the documented scan scope; this is not a clean bill of health. Keep `research/archive/` excluded and re-run the scan at the actual import commit.
+9. **Independent review:** all 184 rows remain PENDING for Claude review. This includes the 14 corrected hashes, the 28 corrected C3 security notes and tranches 16–17.
 
 ## Status
 
