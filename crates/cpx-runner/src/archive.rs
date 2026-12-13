@@ -392,7 +392,7 @@ mod tests {
                     "events": ["CPI (YoY)", "S&P Global Services PMI", "Movie Premiere"]
                 }]})).unwrap());
             }
-            if u.contains("CPI%20(YoY)") {
+            if u.contains("CPI%20%28YoY%29") {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
                     {"date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"}
                 ]})).unwrap());
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(report.pages, 3);
         assert_eq!(report.inserted, 3);
         assert_eq!(t.calls.borrow().len(), 3);
-        assert!(t.calls.borrow().iter().any(|u| u.contains("CPI%20(YoY)")));
+        assert!(t.calls.borrow().iter().any(|u| u.contains("CPI%20%28YoY%29")));
         assert!(t.calls.borrow().iter().any(|u| u.contains("S%26P%20Global%20Services%20PMI")));
         assert!(!t.calls.borrow().iter().any(|u| u.contains("Movie")));
         assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_cpi_yoy"));
