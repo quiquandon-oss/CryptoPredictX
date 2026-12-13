@@ -278,7 +278,9 @@ pub fn parse_response(body: &[u8], d: &Dataset) -> Result<Vec<Item>, IngestError
                         .get(d.record_key_field)
                         .and_then(scalar_text)
                         .map(|value| format!("{}:{value}", d.record_key_field))
-                        .unwrap_or_else(|| format!("sha256:{}", sha256_hex(data.to_string().as_bytes()))),
+                        .unwrap_or_else(|| {
+                            format!("sha256:{}", sha256_hex(data.to_string().as_bytes()))
+                        }),
                     event_date: None,
                     payload: data.clone(),
                 }]);
@@ -348,10 +350,9 @@ pub fn parse_dynamic_array(
 ) -> Result<Vec<Item>, IngestError> {
     let v: Value =
         serde_json::from_slice(body).map_err(|e| IngestError::Parse(format!("sosovalue: {e}")))?;
-    let list = v
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data is not an array")))?;
+    let list = v.get("data").and_then(Value::as_array).ok_or_else(|| {
+        IngestError::Parse(format!("sosovalue {dataset_name}: data is not an array"))
+    })?;
     list.iter()
         .map(|item| {
             if !item.is_object() {
@@ -399,7 +400,9 @@ pub fn parse_dynamic_list(
         .get("data")
         .and_then(|d| d.get("list"))
         .and_then(Value::as_array)
-        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data.list is missing")))?;
+        .ok_or_else(|| {
+            IngestError::Parse(format!("sosovalue {dataset_name}: data.list is missing"))
+        })?;
     parse_rows(list, dataset_name, record_key_field, event_date_field)
 }
 
@@ -415,7 +418,9 @@ pub fn parse_dynamic_object(
     let data = v
         .get("data")
         .filter(|value| value.is_object())
-        .ok_or_else(|| IngestError::Parse(format!("sosovalue {dataset_name}: data object is missing")))?;
+        .ok_or_else(|| {
+            IngestError::Parse(format!("sosovalue {dataset_name}: data object is missing"))
+        })?;
     Ok(vec![Item {
         record_key: fixed_record_key.to_string(),
         event_date: None,
@@ -566,7 +571,8 @@ mod tests {
         assert_eq!(items[0].record_key, "code:sofr");
         assert_eq!(items[0].event_date.as_deref(), Some("2026-12-12"));
 
-        let fomc = br#"{"code":0,"data":{"as_of":1790000000000,"rate_ranges":["300-325"],"meetings":[]}}"#;
+        let fomc =
+            br#"{"code":0,"data":{"as_of":1790000000000,"rate_ranges":["300-325"],"meetings":[]}}"#;
         let items = parse_response(fomc, &FOMC_PROBABILITIES).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].record_key, "as_of:1790000000000");

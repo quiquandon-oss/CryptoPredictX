@@ -141,23 +141,19 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
     api_key: &str,
     writer: &Writer,
 ) -> Result<DatasetReport, ArchiveError> {
-    let mut report = DatasetReport { pages: 1, ..Default::default() };
+    let mut report = DatasetReport {
+        pages: 1,
+        ..Default::default()
+    };
     let catalog_path = "/openapi/v1/currencies";
     let catalog_url = format!("{}{}", sosovalue::BASE_URL, catalog_path);
     let catalog_body = with_retry(sleep, || {
-        transport.get_with_headers(
-            &catalog_url,
-            &[(sosovalue::API_KEY_HEADER, api_key)],
-        )
+        transport.get_with_headers(&catalog_url, &[(sosovalue::API_KEY_HEADER, api_key)])
     })
     .map_err(|e| ArchiveError::Source("currency_catalog".into(), e))?;
-    let currencies = sosovalue::parse_dynamic_array(
-        &catalog_body,
-        "currency_catalog",
-        "currency_id",
-        None,
-    )
-    .map_err(|e| ArchiveError::Source("currency_catalog".into(), e))?;
+    let currencies =
+        sosovalue::parse_dynamic_array(&catalog_body, "currency_catalog", "currency_id", None)
+            .map_err(|e| ArchiveError::Source("currency_catalog".into(), e))?;
 
     let catalog_request = json!({
         "method": "GET",
@@ -216,10 +212,7 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
                 path
             );
             let body = match with_retry(sleep, || {
-                transport.get_with_headers(
-                    &url,
-                    &[(sosovalue::API_KEY_HEADER, api_key)],
-                )
+                transport.get_with_headers(&url, &[(sosovalue::API_KEY_HEADER, api_key)])
             }) {
                 Ok(body) => body,
                 Err(IngestError::Http { status: 404 }) => {
@@ -238,13 +231,8 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
                 }
                 Err(e) => return Err(ArchiveError::Source(supply_dataset.clone(), e)),
             };
-            let items = sosovalue::parse_dynamic_list(
-                &body,
-                &supply_dataset,
-                "date",
-                Some("date"),
-            )
-            .map_err(|e| ArchiveError::Source(supply_dataset.clone(), e))?;
+            let items = sosovalue::parse_dynamic_list(&body, &supply_dataset, "date", Some("date"))
+                .map_err(|e| ArchiveError::Source(supply_dataset.clone(), e))?;
             report.pages += 1;
             let request = json!({
                 "method": "GET",
@@ -282,10 +270,7 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
         let token_path = format!("/openapi/v1/currencies/{currency_id}/token-economics");
         let token_url = format!("{}{}", sosovalue::BASE_URL, token_path);
         let token_body = match with_retry(sleep, || {
-            transport.get_with_headers(
-                &token_url,
-                &[(sosovalue::API_KEY_HEADER, api_key)],
-            )
+            transport.get_with_headers(&token_url, &[(sosovalue::API_KEY_HEADER, api_key)])
         }) {
             Ok(body) => body,
             Err(IngestError::Http { status: 404 }) => {
@@ -329,11 +314,28 @@ pub const MAX_MACRO_EVENT_HISTORIES: usize = 20;
 fn relevant_macro_event(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     [
-        "cpi", "pce", "ppi", "payroll", "unemployment", "pmi", "gdp",
-        "retail sales", "jobless", "fomc", "interest rate", "federal funds",
-        "ism", "existing home sales", "consumer confidence", "consumer sentiment",
-        "housing starts", "durable goods", "industrial production", "trade balance",
-        "personal income", "fed",
+        "cpi",
+        "pce",
+        "ppi",
+        "payroll",
+        "unemployment",
+        "pmi",
+        "gdp",
+        "retail sales",
+        "jobless",
+        "fomc",
+        "interest rate",
+        "federal funds",
+        "ism",
+        "existing home sales",
+        "consumer confidence",
+        "consumer sentiment",
+        "housing starts",
+        "durable goods",
+        "industrial production",
+        "trade balance",
+        "personal income",
+        "fed",
     ]
     .iter()
     .any(|token| n.contains(token))
@@ -364,21 +366,25 @@ pub fn archive_macro_event_histories<S: Store, T: Transport>(
     let calendar = &sosovalue::MACRO_EVENTS;
     let calendar_url = sosovalue::page_url(calendar, 1);
     let calendar_body = with_retry(sleep, || {
-        transport.get_with_headers(
-            &calendar_url,
-            &[(sosovalue::API_KEY_HEADER, api_key)],
-        )
+        transport.get_with_headers(&calendar_url, &[(sosovalue::API_KEY_HEADER, api_key)])
     })
     .map_err(|e| ArchiveError::Source(calendar.name.into(), e))?;
     let calendar_items = sosovalue::parse_response(&calendar_body, calendar)
         .map_err(|e| ArchiveError::Source(calendar.name.into(), e))?;
 
     let calendar_request = sosovalue::request_description(calendar, 1);
-    let mut report = DatasetReport { pages: 1, ..Default::default() };
+    let mut report = DatasetReport {
+        pages: 1,
+        ..Default::default()
+    };
     let mut event_names = Vec::new();
     let mut seen_event_names = HashSet::new();
     for item in &calendar_items {
-        if let Some(events) = item.payload.get("events").and_then(serde_json::Value::as_array) {
+        if let Some(events) = item
+            .payload
+            .get("events")
+            .and_then(serde_json::Value::as_array)
+        {
             for event in events.iter().filter_map(serde_json::Value::as_str) {
                 if relevant_macro_event(event) && seen_event_names.insert(event.to_string()) {
                     event_names.push(event.to_string());
@@ -409,19 +415,11 @@ pub fn archive_macro_event_histories<S: Store, T: Transport>(
         );
         let url = format!("{BASE_URL}{path}?limit=100", BASE_URL = sosovalue::BASE_URL);
         let body = with_retry(sleep, || {
-            transport.get_with_headers(
-                &url,
-                &[(sosovalue::API_KEY_HEADER, api_key)],
-            )
+            transport.get_with_headers(&url, &[(sosovalue::API_KEY_HEADER, api_key)])
         })
         .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
-        let items = sosovalue::parse_dynamic_array(
-            &body,
-            &dataset_name,
-            "date",
-            Some("date"),
-        )
-        .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
+        let items = sosovalue::parse_dynamic_array(&body, &dataset_name, "date", Some("date"))
+            .map_err(|e| ArchiveError::Source(dataset_name.clone(), e))?;
         report.pages += 1;
         let request = json!({
             "method": "GET",
@@ -610,17 +608,20 @@ mod tests {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
                     "date": "2026-12-13",
                     "events": ["CPI (YoY)", "S&P Global Services PMI", "Movie Premiere"]
-                }]})).unwrap());
+                }]}))
+                .unwrap());
             }
             if u.contains("CPI%20%28YoY%29") {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
                     {"date": "2026-12-12", "actual": "3.5%", "forecast": "3.8%", "previous": "4.2%"}
-                ]})).unwrap());
+                ]}))
+                .unwrap());
             }
             if u.contains("S%26P%20Global%20Services%20PMI") {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": [
                     {"date": "2026-12-11", "actual": "53.6", "forecast": "54.0", "previous": "53.1"}
-                ]})).unwrap());
+                ]}))
+                .unwrap());
             }
             Err(IngestError::Http { status: 404 })
         }
@@ -629,22 +630,39 @@ mod tests {
     #[test]
     fn macro_archive_uses_calendar_names_and_encoded_event_paths() {
         let mut st = MemStore::default();
-        let t = FakeMacro { calls: RefCell::new(vec![]) };
+        let t = FakeMacro {
+            calls: RefCell::new(vec![]),
+        };
         let report = archive_macro_event_histories(
             &mut st,
             &t,
             &mut |_| {},
             "k1",
             &Writer::Manual("macro-test"),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(report.pages, 3);
         assert_eq!(report.inserted, 3);
         assert_eq!(t.calls.borrow().len(), 3);
-        assert!(t.calls.borrow().iter().any(|u| u.contains("CPI%20%28YoY%29")));
-        assert!(t.calls.borrow().iter().any(|u| u.contains("S%26P%20Global%20Services%20PMI")));
+        assert!(t
+            .calls
+            .borrow()
+            .iter()
+            .any(|u| u.contains("CPI%20%28YoY%29")));
+        assert!(t
+            .calls
+            .borrow()
+            .iter()
+            .any(|u| u.contains("S%26P%20Global%20Services%20PMI")));
         assert!(!t.calls.borrow().iter().any(|u| u.contains("Movie")));
-        assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_cpi_yoy"));
-        assert!(st.observations.keys().any(|(_, d, _)| d == "macro_event_s_p_global_services_pmi"));
+        assert!(st
+            .observations
+            .keys()
+            .any(|(_, d, _)| d == "macro_event_cpi_yoy"));
+        assert!(st
+            .observations
+            .keys()
+            .any(|(_, d, _)| d == "macro_event_s_p_global_services_pmi"));
     }
 
     struct FakeCurrency {
@@ -675,7 +693,8 @@ mod tests {
                     "list": [{"date": "2026-12-12", "max_supply": "1000",
                               "total_supply": "900", "circulating_supply": 800}],
                     "page": 1, "page_size": 100, "total": 1
-                }})).unwrap());
+                }}))
+                .unwrap());
             }
             if u.contains("/token-economics") {
                 return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
@@ -691,19 +710,30 @@ mod tests {
     #[test]
     fn currency_catalog_drives_supply_and_token_economics_requests() {
         let mut st = MemStore::default();
-        let t = FakeCurrency { calls: RefCell::new(vec![]) };
+        let t = FakeCurrency {
+            calls: RefCell::new(vec![]),
+        };
         let report = archive_currency_supply(
             &mut st,
             &t,
             &mut |_| {},
             "k1",
             &Writer::Manual("currency-test"),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(report.pages, 11);
         assert_eq!(report.inserted, 15);
         assert_eq!(t.calls.borrow().len(), 11);
-        assert!(t.calls.borrow().iter().any(|u| u.contains("/currencies/11/supply")));
-        assert!(t.calls.borrow().iter().any(|u| u.contains("/currencies/15/token-economics")));
+        assert!(t
+            .calls
+            .borrow()
+            .iter()
+            .any(|u| u.contains("/currencies/11/supply")));
+        assert!(t
+            .calls
+            .borrow()
+            .iter()
+            .any(|u| u.contains("/currencies/15/token-economics")));
         assert_eq!(st.observations.len(), 15);
     }
 

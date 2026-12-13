@@ -59,7 +59,8 @@ impl Transport for Fake {
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": [{
                 "date": "2027-01-01",
                 "events": ["CPI (YoY)", "S&P Global Services PMI"]
-            }]})).unwrap());
+            }]}))
+            .unwrap());
         }
         if u.contains("/macro/events/") && u.contains("/history?limit=100") {
             let rows = vec![json!({
@@ -70,7 +71,8 @@ impl Transport for Fake {
         if u.contains("/macro/fomc-probabilities") {
             return Ok(serde_json::to_vec(&json!({"code": 0, "data": {
                 "as_of": 1790000000000_i64, "rate_ranges": ["300-325"], "meetings": []
-            }})).unwrap());
+            }}))
+            .unwrap());
         }
         if u.contains("/macro/rates/") {
             let rows = vec![json!({
