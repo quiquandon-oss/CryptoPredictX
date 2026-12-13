@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **102 curated item-level rows**: 100 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **116 curated item-level rows**: 114 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 101 rows are ACCEPTED as inventory decisions.
+- 115 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 43 PORT/ADAPT, 56 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 57 PORT/ADAPT, 56 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 100 are in the curated candidate inventory; 433 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 114 are in the curated candidate inventory; 419 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -29,12 +29,13 @@ The exact immutable source trees contain 828 tracked files:
 - Technical candle acquisition, snapshot interpretation and API contract. Adapt to the approved 15-minute multi-asset input contract.
 - GLM output validation, versioned contracts, bounded learning, evidence-package construction, lanes and regime logic. Replace Cloudflare Workers AI and D1 dependencies.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
-- QUI-13 evidence schemas and reject-preserving validation. Treat them as the source contract; verify the accepted export before implementation.
+- QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
 - Bounded as-of observation joins. Validate indexes and semantics in Supabase/PostgreSQL.
 - Append-only candle archive and retrieval-revision provenance. Adapt 1-hour Hyperliquid BTC/ETH/LINK assumptions to the approved 15-minute data contract.
 - Database design: deterministic event identity, one-to-many evidence, immutable research request snapshots, selection provenance, distinct sentiment measures, evidence freshness and run accounting, GLM run/signal/adjustment lineage, and per-lane audit records. All schemas require a Rust/PostgreSQL redesign; no D1 SQL is approved for copying.
 - Workflow patterns for bounded live evidence collection, TimesFM 2.5 and Chronos-2 pinned CPU execution, duplicate-run protection, common forecast origins, and append-only candle archiving. Rebuild on GitLab and Supabase.
+- Chronos acceptance tests for shared origins, no-lookahead, duplicate prevention, immutable storage, pending outcomes and explicit failure handling. Extend to 15-minute and multi-asset scope.
 
 ### REFERENCE ONLY
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
@@ -61,6 +62,7 @@ The exact immutable source trees contain 828 tracked files:
 - Static review only. ChatGPT did not run old JavaScript or Python tests. SQL migrations were not applied or executed; workflows were not dispatched.
 - Claude's earlier local test results remain agent-reported until independently reproduced.
 - The accepted QUI-13 export remains a separate dependency. Current V2 CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
+- The bundle's own prospective gate correctly reports zero eligible pairs while explicit origin timestamps are absent; no origin is inferred.
 - TimesFM 2.5 and Chronos checkpoint licence/terms remain a separate gate.
 - The C3 r4 redacted history scan and ChatGPT triage are recorded in `v2-history-secret-scan.md` and `v2-security-review.md`. No confirmed project credential is identified by the documented scan. Re-run the scan at the actual import commit. External CI artefacts, Actions logs, release assets, deployed secrets, PNG embedded text and MP4 content are outside the verified scope.
 
