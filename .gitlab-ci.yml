@@ -58,6 +58,7 @@ model_inference_smoke:
   script:
     - python -m pip install --upgrade pip
     - python -m pip install -r models/worker/requirements.in
+    - python -c "import torch; assert not torch.cuda.is_available(); print('CPU-only PyTorch', torch.__version__)"
     - python -m pip freeze | tee model-smoke-requirements.lock
     - python -m models.worker.smoke_test
   artifacts:
