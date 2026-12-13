@@ -1,4 +1,4 @@
-# ChatGPT review ÃÂ¢ÃÂÃÂ V2 reuse inventory
+# ChatGPT review — V2 reuse inventory
 
 Date: 2026-12-13  
 Owner: ChatGPT  
@@ -10,28 +10,10 @@ Source commits:
 
 The inventory contains **184 curated item-level rows**: 182 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- All 184 rows are PENDING independent review. The inventory schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
+- All 184 rows are PENDING independent review. The schema requires the reviewer to be the other agent; ChatGPT cannot accept its own rows.
 - PW-026 has a known Stage 7 test collection/import-path issue. Rerun the test from the repository root with the correct import path; the collection error is not an implementation test result.
 - Classifications: 96 PORT/ADAPT, 85 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
-
-## Tranche 16 â forecasting evaluation and outcome tests
-
-Eight test files were added as candidate rows PW-167 to PW-174. Static review only; ChatGPT did not execute these tests.
-
-- `research/test_prediction_eval.py` (19 tests): seal boundaries, past-only features, gap handling, as-of joins, no-lookahead, common eligible sets, deterministic metrics, abstention and non-overlapping units. Adapt the legacy seal and horizon set to the new 15-minute / 1h, 4h and 24h protocol.
-- `research/test_prospective_eval.py` (6 tests): frozen population start, checkpoint-only reporting, unresolved exclusions, Holm correction, duplicate/tie handling and first-window decisions. Legacy EXP-003/004 and 12h/24h assumptions require adaptation.
-- `research/test_resolver.py` (18 tests): mandatory bounds, indexed and bounded queries, as-of no-lookahead and read-only behavior. SQLite/D1 schema and legacy horizon assumptions require adaptation.
-- `research/test_outcome_engine.py` (29 tests) and `research/test_outcome_engine_history_anchor.py` (12 tests): exact horizon selection, strict future timestamps, unresolved outcomes, bounded reads and read-only behavior. BTC-only D1/SQLite fixtures and legacy 1/3/6/12/24h horizons are not reusable as-is.
-- `research/test_resolution_slot_audit.py` (4 tests): documents how a legacy 3-hour slot rule can change resolved prices and correctness. REFERENCE ONLY; retain as a warning case, not as the new 15-minute resolution rule.
-- `research/test_feature_information.py` (2 tests): Spearman screening and past-only volatility checks. Revalidate sample thresholds and features.
-- `research/test_power.py` (5 tests): correlation and exact sign-test power calculations. Recalculate all sample sizes for the new protocol; do not reuse old experiment plan constants.
-
-Seven test files are PORT/ADAPT candidates; the 3-hour resolution-slot audit is REFERENCE ONLY.
-
-## Independent integrity correction
-
-Claude identified 14 incorrect SHA-256 values among PW-027 to PW-071. ChatGPT independently fetched the exact source files at `PulseWorkerV2@77fc1b5fed9dccf1aedb540f8dc02793e433033c` as base64, decoded the original file bytes, and recomputed SHA-256. All 14 corrected values match the raw file bytes. All 14 Git blob IDs also match the source commit. The CSV records the corrected hashes and the actual byte-level method. Claude must re-review the corrected rows before any row is marked ACCEPTED.
 
 ## Full source-tree manifest
 
@@ -40,6 +22,18 @@ The exact immutable source trees contain 828 tracked files:
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
+
+## Independent integrity correction
+
+Claude identified 14 incorrect SHA-256 values among PW-027 to PW-071. ChatGPT independently fetched the exact 14 source files at the pinned PulseWorkerV2 commit as base64, decoded the original file bytes and recomputed SHA-256. All 14 corrected values match the raw bytes, and all 14 Git blob IDs match. The CSV records the corrected hashes and byte-level method. Claude must re-review these corrections before any row is accepted.
+
+## Tranche 16 — forecasting evaluation and outcome tests
+
+Eight test files were added as PW-167 to PW-174. They contain 95 test cases. Static review only; ChatGPT did not execute these tests. Seven files are PORT/ADAPT candidates for past-only features, as-of joins, no-lookahead, exact outcome resolution, bounded reads, prospective checkpoints and power calculations. `test_resolution_slot_audit.py` is REFERENCE ONLY because it demonstrates a legacy 3-hour slot rule that must not become the new 15-minute resolution convention. Legacy SQLite/D1 fixtures and 1/3/6/12/24-hour horizons require adaptation.
+
+## Tranche 17 — evidence and research governance tests
+
+Eight test files were added as PW-175 to PW-182. They contain 333 test cases. Static review only; ChatGPT did not execute these tests. The files cover event/evidence persistence, archive idempotency, point-in-time eligibility, bounded OBSERVATION/MONITOR lifecycle, evidence quality, hypothesis gates, source analysis and source dialogue. All eight are PORT/ADAPT candidates. Keep human approval and no automatic promotion. Legacy D1/SQLite schemas, BTC/V1 thresholds and Python implementation require adaptation.
 
 ## Key reuse decisions
 
@@ -109,7 +103,7 @@ The exact immutable source trees contain 828 tracked files:
 
 ## Evidence and limits
 
-- All curated source hashes are SHA-256 over UTF-8 file content retrieved at the exact recorded commit. Git blob IDs are recorded separately.
+- SHA-256 values are recorded per row. Fourteen values in PW-036/037/038/041/050 and PW-063 to PW-071 were recomputed from base64-decoded source-file bytes at the exact commit and verified. Other hashes remain subject to independent review. Git blob IDs are recorded separately.
 - Static review only. ChatGPT did not run old JavaScript or Python tests. SQL migrations were not applied or executed; workflows were not dispatched.
 - Claude's earlier local test results remain agent-reported until independently reproduced.
 - The accepted QUI-13 export remains a separate dependency. Current V2 CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
