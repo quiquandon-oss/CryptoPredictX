@@ -9,7 +9,7 @@
 | Candidate | Free-tier evidence | Assessment |
 |---|---|---|
 | Supabase Free database | 500 MB database, shared CPU with 500 MB RAM; Free projects pause after 1 week of inactivity | Suitable as a small data/ledger store subject to measured growth; not a model host |
-| Supabase Edge Functions Free | 256 MB memory, 2 seconds CPU per worker, 150 seconds wall-clock duration | **Rejected for model inference**. TimesFM 2.5 is a 200M-parameter model: weights alone are about 800 MB at FP32 or 400 MB at FP16, before Chronos, Torch and runtime memory. Both exceed 256 MB. The 2-second CPU budget is also incompatible with an unmeasured multi-model inference workload. |
+| Supabase Edge Functions Free | 256 MB memory, 2 seconds CPU per worker, 150 seconds wall-clock duration | **Rejected for model inference**. A real-checkpoint CPU smoke measured 2.23 GB peak RSS for the combined Chronos + TimesFM worker, almost nine times the 256 MB limit, before adding the scheduler, database or API. The 2-second CPU budget is also incompatible with the measured 2.69-second five-asset inference batch. |
 | GitLab.com Free shared runners | CI validation runs on ephemeral shared amd64 runners | Suitable for tests/builds, not an always-on hourly production scheduler or persistent model service |
 | GitLab Generic Package Registry | Generic package upload limit is 5 GB per file; package registry storage is outside the 10 GiB Git repository/LFS quota | Candidate for encrypted off-provider backup. The public docs do not establish an unlimited free package-storage allowance or retention guarantee. Account usage and retention must be checked before approval. |
 | Linux ARM64 host | PyTorch has Linux CPU install guidance, but the generic installation documentation does not prove that the selected Chronos + TimesFM dependency set installs and runs on the target ARM64 distribution | **Unverified** until an actual ARM64 package install, model load, inference and resource test is completed |
@@ -20,8 +20,9 @@
 - Chronos-3 Tiny: 25M parameters and 49.5 MB checkpoint; publisher identifies it as the fastest CPU option and an edge-device candidate.
 - TimesFM 2.5: 200M parameters. At FP32, parameter storage alone is approximately 800 MB (200 million × 4 bytes); even FP16 is approximately 400 MB. This is a lower-bound calculation, not a measured resident-memory result.
 - The integrated worker loads both components. The 1h/4h/24h outputs are extracted from a 96-step 15-minute forecast, so the two models can batch eligible assets. This reduces redundant calls but does not remove model memory requirements.
-- Combined resident memory, cold-start time, warm inference time, five-asset throughput, CPU saturation and peak memory have not been measured. No ARM64 runtime evidence exists.
-- The current model-worker MR is a contract and adapter scaffold; it has not downloaded or run the model weights in CI. It is not a production model integration or a performance result.
+- **Real-checkpoint amd64 CPU smoke passed** in manual GitLab job 18927240745 (pipeline 3192585541): both checkpoints loaded in 13.70 seconds; 512 context bars for each of BTC/LINK/ETH/SOL/HYPE; 15 outputs (five assets × three horizons); inference took 2.69 seconds; peak process RSS was 2,227.42 MB. The run used Python 3.12, PyTorch 2.7.1+cpu, Chronos 3.0.0 and TimesFM 2.0.2. Input candles were synthetic and the test was one batch.
+- This is a useful amd64 CPU baseline, not a sustained benchmark. CPU saturation, multiple concurrent workers, real market-data replay, scheduler/database/backup concurrency and ARM64 runtime remain unverified. No ARM64 runtime evidence exists.
+- The model worker now loads and invokes both real checkpoints, but it still returns component quantiles only. It is not the calibrated UP/DOWN/NEUTRAL production forecasting model; calibration, baseline comparison, ensemble policy and point-in-time evaluation remain QUI-37/QUI-38 work.
 
 ## Supabase Free suitability
 
@@ -47,8 +48,8 @@ GitLab Generic Package Registry is a reasonable independent-provider candidate f
 ## Required evidence to close the gate
 
 - A target host and operating system selected without a paid recurring service.
-- Both exact pinned models load together on that architecture.
-- Five-asset inference completes for 1h/4h/24h within the 15-minute/hourly schedule, with measured peak RSS and warm/cold latency.
+- Both exact pinned models load together on the selected production architecture (amd64 CPU smoke is now proven; ARM64 remains open).
+- Five-asset inference completes for 1h/4h/24h within the 15-minute/hourly schedule under sustained load; one synthetic amd64 batch is now measured at 2.69 seconds inference and 2.23 GB peak RSS.
 - Rust scheduler, ingestion, model worker, database and backup run concurrently without resource starvation.
 - Supabase storage/egress and GitLab package usage stay within documented free allowances.
 - Encrypted backup uploaded to a separate provider and restored into a separate empty environment using the offline recovery key.
