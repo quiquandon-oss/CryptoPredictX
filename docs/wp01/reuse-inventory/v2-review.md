@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **116 curated item-level rows**: 114 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **123 curated item-level rows**: 121 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 115 rows are ACCEPTED as inventory decisions.
+- 122 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 57 PORT/ADAPT, 56 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 60 PORT/ADAPT, 60 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 114 are in the curated candidate inventory; 419 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 121 are in the curated candidate inventory; 412 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -28,6 +28,9 @@ The exact immutable source trees contain 828 tracked files:
 ### PORT/ADAPT
 - Technical candle acquisition, snapshot interpretation and API contract. Adapt to the approved 15-minute multi-asset input contract.
 - GLM output validation, versioned contracts, bounded learning, evidence-package construction, lanes and regime logic. Replace Cloudflare Workers AI and D1 dependencies.
+- GLM evidence provenance, source independence, strict citation, bounded output schema, explicit NO_SIGNAL and baseline separation.
+- Deterministic technical indicators and closed-candle snapshot quality. Recalculate for 15-minute/multi-asset scope; thresholds remain provisional and correlated indicators must not be counted as independent evidence.
+- Zero-additional-spend sentiment design, source families, event-vs-prediction separation, point-in-time context, uncertainty and evidence citations.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
 - QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
@@ -41,6 +44,7 @@ The exact immutable source trees contain 828 tracked files:
 - Cloudflare/D1 GLM runner, data adapters and display-only cross-model comparison.
 - V1 learning-candidate and methodology-version schema; retain approval/versioning concepts only.
 - Replace-in-place prediction snapshots, which are serving caches rather than research truth.
+- Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only bounded GLM citation/corroboration/no-flip concepts as design references.
 - Event API and D1 event storage. Preserve separation of derived events from forecasts and idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
@@ -49,6 +53,7 @@ The exact immutable source trees contain 828 tracked files:
 - k-NN shadow, GLM outcome and regime tables specific to legacy assets, horizons and prediction IDs.
 - Legacy RSS event collector and event adapters; review source policy and V1 overlap before any new connector.
 - Legacy V2 prediction data and selection logs. In particular, selection decisions are rolling state, not per-prediction labels.
+- Legacy Sentiment V2 architecture/implementation and Cloudflare-specific operations documents; use only as historical evidence.
 - CMC credit and Sentiment V3 persistence; paid provider integration conflicts with the free architecture.
 - Historical event detector. Its frozen BTC thresholds and event-detection metrics are not a validated five-asset forecast model.
 
