@@ -5,18 +5,22 @@
 | Inventory owner | ChatGPT |
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
-| Curated reuse candidate rows | 258: 198 PulseWorkerV2; 60 CryptoPulseV2 |
-| Independent review status | 0 ACCEPTED; 258 PENDING (reviewer: Claude) |
-| Classification | PORT/ADAPT 122 · REFERENCE ONLY 133 · REJECT 3 · REUSE AS-IS 0 |
+| Curated reuse candidate rows | 268: 198 PulseWorkerV2; 70 CryptoPulseV2 |
+| Independent review status | 0 ACCEPTED; 268 PENDING (reviewer: Claude) |
+| Classification | PORT/ADAPT 122 · REFERENCE ONLY 143 · REJECT 3 · REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
-| Manifest coverage | PulseWorkerV2: 198 candidate rows present; 335 files not individually reviewed. CryptoPulseV2: 60 candidate rows present; 235 files not individually reviewed. |
+| Manifest coverage | PulseWorkerV2: 198 candidate rows present; 335 files not individually reviewed. CryptoPulseV2: 70 candidate rows present; 225 files not individually reviewed. |
 | Inventory ownership record | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 258 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
+The 268 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
+
+## Tranche 26 — CryptoPulseV2 legacy browser E2E tests
+
+Added V2-061 to V2-070. All ten are REFERENCE ONLY. They test legacy Sentiment V2, old navigation, Portfolio, Comparison, CMC, Sentiment V3 and Gemini flows. Some expose live/record modes or production-derived fixtures. Do not run these tests or import their route contracts into the new application.
 
 ## Tranche 25 — CryptoPulseV2 workflows and smoke-test controls
 
@@ -75,7 +79,7 @@ Added PW-167 to PW-174: 95 test cases. Seven are PORT/ADAPT candidates. The 3-ho
 6. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 7. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
 8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The redacted r4 triage found no confirmed project credential under the documented scan scope; this is not a clean bill of health. Keep `research/archive/` excluded and re-run the scan at the actual import commit.
-9. **Independent review:** all 258 rows remain PENDING for Claude review. This includes the 14 corrected hashes, the 28 corrected C3 security notes and tranches 16–17.
+9. **Independent review:** all 268 rows remain PENDING for Claude review. This includes the 14 corrected hashes, the 28 corrected C3 security notes and tranches 16–17.
 
 ## Status
 
