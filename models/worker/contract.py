@@ -25,7 +25,14 @@ def validate_request(value: Any) -> dict[str, Any]:
 
     origin = value.get("forecast_origin_ms")
     cutoff = value.get("information_cutoff_ms")
-    if (not isinstance(origin, int) or isinstance(origin, bool)\n            or not isinstance(cutoff, int) or isinstance(cutoff, bool) or origin <= 0 or origin != cutoff):
+    if (
+        not isinstance(origin, int)
+        or isinstance(origin, bool)
+        or not isinstance(cutoff, int)
+        or isinstance(cutoff, bool)
+        or origin <= 0
+        or origin != cutoff
+    ):
         raise ContractError("forecast origin and information cutoff must be the same UTC millisecond")
     horizons = value.get("horizons")
     if horizons != ["1h", "4h", "24h"]:
