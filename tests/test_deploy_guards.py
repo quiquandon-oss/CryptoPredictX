@@ -11,12 +11,21 @@ class DeploymentGuardTests(unittest.TestCase):
         self.assertIn('$CI_COMMIT_BRANCH == "main"', text)
         self.assertIn('cryptopredictx-deploy', text)
 
+    def test_pipeline_runs_full_history_secret_scan(self):
+        text = (ROOT / ".gitlab-ci.yml").read_text()
+        self.assertIn('secret_scan:', text)
+        self.assertIn('GIT_DEPTH: "0"', text)
+        self.assertIn('gitleaks git --redact --exit-code 1 .', text)
+        self.assertIn('secret_scan', text.split('package_production_release:', 1)[1])
+
     def test_package_script_is_main_only_and_uses_full_sha(self):
         text = (ROOT / "scripts/package-release.sh").read_text()
         self.assertIn('CI_COMMIT_BRANCH:-', text)
         self.assertIn('== main', text)
         self.assertIn('CI_COMMIT_SHA', text)
         self.assertIn('release.tar.gz', text)
+        self.assertIn('tar -tzf release.tar.gz', text)
+        self.assertIn('sha256sum release.tar.gz', text)
         # The archive must not be written inside the directory it archives.
         self.assertIn('-czf "${WORK}/release.tar.gz" .', text)
 

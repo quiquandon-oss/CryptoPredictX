@@ -6,7 +6,10 @@ set -Eeuo pipefail
 # Build the archive outside the directory it archives, then move it into place.
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
-tar --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude=release.tar.gz -czf "${WORK}/release.tar.gz" .
+tar --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude=release.tar.gz --exclude=release.tar.gz.sha256 -czf "${WORK}/release.tar.gz" .
 mv "${WORK}/release.tar.gz" release.tar.gz
 test -s release.tar.gz
+tar -tzf release.tar.gz >/dev/null
+sha256sum release.tar.gz > release.tar.gz.sha256
+sha256sum -c release.tar.gz.sha256
 echo "Packaged ${CI_COMMIT_SHA}. Production activation remains manual."

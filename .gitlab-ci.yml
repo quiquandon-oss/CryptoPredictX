@@ -40,6 +40,22 @@ shellcheck:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+secret_scan:
+  stage: validate
+  image:
+    name: zricethezav/gitleaks:v8.24.2
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  tags:
+    - saas-linux-small-amd64
+  script:
+    - gitleaks version
+    - gitleaks git --redact --exit-code 1 .
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
 package_production_release:
   stage: package
   image: alpine:3.20
@@ -48,12 +64,17 @@ package_production_release:
   script:
     - apk add --no-cache bash tar
     - bash scripts/package-release.sh
+    - tar -tzf release.tar.gz >/dev/null
+    - sha256sum release.tar.gz > release.tar.gz.sha256
+    - sha256sum -c release.tar.gz.sha256
   needs:
     - validate
     - shellcheck
+    - secret_scan
   artifacts:
     paths:
       - release.tar.gz
+      - release.tar.gz.sha256
     expire_in: 1 day
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -66,6 +87,7 @@ activate_production:
   script:
     - test "$CI_COMMIT_BRANCH" = "main"
     - test -n "$CI_COMMIT_SHA"
+    - sha256sum -c release.tar.gz.sha256
     - install -d -m 2770 "/opt/cryptopredictx/releases/$CI_COMMIT_SHA"
     - tar -xzf release.tar.gz -C "/opt/cryptopredictx/releases/$CI_COMMIT_SHA"
     - sudo -n /usr/local/sbin/cryptopredictx-deploy "$CI_COMMIT_SHA"
