@@ -13,6 +13,11 @@
 
 #![forbid(unsafe_code)]
 
+// The remote plaintext database feature exists only for disposable CI
+// service containers. Never permit a release binary to include that path.
+#[cfg(all(feature = "plaintext-test-db", not(debug_assertions)))]
+compile_error!("plaintext-test-db is test-only and cannot be enabled in release builds");
+
 pub mod archive;
 pub mod forecast;
 pub mod ingest;
