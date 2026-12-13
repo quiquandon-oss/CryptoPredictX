@@ -283,6 +283,35 @@ fn tick_end_to_end_as_writer() {
     assert_eq!(
         count(
             &mut st,
+            "select count(*) from cpx.source_observations
+               where source = 'sosovalue' and dataset = 'currency_catalog'
+                 and record_key like 'currency_id:%'"
+        ),
+        5
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations
+               where source = 'sosovalue' and dataset like 'supply_%'
+                 and event_date = '2026-12-12' and payload ? 'circulating_supply'
+                 and request->>'attribution' = 'Credit SoSoValue'
+                 and position('pg-test-key' in request::text) = 0"
+        ),
+        5
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations
+               where source = 'sosovalue' and dataset like 'token_economics_%'
+                 and record_key = 'current' and payload ? 'token_unlock'"
+        ),
+        5
+    );
+    assert_eq!(
+        count(
+            &mut st,
             &format!(
             "select count(*) from cpx.job_runs where job = 'forecast_hourly' and status = 'skipped'
                and error = '{MISSED_REASON}'")
