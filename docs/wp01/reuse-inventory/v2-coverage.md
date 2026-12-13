@@ -1,4 +1,4 @@
-# C3 — V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
+# C3 â V2 reuse inventory coverage (ChatGPT ownership, tranche 15)
 
 | Item | Value |
 |---|---|
@@ -6,19 +6,19 @@
 | Source repositories | `quiquandon-oss/PulseWorkerV2` @ `77fc1b5fed9dccf1aedb540f8dc02793e433033c`; `quiquandon-oss/CryptoPulseV2` @ `71e47d5ad93b1e6e8656674c12c1290a1691e78c` |
 | Exact source tree | 828 tracked files: PulseWorkerV2 533; CryptoPulseV2 295 |
 | Curated reuse candidate rows | 168: 166 PulseWorkerV2; 2 CryptoPulseV2 |
-| Candidate review status | 167 ACCEPTED; PW-026 CHANGES-REQUESTED |
-| Classification | PORT/ADAPT 81 · REFERENCE ONLY 84 · REJECT 3 · REUSE AS-IS 0 |
+| Independent review status | 0 ACCEPTED; 168 PENDING (reviewer: Claude) |
+| Classification | PORT/ADAPT 81 Â· REFERENCE ONLY 84 Â· REJECT 3 Â· REUSE AS-IS 0 |
 | Full file manifest | `v2-tree-manifest.csv` (828 file paths, exact commit, Git blob SHA, size) |
 | Manifest coverage | PulseWorkerV2: 166 candidate rows present; 367 files not individually reviewed. CryptoPulseV2: 2 candidate rows present; 293 files not individually reviewed. |
-| Review reference | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
+| Inventory ownership record | QUI-34 comment `2d2adf2d-3447-4f62-81f4-a76cc557a766` |
 
 ## Inventory status
 
 The tree manifest records every file at both immutable source commits. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is a provenance/coverage record only. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
 
-The 168 rows in `v2.csv` are the curated, individually reviewed candidate set. This distinction prevents a complete file listing from being presented as a complete technical review.
+The 168 rows in `v2.csv` are the curated candidate set with ChatGPT-authored static dispositions. All rows remain PENDING for independent review by Claude; ChatGPT does not review its own rows.
 
-## Tranche 15 — CMC and dispatcher boundaries
+## Tranche 15 â CMC and dispatcher boundaries
 
 - CMC API, client, normalization, intelligence and storage reviewed as paid-provider legacy integration. Do not use CMC in the free new architecture.
 - Dispatcher isolation, fixed allowlist, owner authentication, duplicate prevention, rate limits and append-only audit retained as reference patterns only.
@@ -34,7 +34,11 @@ The 168 rows in `v2.csv` are the curated, individually reviewed candidate set. T
 5. **Outcome resolution:** freeze the new 15m target-price resolution convention before computing training labels. Do not inherit the legacy 3h slot behavior.
 6. **Model terms:** TimesFM 2.5 and Chronos checkpoint licences and terms are not verified.
 7. **Unreviewed files:** the manifest lists all remaining files, but no file marked `NOT_INDIVIDUALLY_REVIEWED` is approved for direct reuse. Full source-by-source technical review remains open.
-8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The r4 triage found no confirmed project credential; re-run the scan at the actual import commit.
+8. **Security:** see `v2-security-review.md` and `v2-history-secret-scan.md`. The redacted r4 triage identified no confirmed project credential under the documented scan scope; this is not a clean bill of health. Keep `research/archive/` excluded and re-run the scan at the actual import commit.
+
+## Integrity correction
+
+Claude identified 14 incorrect SHA-256 values in rows PW-036 to PW-050 and PW-063 to PW-071. ChatGPT independently recomputed all 14 from base64-decoded source-file bytes at the pinned PulseWorkerV2 commit. All 14 corrected hashes and Git blob IDs match. Claude must re-review these corrections.
 
 ## Status
 
