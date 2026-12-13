@@ -15,3 +15,8 @@ postgres = { version = "0.19", features = ["with-serde_json-1"] }
 tokio-postgres-rustls = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
+
+[features]
+# Allows sslmode=disable to a non-loopback host. Only the CI test command
+# (job runner_db) enables it, for its throw-away service container.
+plaintext-test-db = []

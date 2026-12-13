@@ -5,6 +5,7 @@
 //! 2. If the current hourly slot is inside the grace window, write one
 //!    ledger row per asset and horizon. A forecast is never backdated.
 //! 3. Record missed hourly slots as `skipped`. They are never computed late.
+//! 4. Once per UTC day, archive the SoSoValue datasets forward.
 //!
 //! An external scheduler starts `tick`. GitLab CI is not the scheduler.
 //! The runner has no AI API dependency. Secrets come only from the

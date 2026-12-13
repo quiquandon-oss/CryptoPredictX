@@ -11,6 +11,18 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 pub trait Transport {
     fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<Vec<u8>, IngestError>;
     fn get(&self, url: &str) -> Result<Vec<u8>, IngestError>;
+    /// GET with request headers, for example an API key header. The header
+    /// values must never be logged or put in an error text. The default
+    /// refuses the call, so a transport cannot drop a header silently.
+    fn get_with_headers(
+        &self,
+        _url: &str,
+        _headers: &[(&str, &str)],
+    ) -> Result<Vec<u8>, IngestError> {
+        Err(IngestError::Transport(
+            "this transport does not send request headers".into(),
+        ))
+    }
 }
 
 /// Blocking HTTPS transport: rustls with the operating-system trust store,
@@ -61,5 +73,17 @@ impl Transport for HttpTransport {
 
     fn get(&self, url: &str) -> Result<Vec<u8>, IngestError> {
         Self::read(self.agent.get(url).call())
+    }
+
+    fn get_with_headers(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<Vec<u8>, IngestError> {
+        let mut req = self.agent.get(url);
+        for (k, v) in headers {
+            req = req.set(k, v);
+        }
+        Self::read(req.call())
     }
 }

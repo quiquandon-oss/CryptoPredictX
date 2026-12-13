@@ -13,6 +13,8 @@ pub enum JobKind {
     Ingest15m,
     ForecastHourly,
     ReportDaily,
+    /// Daily forward archive of SoSoValue datasets (owner build requirement).
+    ArchiveSosovalueDaily,
 }
 
 impl JobKind {
