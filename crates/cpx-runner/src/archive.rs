@@ -215,13 +215,29 @@ pub fn archive_currency_supply<S: Store, T: Transport>(
                 sosovalue::BASE_URL,
                 path
             );
-            let body = with_retry(sleep, || {
+            let body = match with_retry(sleep, || {
                 transport.get_with_headers(
                     &url,
                     &[(sosovalue::API_KEY_HEADER, api_key)],
                 )
-            })
-            .map_err(|e| ArchiveError::Source(supply_dataset.clone(), e))?;
+            }) {
+                Ok(body) => body,
+                Err(IngestError::Http { status: 404 }) => {
+                    store.quality_event(
+                        None,
+                        "sosovalue_supply_missing",
+                        &json!({
+                            "source": sosovalue::SOURCE,
+                            "asset": symbol,
+                            "currency_id": currency_id,
+                            "page": page
+                        }),
+                        writer,
+                    )?;
+                    break;
+                }
+                Err(e) => return Err(ArchiveError::Source(supply_dataset.clone(), e)),
+            };
             let items = sosovalue::parse_dynamic_list(
                 &body,
                 &supply_dataset,
