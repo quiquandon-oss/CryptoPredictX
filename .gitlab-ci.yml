@@ -65,14 +65,25 @@ rust:
     - cargo fmt --all -- --check
     - cargo clippy --all-targets --locked -- -D warnings
     - cargo clippy --locked -p cpx-wasm --target wasm32-unknown-unknown -- -D warnings
-    - cargo test --locked
+    - mkdir -p junit
+    - set -o pipefail
+    - set +e
+    - cargo test --locked -- --test-threads=1 2>&1 | tee rust-tests.log
+    - test_exit=$?
+    - set -e
+    - python3 scripts/ci/cargo-text-to-junit.py rust-tests.log junit/rust.xml
+    - exit "$test_exit"
     - cargo build --release --locked -p cpx-wasm --target wasm32-unknown-unknown
     - mkdir -p dist && cp target/wasm32-unknown-unknown/release/cpx_wasm.wasm dist/
     - sha256sum dist/cpx_wasm.wasm | tee dist/cpx_wasm.wasm.sha256
     - stat -c 'wasm size %s bytes' dist/cpx_wasm.wasm
   artifacts:
+    when: always
+    reports:
+      junit: junit/rust.xml
     paths:
       - dist/
+      - junit/rust.xml
     expire_in: 7 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -133,7 +144,21 @@ runner_db:
     - createdb cpx_runner
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -f "$f"; done
     - psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -c "create role cpx_runner_ci login in role cpx_writer"
-    - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --features plaintext-test-db --test pg -- --ignored
+    - mkdir -p junit
+    - set -o pipefail
+    - set +e
+    - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --features plaintext-test-db --test pg -- --ignored --test-threads=1 2>&1 | tee runner-db-tests.log
+    - test_exit=$?
+    - set -e
+    - python3 scripts/ci/cargo-text-to-junit.py runner-db-tests.log junit/runner-db.xml
+    - exit "$test_exit"
+  artifacts:
+    when: always
+    reports:
+      junit: junit/runner-db.xml
+    paths:
+      - junit/runner-db.xml
+    expire_in: 7 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
