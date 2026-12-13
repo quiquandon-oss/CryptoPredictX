@@ -52,15 +52,17 @@ export CI_PROJECT_ID="123"
 export CI_JOB_TOKEN="mock-job-token"
 export BACKUP_UPLOAD_ENABLED=true
 
-bash "$here/upload-gitlab-package.sh" \
+upload_output="$(bash "$here/upload-gitlab-package.sh" \
   "$work/out/cpx-20261213T170000Z.dump.age" \
   "$work/out/cpx-20261213T170000Z.manifest.json" \
-  "20261213T170000Z"
+  "20261213T170000Z" 2>&1)"
+[[ "$upload_output" != *"$CI_JOB_TOKEN"* ]] || { echo "FAIL: upload output exposed token" >&2; exit 9; }
 
-bash "$here/download-gitlab-package.sh" "20261213T170000Z" "$work/downloaded"
+download_output="$(bash "$here/download-gitlab-package.sh" "20261213T170000Z" "$work/downloaded" 2>&1)"
+[[ "$download_output" != *"$CI_JOB_TOKEN"* ]] || { echo "FAIL: download output exposed token" >&2; exit 9; }
 cmp "$work/out/cpx-20261213T170000Z.dump.age" "$work/downloaded/cpx-20261213T170000Z.dump.age"
 grep -q 'JOB-TOKEN: mock-job-token' "$MOCK_CURL_LOG"
-if grep -q 'mock-job-token' "$MOCK_CURL_LOG" && grep -q 'mock-job-token' "$work/out/"*.json; then
+if grep -q 'mock-job-token' "$work/out/"*.json; then
   echo "FAIL: token found in manifest" >&2; exit 10
 fi
 echo "PASS: GitLab package upload/download and checksum verification (mocked; no network)"
