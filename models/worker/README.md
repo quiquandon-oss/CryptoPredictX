@@ -37,6 +37,10 @@ The worker returns component quantiles at 0.1, 0.5 and 0.9 for each asset/horizo
 
 If either model fails to load or infer, the worker returns NOT_READY or NO_PREDICTION. It never silently substitutes one model for the other.
 
+## CPU smoke validation
+
+`requirements.in` pins CPU-only PyTorch from the official CPU wheel index; do not install CUDA wheels for this CPU runtime. The MR exposes an opt-in manual GitLab CI job, `model_inference_smoke`, which downloads both real checkpoints, runs five synthetic 15-minute series through all three horizons, and records load time, inference time, package versions and peak RSS. It runs only when manually started from the MR pipeline. This is amd64 CPU validation, not an ARM64 or production capacity test.
+
 ## Dependency and deployment gates
 
 - `requirements.in` pins the model package versions. A platform-specific, fully resolved lock file is still required before deployment.
