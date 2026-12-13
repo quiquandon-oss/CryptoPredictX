@@ -8,17 +8,17 @@ Source commits:
 
 ## Result
 
-The inventory contains **133 curated item-level rows**: 131 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
+The inventory contains **140 curated item-level rows**: 138 PulseWorkerV2 rows and 2 CryptoPulseV2 rows.
 
-- 132 rows are ACCEPTED as inventory decisions.
+- 139 rows are ACCEPTED as inventory decisions.
 - PW-026 is CHANGES-REQUESTED because its Stage 7 test invocation failed during collection. The import path must be corrected and the test rerun from the repository root.
-- Classifications: 68 PORT/ADAPT, 62 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
+- Classifications: 74 PORT/ADAPT, 63 REFERENCE ONLY, 3 REJECT, 0 REUSE AS-IS.
 - No legacy runtime component is approved for direct reuse. The new architecture is Rust + Supabase, not Cloudflare/D1.
 
 ## Full source-tree manifest
 
 The exact immutable source trees contain 828 tracked files:
-- PulseWorkerV2: 533 files. 131 are in the curated candidate inventory; 402 remain individually unreviewed.
+- PulseWorkerV2: 533 files. 138 are in the curated candidate inventory; 395 remain individually unreviewed.
 - CryptoPulseV2: 295 files. 2 are in the curated candidate inventory; 293 remain individually unreviewed.
 
 `v2-tree-manifest.csv` records every file path, mode, Git blob SHA, size and status. A manifest entry marked `NOT_INDIVIDUALLY_REVIEWED` is only a provenance/coverage record. It is not a reuse decision, licence clearance, security approval, or permission to copy code.
@@ -37,6 +37,10 @@ The exact immutable source trees contain 828 tracked files:
 - Source coverage, association, incremental-value and family-discrimination analyses. Rebuild for new assets and source families; association is not causation.
 - Source dynamics, stale/missing distinction, recurrence and independent-source confirmation. Recalibrate thresholds and independence keys.
 - Statistical primitives for correlation, OLS, RMSE and multiple-testing correction. Validate assumptions and numeric edge cases before porting.
+- Error taxonomy with facts, descriptive classifications and candidate hypotheses kept separate; error overlap analysis remains diagnostic.
+- Descriptive movement distributions and predeclared power/sample-size calculations. Recalculate thresholds and sample sizes for the new assets and horizons.
+- Append-only observation archive with required provenance and conflict-on-different-content behavior.
+- Provider-agnostic source support/contradiction classification, kept separate from whole-series redundancy.
 - Chronological evaluation, point-in-time outcome resolution, prospective statistical checkpoints, feature diagnostics and PEV-1P no-peeking provenance guard. Adapt to the new assets, horizons and evaluation protocol.
 - QUI-13 evidence schemas, offline bundle construction, explicit source mappings, strict timestamp validation, secret-pattern rejection, exact forecast matching and reject-preserving validation. Treat them as acceptance criteria; verify the actual owner-approved export before implementation.
 - Sentiment V2 free-source registry, URL allow-list, freshness and bounded-fetch controls. Verify source policies and replace Worker-specific persistence and budgets.
@@ -52,6 +56,7 @@ The exact immutable source trees contain 828 tracked files:
 - Replace-in-place prediction snapshots, which are serving caches rather than research truth.
 - Legacy regime lane, which is not validated and is tied to BTC 24h and owner-specific production decisions.
 - V1 source-dialogue validation and D1/SQLite mirror orchestration.
+- Legacy resolution-slot audit; it identifies a potential 3h-tick horizon distortion and must not be reused as the new resolution rule.
 - Sentiment V3 CMC mappings, which are explicitly unvalidated and BTC-only. Keep only bounded GLM citation/corroboration/no-flip concepts as design references.
 - Event API and D1 event storage. Preserve separation of derived events from forecasts and idempotency principles, not D1 SQL.
 - Event-source relevance, event-reaction and event-evidence join analyses. They are retrospective BTC/V1 research, not forecasts or causal evidence.
@@ -75,6 +80,7 @@ The exact immutable source trees contain 828 tracked files:
 - Claude's earlier local test results remain agent-reported until independently reproduced.
 - The accepted QUI-13 export remains a separate dependency. Current V2 CSV exports are not approved 15-minute OHLCV input and must not be used as new model training labels.
 - The bundle's own prospective gate correctly reports zero eligible pairs while explicit origin timestamps are absent; no origin is inferred.
+- Freeze the new 15m outcome-resolution rule before generating labels; the old 3h resolution rule can shift effective forecast horizons.
 - TimesFM 2.5 and Chronos checkpoint licence/terms remain a separate gate.
 - The C3 r4 redacted history scan and ChatGPT triage are recorded in `v2-history-secret-scan.md` and `v2-security-review.md`. No confirmed project credential is identified by the documented scan. Re-run the scan at the actual import commit. External CI artefacts, Actions logs, release assets, deployed secrets, PNG embedded text and MP4 content are outside the verified scope.
 
