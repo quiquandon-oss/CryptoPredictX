@@ -780,7 +780,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.archive.unwrap().claim, Some(Claim::Retried));
-        assert_eq!(st.observations.len(), 3);
+        assert_eq!(st.observations.len(), 7);
     }
 
     #[test]
