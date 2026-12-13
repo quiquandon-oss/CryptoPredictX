@@ -150,7 +150,7 @@ runner_db:
     - for f in supabase/migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -f "$f"; done
     - psql -X -q -v ON_ERROR_STOP=1 -d cpx_runner -c "create role cpx_runner_ci login in role cpx_writer"
     - CPX_TEST_DATABASE_URL="postgresql://cpx_runner_ci@pg:5432/cpx_runner?sslmode=disable" cargo test --locked -p cpx-runner --features plaintext-test-db --test pg -- --ignored 2>&1 | tee /tmp/cargo-pg.log
-    - python3 scripts/ci/runner-junit.py reports/runner-junit.xml /tmp/test_security.log /tmp/test_runner.log /tmp/test_lease_expiry.log /tmp/cargo-pg.log
+    - python3 scripts/ci/runner-junit.py reports/runner-junit.xml /tmp/test_security.log /tmp/test_runner.log /tmp/test_lease_expiry.log /tmp/test_provenance.log /tmp/cargo-pg.log
   artifacts:
     when: always
     reports:
