@@ -4,16 +4,20 @@
 //! disposable database, connected as a role that is only a member of
 //! `cpx_writer`:
 //!   CPX_TEST_DATABASE_URL=postgresql://cpx_runner_ci@pg/cpx_runner?sslmode=disable
+//! Plaintext to the `pg` service host needs `--features plaintext-test-db`.
 
+use cpx_core::jobs::JobKind;
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
+use cpx_ingest::sosovalue;
 use cpx_ingest::transport::Transport;
 use cpx_ingest::{IngestError, SourceCandle};
 use cpx_runner::forecast::{Unavailable, NOT_INTEGRATED};
 use cpx_runner::pg::PgStore;
-use cpx_runner::store::{Claim, Put, RunStatus, Store};
+use cpx_runner::store::{Claim, Observation, Put, RunStatus, Store, Writer};
 use cpx_runner::tick::{tick, Config, MISSED_REASON};
 use serde_json::{json, Value};
 use std::cell::Cell;
+use std::time::Duration;
 
 const META: &[u8] = include_bytes!("../../cpx-ingest/tests/fixtures/hyperliquid_meta.json");
 const SPOT: &[u8] = include_bytes!("../../cpx-ingest/tests/fixtures/hyperliquid_spot_meta.json");
@@ -49,6 +53,18 @@ impl Transport for Fake {
     fn get(&self, _u: &str) -> Result<Vec<u8>, IngestError> {
         unreachable!()
     }
+    fn get_with_headers(&self, u: &str, h: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+        assert_eq!(h, &[(sosovalue::API_KEY_HEADER, "pg-test-key")]);
+        let list: Vec<Value> = if u.contains("page_num=1&") {
+            vec![
+                json!({"id": "n1", "title": "a"}),
+                json!({"id": "n2", "title": "b"}),
+            ]
+        } else {
+            vec![]
+        };
+        Ok(serde_json::to_vec(&json!({"data": {"list": list}})).unwrap())
+    }
 }
 
 fn store() -> PgStore {
@@ -78,7 +94,10 @@ fn tick_end_to_end_as_writer() {
     let fake = Fake {
         close: Cell::new("60.75"),
     };
-    let cfg = Config::default();
+    let cfg = Config {
+        sosovalue_api_key: Some("pg-test-key".into()),
+        ..Config::default()
+    };
 
     // 1. On-time tick.
     let r = tick(
@@ -92,6 +111,7 @@ fn tick_end_to_end_as_writer() {
     .unwrap();
     assert_eq!(r.ingest.status, Some(RunStatus::Succeeded));
     assert_eq!(r.forecast.claim, Some(Claim::Claimed));
+    assert!(r.archive.is_none(), "00:00 UTC is before the archive time");
     assert_eq!(count(&mut st, "select count(*) from cpx.instruments"), 6);
     assert_eq!(
         count(&mut st, "select count(*) from cpx.instruments where source = 'hyperliquid_spot' and coin = '@107'"),
@@ -181,6 +201,20 @@ fn tick_end_to_end_as_writer() {
     let r = tick(&mut st, &fake, &mut Unavailable, &mut |_| {}, late, &cfg).unwrap();
     assert_eq!(r.skipped_recorded, 3);
     assert_eq!(r.forecast.claim, None);
+    // 03:20 UTC: the daily SoSoValue archive runs once.
+    let a = r.archive.expect("archive is due");
+    assert_eq!(a.status, Some(RunStatus::Succeeded));
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations
+                         where source = 'sosovalue' and dataset = 'news'
+                           and request->>'attribution' = 'Credit SoSoValue'
+                           and position('pg-test-key' in request::text) = 0
+                           and length(payload_sha256) = 64"
+        ),
+        2
+    );
     assert_eq!(
         count(
             &mut st,
@@ -222,11 +256,13 @@ fn tick_end_to_end_as_writer() {
         .get(0);
     let c = SourceCandle::new(T0 - I, "60.10", "61.250", "59.5", "60.75", "1234.50", None).unwrap();
     assert_eq!(
-        st.put_candle(id, "kraken", 900, &c, "test").unwrap(),
+        st.put_candle(id, "kraken", 900, &c, &Writer::Manual("test"))
+            .unwrap(),
         Put::Inserted
     );
     assert_eq!(
-        st.put_candle(id, "kraken", 900, &c, "test").unwrap(),
+        st.put_candle(id, "kraken", 900, &c, &Writer::Manual("test"))
+            .unwrap(),
         Put::Unchanged
     );
 
@@ -235,4 +271,148 @@ fn tick_end_to_end_as_writer() {
         .client()
         .execute("update cpx.market_candles set close = 1", &[]);
     assert!(upd.is_err(), "writer must not update candles");
+
+    // 6. Fencing: worker A is taken over by worker B; A can no longer write
+    //    or finish; B writes and finishes.
+    let mut a = store();
+    let mut b = store();
+    let slot = T0 + 100 * H;
+    let key = format!("ingest_15m:{slot}");
+    let ca = a.claim_run(&key, JobKind::Ingest15m, slot, 30).unwrap();
+    assert_eq!(ca.claim, Claim::Claimed);
+    let la = ca.lease.unwrap();
+    assert_eq!(la.generation, 1);
+    // A pauses longer than its lease.
+    a.client()
+        .execute(
+            "update cpx.job_runs set lease_until = now() - interval '1 s' where run_key = $1",
+            &[&key],
+        )
+        .unwrap();
+    let cb = b.claim_run(&key, JobKind::Ingest15m, slot, 30).unwrap();
+    assert_eq!(cb.claim, Claim::TakenOver);
+    let lb = cb.lease.unwrap();
+    assert_eq!(lb.generation, 2);
+    // A resumes.
+    let ca_bar = SourceCandle::new(slot - 10 * I, "1", "1", "1", "1", "1", None).unwrap();
+    let e = a
+        .put_candles(
+            id,
+            "kraken",
+            900,
+            std::slice::from_ref(&ca_bar),
+            &Writer::Run(&la),
+        )
+        .unwrap_err();
+    assert!(e.is_lease_lost(), "{e}");
+    let e = a
+        .quality_event(Some(id), "candle_gap", &json!({}), &Writer::Run(&la))
+        .unwrap_err();
+    assert!(e.is_lease_lost(), "{e}");
+    let obs = Observation {
+        source: "sosovalue",
+        dataset: "news",
+        record_key: "fence",
+        event_date: None,
+        published_at: None,
+        request: &json!({}),
+        payload: &json!({"x": 1}),
+    };
+    assert!(a
+        .put_observation(&Writer::Run(&la), &obs)
+        .unwrap_err()
+        .is_lease_lost());
+    assert!(a
+        .finish_run(&la, RunStatus::Succeeded, None, None)
+        .unwrap_err()
+        .is_lease_lost());
+    // B owns the run.
+    let cb_bar = SourceCandle::new(slot - 9 * I, "1", "1", "1", "1", "1", None).unwrap();
+    b.put_candles(
+        id,
+        "kraken",
+        900,
+        std::slice::from_ref(&cb_bar),
+        &Writer::Run(&lb),
+    )
+    .unwrap();
+    b.finish_run(&lb, RunStatus::Succeeded, None, None).unwrap();
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+                "select count(*) from cpx.market_candles where source = 'kraken'
+               and open_time in (to_timestamp({}), to_timestamp({}))",
+                ca_bar.open_time / 1000,
+                cb_bar.open_time / 1000
+            )
+        ),
+        1,
+        "only B's bar is stored"
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+                "select count(*) from cpx.job_runs where run_key = '{key}'
+               and status = 'succeeded' and lease_gen = 2"
+            )
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &mut st,
+            "select count(*) from cpx.source_observations where record_key = 'fence'"
+        ),
+        0
+    );
+
+    // 7. Two writers correct the same candle at the same time: the second
+    //    waits for the first and stores the next revision (no key error).
+    let t7 = slot - 20 * I;
+    let base = SourceCandle::new(t7, "1", "1", "1", "1", "1", None).unwrap();
+    st.put_candle(id, "kraken", 900, &base, &Writer::Manual("race"))
+        .unwrap();
+    let mut c1 = store();
+    let mut tx = c1.client().transaction().unwrap();
+    let r1: String = tx
+        .query_one(
+            "select cpx.put_candle($1, 'kraken', 900, to_timestamp($2::bigint), 1, 3, 1, 2, 1, 'race-1')",
+            &[&id, &(t7 / 1000)],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(r1, "revised");
+    let h = std::thread::spawn(move || {
+        let mut c2 = store();
+        let r: String = c2
+            .client()
+            .query_one(
+                "select cpx.put_candle($1, 'kraken', 900, to_timestamp($2::bigint), 1, 3, 1, 3, 1, 'race-2')",
+                &[&id, &(t7 / 1000)],
+            )
+            .map(|r| r.get(0))
+            .map_err(|e| e.to_string())
+            .unwrap();
+        r
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        !h.is_finished(),
+        "the second writer must wait for the first"
+    );
+    tx.commit().unwrap();
+    assert_eq!(h.join().unwrap(), "revised");
+    assert_eq!(
+        count(
+            &mut st,
+            &format!(
+                "select count(*) from cpx.market_candles where source = 'kraken'
+               and open_time = to_timestamp({}) and revision in (0, 1, 2)",
+                t7 / 1000
+            )
+        ),
+        3
+    );
 }
