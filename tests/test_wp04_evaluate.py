@@ -174,13 +174,13 @@ class Wp04EvaluationTests(unittest.TestCase):
 
             with (forecast_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
                 for row in forecast_rows:
-                    handle.write(json.dumps(row) + "\\n")
+                    handle.write(json.dumps(row) + "\n")
             with (outcome_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
                 for row in outcome_rows:
-                    handle.write(json.dumps(row) + "\\n")
+                    handle.write(json.dumps(row) + "\n")
             with (etf_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
                 for row in etf_rows:
-                    handle.write(json.dumps(row) + "\\n")
+                    handle.write(json.dumps(row) + "\n")
 
             first_open = origin0 - 96 * 900_000
             candle_path = candle_dir / "2026-01.csv"
