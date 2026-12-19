@@ -39,8 +39,13 @@ def recovery_decision(
     for run in runs:
         if not isinstance(run, dict):
             continue
+        # Only the production main-branch workflow satisfies the live slot.
+        if run.get("head_branch") != "main":
+            continue
         created = _epoch(run.get("created_at"))
-        if created is not None and created >= slot_epoch:
+        started = _epoch(run.get("run_started_at"))
+        if ((created is not None and created >= slot_epoch)
+                or (started is not None and started >= slot_epoch)):
             slot_runs.append(run)
 
     if any(run.get("status") == "completed" and run.get("conclusion") == "success"
