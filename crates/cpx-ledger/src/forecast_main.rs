@@ -73,9 +73,8 @@ fn outcome_snapshot(
         .map(Row::to_csv)
         .collect();
     let hash = snapshot_hash(lines.iter().map(String::as_str));
-    let reference = format!(
-        "candles/{SOURCE}/{asset}/15m#open_time_ms={origin_open},{target_open}"
-    );
+    let reference =
+        format!("candles/{SOURCE}/{asset}/15m#open_time_ms={origin_open},{target_open}");
     (reference, hash)
 }
 
@@ -107,7 +106,10 @@ fn run() -> Result<(), String> {
     let odir = root.join("outcomes").join(&asset);
     let forecasts = read_jsonl(&fdir)?;
     let outcomes_existing = read_jsonl(&odir)?;
-    let resolved: HashSet<_> = outcomes_existing.iter().filter_map(outcome_forecast_id).collect();
+    let resolved: HashSet<_> = outcomes_existing
+        .iter()
+        .filter_map(outcome_forecast_id)
+        .collect();
 
     // 1. Resolve outcomes. Each outcome is linked to the exact forecast record.
     let mut outcomes: Vec<(EpochMs, Value)> = Vec::new();
@@ -183,7 +185,10 @@ fn run() -> Result<(), String> {
             _ => continue,
         };
         rec.seal()?;
-        outcomes.push((origin, serde_json::to_value(rec).map_err(|e| e.to_string())?));
+        outcomes.push((
+            origin,
+            serde_json::to_value(rec).map_err(|e| e.to_string())?,
+        ));
     }
     let n_out = outcomes.len();
     for (origin, rec) in outcomes {
