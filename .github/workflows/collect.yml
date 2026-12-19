@@ -84,9 +84,16 @@ jobs:
           path: research
           persist-credentials: false
       - name: E1 ETF-flow model
+        id: e1
         if: steps.research.outcome == 'success'
         continue-on-error: true
         run: python -m models.etf_model ledger research BTC
+      - name: Record an E1 step failure as no_prediction
+        if: steps.research.outcome != 'success' || steps.e1.outcome == 'failure'
+        continue-on-error: true
+        run: >-
+          python -m models.etf_model --step-failed ledger BTC
+          "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Commit and push new data

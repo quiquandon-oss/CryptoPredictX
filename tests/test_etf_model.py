@@ -29,8 +29,10 @@ def _ledger(tmp_path, origin):
     o = datetime.fromtimestamp(origin / 1000, tz=timezone.utc)
     days = [((o - timedelta(days=n)).date().isoformat(), 100.0 * n) for n in (5, 4, 3, 2, 1)]
     seen = (o - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    snap = {"asset_path": "btc", "first_seen_utc": seen, "days_sha256": "d" * 64,
+    snap = {"asset_path": "btc", "first_seen_utc": seen,
             "raw_response": {"days": [{"date": d, "netFlowUsdM": v} for d, v in days]}}
+    from models.etf_features import days_digest
+    snap["days_sha256"] = days_digest(snap)
     (raw / "2026-01.jsonl").write_text(json.dumps(snap) + "\n")
     return tmp_path / "ledger", tmp_path / "research"
 
@@ -46,3 +48,58 @@ def test_main_is_idempotent_and_never_writes_raw_rows(tmp_path, monkeypatch):
     text = "".join(f.read_text() for f in feats)
     assert text.count("\n") == 1
     assert "raw_response" not in text and "netFlowUsdM" not in text
+
+
+def _forecasts(root):
+    return [json.loads(l) for f in (root / "forecasts" / "BTC").glob("*.jsonl")
+            for l in f.read_text().splitlines()]
+
+
+def test_partial_write_is_finished_from_the_stored_feature_row(tmp_path, monkeypatch):
+    origin = (int(time.time()) // 900) * 900 * 1000
+    root, research = _ledger(tmp_path, origin)
+    real_append = etf_model.append
+    calls = {"n": 0}
+
+    def crash_on_forecast(path, rows):
+        if "forecasts" in str(path):
+            raise RuntimeError("runner killed")
+        real_append(path, rows)
+
+    monkeypatch.setattr(etf_model, "append", crash_on_forecast)
+    try:
+        etf_model.main(["x", str(root), str(research)])
+    except RuntimeError:
+        calls["n"] += 1
+    assert calls["n"] == 1 and not any(r["model"] == "E1-etf-flow" for r in _forecasts(root))
+    monkeypatch.setattr(etf_model, "append", real_append)
+    # The private store changes before the retry: the stored row must be used.
+    for f in (research / "etf" / "raw").glob("*.jsonl"):
+        f.write_text("")
+    assert etf_model.main(["x", str(root), str(research)]) == 0
+    e1 = [r for r in _forecasts(root) if r["model"] == "E1-etf-flow"]
+    assert len(e1) == 1
+    feats = "".join(f.read_text() for f in (root / "features" / "etf" / "BTC").glob("*.jsonl"))
+    assert feats.count("\n") == 1
+
+
+def test_checksum_mismatch_gives_no_prediction(tmp_path):
+    origin = (int(time.time()) // 900) * 900 * 1000
+    root, research = _ledger(tmp_path, origin)
+    raw = next((research / "etf" / "raw").glob("*.jsonl"))
+    snap = json.loads(raw.read_text())
+    snap["days_sha256"] = "0" * 64
+    raw.write_text(json.dumps(snap) + "\n")
+    etf_model.main(["x", str(root), str(research)])
+    assert not any(r["model"] == "E1-etf-flow" for r in _forecasts(root))
+    events = "".join(f.read_text() for f in (root / "events").glob("*.jsonl"))
+    assert "checksum mismatch" in events
+
+
+def test_step_failure_records_one_event(tmp_path):
+    origin = (int(time.time()) // 900) * 900 * 1000
+    root, _ = _ledger(tmp_path, origin)
+    for _ in range(2):
+        etf_model.main(["x", "--step-failed", str(root), "BTC", "private ETF store checkout failed"])
+    events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert len(events) == 1 and events[0]["models"] == ["E1-etf-flow"]

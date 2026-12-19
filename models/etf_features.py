@@ -13,6 +13,7 @@ Rules:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -66,6 +67,12 @@ def daily_flows(snapshot: dict[str, Any], origin: datetime) -> list[tuple[date, 
     return out
 
 
+def days_digest(snapshot: dict[str, Any]) -> str:
+    """SHA-256 of the daily rows, canonicalised exactly as the private collector does."""
+    canon = json.dumps(snapshot["raw_response"]["days"], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
 def features(snapshots: list[dict[str, Any]], asset_path: str,
              origin_ms: int) -> dict[str, Any]:
     """ETF features for one asset at one origin. Values are None when missing."""
@@ -78,6 +85,12 @@ def features(snapshots: list[dict[str, Any]], asset_path: str,
                 "last_flow_date": None, "last_flow_age_days": None,
                 "snapshot_first_seen_utc": None,
                 "snapshot_sha256": None}
+    computed = days_digest(snap)
+    stored = snap.get("days_sha256")
+    if stored is not None and stored != computed:
+        return {**base, "status": "CHECKSUM_MISMATCH", **{f"flow_{n}d_usd_m": None for n in WINDOWS},
+                "last_flow_date": None, "last_flow_age_days": None,
+                "snapshot_first_seen_utc": snap["first_seen_utc"], "snapshot_sha256": computed}
     flows = daily_flows(snap, origin)
     vals = {f"flow_{n}d_usd_m": (round(sum(v for _, v in flows[-n:]), 1)
                                  if len(flows) >= n else None) for n in WINDOWS}
@@ -88,5 +101,6 @@ def features(snapshots: list[dict[str, Any]], asset_path: str,
         "last_flow_date": flows[-1][0].isoformat() if flows else None,
         "last_flow_age_days": (origin.date() - flows[-1][0]).days if flows else None,
         "snapshot_first_seen_utc": snap["first_seen_utc"],
-        "snapshot_sha256": snap.get("days_sha256") or snap.get("raw_response_sha256"),
+        # Recomputed here from the rows used, never copied from the store.
+        "snapshot_sha256": computed,
     }

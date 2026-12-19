@@ -81,7 +81,43 @@ def forecast_row(base: dict[str, Any], feat: dict[str, Any], asset: str,
     }
 
 
+def unavailable_reason(feat: dict[str, Any]) -> str | None:
+    if feat["status"] == "CHECKSUM_MISMATCH":
+        return "ETF snapshot checksum mismatch"
+    if feat["status"] != "OK" or feat["flow_3d_usd_m"] is None:
+        return "ETF features unavailable"
+    if feat["last_flow_age_days"] > MAX_AGE_DAYS:
+        return f"ETF flow stale ({feat['last_flow_age_days']} days)"
+    return None
+
+
+def record_no_prediction(root: Path, asset: str, origin: int, now: int, reason: str) -> None:
+    append(root / "events" / f"{iso(now)[:7]}.jsonl", [{
+        "at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
+        "models": [MODEL], "reason": reason}])
+
+
+def record_step_failure(root: Path, asset: str, reason: str) -> int:
+    """Called by the workflow when the private checkout or E1 itself failed."""
+    now = int(time.time() * 1000)
+    base = plan(root, asset)
+    if base is None:
+        print(f"{asset}: E1 failure not recorded (E1 already present or no origin)")
+        return 0
+    origin = base["origin_ms"]
+    events = read_jsonl(root / "events")
+    if any(e.get("type") == "no_prediction" and MODEL in e.get("models", [])
+           and e.get("origin") == iso(origin) for e in events):
+        return 0
+    record_no_prediction(root, asset, origin, now, reason)
+    print(f"{asset}: E1 NO_PREDICTION ({reason})")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "--step-failed":
+        # python -m models.etf_model --step-failed <ledger-root> <asset> <reason>
+        return record_step_failure(Path(argv[2]), argv[3], argv[4])
     root, research = Path(argv[1]), Path(argv[2])
     asset = argv[3] if len(argv) > 3 else "BTC"
     now = int(time.time() * 1000)
@@ -94,23 +130,22 @@ def main(argv: list[str]) -> int:
         print(f"{asset}: E1 origin {iso(origin)} is older than 45 min; skipped")
         return 0
     feat_dir = root / "features" / "etf" / asset
-    if any(r.get("origin_ms") == origin for r in read_jsonl(feat_dir)):
-        print(f"{asset}: E1 origin {iso(origin)} already evaluated")
-        return 0
-    snaps = read_snapshots(research / "etf" / "raw")
-    feat = features(snaps, ASSET_PATH[asset], origin)
     month = iso(origin)[:7]
-    reason = None
-    if feat["status"] != "OK" or feat["flow_3d_usd_m"] is None:
-        reason = "ETF features unavailable"
-    elif feat["last_flow_age_days"] > MAX_AGE_DAYS:
-        reason = f"ETF flow stale ({feat['last_flow_age_days']} days)"
-    feat_row = {**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}
-    append(feat_dir / f"{month}.jsonl", [feat_row])
+    stored = [r for r in read_jsonl(feat_dir) if r.get("origin_ms") == origin]
+    if stored:
+        # A previous run stopped after the feature row: finish from that row,
+        # never recompute it (the private store may have changed since).
+        feat, new_row = stored[-1], False
+    else:
+        snaps = read_snapshots(research / "etf" / "raw")
+        feat, new_row = features(snaps, ASSET_PATH[asset], origin), True
+    reason = unavailable_reason(feat)
+    if new_row:
+        feat_row = {**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}
+        append(feat_dir / f"{month}.jsonl", [feat_row])
     if reason:
-        append(root / "events" / f"{iso(now)[:7]}.jsonl", [{
-            "at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
-            "models": [MODEL], "reason": reason}])
+        if new_row:
+            record_no_prediction(root, asset, origin, now, reason)
         print(f"{asset}: E1 NO_PREDICTION ({reason})")
         return 0
     ref = f"features/etf/{asset}/{month}.jsonl#origin_ms={origin}"
