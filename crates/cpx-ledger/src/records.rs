@@ -77,6 +77,7 @@ pub struct CandlePayloadV1 {
 #[serde(deny_unknown_fields)]
 pub struct ObservationRecordV1 {
     pub schema_version: u16,
+    pub record_type: String,
     pub record_id: String,
     pub record_hash: String,
     pub source_id: String,
@@ -86,10 +87,13 @@ pub struct ObservationRecordV1 {
     pub interval_ms: EpochMs,
     /// Provider candle open/event time.
     pub event_time_ms: EpochMs,
+    /// Provider-supplied timestamp, when available.
+    pub source_timestamp_ms: Option<EpochMs>,
     /// Candle close/observation time.
     pub observation_time_ms: EpochMs,
     /// First ingestion time, distinct from provider event time.
     pub fetched_at_utc: String,
+    pub fetched_at_ms: EpochMs,
     /// Latest information time permitted for consumers of this observation.
     pub information_cutoff_ms: EpochMs,
     pub raw_payload_ref: String,
@@ -118,14 +122,15 @@ impl ObservationRecordV1 {
 
     pub fn seal(&mut self) -> Result<(), String> {
         self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_type = "observation".into();
         self.record_id = self.expected_record_id()?;
         self.record_hash = hash_record(self)?;
         self.validate()
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != RECORD_SCHEMA_VERSION {
-            return Err("unsupported observation schema_version".into());
+        if self.schema_version != RECORD_SCHEMA_VERSION || self.record_type != "observation" {
+            return Err("unsupported observation record type or schema_version".into());
         }
         for (name, value) in [
             ("source_id", self.source_id.as_str()),
@@ -145,6 +150,9 @@ impl ObservationRecordV1 {
         let close = self.event_time_ms.saturating_add(self.interval_ms);
         if self.observation_time_ms != close || self.information_cutoff_ms != close {
             return Err("observation close time and information cutoff must match".into());
+        }
+        if self.fetched_at_ms < close || self.fetched_at_utc != crate::iso_utc(self.fetched_at_ms) {
+            return Err("observation ingestion time must be valid and no earlier than candle close".into());
         }
         if !is_sha256(&self.raw_payload_sha256) {
             return Err("raw_payload_sha256 must be 64 hexadecimal characters".into());
@@ -170,6 +178,7 @@ impl ObservationRecordV1 {
 #[serde(deny_unknown_fields)]
 pub struct ForecastRecordV1 {
     pub schema_version: u16,
+    pub record_type: String,
     pub record_id: String,
     pub record_hash: String,
     pub asset: String,
@@ -221,14 +230,15 @@ impl ForecastRecordV1 {
 
     pub fn seal(&mut self) -> Result<(), String> {
         self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_type = "forecast".into();
         self.record_id = self.expected_record_id()?;
         self.record_hash = hash_record(self)?;
         self.validate()
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != RECORD_SCHEMA_VERSION {
-            return Err("unsupported forecast schema_version".into());
+        if self.schema_version != RECORD_SCHEMA_VERSION || self.record_type != "forecast" {
+            return Err("unsupported forecast record type or schema_version".into());
         }
         for (name, value) in [
             ("asset", self.asset.as_str()),
@@ -292,6 +302,7 @@ impl ForecastRecordV1 {
 #[serde(deny_unknown_fields)]
 pub struct OutcomeRecordV1 {
     pub schema_version: u16,
+    pub record_type: String,
     pub record_id: String,
     pub record_hash: String,
     pub forecast_record_id: String,
@@ -330,14 +341,15 @@ impl OutcomeRecordV1 {
 
     pub fn seal(&mut self) -> Result<(), String> {
         self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_type = "outcome".into();
         self.record_id = self.expected_record_id()?;
         self.record_hash = hash_record(self)?;
         self.validate()
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != RECORD_SCHEMA_VERSION {
-            return Err("unsupported outcome schema_version".into());
+        if self.schema_version != RECORD_SCHEMA_VERSION || self.record_type != "outcome" {
+            return Err("unsupported outcome record type or schema_version".into());
         }
         for (name, value) in [
             ("forecast_record_id", self.forecast_record_id.as_str()),
@@ -395,6 +407,7 @@ impl OutcomeRecordV1 {
 pub fn seal_event_value(mut value: Value) -> Result<Value, String> {
     let object = value.as_object_mut().ok_or("event must be a JSON object")?;
     object.entry("schema_version").or_insert(Value::from(RECORD_SCHEMA_VERSION));
+    object.entry("record_type").or_insert(Value::String("event".into()));
     if !object.contains_key("record_id") {
         let mut identity = value.clone();
         let identity_object = identity.as_object_mut().ok_or("event must be a JSON object")?;
@@ -425,6 +438,19 @@ pub fn validate_sealed_value(value: &Value) -> Result<Option<(String, String)>, 
             if !is_sha256(id) || !is_sha256(hash) {
                 return Err("record_id and record_hash must be 64-character SHA-256 values".into());
             }
+            if object.get("schema_version").and_then(Value::as_u64) != Some(RECORD_SCHEMA_VERSION as u64) {
+                return Err("sealed record has unsupported schema_version".into());
+            }
+            match object.get("record_type").and_then(Value::as_str) {
+                Some("forecast") => serde_json::from_value::<ForecastRecordV1>(value.clone())
+                    .map_err(|e| e.to_string())?.validate()?,
+                Some("outcome") => serde_json::from_value::<OutcomeRecordV1>(value.clone())
+                    .map_err(|e| e.to_string())?.validate()?,
+                Some("observation") => serde_json::from_value::<ObservationRecordV1>(value.clone())
+                    .map_err(|e| e.to_string())?.validate()?,
+                Some("event") => {}
+                _ => return Err("sealed record has unknown or missing record_type".into()),
+            }
             let mut hashable = value.clone();
             hashable.as_object_mut().ok_or("ledger record must be an object")?.remove("record_hash");
             let bytes = serde_json::to_vec(&hashable).map_err(|e| e.to_string())?;
@@ -446,6 +472,7 @@ mod tests {
         let origin_ms = created_at_ms - created_at_ms.rem_euclid(3_600_000);
         let mut r = ForecastRecordV1 {
             schema_version: 0,
+            record_type: String::new(),
             record_id: String::new(),
             record_hash: String::new(),
             asset: "BTC".into(),
@@ -523,6 +550,7 @@ mod tests {
     fn observation_requires_distinct_event_and_ingestion_times() {
         let mut r = ObservationRecordV1 {
             schema_version: 0,
+            record_type: String::new(),
             record_id: String::new(),
             record_hash: String::new(),
             source_id: "hyperliquid-perp".into(),
@@ -531,8 +559,10 @@ mod tests {
             asset: "BTC".into(),
             interval_ms: 900_000,
             event_time_ms: 1_800_000_000_000,
+            source_timestamp_ms: None,
             observation_time_ms: 1_800_000_900_000,
-            fetched_at_utc: "2027-01-15T08:15:00Z".into(),
+            fetched_at_utc: crate::iso_utc(1_800_000_901_000),
+            fetched_at_ms: 1_800_000_901_000,
             information_cutoff_ms: 1_800_000_900_000,
             raw_payload_ref: "candles/hyperliquid-perp/BTC/15m/2026-12.csv#open_time_ms=1800000000000".into(),
             raw_payload_sha256: sha256_hex(b"raw candle"),
@@ -556,6 +586,7 @@ mod tests {
         let resolved_at_ms = target + 1000;
         let mut o = OutcomeRecordV1 {
             schema_version: 0,
+            record_type: String::new(),
             record_id: String::new(),
             record_hash: String::new(),
             forecast_record_id: f.record_id,
