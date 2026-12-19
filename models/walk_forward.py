@@ -145,7 +145,13 @@ def join_forecasts_outcomes(
         identity = outcome.get("forecast_record_id")
         if not identity:
             identity = f"legacy:{outcome.get('origin_ms')}:{outcome.get('horizon')}:{outcome.get('model')}"
-        latest_outcomes[str(identity)] = outcome
+        key = str(identity)
+        stamp = outcome.get("created_at_ms")
+        stamp = stamp if isinstance(stamp, int) else 0
+        previous = latest_outcomes.get(key)
+        previous_stamp = previous.get("created_at_ms", 0) if previous else -1
+        if previous is None or stamp >= previous_stamp:
+            latest_outcomes[key] = outcome
 
     joined = []
     for identity, outcome in latest_outcomes.items():
