@@ -1,53 +1,75 @@
 # CryptoPredict X — Independent Crypto Forecasting
 
-Status: bootstrap repository. WP01 Oracle feasibility assessment is merged. Host setup and deployment controls are under review.
+**Project state:** research/shadow development. Production release and model promotion remain gated by independent review, data-quality evidence and explicit owner approval.
 
-## Purpose
-Build an independent cryptocurrency forecasting and research platform.
+This README reflects the owner-approved architecture and decisions recorded on 19 December 2026. Older Oracle-host and GitLab-CI documents are retained as historical design material and are not the active deployment plan.
 
-## Non-negotiable constraints
-- Additional monthly infrastructure cost: EUR 0.
-- Oracle Cloud Infrastructure Always Free only.
-- Private GitLab repository is the source of truth.
-- No Google, GitHub, or Cloudflare services.
-- No paid market-data APIs or production AI API dependencies.
-- No automatic trading.
-- Stop if Always Free capacity is unavailable. Do not upgrade to a paid plan.
+## Approved architecture
 
-## Delivery principles
-- Work in small, reviewable commits.
-- Keep secrets out of the repository and CI logs.
-- Use protected branches and merge requests.
-- Run tests before deployment.
-- Keep production deployment separate from ordinary CI validation.
-- Require explicit approval before production changes.
+- **Application repository:** public GitHub repository `quiquandon-oss/CryptoPredictX`.
+- **Job runner:** GitHub Actions, target cadence hourly, subject to verified free-tier capacity and repository-isolation checks.
+- **Primary ledger:** append-only Git data branch. Treat all ledger data as public; never store secrets or private information in it.
+- **Static dashboard:** Cloudflare Pages + Cloudflare Access Free, owner-only, read-only static hosting. Cloudflare is not an ingestion, database, scheduler, model-runtime, backend or API platform for this project.
+- **Archive:** private GitLab project `crypto-group9311650/Crypto-project` is read-only archive only; it is not the active CI or scheduler.
+- **Optional storage:** Supabase is not a mandatory runtime or primary ledger.
+- **Out of scope:** Oracle Cloud, Google Cloud, paid infrastructure and paid market-data APIs. Do not upgrade or provision paid resources.
+- **Runtime:** no ChatGPT, Claude or Gemini API dependency in production.
 
-## Planned architecture
-- Oracle Always Free ARM64 virtual machine, subject to capacity.
-- Ubuntu LTS, Python and FastAPI.
-- PostgreSQL on the private host.
-- Mobile-first web dashboard.
-- GitLab CI for validation and controlled deployment.
-- Public market data only, subject to provider terms and rate limits.
+The approved architecture has a €0 additional monthly infrastructure-cost constraint. Verify free-tier limits and capacity before expanding usage.
 
-## Current state
-- Private GitLab repository exists.
-- WP01 Oracle Always Free feasibility assessment is merged.
-- No Oracle VM, application, database, live data pipeline or prediction model is provisioned.
-- Host bootstrap, runner security and deployment recovery instructions are under review.
+## Forecasting scope
+
+- **Slice A:** BTC only. LINK, ETH, SOL and HYPE are target assets for later expansion after the BTC data-quality and evaluation gates pass.
+- **Data:** fully closed 15-minute market bars. The job runner operates hourly and collects all newly closed bars since the last successful collection; this is not a 15-minute scheduler.
+- **Horizons:** 1h, 4h and 24h.
+- **Independent models:** statistical baselines, Chronos and TimesFM 2.5 are run and evaluated separately. No combined model/ensemble is approved.
+- **Outputs:** UP / DOWN / NEUTRAL probabilities, uncertainty, origin, information cutoff, model/version, provenance and freshness/quality state.
+- **Persistence:** write immutable forecasts before outcome resolution. Resolve separately only after the exact horizon closes with valid data. Missing/invalid outcomes remain unresolved.
+- **Safety:** stale, missing or invalid critical market inputs produce `NO_PREDICTION`; never fabricate or silently substitute stale data.
+- **No trading:** no automated trading or execution controls.
+
+## Context data and prohibited inputs
+
+ETF-flow, macroeconomic and geopolitical information remains separate context until predictive value is demonstrated by a pre-registered, leakage-safe evaluation and the owner explicitly approves integration.
+
+Do not use CryptoPulse V1–V4 code, data, services, databases, workers, secrets, infrastructure, pipelines, sentiment, model outputs or archives. CryptoPulse-origin sentiment and sentiment-derived labels are prohibited. GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
+
+## Six-stage application flow
+
+1. Acquire market data and separately collect ETF, macro and geopolitical context.
+2. Validate data and store provenance, timestamps, quality and revisions.
+3. Calculate point-in-time market features and regime snapshots.
+4. Run baselines, Chronos and TimesFM 2.5 independently.
+5. Persist forecasts before separate outcome resolution and historical evaluation.
+6. Present Overview, Forecasts, Evidence and System in the read-only dashboard.
+
+## Current delivery status — 19 December 2026
+
+| Work package | Current status |
+|---|---|
+| WP01 — source/API register and €0 verification | In progress. DeFiLlama stablecoin directory and one-expiry OKX options coverage probed; FOUFI RSS metadata works; GDELT rate-limited; ECB series response, secure raw FRED access and a primary raw ETF-flow source remain unverified. |
+| WP02 — ingestion and immutable ledger contract | Marked Done in Linear. |
+| WP03 — point-in-time features and regimes | Draft PR #12; latest CI #97 passed. Actual sealed-WP02 copied-ledger compatibility replay and Claude's complete independent review remain release blockers. |
+| WP04 — baselines and walk-forward evaluation | Blocked by WP03. Existing B0/B1/B2 code is present; frozen neutral-band protocol and complete walk-forward metrics remain to be implemented. |
+| WP06 — hourly orchestration | Draft PR #17; CI #98 passed. Corrects the current main-branch :07/:37 half-hour schedule to one hourly :07 UTC run. Not merged or activated. |
+| WP07 — static mobile dashboard | Draft PR #15; CI #94 passed, including static site-contract tests. Browser-based Android/desktop layout, touch and keyboard verification remains outstanding. |
+| WP08 — independent audit and release gate | Backlog; requires WP07 and the upstream evidence gates. |
 
 ## Repository map
-- `docs/oracle/always-free-feasibility.md`: Oracle pre-flight.
-- `docs/deployment/host-bootstrap-and-recovery.md`: host setup and recovery.
-- `docs/deployment/gitlab-runner.md`: protected runner configuration.
-- `scripts/bootstrap-host.sh`: guarded host preparation; do not run before separate provisioning approval.
-- `scripts/package-release.sh`: packages a main-branch release.
-- `.gitlab-ci.yml`: shared-runner validation and manual production gate.
 
-## Next gates
-1. Reconcile existing Oracle account checks and confirm missing account facts.
-2. Verify a €0 network path.
-3. Obtain separate owner approval before creating Oracle resources.
-4. Prepare the host with the reviewed bootstrap script.
-5. Configure a protected project runner.
-6. Implement application services before enabling production activation.
+- `crates/cpx-ingest/`: public market-data adapters and validation.
+- `crates/cpx-ledger/`: collection, forecast/outcome records, append-only ledger and reporting.
+- `crates/cpx-core/`: shared contracts and point-in-time technical features.
+- `models/`: independent challenger model workers.
+- `site/index.html`: static mobile-first dashboard.
+- `.github/workflows/collect.yml`: scheduled collection/forecast/report workflow.
+- `docs/technical-feature-contract-v2.md`: WP03 feature and regime contract.
+
+## Governance and release controls
+
+- Keep changes small, reviewable and tied to Linear work packages.
+- ChatGPT and Claude must independently review each other's work; no self-approval.
+- Run CI and required replay/recovery tests before merge.
+- Keep production deployment separate from ordinary CI.
+- Do not merge, deploy, provision, spend, change billing, or activate new sources/models without the required owner approval.
+- G5 release approval remains with the owner. Until then, the project stays in research/shadow state.
