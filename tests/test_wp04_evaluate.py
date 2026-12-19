@@ -1,6 +1,11 @@
+import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from models.wp04_evaluate import (
+    read_jsonl_dir,
     _quantile_probabilities,
     _tilt_e1,
     feature_values,
@@ -57,6 +62,20 @@ class Wp04EvaluationTests(unittest.TestCase):
         available = feature_values(origin, technical, etf, asof_ms=origin + 1_000)
         self.assertEqual(available["ret_15m"], 0.01)
         self.assertEqual(available["flow_3d_usd_m"], 125.0)
+
+    def test_read_jsonl_dir_rejects_tampered_sealed_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "2026-12.jsonl"
+            payload = {"record_id": "record-1", "value": 1.25}
+            canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                                   ensure_ascii=False, allow_nan=False).encode("utf-8")
+            record = {**payload, "record_hash": hashlib.sha256(canonical).hexdigest()}
+            path.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+            self.assertEqual(len(read_jsonl_dir(Path(directory))), 1)
+            record["value"] = 2.5
+            path.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "record_hash mismatch"):
+                read_jsonl_dir(Path(directory))
 
     def test_logistic_regression_is_deterministic_and_probabilities_are_valid(self):
         vectors = [[float(i) / 10.0] for i in range(-30, 31)]
