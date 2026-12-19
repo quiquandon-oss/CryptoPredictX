@@ -1,0 +1,15 @@
+[package]
+name = "cpx-ingest"
+description = "CryptoPredict X public market-data adapters (Hyperliquid, Kraken). No database access."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cpx-core = { path = "../cpx-core" }
+serde.workspace = true
+serde_json.workspace = true
+ureq = { version = "2", default-features = false, features = ["tls", "json", "native-certs", "proxy-from-env"] }
+sha2 = "0.11"
