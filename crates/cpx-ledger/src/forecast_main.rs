@@ -12,9 +12,7 @@ use cpx_core::technical_features::{
 };
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
 use cpx_ledger::baseline::{self, Series, CLASSES, HORIZONS, HOUR, PROTOCOL};
-use cpx_ledger::records::{
-    snapshot_hash, FeatureRecordV1, ForecastRecordV1, OutcomeRecordV1,
-};
+use cpx_ledger::records::{snapshot_hash, FeatureRecordV1, ForecastRecordV1, OutcomeRecordV1};
 use cpx_ledger::{
     append_jsonl_idempotent, iso_utc, log_event, parse_iso_utc, read_jsonl, Ledger, Row,
 };
@@ -486,7 +484,8 @@ fn run() -> Result<(), String> {
                                 feature_snapshot.regime_calibration_status.clone(),
                             ),
                             trend_regime_probabilities: feature_snapshot.trend_probabilities,
-                            volatility_regime_probabilities: feature_snapshot.volatility_probabilities,
+                            volatility_regime_probabilities: feature_snapshot
+                                .volatility_probabilities,
                             transition_score: feature_snapshot.transition_score,
                             run_id: run_id.clone(),
                             workflow_commit_sha: commit_sha.clone(),
@@ -497,8 +496,7 @@ fn run() -> Result<(), String> {
                             band: f.band,
                             n_train: f.n_train,
                         };
-                        let forecast_key =
-                            (origin, h.to_string(), f.model.to_string());
+                        let forecast_key = (origin, h.to_string(), f.model.to_string());
                         if let Some(previous) = latest_forecasts.get(&forecast_key) {
                             if previous.input_snapshot_sha256 == record.input_snapshot_sha256
                                 && record.feature_snapshot_sha256.as_deref()
