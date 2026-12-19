@@ -203,6 +203,8 @@ pub fn summarize(
                 "feature_snapshot_sha256": f["feature_snapshot_sha256"],
                 "regime_version": f["regime_version"],
                 "regime_calibration_status": f["regime_calibration_status"],
+                "feature_quality_status": f["feature_quality_status"],
+                "feature_quality_reason": f["feature_quality_reason"],
                 "trend_regime_probabilities": f["trend_regime_probabilities"],
                 "volatility_regime_probabilities": f["volatility_regime_probabilities"],
                 "transition_score": f["transition_score"]
