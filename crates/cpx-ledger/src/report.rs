@@ -185,8 +185,22 @@ pub fn summarize(
     let latest: Vec<Value> = latest_by_model
         .into_values()
         .map(|(_, f)| {
-            json!({"horizon": f["horizon"], "model": f["model"], "probs": f["probs"],
-                   "band": f["band"], "target_utc": f["target_utc"]})
+            json!({
+                "horizon": f["horizon"],
+                "model": f["model"],
+                "probs": f["probs"],
+                "band": f["band"],
+                "target_utc": f["target_utc"],
+                "feature_set_version": f["feature_set_version"],
+                "feature_snapshot_ref": f["feature_snapshot_ref"],
+                "feature_snapshot_record_id": f["feature_snapshot_record_id"],
+                "feature_snapshot_sha256": f["feature_snapshot_sha256"],
+                "regime_version": f["regime_version"],
+                "regime_calibration_status": f["regime_calibration_status"],
+                "trend_regime_probabilities": f["trend_regime_probabilities"],
+                "volatility_regime_probabilities": f["volatility_regime_probabilities"],
+                "transition_score": f["transition_score"]
+            })
         })
         .collect();
 
