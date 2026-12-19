@@ -167,15 +167,17 @@ fn run() -> Result<(), String> {
     let at = iso_utc(now);
 
     let rows = Ledger::new(&root, SOURCE, &asset).load()?;
-    let mut bars = Vec::with_capacity(rows.len());
-    for r in rows.values() {
-        let c: f64 = r
+    let mut all_bars = Vec::with_capacity(rows.len());
+    let mut market_bars = Vec::with_capacity(rows.len());
+    for row in rows.values() {
+        let close: f64 = row
             .close
             .parse()
-            .map_err(|_| format!("bad close {:?}", r.close))?;
-        bars.push((r.open_time, c));
+            .map_err(|_| format!("bad close {:?}", row.close))?;
+        all_bars.push((row.open_time, close));
+        market_bars.push(row_to_market_bar(row)?);
     }
-    let s = Series::new(bars);
+    let all_series = Series::new(all_bars);
 
     let fdir = root.join("forecasts").join(&asset);
     let odir = root.join("outcomes").join(&asset);
@@ -222,7 +224,7 @@ fn run() -> Result<(), String> {
         let (snapshot_ref, snapshot_sha256) = outcome_snapshot(&rows, origin, target, &asset);
         let previous = latest_outcomes.get(&forecast_id).cloned();
 
-        let mut record = match (s.close_at(origin), s.close_at(target)) {
+        let mut record = match (all_series.close_at(origin), all_series.close_at(target)) {
             (Some(c0), Some(c1)) => {
                 if previous.as_ref().is_some_and(|(_, hash, status)| {
                     status == "RESOLVED" && hash == &snapshot_sha256
@@ -320,8 +322,26 @@ fn run() -> Result<(), String> {
         outcomes_written += append_jsonl_idempotent(&odir, origin, &[record])?;
     }
 
-    // 2. New baseline forecasts for the latest hourly origin.
+    // 2. New baseline forecasts and a point-in-time technical feature snapshot.
     let origin = now - now.rem_euclid(HOUR);
+    let cutoff_utc = iso_utc(origin);
+    let mut forecast_rows = BTreeMap::new();
+    for (open_time, row) in &rows {
+        let first_seen_ms = parse_iso_utc(&row.first_seen_utc)?;
+        if *open_time + I <= origin && first_seen_ms <= origin {
+            forecast_rows.insert(*open_time, row.clone());
+        }
+    }
+    let forecast_bars: Vec<(EpochMs, f64)> = forecast_rows
+        .values()
+        .map(|row| {
+            row.close
+                .parse::<f64>()
+                .map(|close| (row.open_time, close))
+                .map_err(|_| format!("bad close {:?}", row.close))
+        })
+        .collect::<Result<_, _>>()?;
+    let forecast_series = Series::new(forecast_bars);
     let done_ids: HashSet<String> = forecasts
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
@@ -357,9 +377,13 @@ fn run() -> Result<(), String> {
                 .as_str()
                 .unwrap_or("")
                 .to_string();
+            let feature_snapshot = forecast["feature_snapshot_sha256"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
             latest_forecasts.insert(
                 (k.0, k.1, k.2, model_version, feature_set, protocol),
-                (id, snapshot),
+                (id, snapshot, feature_snapshot),
             );
         }
     }
@@ -371,27 +395,78 @@ fn run() -> Result<(), String> {
             json!({"at": at, "type": "forecast_skipped", "asset": asset,
                    "origin": iso_utc(origin), "reason": "run started too late"}),
         )?;
-    } else if s.close_at(origin).is_none() {
+    } else if forecast_series.close_at(origin).is_none() {
         log_event(
             &root,
             now,
             json!({"at": at, "type": "forecast_skipped", "asset": asset,
                    "origin": iso_utc(origin), "reason": "origin bar not in ledger",
-                   "last_bar_end": s.last_end().map(iso_utc)}),
+                   "last_bar_end": all_series.last_end().map(iso_utc)}),
         )?;
     } else {
-        let snapshot_rows: Vec<String> = rows
-            .values()
-            .filter(|r| r.open_time + I <= origin)
-            .map(Row::to_csv)
-            .collect();
+        let snapshot_rows: Vec<String> = forecast_rows.values().map(Row::to_csv).collect();
         let snapshot_sha256 = snapshot_hash(snapshot_rows.iter().map(String::as_str));
-        let snapshot_reference = snapshot_ref(&asset, origin, &at);
+        let snapshot_reference = snapshot_ref(&asset, origin, &cutoff_utc);
+        let feature_request = FeatureRequest {
+            asset: &asset,
+            interval_ms: I,
+            origin_ms: origin,
+            information_cutoff_ms: origin,
+            now_ms: now,
+            max_staleness_ms: MAX_LAG,
+            bars: &market_bars,
+            benchmark_bars: None,
+            peers: &[],
+        };
+        let feature_snapshot = compute_point_in_time(&feature_request)?;
+        let feature_dir = root.join("features").join(&asset);
+        let existing_features = read_jsonl(&feature_dir)?;
+        let previous_feature = existing_features.iter().rev().find(|record| {
+            record["origin_ms"].as_i64() == Some(origin)
+                && record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
+        });
+        let (feature_record_id, feature_record_hash) = if previous_feature.is_some_and(|record| {
+            record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
+        }) {
+            let previous = previous_feature.unwrap();
+            (
+                previous["record_id"]
+                    .as_str()
+                    .ok_or("existing feature record missing record_id")?
+                    .to_string(),
+                previous["record_hash"]
+                    .as_str()
+                    .ok_or("existing feature record missing record_hash")?
+                    .to_string(),
+            )
+        } else {
+            let supersedes = previous_feature
+                .and_then(|record| record["record_id"].as_str())
+                .map(str::to_string);
+            let record = feature_record(
+                &feature_snapshot,
+                &asset,
+                snapshot_reference.clone(),
+                snapshot_sha256.clone(),
+                &at,
+                now,
+                supersedes,
+            )?;
+            let record_id = record.record_id.clone();
+            let record_hash = record.record_hash.clone();
+            let value = serde_json::to_value(record).map_err(|e| e.to_string())?;
+            append_jsonl_idempotent(&feature_dir, origin, &[value])?;
+            (record_id, record_hash)
+        };
+        let feature_snapshot_ref = format!(
+            "features/{asset}/{}.jsonl#record_id={feature_record_id}",
+            &cutoff_utc[..7]
+        );
         let run_id = std::env::var("GITHUB_RUN_ID").ok();
         let commit_sha = std::env::var("GITHUB_SHA").ok();
 
         for (h, n) in HORIZONS {
-            match baseline::forecast(&s, origin, h, n) {
+            match baseline::forecast(&forecast_series, origin, h, n) {
                 Ok(fs) => {
                     for f in fs {
                         let mut record = ForecastRecordV1 {
@@ -421,6 +496,16 @@ fn run() -> Result<(), String> {
                             protocol: PROTOCOL.into(),
                             input_snapshot_ref: snapshot_reference.clone(),
                             input_snapshot_sha256: snapshot_sha256.clone(),
+                            feature_snapshot_ref: Some(feature_snapshot_ref.clone()),
+                            feature_snapshot_record_id: Some(feature_record_id.clone()),
+                            feature_snapshot_sha256: Some(feature_record_hash.clone()),
+                            regime_version: Some(feature_snapshot.regime_version.clone()),
+                            regime_calibration_status: Some(
+                                feature_snapshot.regime_calibration_status.clone(),
+                            ),
+                            trend_regime_probabilities: feature_snapshot.trend_probabilities,
+                            volatility_regime_probabilities: feature_snapshot.volatility_probabilities,
+                            transition_score: feature_snapshot.transition_score,
                             run_id: run_id.clone(),
                             workflow_commit_sha: commit_sha.clone(),
                             classes: CLASSES.map(str::to_string).to_vec(),
@@ -438,10 +523,13 @@ fn run() -> Result<(), String> {
                             record.feature_set_version.clone(),
                             record.protocol.clone(),
                         );
-                        if let Some((previous_id, previous_snapshot)) =
+                        if let Some((previous_id, previous_snapshot, previous_feature_snapshot)) =
                             latest_forecasts.get(&forecast_key)
                         {
-                            if previous_snapshot == &record.input_snapshot_sha256 {
+                            if previous_snapshot == &record.input_snapshot_sha256
+                                && record.feature_snapshot_sha256.as_deref()
+                                    == Some(previous_feature_snapshot.as_str())
+                            {
                                 continue;
                             }
                             record.supersedes_record_id = Some(previous_id.clone());
