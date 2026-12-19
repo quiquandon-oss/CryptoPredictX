@@ -106,95 +106,143 @@ fn run() -> Result<(), String> {
     let odir = root.join("outcomes").join(&asset);
     let forecasts = read_jsonl(&fdir)?;
     let outcomes_existing = read_jsonl(&odir)?;
-    let resolved: HashSet<_> = outcomes_existing
-        .iter()
-        .filter_map(outcome_forecast_id)
-        .collect();
+    let mut latest_outcomes: std::collections::HashMap<String, (String, String, String)> =
+        std::collections::HashMap::new();
+    for outcome in &outcomes_existing {
+        if let Some(forecast_id) = outcome_forecast_id(outcome) {
+            let outcome_id = outcome["record_id"]
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    key(outcome)
+                        .map(|k| format!("legacy-outcome:{}:{}:{}", k.0, k.1, k.2))
+                        .unwrap_or_else(|| "legacy-outcome:unknown".into())
+                });
+            let snapshot_sha = outcome["outcome_snapshot_sha256"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            let status = outcome["status"].as_str().unwrap_or("").to_string();
+            // JSONL is append ordered within the forecast-origin month. The
+            // last record for a forecast is its current immutable outcome.
+            latest_outcomes.insert(forecast_id, (outcome_id, snapshot_sha, status));
+        }
+    }
 
-    // 1. Resolve outcomes. Each outcome is linked to the exact forecast record.
+    // 1. Resolve outcomes. A changed target snapshot appends a superseding
+    // record; an unchanged unresolved record is an idempotent no-op.
     let mut outcomes: Vec<(EpochMs, Value)> = Vec::new();
-    for f in &forecasts {
-        let forecast_id = forecast_record_id(f).ok_or("forecast record without identity")?;
-        if resolved.contains(&forecast_id) {
+    let mut visited = HashSet::new();
+    for forecast in &forecasts {
+        let forecast_id =
+            forecast_record_id(forecast).ok_or("forecast record without identity")?;
+        if !visited.insert(forecast_id.clone()) {
             continue;
         }
-        let k = key(f).ok_or("forecast record without key")?;
+        let k = key(forecast).ok_or("forecast record without key")?;
         let origin = k.0;
-        let n = f["n_bars"].as_i64().ok_or("forecast without n_bars")?;
+        let n = forecast["n_bars"]
+            .as_i64()
+            .ok_or("forecast without n_bars")?;
         let target = origin + n * I;
         let (snapshot_ref, snapshot_sha256) = outcome_snapshot(&rows, origin, target, &asset);
+        let previous = latest_outcomes.get(&forecast_id).cloned();
 
-        let mut rec = match (s.close_at(origin), s.close_at(target)) {
+        let mut record = match (s.close_at(origin), s.close_at(target)) {
             (Some(c0), Some(c1)) => {
-                let r = (c1 / c0).ln();
-                let band = f["band"].as_f64().ok_or("forecast without band")?;
-                let c = baseline::label(r, band);
-                let p: Vec<f64> = f["probs"]
+                if previous.as_ref().is_some_and(|(_, hash, status)| {
+                    status == "RESOLVED" && hash == &snapshot_sha256
+                }) {
+                    continue;
+                }
+                let realized = (c1 / c0).ln();
+                let band = forecast["band"]
+                    .as_f64()
+                    .ok_or("forecast without band")?;
+                let class = baseline::label(realized, band);
+                let p: Vec<f64> = forecast["probs"]
                     .as_array()
                     .ok_or("forecast without probs")?
                     .iter()
                     .filter_map(Value::as_f64)
                     .collect();
-                let probs: [f64; 3] = p.try_into().map_err(|_| "probs must have 3 values")?;
-                let (log_loss, brier) = baseline::scores(probs, c);
+                let probs: [f64; 3] =
+                    p.try_into().map_err(|_| "probs must have 3 values")?;
+                let (log_loss, brier) = baseline::scores(probs, class);
                 OutcomeRecordV1 {
                     schema_version: 0,
                     record_type: String::new(),
                     record_id: String::new(),
                     record_hash: String::new(),
                     forecast_record_id: forecast_id,
+                    supersedes_record_id: previous.map(|p| p.0),
                     origin_ms: origin,
                     horizon: k.1,
                     model: k.2,
                     target_utc: iso_utc(target),
                     resolved_at: at.clone(),
                     resolved_at_ms: now,
-                    protocol: f["protocol"].as_str().unwrap_or(PROTOCOL).to_string(),
+                    protocol: forecast["protocol"]
+                        .as_str()
+                        .unwrap_or(PROTOCOL)
+                        .to_string(),
                     status: "RESOLVED".into(),
                     outcome_source_id: SOURCE.into(),
                     outcome_snapshot_ref: snapshot_ref,
                     outcome_snapshot_sha256: snapshot_sha256,
-                    log_return: Some(r),
-                    label: Some(CLASSES[c].into()),
+                    log_return: Some(realized),
+                    label: Some(CLASSES[class].into()),
                     log_loss: Some(log_loss),
                     brier: Some(brier),
                     reason: None,
                 }
             }
-            _ if now > target + UNRESOLVED_AFTER => OutcomeRecordV1 {
-                schema_version: 0,
-                record_type: String::new(),
-                record_id: String::new(),
-                record_hash: String::new(),
-                forecast_record_id: forecast_id,
-                origin_ms: origin,
-                horizon: k.1,
-                model: k.2,
-                target_utc: iso_utc(target),
-                resolved_at: at.clone(),
-                resolved_at_ms: now,
-                protocol: f["protocol"].as_str().unwrap_or(PROTOCOL).to_string(),
-                status: "UNRESOLVED".into(),
-                outcome_source_id: SOURCE.into(),
-                outcome_snapshot_ref: snapshot_ref,
-                outcome_snapshot_sha256: snapshot_sha256,
-                log_return: None,
-                label: None,
-                log_loss: None,
-                brier: None,
-                reason: Some("origin or target bar missing".into()),
-            },
+            _ if now > target + UNRESOLVED_AFTER => {
+                if previous.as_ref().is_some_and(|(_, hash, status)| {
+                    status == "UNRESOLVED" && hash == &snapshot_sha256
+                }) {
+                    continue;
+                }
+                let unresolved_at = target + UNRESOLVED_AFTER;
+                OutcomeRecordV1 {
+                    schema_version: 0,
+                    record_type: String::new(),
+                    record_id: String::new(),
+                    record_hash: String::new(),
+                    forecast_record_id: forecast_id,
+                    supersedes_record_id: previous.map(|p| p.0),
+                    origin_ms: origin,
+                    horizon: k.1,
+                    model: k.2,
+                    target_utc: iso_utc(target),
+                    resolved_at: iso_utc(unresolved_at),
+                    resolved_at_ms: unresolved_at,
+                    protocol: forecast["protocol"]
+                        .as_str()
+                        .unwrap_or(PROTOCOL)
+                        .to_string(),
+                    status: "UNRESOLVED".into(),
+                    outcome_source_id: SOURCE.into(),
+                    outcome_snapshot_ref: snapshot_ref,
+                    outcome_snapshot_sha256: snapshot_sha256,
+                    log_return: None,
+                    label: None,
+                    log_loss: None,
+                    brier: None,
+                    reason: Some("origin or target bar missing".into()),
+                }
+            }
             _ => continue,
         };
-        rec.seal()?;
+        record.seal()?;
         outcomes.push((
             origin,
-            serde_json::to_value(rec).map_err(|e| e.to_string())?,
+            serde_json::to_value(record).map_err(|e| e.to_string())?,
         ));
     }
-    let n_out = outcomes.len();
-    for (origin, rec) in outcomes {
-        append_jsonl_idempotent(&odir, origin, &[rec])?;
+    let mut outcomes_written = 0usize;
+    for (origin, record) in outcomes {
+        outcomes_written += append_jsonl_idempotent(&odir, origin, &[record])?;
     }
 
     // 2. New baseline forecasts for the latest hourly origin.
