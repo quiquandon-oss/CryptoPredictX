@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 import random
 from collections import defaultdict
+from datetime import datetime
 from typing import Any, Iterable, Sequence
 
 CLASSES = ("UP", "DOWN", "NEUTRAL")
@@ -123,7 +124,11 @@ def join_forecasts_outcomes(
         key = (origin, row.get("horizon"), row.get("model"))
         stamp = row.get("created_at_ms")
         if not isinstance(stamp, int):
-            stamp = 0
+            created_at = row.get("created_at")
+            try:
+                stamp = int(datetime.fromisoformat(created_at.replace("Z", "+00:00")).timestamp() * 1000)
+            except (AttributeError, TypeError, ValueError):
+                stamp = 0
         previous = latest_forecasts.get(key)
         previous_stamp = previous.get("created_at_ms", 0) if previous else -1
         if previous is None or stamp >= previous_stamp:
