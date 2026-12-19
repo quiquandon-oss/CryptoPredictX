@@ -93,22 +93,13 @@ pub fn verify_snapshot(root: &Path, s: &Value) -> Result<(), String> {
     }
     let a = defillama::parse_assets(&bodies[0]).map_err(|e| format!("{date}: {e}"))?;
     let c = defillama::parse_chains(&bodies[1]).map_err(|e| format!("{date}: {e}"))?;
-    let v = &s["validation"];
-    let counts = (a.assets.len(), a.rejected.len(), c.len());
-    let stored = (
-        v["assets"].as_u64().unwrap_or(u64::MAX) as usize,
-        v["rejected"].as_u64().unwrap_or(u64::MAX) as usize,
-        v["chains"].as_u64().unwrap_or(u64::MAX) as usize,
-    );
-    if counts != stored {
-        return Err(format!(
-            "{date}: re-parse gives {counts:?}, snapshot says {stored:?}"
-        ));
-    }
-    if s["assets"].as_array().map(Vec::len) != Some(counts.0) {
-        return Err(format!(
-            "{date}: stored asset rows do not match the raw body"
-        ));
+    let expected = content(&a, &c);
+    for key in ["validation", "rejected", "assets", "chains"] {
+        if s[key] != expected[key] {
+            return Err(format!(
+                "{date}: stored {key} differ from the re-parsed raw body"
+            ));
+        }
     }
     Ok(())
 }
@@ -159,12 +150,7 @@ pub fn snapshot(
     chains: &[ChainAggregate],
 ) -> Value {
     let (assets_sha, chains_sha) = (sha256_hex(assets_body), sha256_hex(chains_body));
-    let status = if assets.rejected.is_empty() {
-        "OK"
-    } else {
-        "PARTIAL"
-    };
-    json!({
+    let mut out = json!({
         "schema_version": defillama::SCHEMA_VERSION,
         "source": defillama::SOURCE,
         "date": day(now),
@@ -177,6 +163,23 @@ pub fn snapshot(
                 "encoding": "gzip"},
         "assets_raw_sha256": assets_sha,
         "chains_raw_sha256": chains_sha,
+    });
+    let o = out.as_object_mut().expect("object");
+    for (k, v) in content(assets, chains).as_object().expect("object") {
+        o.insert(k.clone(), v.clone());
+    }
+    out
+}
+
+/// The part of a snapshot that is derived from the raw bodies alone:
+/// `verify` rebuilds it and requires an exact match.
+fn content(assets: &AssetsParse, chains: &[ChainAggregate]) -> Value {
+    let status = if assets.rejected.is_empty() {
+        "OK"
+    } else {
+        "PARTIAL"
+    };
+    json!({
         "validation": {
             "status": status,
             "assets": assets.assets.len(),
@@ -379,6 +382,84 @@ mod tests {
         // a missing raw file fails
         std::fs::remove_dir_all(root2.join(RAW_DIR)).unwrap();
         assert!(verify_snapshot(&root2, &stored_without_raw()).is_err());
+    }
+
+    type Edit = Box<dyn Fn(&mut Value)>;
+
+    #[test]
+    fn tampered_snapshot_content_is_detected_with_counts_unchanged() {
+        let root = temp_root("tamper");
+        let base = stored(&root);
+        verify_snapshot(&root, &base).unwrap();
+        let edits: Vec<(&str, Edit)> = vec![
+            (
+                "assets",
+                Box::new(|s| s["assets"][0]["circulating"] = json!(1.0)),
+            ),
+            (
+                "assets",
+                Box::new(|s| s["assets"][0]["chain_circulating"]["Manta"] = json!(1.0)),
+            ),
+            (
+                "assets",
+                Box::new(|s| s["assets"][0]["chain_circulating"]["ThunderCore"] = Value::Null),
+            ),
+            (
+                "assets",
+                Box::new(|s| {
+                    let i = s["assets"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .position(|x| x["id"] == "214")
+                        .unwrap();
+                    s["assets"][i]["price"] = json!(0.0); // null price turned into zero
+                }),
+            ),
+            (
+                "assets",
+                Box::new(|s| s["assets"][1]["symbol"] = json!("FAKE")),
+            ),
+            (
+                "assets",
+                Box::new(|s| s["assets"].as_array_mut().unwrap().swap(0, 1)),
+            ),
+            (
+                "chains",
+                Box::new(|s| s["chains"][0]["total_circulating"]["peggedUSD"] = json!(7.0)),
+            ),
+            (
+                "chains",
+                Box::new(|s| s["chains"][1]["name"] = json!("Elsewhere")),
+            ),
+            (
+                "validation",
+                Box::new(|s| s["validation"]["status"] = json!("PARTIAL")),
+            ),
+        ];
+        for (i, (key, edit)) in edits.iter().enumerate() {
+            let mut t = base.clone();
+            edit(&mut t);
+            let err = verify_snapshot(&root, &t).unwrap_err();
+            assert!(err.contains(&format!("stored {key}")), "edit #{i}: {err}");
+        }
+    }
+
+    #[test]
+    fn tampered_rejected_reason_is_detected() {
+        let root = temp_root("rej");
+        let body = br#"{"peggedAssets":[{"id":"1","name":"A","symbol":"A","pegType":"peggedUSD","circulating":{"peggedUSD":-1}}]}"#;
+        store_raw(&root, body).unwrap();
+        store_raw(&root, CHAINS).unwrap();
+        let a = defillama::parse_assets(body).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+        let s = snapshot(1_797_703_200_000, body, CHAINS, &a, &c);
+        verify_snapshot(&root, &s).unwrap();
+        let mut t = s.clone();
+        t["rejected"][0]["reason"] = json!("fine");
+        assert!(verify_snapshot(&root, &t)
+            .unwrap_err()
+            .contains("stored rejected"));
     }
 
     fn stored_without_raw() -> Value {
