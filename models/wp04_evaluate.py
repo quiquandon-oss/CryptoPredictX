@@ -12,6 +12,7 @@ import csv
 import hashlib
 import json
 import math
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -73,15 +74,6 @@ def read_jsonl_dir(path: Path) -> list[dict[str, Any]]:
                     raise ValueError(f"{file}:{line_number}: invalid JSON: {exc}") from exc
                 if not isinstance(value, dict):
                     raise ValueError(f"{file}:{line_number}: ledger row is not an object")
-                stored_hash = value.get("record_hash")
-                if isinstance(stored_hash, str) and stored_hash:
-                    payload = dict(value)
-                    payload.pop("record_hash", None)
-                    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
-                                           ensure_ascii=False, allow_nan=False).encode("utf-8")
-                    actual_hash = hashlib.sha256(canonical).hexdigest()
-                    if actual_hash != stored_hash:
-                        raise ValueError(f"{file}:{line_number}: record_hash mismatch")
                 rows.append(value)
     return rows
 
@@ -562,6 +554,13 @@ def main(argv: list[str]) -> int:
     root = Path(argv[1]).expanduser().resolve()
     asset = argv[2].upper() if len(argv) > 2 else "BTC"
     try:
+        project_root = Path(__file__).resolve().parents[1]
+        subprocess.run(
+            ["cargo", "run", "--quiet", "--locked", "--bin", "cpx-verify", "--",
+             str(root), asset],
+            cwd=project_root,
+            check=True,
+        )
         report = evaluate_ledger(root, asset)
     except Exception as exc:
         print(f"WP04 evaluation failed closed: {type(exc).__name__}: {exc}", file=sys.stderr)
