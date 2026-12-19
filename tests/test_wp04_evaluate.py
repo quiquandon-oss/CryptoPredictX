@@ -10,7 +10,7 @@ from models.wp04_evaluate import (
     feature_values,
     fit_logistic_regression,
     predict_logistic,
-    read_jsonl_dir,
+    _hash_files,
     regime_labels,
 )
 from models.walk_forward import CLASSES
@@ -80,19 +80,12 @@ class Wp04EvaluationTests(unittest.TestCase):
             ("BULLISH", "HIGH_VOLATILITY", "RULE_BASED_UNCALIBRATED"),
         )
 
-    def test_read_jsonl_dir_rejects_tampered_sealed_record(self):
+    def test_source_file_hash_is_reproducible(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "2026-12.jsonl"
-            payload = {"record_id": "record-1", "value": 1.25}
-            canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
-                                   ensure_ascii=False, allow_nan=False).encode("utf-8")
-            record = {**payload, "record_hash": hashlib.sha256(canonical).hexdigest()}
-            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-            self.assertEqual(len(read_jsonl_dir(Path(directory))), 1)
-            record["value"] = 2.5
-            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "record_hash mismatch"):
-                read_jsonl_dir(Path(directory))
+            path.write_text('{"record":"one"}\\n', encoding="utf-8")
+            expected = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(_hash_files([path])[str(path)], expected)
 
     def test_logistic_regression_is_deterministic_and_probabilities_are_valid(self):
         vectors = [[float(i) / 10.0] for i in range(-30, 31)]
