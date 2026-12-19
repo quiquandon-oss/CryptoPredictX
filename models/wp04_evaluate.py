@@ -391,6 +391,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
         if isinstance(origin, int):
             asof_by_origin[origin] = max(asof_by_origin.get(origin, 0), _created_ms(forecast))
     aggregate: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    e1_consistency: dict[str, list[float]] = defaultdict(list)
     fold_summaries = []
 
     for fold in folds:
@@ -443,6 +444,16 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                     feature = _feature_row(etf.get(origin), origin, asof_by_origin.get(origin),
                                            technical=False) or {}
                     probs = _tilt_e1(prior, feature, row)
+                    stored_probs = row.get("probs")
+                    if (probs is not None and isinstance(stored_probs, list)
+                            and len(stored_probs) == 3):
+                        try:
+                            stored = [float(value) for value in stored_probs]
+                            if all(math.isfinite(value) for value in stored):
+                                e1_consistency[horizon].append(
+                                    max(abs(a - b) for a, b in zip(probs, stored)))
+                        except (TypeError, ValueError):
+                            pass
                 if probs is not None:
                     trend_regime, volatility_regime, regime_status = regime_labels(
                         origin, technical, asof_by_origin.get(origin))
@@ -497,7 +508,8 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
         metrics = evaluate_predictions(rows)
         metrics["balanced_accuracy_ci_95"] = block_bootstrap_interval(rows, "balanced_accuracy")
         metrics["mcc_ci_95"] = block_bootstrap_interval(rows, "mcc")
-        results.append({"horizon": horizon, "model": model, **metrics})
+        results.append({"horizon": horizon, "model": model,
+                        "offline_only": model == MODEL_LR, **metrics})
 
     by_regime = []
     grouped_regimes: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
@@ -509,7 +521,8 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
     for (horizon, model, trend, volatility, calibration_status), rows in sorted(grouped_regimes.items()):
         metrics = evaluate_predictions(rows)
         by_regime.append({
-            "horizon": horizon, "model": model, "trend_regime": trend,
+            "horizon": horizon, "model": model, "offline_only": model == MODEL_LR,
+            "trend_regime": trend,
             "volatility_regime": volatility, "regime_calibration_status": calibration_status,
             **metrics,
         })
@@ -548,6 +561,15 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
         "fold_count": len(folds),
         "models": results,
         "by_regime": by_regime,
+        "e1_probability_consistency": {
+            horizon: {
+                "n_compared": len(deltas),
+                "mean_max_abs_probability_delta": sum(deltas) / len(deltas),
+                "max_abs_probability_delta": max(deltas),
+                "interpretation": "Recomputed E1 probabilities compared with stored live E1 probabilities; values are absolute probability-point differences.",
+            }
+            for horizon, deltas in sorted(e1_consistency.items()) if deltas
+        },
         "folds": fold_summaries,
         "source_sha256": _hash_files(source_files),
         "limitations": [
@@ -578,6 +600,7 @@ def main(argv: list[str]) -> int:
              str(root), asset],
             cwd=project_root,
             check=True,
+            stdout=sys.stderr,
         )
         report = evaluate_ledger(root, asset)
     except Exception as exc:
