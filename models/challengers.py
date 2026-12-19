@@ -146,7 +146,7 @@ def plan(root: Path, asset: str) -> tuple[int, dict[str, dict[str, Any]], set[tu
     existing = {
         (f["horizon"], f["model"])
         for f in at_origin
-        if f.get("model") in (MODELS["chronos"], MODELS["timesfm"])
+        if f.get("model") in MODELS.values()
     }
     return (origin, base, existing) if required - existing else None
 
