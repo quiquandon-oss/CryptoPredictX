@@ -732,13 +732,15 @@ pub fn compute_point_in_time(
 
     let trend_probabilities = features["ret_4h"]
         .zip(features["ret_24h"])
+        .zip(features["realized_vol_4h"])
         .zip(features["realized_vol_24h"])
-        .and_then(|((ret_4h, ret_24h), vol)| {
-            if vol <= 0.0 {
+        .and_then(|(((ret_4h, ret_24h), vol_4h), vol_24h)| {
+            if vol_4h <= 0.0 || vol_24h <= 0.0 {
                 return None;
             }
-            let trend_score = (0.6 * ret_4h + 0.4 * ret_24h) / vol;
-            let score = trend_score.clamp(-5.0, 5.0);
+            let z_4h = ret_4h / (vol_4h * 16.0_f64.sqrt());
+            let z_24h = ret_24h / (vol_24h * 96.0_f64.sqrt());
+            let score = (0.6 * z_4h + 0.4 * z_24h).clamp(-5.0, 5.0);
             softmax3([score, -score, 0.0])
         });
     let transition_score = trend_probabilities.and_then(entropy_score);
