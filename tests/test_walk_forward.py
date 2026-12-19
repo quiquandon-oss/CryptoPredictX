@@ -15,8 +15,9 @@ from models.walk_forward import (
 
 
 def sample(origin, log_return, *, horizon="1h", model="B0-always-neutral",
-           sigma=0.01, status="RESOLVED", resolved_at=None):
+           sigma=0.01, status="RESOLVED", resolved_at=None, created_at=None):
     bars = {"1h": 4, "4h": 16, "24h": 96}[horizon]
+    resolved = resolved_at if resolved_at is not None else origin + bars * 15 * 60_000
     return {
         "origin_ms": origin,
         "target_ms": origin + bars * 15 * 60_000,
@@ -26,7 +27,8 @@ def sample(origin, log_return, *, horizon="1h", model="B0-always-neutral",
         "log_return": log_return,
         "sigma": sigma,
         "n_bars": bars,
-        "resolved_at_ms": resolved_at if resolved_at is not None else origin + bars * 15 * 60_000,
+        "resolved_at_ms": resolved,
+        "created_at_ms": created_at if created_at is not None else resolved,
     }
 
 
@@ -53,8 +55,9 @@ class WalkForwardTests(unittest.TestCase):
         eligible = sample(1_100_000, 0.001, resolved_at=4_700_000)
         late_target = sample(4_000_000, 0.001, resolved_at=5_000_001)
         unresolved = sample(1_200_000, 0.001, status="UNRESOLVED")
+        delayed_record = sample(1_200_000, 0.001, resolved_at=4_800_000, created_at=5_100_000)
         other_horizon = sample(1_300_000, 0.001, horizon="4h")
-        rows = [eligible, late_target, unresolved, other_horizon]
+        rows = [eligible, late_target, unresolved, delayed_record, other_horizon]
         selected = resolved_training_samples(rows, "1h", fold)
         self.assertEqual([row["origin_ms"] for row in selected], [1_100_000])
 
