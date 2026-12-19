@@ -152,8 +152,9 @@ fn run() -> Result<(), String> {
 
         let mut record = match (s.close_at(origin), s.close_at(target)) {
             (Some(c0), Some(c1)) => {
-                if previous.as_ref().is_some_and(|(_, hash, status)| {
-                    status == "RESOLVED" && hash == &snapshot_sha256
+                if previous.as_ref().is_some_and(|(id, hash, status)| {
+                    status == "RESOLVED"
+                        && (hash == &snapshot_sha256 || id.starts_with("legacy-outcome:"))
                 }) {
                     continue;
                 }
@@ -199,8 +200,9 @@ fn run() -> Result<(), String> {
                 }
             }
             _ if now > target + UNRESOLVED_AFTER => {
-                if previous.as_ref().is_some_and(|(_, hash, status)| {
-                    status == "UNRESOLVED" && hash == &snapshot_sha256
+                if previous.as_ref().is_some_and(|(id, hash, status)| {
+                    status == "UNRESOLVED"
+                        && (hash == &snapshot_sha256 || id.starts_with("legacy-outcome:"))
                 }) {
                     continue;
                 }
