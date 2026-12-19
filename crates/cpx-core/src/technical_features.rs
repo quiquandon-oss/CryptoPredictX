@@ -248,12 +248,12 @@ fn log_returns(bars: &[MarketBar]) -> Vec<f64> {
 }
 
 fn std_dev(values: &[f64]) -> Option<f64> {
-    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
+    if values.len() < 2 || values.iter().any(|v| !v.is_finite()) {
         return None;
     }
     let n = values.len() as f64;
     let mean = values.iter().sum::<f64>() / n;
-    Some((values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n).sqrt())
+    Some((values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt())
 }
 
 fn ema_series(values: &[f64], span: usize) -> Option<Vec<f64>> {
@@ -307,7 +307,7 @@ fn correlation(a: &[f64], b: &[f64]) -> Option<f64> {
         .zip(b)
         .map(|(x, y)| (x - mean_a) * (y - mean_b))
         .sum::<f64>()
-        / a.len() as f64;
+        / (a.len() - 1) as f64;
     let sd_a = std_dev(a)?;
     let sd_b = std_dev(b)?;
     (sd_a > 0.0 && sd_b > 0.0).then_some(cov / (sd_a * sd_b))
