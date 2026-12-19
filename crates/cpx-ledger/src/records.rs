@@ -1,0 +1,594 @@
+//! Versioned, immutable record contracts for the append-only Git ledger.
+//!
+//! Record IDs are deterministic identities. Record hashes are SHA-256 checks
+//! over canonical JSON with the `record_hash` field omitted. A repeated ID
+//! with the same hash is an idempotent retry; the same ID with a different
+//! hash is a conflict and must never overwrite the first record.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::EpochMs;
+
+pub const RECORD_SCHEMA_VERSION: u16 = 1;
+pub const CLASSES: [&str; 3] = ["UP", "DOWN", "NEUTRAL"];
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// Hash a stable ordered snapshot. Each row is separated by one LF byte.
+pub fn snapshot_hash<'a>(rows: impl IntoIterator<Item = &'a str>) -> String {
+    let mut h = Sha256::new();
+    for row in rows {
+        h.update(row.as_bytes());
+        h.update(b"\n");
+    }
+    hex(&h.finalize())
+}
+
+fn hash_record<T: Serialize>(record: &T) -> Result<String, String> {
+    let mut value = serde_json::to_value(record).map_err(|e| e.to_string())?;
+    let object = value
+        .as_object_mut()
+        .ok_or("record must serialize to a JSON object")?;
+    object.remove("record_hash");
+    let bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
+    Ok(sha256_hex(&bytes))
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn expected_horizon_bars(horizon: &str) -> Option<i64> {
+    match horizon {
+        "1h" => Some(4),
+        "4h" => Some(16),
+        "24h" => Some(96),
+        _ => None,
+    }
+}
+
+/// One accepted market-candle observation. The raw decimal strings are kept
+/// unchanged; the reference points to the immutable candle-ledger row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandlePayloadV1 {
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub close: String,
+    pub volume: String,
+    pub trades: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObservationRecordV1 {
+    pub schema_version: u16,
+    pub record_id: String,
+    pub record_hash: String,
+    pub source_id: String,
+    pub venue: String,
+    pub instrument_id: String,
+    pub asset: String,
+    pub interval_ms: EpochMs,
+    /// Provider candle open/event time.
+    pub event_time_ms: EpochMs,
+    /// Candle close/observation time.
+    pub observation_time_ms: EpochMs,
+    /// First ingestion time, distinct from provider event time.
+    pub fetched_at_utc: String,
+    /// Latest information time permitted for consumers of this observation.
+    pub information_cutoff_ms: EpochMs,
+    pub raw_payload_ref: String,
+    pub raw_payload_sha256: String,
+    pub validation_status: String,
+    pub revision_of: Option<String>,
+    pub payload: CandlePayloadV1,
+}
+
+impl ObservationRecordV1 {
+    fn expected_record_id(&self) -> Result<String, String> {
+        let identity = serde_json::to_vec(&(
+            "observation",
+            self.schema_version,
+            &self.source_id,
+            &self.asset,
+            &self.instrument_id,
+            self.interval_ms,
+            self.event_time_ms,
+            &self.raw_payload_sha256,
+            &self.revision_of,
+        ))
+        .map_err(|e| e.to_string())?;
+        Ok(sha256_hex(&identity))
+    }
+
+    pub fn seal(&mut self) -> Result<(), String> {
+        self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_id = self.expected_record_id()?;
+        self.record_hash = hash_record(self)?;
+        self.validate()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != RECORD_SCHEMA_VERSION {
+            return Err("unsupported observation schema_version".into());
+        }
+        for (name, value) in [
+            ("source_id", self.source_id.as_str()),
+            ("venue", self.venue.as_str()),
+            ("instrument_id", self.instrument_id.as_str()),
+            ("asset", self.asset.as_str()),
+            ("fetched_at_utc", self.fetched_at_utc.as_str()),
+            ("raw_payload_ref", self.raw_payload_ref.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!("observation {name} is required"));
+            }
+        }
+        if self.interval_ms <= 0 || self.event_time_ms.rem_euclid(self.interval_ms) != 0 {
+            return Err("observation event_time_ms is not aligned to interval_ms".into());
+        }
+        let close = self.event_time_ms.saturating_add(self.interval_ms);
+        if self.observation_time_ms != close || self.information_cutoff_ms != close {
+            return Err("observation close time and information cutoff must match".into());
+        }
+        if !is_sha256(&self.raw_payload_sha256) {
+            return Err("raw_payload_sha256 must be 64 hexadecimal characters".into());
+        }
+        if self.validation_status != "accepted" && self.validation_status != "revision" {
+            return Err("validation_status must be accepted or revision".into());
+        }
+        if self.validation_status == "revision" && self.revision_of.as_deref().unwrap_or("").is_empty() {
+            return Err("revision record must reference revision_of".into());
+        }
+        if self.record_id != self.expected_record_id()? {
+            return Err("observation record_id does not match its identity fields".into());
+        }
+        if self.record_hash != hash_record(self)? {
+            return Err("observation record_hash mismatch".into());
+        }
+        Ok(())
+    }
+}
+
+/// Forecast record. Probabilities use the canonical UP, DOWN, NEUTRAL order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForecastRecordV1 {
+    pub schema_version: u16,
+    pub record_id: String,
+    pub record_hash: String,
+    pub asset: String,
+    pub source: String,
+    pub instrument_id: String,
+    pub interval_ms: EpochMs,
+    pub horizon: String,
+    pub n_bars: i64,
+    pub origin_ms: EpochMs,
+    pub information_cutoff_ms: EpochMs,
+    pub target_utc: String,
+    pub created_at: String,
+    pub created_at_ms: EpochMs,
+    pub model: String,
+    pub model_version: String,
+    pub feature_set_version: String,
+    pub protocol: String,
+    pub input_snapshot_ref: String,
+    pub input_snapshot_sha256: String,
+    pub run_id: Option<String>,
+    pub workflow_commit_sha: Option<String>,
+    pub classes: Vec<String>,
+    pub probs: [f64; 3],
+    pub k: f64,
+    pub sigma: f64,
+    pub band: f64,
+    pub n_train: usize,
+}
+
+impl ForecastRecordV1 {
+    fn expected_record_id(&self) -> Result<String, String> {
+        let identity = serde_json::to_vec(&(
+            "forecast",
+            self.schema_version,
+            &self.asset,
+            &self.source,
+            &self.instrument_id,
+            &self.horizon,
+            self.origin_ms,
+            &self.model,
+            &self.model_version,
+            &self.feature_set_version,
+            &self.protocol,
+            &self.input_snapshot_sha256,
+        ))
+        .map_err(|e| e.to_string())?;
+        Ok(sha256_hex(&identity))
+    }
+
+    pub fn seal(&mut self) -> Result<(), String> {
+        self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_id = self.expected_record_id()?;
+        self.record_hash = hash_record(self)?;
+        self.validate()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != RECORD_SCHEMA_VERSION {
+            return Err("unsupported forecast schema_version".into());
+        }
+        for (name, value) in [
+            ("asset", self.asset.as_str()),
+            ("source", self.source.as_str()),
+            ("instrument_id", self.instrument_id.as_str()),
+            ("model", self.model.as_str()),
+            ("model_version", self.model_version.as_str()),
+            ("feature_set_version", self.feature_set_version.as_str()),
+            ("protocol", self.protocol.as_str()),
+            ("input_snapshot_ref", self.input_snapshot_ref.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!("forecast {name} is required"));
+            }
+        }
+        if self.interval_ms <= 0 || self.n_bars <= 0 {
+            return Err("forecast interval_ms and n_bars must be positive".into());
+        }
+        if expected_horizon_bars(&self.horizon) != Some(self.n_bars) {
+            return Err("forecast horizon and n_bars do not match".into());
+        }
+        if self.origin_ms != self.information_cutoff_ms {
+            return Err("forecast origin and information cutoff must match".into());
+        }
+        if self.created_at_ms < self.information_cutoff_ms {
+            return Err("forecast cannot be created before its information cutoff".into());
+        }
+        let target = self.origin_ms.saturating_add(self.n_bars * self.interval_ms);
+        if self.target_utc != crate::iso_utc(target) || self.created_at != crate::iso_utc(self.created_at_ms) {
+            return Err("forecast UTC timestamps do not match their millisecond values".into());
+        }
+        if self.classes != CLASSES.map(str::to_string) {
+            return Err("forecast classes must be UP, DOWN, NEUTRAL".into());
+        }
+        if self.probs.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+            || (self.probs.iter().sum::<f64>() - 1.0).abs() > 1e-8
+        {
+            return Err("forecast probabilities must be finite, in [0,1], and sum to 1".into());
+        }
+        if !self.k.is_finite() || self.k <= 0.0
+            || !self.sigma.is_finite() || self.sigma <= 0.0
+            || !self.band.is_finite() || self.band <= 0.0
+        {
+            return Err("forecast uncertainty values must be finite and positive".into());
+        }
+        if !is_sha256(&self.input_snapshot_sha256) {
+            return Err("input_snapshot_sha256 must be 64 hexadecimal characters".into());
+        }
+        if self.record_id != self.expected_record_id()? {
+            return Err("forecast record_id does not match its identity fields".into());
+        }
+        if self.record_hash != hash_record(self)? {
+            return Err("forecast record_hash mismatch".into());
+        }
+        Ok(())
+    }
+}
+
+/// Outcome is a separate immutable record linked to the exact forecast record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutcomeRecordV1 {
+    pub schema_version: u16,
+    pub record_id: String,
+    pub record_hash: String,
+    pub forecast_record_id: String,
+    pub origin_ms: EpochMs,
+    pub horizon: String,
+    pub model: String,
+    pub target_utc: String,
+    pub resolved_at: String,
+    pub resolved_at_ms: EpochMs,
+    pub protocol: String,
+    pub status: String,
+    pub outcome_source_id: String,
+    pub outcome_snapshot_ref: String,
+    pub outcome_snapshot_sha256: String,
+    pub log_return: Option<f64>,
+    pub label: Option<String>,
+    pub log_loss: Option<f64>,
+    pub brier: Option<f64>,
+    pub reason: Option<String>,
+}
+
+impl OutcomeRecordV1 {
+    fn expected_record_id(&self) -> Result<String, String> {
+        let identity = serde_json::to_vec(&(
+            "outcome",
+            self.schema_version,
+            &self.forecast_record_id,
+            &self.outcome_source_id,
+            &self.outcome_snapshot_sha256,
+            &self.status,
+            &self.target_utc,
+        ))
+        .map_err(|e| e.to_string())?;
+        Ok(sha256_hex(&identity))
+    }
+
+    pub fn seal(&mut self) -> Result<(), String> {
+        self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_id = self.expected_record_id()?;
+        self.record_hash = hash_record(self)?;
+        self.validate()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != RECORD_SCHEMA_VERSION {
+            return Err("unsupported outcome schema_version".into());
+        }
+        for (name, value) in [
+            ("forecast_record_id", self.forecast_record_id.as_str()),
+            ("horizon", self.horizon.as_str()),
+            ("model", self.model.as_str()),
+            ("protocol", self.protocol.as_str()),
+            ("outcome_source_id", self.outcome_source_id.as_str()),
+            ("outcome_snapshot_ref", self.outcome_snapshot_ref.as_str()),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!("outcome {name} is required"));
+            }
+        }
+        let bars = expected_horizon_bars(&self.horizon).ok_or("unsupported outcome horizon")?;
+        let target = self.origin_ms.saturating_add(bars * 15 * 60 * 1000);
+        if self.target_utc != crate::iso_utc(target)
+            || self.resolved_at != crate::iso_utc(self.resolved_at_ms)
+            || self.resolved_at_ms < target
+        {
+            return Err("outcome target/resolution timestamps are invalid".into());
+        }
+        if !is_sha256(&self.outcome_snapshot_sha256) {
+            return Err("outcome_snapshot_sha256 must be 64 hexadecimal characters".into());
+        }
+        match self.status.as_str() {
+            "RESOLVED" => {
+                if self.log_return.is_none() || self.label.is_none() || self.log_loss.is_none() || self.brier.is_none() {
+                    return Err("resolved outcome requires return, label, log_loss and brier".into());
+                }
+                if self.reason.is_some() {
+                    return Err("resolved outcome must not have a reason".into());
+                }
+            }
+            "UNRESOLVED" => {
+                if self.reason.as_deref().unwrap_or("").is_empty() {
+                    return Err("unresolved outcome requires a reason".into());
+                }
+                if self.log_return.is_some() || self.label.is_some() || self.log_loss.is_some() || self.brier.is_some() {
+                    return Err("unresolved outcome must not contain outcome metrics".into());
+                }
+            }
+            _ => return Err("outcome status must be RESOLVED or UNRESOLVED".into()),
+        }
+        if self.record_id != self.expected_record_id()? {
+            return Err("outcome record_id does not match its identity fields".into());
+        }
+        if self.record_hash != hash_record(self)? {
+            return Err("outcome record_hash mismatch".into());
+        }
+        Ok(())
+    }
+}
+
+/// Seal an event Value so it can be written through the idempotent ledger API.
+pub fn seal_event_value(mut value: Value) -> Result<Value, String> {
+    let object = value.as_object_mut().ok_or("event must be a JSON object")?;
+    object.entry("schema_version").or_insert(Value::from(RECORD_SCHEMA_VERSION));
+    if !object.contains_key("record_id") {
+        let mut identity = value.clone();
+        let identity_object = identity.as_object_mut().ok_or("event must be a JSON object")?;
+        identity_object.remove("record_id");
+        identity_object.remove("record_hash");
+        let bytes = serde_json::to_vec(&identity).map_err(|e| e.to_string())?;
+        value["record_id"] = Value::String(sha256_hex(&bytes));
+    }
+    if !value.as_object().is_some_and(|o| o.contains_key("record_hash")) {
+        let mut hashable = value.clone();
+        hashable.as_object_mut().ok_or("event must be a JSON object")?.remove("record_hash");
+        let bytes = serde_json::to_vec(&hashable).map_err(|e| e.to_string())?;
+        value["record_hash"] = Value::String(sha256_hex(&bytes));
+    }
+    validate_sealed_value(&value)?;
+    Ok(value)
+}
+
+/// Validate the content hash on any sealed JSONL record. Legacy records without
+/// either field remain readable; a partially sealed record is rejected.
+pub fn validate_sealed_value(value: &Value) -> Result<Option<(String, String)>, String> {
+    let object = value.as_object().ok_or("ledger record must be a JSON object")?;
+    let id = object.get("record_id");
+    let hash = object.get("record_hash");
+    match (id, hash) {
+        (None, None) => Ok(None),
+        (Some(Value::String(id)), Some(Value::String(hash))) => {
+            if !is_sha256(id) || !is_sha256(hash) {
+                return Err("record_id and record_hash must be 64-character SHA-256 values".into());
+            }
+            let mut hashable = value.clone();
+            hashable.as_object_mut().ok_or("ledger record must be an object")?.remove("record_hash");
+            let bytes = serde_json::to_vec(&hashable).map_err(|e| e.to_string())?;
+            if sha256_hex(&bytes) != *hash {
+                return Err(format!("record_hash mismatch for record_id {id}"));
+            }
+            Ok(Some((id.clone(), hash.clone())))
+        }
+        _ => Err("record_id and record_hash must either both be present or both be absent".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn forecast() -> ForecastRecordV1 {
+        let created_at_ms = 1_800_003_600_000;
+        let origin_ms = created_at_ms - created_at_ms.rem_euclid(3_600_000);
+        let mut r = ForecastRecordV1 {
+            schema_version: 0,
+            record_id: String::new(),
+            record_hash: String::new(),
+            asset: "BTC".into(),
+            source: "hyperliquid-perp".into(),
+            instrument_id: "BTC".into(),
+            interval_ms: 900_000,
+            horizon: "1h".into(),
+            n_bars: 4,
+            origin_ms,
+            information_cutoff_ms: origin_ms,
+            target_utc: crate::iso_utc(origin_ms + 4 * 900_000),
+            created_at: crate::iso_utc(created_at_ms),
+            created_at_ms,
+            model: "B0-always-neutral".into(),
+            model_version: "baseline-v1".into(),
+            feature_set_version: "none".into(),
+            protocol: "c4-slice-a-1".into(),
+            input_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#close<=origin".into(),
+            input_snapshot_sha256: sha256_hex(b"snapshot"),
+            run_id: Some("12345".into()),
+            workflow_commit_sha: Some("a".repeat(40)),
+            classes: CLASSES.map(str::to_string).to_vec(),
+            probs: [0.01, 0.01, 0.98],
+            k: 0.3,
+            sigma: 0.01,
+            band: 0.006,
+            n_train: 600,
+        };
+        r.seal().unwrap();
+        r
+    }
+
+    #[test]
+    fn forecast_record_is_stable_and_sealed() {
+        let r = forecast();
+        r.validate().unwrap();
+        let j = serde_json::to_value(&r).unwrap();
+        assert_eq!(validate_sealed_value(&j).unwrap().unwrap().0, r.record_id);
+        let mut changed = r.clone();
+        changed.probs = [0.98, 0.01, 0.01];
+        assert!(changed.validate().is_err());
+    }
+
+    #[test]
+    fn forecast_identity_changes_with_model_version_and_snapshot() {
+        let a = forecast();
+        let mut b = a.clone();
+        b.model_version = "baseline-v2".into();
+        b.seal().unwrap();
+        assert_ne!(a.record_id, b.record_id);
+        let mut c = a.clone();
+        c.input_snapshot_sha256 = sha256_hex(b"changed snapshot");
+        c.seal().unwrap();
+        assert_ne!(a.record_id, c.record_id);
+    }
+
+    #[test]
+    fn forecast_rejects_bad_probability_or_cutoff() {
+        let mut a = forecast();
+        a.probs = [0.2, 0.2, 0.2];
+        assert!(a.seal().is_err());
+        let mut b = forecast();
+        b.information_cutoff_ms -= 1;
+        assert!(b.seal().is_err());
+    }
+
+    #[test]
+    fn snapshot_hash_is_ordered_and_content_sensitive() {
+        assert_eq!(snapshot_hash(["a", "b"]), snapshot_hash(["a", "b"]));
+        assert_ne!(snapshot_hash(["a", "b"]), snapshot_hash(["b", "a"]));
+        assert_ne!(snapshot_hash(["a"]), snapshot_hash(["a", "b"]));
+    }
+
+    #[test]
+    fn observation_requires_distinct_event_and_ingestion_times() {
+        let mut r = ObservationRecordV1 {
+            schema_version: 0,
+            record_id: String::new(),
+            record_hash: String::new(),
+            source_id: "hyperliquid-perp".into(),
+            venue: "Hyperliquid".into(),
+            instrument_id: "BTC".into(),
+            asset: "BTC".into(),
+            interval_ms: 900_000,
+            event_time_ms: 1_800_000_000_000,
+            observation_time_ms: 1_800_000_900_000,
+            fetched_at_utc: "2026-12-19T12:00:00Z".into(),
+            information_cutoff_ms: 1_800_000_900_000,
+            raw_payload_ref: "candles/hyperliquid-perp/BTC/15m/2026-12.csv#open_time_ms=1800000000000".into(),
+            raw_payload_sha256: sha256_hex(b"raw candle"),
+            validation_status: "accepted".into(),
+            revision_of: None,
+            payload: CandlePayloadV1 {
+                open: "100".into(), high: "101".into(), low: "99".into(),
+                close: "100.5".into(), volume: "10".into(), trades: Some(5),
+            },
+        };
+        r.seal().unwrap();
+        let mut bad = r.clone();
+        bad.fetched_at_utc.clear();
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn outcome_requires_exact_target_and_forecast_reference() {
+        let f = forecast();
+        let target = f.origin_ms + f.n_bars * f.interval_ms;
+        let resolved_at_ms = target + 1000;
+        let mut o = OutcomeRecordV1 {
+            schema_version: 0,
+            record_id: String::new(),
+            record_hash: String::new(),
+            forecast_record_id: f.record_id,
+            origin_ms: f.origin_ms,
+            horizon: f.horizon,
+            model: f.model,
+            target_utc: crate::iso_utc(target),
+            resolved_at: crate::iso_utc(resolved_at_ms),
+            resolved_at_ms,
+            protocol: f.protocol,
+            status: "RESOLVED".into(),
+            outcome_source_id: "hyperliquid-perp".into(),
+            outcome_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#target".into(),
+            outcome_snapshot_sha256: sha256_hex(b"outcome"),
+            log_return: Some(0.01),
+            label: Some("UP".into()),
+            log_loss: Some(0.2),
+            brier: Some(0.1),
+            reason: None,
+        };
+        o.seal().unwrap();
+        o.validate().unwrap();
+        let mut bad = o.clone();
+        bad.forecast_record_id.clear();
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn sealed_event_detects_tampering() {
+        let event = seal_event_value(serde_json::json!({"type":"gap","at":"2026-12-19T12:00:00Z"})).unwrap();
+        validate_sealed_value(&event).unwrap();
+        let mut bad = event;
+        bad["type"] = Value::String("revision".into());
+        assert!(validate_sealed_value(&bad).is_err());
+    }
+}
