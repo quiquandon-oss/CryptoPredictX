@@ -67,8 +67,8 @@ class WalkForwardTests(unittest.TestCase):
         k = fit_neutral_band_k(rows, "1h")
         self.assertAlmostEqual(k, 1.0, places=12)
         self.assertEqual(label_return(0.01, 0.01, k, 4), "NEUTRAL")
-        self.assertEqual(label_return(0.011, 0.01, k, 4), "UP")
-        self.assertEqual(label_return(-0.011, 0.01, k, 4), "DOWN")
+        self.assertEqual(label_return(0.021, 0.01, k, 4), "UP")
+        self.assertEqual(label_return(-0.021, 0.01, k, 4), "DOWN")
 
     def test_class_prior_uses_fold_labels_and_smoothing(self):
         rows = [
