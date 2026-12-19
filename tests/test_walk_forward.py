@@ -1,0 +1,140 @@
+import unittest
+
+from models.walk_forward import (
+    CLASSES,
+    DAY_MS,
+    block_bootstrap_interval,
+    build_folds,
+    class_prior,
+    evaluate_predictions,
+    fit_neutral_band_k,
+    fold_test_rows,
+    label_return,
+    resolved_training_samples,
+)
+
+
+def sample(origin, log_return, *, horizon="1h", model="B0-always-neutral",
+           sigma=0.01, status="RESOLVED", resolved_at=None):
+    bars = {"1h": 4, "4h": 16, "24h": 96}[horizon]
+    return {
+        "origin_ms": origin,
+        "target_ms": origin + bars * 15 * 60_000,
+        "horizon": horizon,
+        "model": model,
+        "status": status,
+        "log_return": log_return,
+        "sigma": sigma,
+        "n_bars": bars,
+        "resolved_at_ms": resolved_at if resolved_at is not None else origin + bars * 15 * 60_000,
+    }
+
+
+class WalkForwardTests(unittest.TestCase):
+    def test_folds_are_chronological_and_keep_embargo(self):
+        first = 1_000 * DAY_MS
+        last = first + 80 * DAY_MS
+        folds = build_folds(first, last, train_days=30, test_days=7, step_days=7)
+        self.assertGreaterEqual(len(folds), 6)
+        for fold in folds:
+            self.assertLess(fold["train_start_ms"], fold["train_cutoff_ms"])
+            self.assertEqual(fold["test_start_ms"] - fold["train_cutoff_ms"], DAY_MS)
+            self.assertLessEqual(fold["test_start_ms"], fold["test_end_ms"])
+        for left, right in zip(folds, folds[1:]):
+            self.assertLess(left["test_start_ms"], right["test_start_ms"])
+
+    def test_training_rows_require_resolved_target_before_cutoff(self):
+        fold = {
+            "train_start_ms": 1_000_000,
+            "train_cutoff_ms": 5_000_000,
+            "test_start_ms": 5_000_000 + DAY_MS,
+            "test_end_ms": 5_000_000 + 8 * DAY_MS,
+        }
+        eligible = sample(1_100_000, 0.001, resolved_at=2_000_000)
+        late_target = sample(4_000_000, 0.001, resolved_at=5_000_001)
+        unresolved = sample(1_200_000, 0.001, status="UNRESOLVED")
+        other_horizon = sample(1_300_000, 0.001, horizon="4h")
+        rows = [eligible, late_target, unresolved, other_horizon]
+        selected = resolved_training_samples(rows, "1h", fold)
+        self.assertEqual([row["origin_ms"] for row in selected], [1_100_000])
+
+    def test_neutral_band_uses_training_only_33rd_percentile(self):
+        rows = [
+            sample(1_000_000, 0.01, sigma=0.01),  # normalized 0.5
+            sample(2_000_000, 0.02, sigma=0.01),  # normalized 1.0
+            sample(3_000_000, 0.03, sigma=0.01),  # normalized 1.5
+        ]
+        k = fit_neutral_band_k(rows, "1h")
+        self.assertAlmostEqual(k, 1.0, places=12)
+        self.assertEqual(label_return(0.01, 0.01, k, 4), "NEUTRAL")
+        self.assertEqual(label_return(0.011, 0.01, k, 4), "UP")
+        self.assertEqual(label_return(-0.011, 0.01, k, 4), "DOWN")
+
+    def test_class_prior_uses_fold_labels_and_smoothing(self):
+        rows = [
+            sample(1_000_000, 0.02),
+            sample(2_000_000, -0.02),
+            sample(3_000_000, 0.0),
+        ]
+        probs = class_prior(rows, "1h", k=0.5)
+        self.assertEqual(len(probs), 3)
+        self.assertAlmostEqual(sum(probs), 1.0)
+        self.assertTrue(all(value > 0 for value in probs))
+        self.assertGreater(probs[0], 0)
+        self.assertGreater(probs[1], 0)
+        self.assertGreater(probs[2], 0)
+
+    def test_fold_test_rows_freezes_k_for_test_labels(self):
+        fold = {"test_start_ms": 2_000_000, "test_end_ms": 5_000_000}
+        rows = [
+            sample(2_100_000, 0.02),
+            sample(3_100_000, -0.02),
+            sample(5_000_000, 0.02),
+        ]
+        selected = fold_test_rows(rows, "1h", fold, k=0.5)
+        self.assertEqual(len(selected), 2)
+        self.assertEqual([row["label"] for row in selected], ["UP", "DOWN"])
+
+    def test_metrics_include_multiclass_scores(self):
+        rows = [
+            {"label": "UP", "probs": [0.8, 0.1, 0.1]},
+            {"label": "DOWN", "probs": [0.7, 0.2, 0.1]},
+            {"label": "NEUTRAL", "probs": [0.1, 0.1, 0.8]},
+        ]
+        result = evaluate_predictions(rows)
+        self.assertEqual(result["n"], 3)
+        self.assertAlmostEqual(result["accuracy"], 2 / 3)
+        self.assertAlmostEqual(result["balanced_accuracy"], 2 / 3)
+        self.assertIsNotNone(result["mcc"])
+        self.assertGreater(result["brier"], 0)
+        self.assertGreater(result["log_loss"], 0)
+        self.assertIn("NEUTRAL", result["precision"])
+        self.assertIn("UP", result["recall"])
+
+    def test_bootstrap_is_deterministic_and_day_blocked(self):
+        rows = []
+        for day in range(3):
+            origin = (20_000 + day) * DAY_MS
+            rows.extend([
+                {"origin_ms": origin, "label": "UP", "probs": [0.8, 0.1, 0.1]},
+                {"origin_ms": origin + 1_000, "label": "DOWN", "probs": [0.1, 0.8, 0.1]},
+            ])
+        first = block_bootstrap_interval(rows, "balanced_accuracy", samples=50, seed=7)
+        second = block_bootstrap_interval(rows, "balanced_accuracy", samples=50, seed=7)
+        self.assertEqual(first, second)
+        self.assertEqual(first["n_days"], 3)
+        self.assertEqual(first["samples"], 50)
+        self.assertLessEqual(first["lower_95"], first["upper_95"])
+
+    def test_invalid_probabilities_are_not_scored(self):
+        rows = [
+            {"label": "UP", "probs": [0.8, 0.1, 0.1]},
+            {"label": "DOWN", "probs": [0.2, 0.2, 0.2]},
+            {"label": "NEUTRAL", "probs": [float("nan"), 0.0, 1.0]},
+        ]
+        result = evaluate_predictions(rows)
+        self.assertEqual(result["n"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
