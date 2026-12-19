@@ -52,6 +52,10 @@ fn is_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn is_zero_epoch(value: &EpochMs) -> bool {
+    *value == 0
+}
+
 fn is_git_sha(value: &str) -> bool {
     (value.len() == 40 || value.len() == 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -384,6 +388,7 @@ pub struct ForecastRecordV1 {
     pub horizon: String,
     pub n_bars: i64,
     pub origin_ms: EpochMs,
+    #[serde(default, skip_serializing_if = "is_zero_epoch")]
     pub information_cutoff_ms: EpochMs,
     pub target_utc: String,
     pub created_at: String,
@@ -399,15 +404,25 @@ pub struct ForecastRecordV1 {
     pub protocol: String,
     pub input_snapshot_ref: String,
     pub input_snapshot_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_snapshot_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_snapshot_record_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_snapshot_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_calibration_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_quality_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_quality_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trend_regime_probabilities: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volatility_regime_probabilities: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition_score: Option<f64>,
     pub run_id: Option<String>,
     pub workflow_commit_sha: Option<String>,
@@ -421,6 +436,8 @@ pub struct ForecastRecordV1 {
 
 impl ForecastRecordV1 {
     fn expected_record_id(&self) -> Result<String, String> {
+        // Schema-v1 identity is immutable and must match the merged WP02 contract.
+        // WP03 feature metadata is additive record content, not a new identity.
         let identity = serde_json::to_vec(&(
             "forecast",
             self.schema_version,
@@ -430,7 +447,6 @@ impl ForecastRecordV1 {
                 &self.instrument_id,
                 &self.horizon,
                 self.origin_ms,
-                self.information_cutoff_ms,
             ),
             (
                 &self.model,
@@ -445,9 +461,6 @@ impl ForecastRecordV1 {
                 &self.feature_set_version,
                 &self.protocol,
                 &self.input_snapshot_sha256,
-                &self.feature_snapshot_record_id,
-                &self.feature_snapshot_sha256,
-                &self.regime_version,
             ),
         ))
         .map_err(|e| e.to_string())?;
@@ -486,10 +499,12 @@ impl ForecastRecordV1 {
         if expected_horizon_bars(&self.horizon) != Some(self.n_bars) {
             return Err("forecast horizon and n_bars do not match".into());
         }
-        if self.information_cutoff_ms < self.origin_ms {
+        // Legacy WP02 schema-v1 rows omit information_cutoff_ms. Treat 0 as origin_ms.
+        let effective_cutoff_ms = if self.information_cutoff_ms == 0 { self.origin_ms } else { self.information_cutoff_ms };
+        if effective_cutoff_ms < self.origin_ms {
             return Err("forecast information cutoff cannot precede its origin".into());
         }
-        if self.created_at_ms < self.information_cutoff_ms {
+        if self.created_at_ms < effective_cutoff_ms {
             return Err("forecast cannot be created before its information cutoff".into());
         }
         let target = self
@@ -940,6 +955,27 @@ mod tests {
             hash_record(&original).unwrap(),
             hash_record(&parsed).unwrap()
         );
+    }
+
+    #[test]
+    fn legacy_wp02_schema_v1_forecast_shape_remains_hash_compatible() {
+        let mut legacy = forecast();
+        legacy.information_cutoff_ms = 0;
+        legacy.record_id = legacy.expected_record_id().unwrap();
+        legacy.record_hash = hash_record(&legacy).unwrap();
+        let mut legacy_json = serde_json::to_value(&legacy).unwrap();
+        let object = legacy_json.as_object_mut().unwrap();
+        for field in [
+            "information_cutoff_ms", "feature_snapshot_ref", "feature_snapshot_record_id",
+            "feature_snapshot_sha256", "regime_version", "regime_calibration_status",
+            "feature_quality_status", "feature_quality_reason", "trend_regime_probabilities",
+            "volatility_regime_probabilities", "transition_score",
+        ] { object.remove(field); }
+        let decoded: ForecastRecordV1 = serde_json::from_value(legacy_json).unwrap();
+        decoded.validate().unwrap();
+        assert_eq!(decoded.record_id, legacy.record_id);
+        assert_eq!(decoded.record_hash, legacy.record_hash);
+        assert_eq!(decoded.information_cutoff_ms, 0);
     }
 
     #[test]
