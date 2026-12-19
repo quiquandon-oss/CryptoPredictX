@@ -115,6 +115,17 @@ class LedgerPlumbing(unittest.TestCase):
         self.assertIn(("24h", c.MODELS["chronos"]), pairs)
         self.assertIn(("24h", c.MODELS["timesfm"]), pairs)
 
+    def test_both_components_failing_keeps_origin_retryable(self):
+        self.write_baselines(ORIGIN)
+        origin, base, existing = c.plan(self.root, "BTC")
+        self.assertEqual(existing, set())
+        result = {"model_versions": {"v": 1}, "outputs": [
+            {"horizon": h, "chronos_log_return_quantiles": None, "timesfm_log_return_quantiles": None}
+            for h in ("1h", "4h", "24h")]}
+        self.assertEqual(c.records(origin, base, result, "BTC", "now", existing), [])
+        # no failed component is written as a completed forecast
+        self.assertIsNotNone(c.plan(self.root, "BTC"))
+
     def test_existing_c3_does_not_block_missing_components(self):
         self.write_baselines(ORIGIN, extra_models=(c.MODELS["combined"],))
         plan = c.plan(self.root, "BTC")
