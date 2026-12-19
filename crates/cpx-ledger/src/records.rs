@@ -325,8 +325,12 @@ pub struct OutcomeRecordV1 {
     pub horizon: String,
     pub model: String,
     pub target_utc: String,
+    /// Outcome event time (target close or unresolved deadline).
     pub resolved_at: String,
     pub resolved_at_ms: EpochMs,
+    /// Actual time this immutable outcome record was created.
+    pub created_at: String,
+    pub created_at_ms: EpochMs,
     pub protocol: String,
     pub status: String,
     pub outcome_source_id: String,
@@ -386,7 +390,9 @@ impl OutcomeRecordV1 {
         let target = self.origin_ms.saturating_add(bars * 15 * 60 * 1000);
         if self.target_utc != crate::iso_utc(target)
             || self.resolved_at != crate::iso_utc(self.resolved_at_ms)
+            || self.created_at != crate::iso_utc(self.created_at_ms)
             || self.resolved_at_ms < target
+            || self.created_at_ms < self.resolved_at_ms
         {
             return Err("outcome target/resolution timestamps are invalid".into());
         }
@@ -662,6 +668,8 @@ mod tests {
             target_utc: crate::iso_utc(target),
             resolved_at: crate::iso_utc(resolved_at_ms),
             resolved_at_ms,
+            created_at: crate::iso_utc(resolved_at_ms),
+            created_at_ms: resolved_at_ms,
             protocol: f.protocol,
             status: "RESOLVED".into(),
             outcome_source_id: "hyperliquid-perp".into(),
