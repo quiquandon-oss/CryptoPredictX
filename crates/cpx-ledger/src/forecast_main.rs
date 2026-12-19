@@ -628,10 +628,7 @@ mod tests {
 
         // A later rerun may produce a different feature snapshot hash, but it is
         // not permission to append a second forecast for the same key.
-        assert_ne!(
-            latest[&key].feature_snapshot_sha256,
-            "new-feature-snapshot"
-        );
+        assert_ne!(latest[&key].feature_snapshot_sha256, "new-feature-snapshot");
         assert!(has_forecast_for_key(&latest, &key));
         assert!(!has_forecast_for_key(
             &latest,
