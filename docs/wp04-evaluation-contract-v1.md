@@ -81,5 +81,8 @@ Do not report a metric when the denominator is undefined. Show null/NA and the r
 
 - Added standard-library fold construction, training-only k fitting, frozen test relabelling, class-prior calculation, multiclass metrics and day-block bootstrap primitives in `models/walk_forward.py`.
 - Added unit coverage in `tests/test_walk_forward.py`.
-- Remaining WP04 work: exact ledger forecast/outcome join verification on representative copied ledgers; fold-wise baseline prediction reconstruction; B2 persistence reconstruction; E1 fold-wise scoring using stored ETF features; Chronos/TimesFM probability recalculation from stored quantiles; logistic-regression benchmark with training-only transforms; grouped report output and reproducibility hashes.
+- Added read-only runner: `python -m models.wp04_evaluate <copied-ledger-root> BTC`. It joins latest forecasts to exact outcomes, verifies sealed record hashes where present, and emits input-file SHA-256 values.
+- The runner reconstructs B0/B1/B2 probabilities under each fold's frozen k; recalculates C1/C2 probabilities from stored quantiles; scores E1 using the approved flow tilt and point-in-time ETF feature row; and fits multinomial logistic regression with fold-local median imputation/scaling and a 200-sample minimum.
+- The report includes aggregate metrics and descriptive trend/volatility regime breakdowns. Regime outputs retain `RULE_BASED_UNCALIBRATED` status.
+- Remaining WP04 work: run the evaluator against an approved copied ledger after independently verifying the exact current outcome/feature schema; reconcile any schema differences without production access; review calibration and uncertainty implementation; freeze untouched holdout protocol; complete independent review.
 - No production ledger was read or modified by this implementation. No production dispatch, model promotion, merge or deployment was performed.
