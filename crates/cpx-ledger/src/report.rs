@@ -148,7 +148,7 @@ fn metrics(
         n += 1;
         ll += log_loss;
         br += brier;
-        let call = argmax(forecast["probs"].as_array()?);
+        let call = forecast["probs"].as_array().and_then(|probs| argmax(probs));
         if call.is_some() && call == outcome["label"].as_str().and_then(class_index) {
             hit += 1;
         }
