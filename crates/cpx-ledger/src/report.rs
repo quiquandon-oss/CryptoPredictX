@@ -330,6 +330,73 @@ mod tests {
     }
 
     #[test]
+    fn forecast_revisions_do_not_double_count_accuracy_or_pending() {
+        let origin = 29 * DAY;
+        let old = json!({
+            "record_id": "old-record",
+            "origin_ms": origin,
+            "horizon": "1h",
+            "model": "B2-persistence",
+            "model_version": "baseline-v1",
+            "created_at_ms": 100,
+            "probs": [0.98, 0.01, 0.01],
+            "band": 0.01,
+            "target_utc": "old"
+        });
+        let latest = json!({
+            "record_id": "latest-record",
+            "origin_ms": origin,
+            "horizon": "1h",
+            "model": "B2-persistence",
+            "model_version": "baseline-v1",
+            "created_at_ms": 200,
+            "probs": [0.01, 0.98, 0.01],
+            "band": 0.01,
+            "target_utc": "latest"
+        });
+        let old_outcome = json!({
+            "forecast_record_id": "old-record",
+            "origin_ms": origin,
+            "horizon": "1h",
+            "model": "B2-persistence",
+            "status": "RESOLVED",
+            "label": "UP",
+            "log_loss": 0.1,
+            "brier": 0.1
+        });
+        let latest_outcome = json!({
+            "forecast_record_id": "latest-record",
+            "origin_ms": origin,
+            "horizon": "1h",
+            "model": "B2-persistence",
+            "status": "RESOLVED",
+            "label": "DOWN",
+            "log_loss": 0.2,
+            "brier": 0.2
+        });
+        let s = summarize(
+            "BTC",
+            &[old, latest],
+            &[old_outcome, latest_outcome],
+            None,
+            30 * DAY,
+        );
+        assert_eq!(s["counts"]["forecasts"], 1);
+        assert_eq!(s["counts"]["outcomes"], 1);
+        assert_eq!(s["counts"]["resolved"], 1);
+        assert_eq!(s["counts"]["pending"], 0);
+        let b2 = s["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["horizon"] == "1h" && r["model"] == "B2-persistence")
+            .unwrap();
+        assert_eq!(b2["all"]["n"], 1);
+        assert_eq!(b2["all"]["accuracy"], 1.0);
+        assert!((b2["all"]["log_loss"].as_f64().unwrap() - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
     fn empty_ledger() {
         let s = summarize("BTC", &[], &[], None, 0);
         assert_eq!(s["latest"].as_array().unwrap().len(), 0);
