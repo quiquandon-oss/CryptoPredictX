@@ -247,7 +247,15 @@ fn run() -> Result<(), String> {
 
     // 2. New baseline forecasts for the latest hourly origin.
     let origin = now - now.rem_euclid(HOUR);
-    let done: HashSet<_> = forecasts.iter().filter_map(key).collect();
+    let done_ids: HashSet<String> = forecasts
+        .iter()
+        .filter_map(|f| f["record_id"].as_str().map(str::to_string))
+        .collect();
+    let legacy_done: HashSet<_> = forecasts
+        .iter()
+        .filter(|f| f["record_id"].is_null())
+        .filter_map(key)
+        .collect();
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
@@ -279,9 +287,6 @@ fn run() -> Result<(), String> {
             match baseline::forecast(&s, origin, h, n) {
                 Ok(fs) => {
                     for f in fs {
-                        if done.contains(&(origin, h.to_string(), f.model.to_string())) {
-                            continue;
-                        }
                         let mut record = ForecastRecordV1 {
                             schema_version: 0,
                             record_type: String::new(),
@@ -314,6 +319,11 @@ fn run() -> Result<(), String> {
                             n_train: f.n_train,
                         };
                         record.seal()?;
+                        if done_ids.contains(&record.record_id)
+                            || legacy_done.contains(&(origin, h.to_string(), f.model.to_string()))
+                        {
+                            continue;
+                        }
                         new.push(serde_json::to_value(record).map_err(|e| e.to_string())?);
                     }
                 }
