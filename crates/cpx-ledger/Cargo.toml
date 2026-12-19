@@ -15,6 +15,10 @@ path = "src/main.rs"
 name = "cpx-forecast"
 path = "src/forecast_main.rs"
 
+[[bin]]
+name = "cpx-report"
+path = "src/report_main.rs"
+
 [dependencies]
 cpx-core = { path = "../cpx-core" }
 cpx-ingest = { path = "../cpx-ingest" }

@@ -9,6 +9,7 @@
 //! - Gaps are recorded as events. They are never filled.
 
 pub mod baseline;
+pub mod report;
 
 use cpx_core::EpochMs;
 use cpx_ingest::SourceCandle;

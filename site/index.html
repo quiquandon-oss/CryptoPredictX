@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>CryptoPredict X</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --fg:#e8eaf0; --dim:#9aa3b2;
+          --up:#3fb37f; --down:#e0605e; --neu:#8a94a6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         padding: max(12px, env(safe-area-inset-top)) 12px 24px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+  h1 { font-size:18px; margin:0; }
+  h2 { font-size:14px; color:var(--dim); font-weight:600; margin:18px 0 8px; text-transform:uppercase; letter-spacing:.04em; }
+  .dim { color:var(--dim); font-size:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .price { font-size:26px; font-weight:700; }
+  .hz { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .hz b { font-size:16px; }
+  .model { display:grid; grid-template-columns: 7.5em 1fr 3.2em; gap:8px; align-items:center; margin:5px 0; font-size:13px; }
+  .bar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--line); }
+  .bar span:nth-child(1){background:var(--up)} .bar span:nth-child(2){background:var(--down)} .bar span:nth-child(3){background:var(--neu)}
+  .call { font-weight:700; text-align:right; }
+  .UP{color:var(--up)} .DOWN{color:var(--down)} .NEUTRAL{color:var(--neu)}
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:6px 4px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--dim); font-weight:600; }
+  .best { color:var(--up); font-weight:700; }
+  .warn { border-color:#7a5b1d; color:#f0c36a; }
+  .legend { display:flex; gap:12px; font-size:12px; color:var(--dim); margin-top:4px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  footer { margin-top:18px; font-size:11px; color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>CryptoPredict X</h1>
+  <span class="dim" id="asset">BTC</span>
+</header>
+
+<div class="card" id="status"><span class="dim">Loading…</span></div>
+
+<h2>Latest forecast</h2>
+<div id="latest"></div>
+<div class="legend"><span><i style="background:var(--up)"></i>Up</span><span><i style="background:var(--down)"></i>Down</span><span><i style="background:var(--neu)"></i>Neutral</span></div>
+
+<h2>Accuracy</h2>
+<div class="card">
+  <div class="dim" style="margin-bottom:6px">Resolved forecasts. Log loss: lower is better. Best per horizon in green.</div>
+  <div id="accuracy"></div>
+</div>
+
+<footer>
+  Baselines only (B0 always neutral, B1 class prior, B2 persistence). No model is promoted yet.
+  Forecasts are written before their outcome and never changed.<br>
+  Market data: Hyperliquid. Not financial advice. No trading.
+</footer>
+
+<script>
+const DATA = "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
+const NAMES = {"B0-always-neutral":"B0 Neutral","B1-class-prior":"B1 Prior","B2-persistence":"B2 Persist"};
+const CLASSES = ["UP","DOWN","NEUTRAL"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return isNaN(m) ? "?" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
+const pct = x => (x * 100).toFixed(0) + "%";
+const num = (x, d) => typeof x === "number" && isFinite(x) ? x.toFixed(d) : "–";
+
+function render(s) {
+  $("asset").textContent = s.asset || "BTC";
+  const stale = s.last_bar && (Date.now() - Date.parse(s.last_bar.end_utc)) > 2 * 3600e3;
+  $("status").className = "card" + (stale || !s.last_bar ? " warn" : "");
+  $("status").innerHTML = s.last_bar
+    ? `<div class="price">$${Number(s.last_bar.close).toLocaleString("en-US")}</div>
+       <div class="dim">Last closed 15-min bar ${esc(s.last_bar.end_utc)} (${ago(s.last_bar.end_utc)})${stale ? " · DATA STALE" : ""}</div>
+       <div class="dim">Summary ${ago(s.generated_at)} · ${s.counts.forecasts} forecasts · ${s.counts.outcomes} resolved</div>`
+    : `<b>No data yet.</b>`;
+
+  const byH = {};
+  for (const f of s.latest || []) (byH[f.horizon] ||= []).push(f);
+  $("latest").innerHTML = ["1h","4h","24h"].map(h => {
+    const fs = byH[h];
+    if (!fs) return `<div class="card"><div class="hz"><b>${h}</b><span class="dim">no forecast</span></div></div>`;
+    const rows = fs.map(f => {
+      const p = f.probs, c = p.indexOf(Math.max(...p));
+      return `<div class="model"><span>${esc(NAMES[f.model] || f.model)}</span>
+        <div class="bar">${p.map(x => `<span style="width:${(x*100).toFixed(1)}%"></span>`).join("")}</div>
+        <span class="call ${CLASSES[c]}">${pct(p[c])}</span></div>`;
+    }).join("");
+    return `<div class="card"><div class="hz"><b>${h}</b>
+      <span class="dim">target ${esc((fs[0].target_utc || "").slice(5,16).replace("T"," "))} UTC · neutral ±${num(fs[0].band*100,2)}%</span></div>${rows}</div>`;
+  }).join("");
+
+  $("accuracy").innerHTML = ["1h","4h","24h"].map(h => {
+    const rows = (s.metrics || []).filter(r => r.horizon === h);
+    const lls = rows.map(r => r.all.n ? r.all.log_loss : Infinity);
+    const best = Math.min(...lls);
+    return `<table><tr><th>${h}</th><th>n</th><th>Log loss</th><th>Hit</th><th>7d hit</th></tr>` +
+      rows.map((r, i) => `<tr><td>${esc(NAMES[r.model] || r.model)}</td><td>${r.all.n}</td>
+        <td class="${r.all.n && lls[i] === best ? "best" : ""}">${num(r.all.log_loss,3)}</td>
+        <td>${r.all.n ? pct(r.all.accuracy) : "–"}</td><td>${r.last_7d.n ? pct(r.last_7d.accuracy) : "–"}</td></tr>`).join("") +
+      `</table>`;
+  }).join("<div style='height:8px'></div>");
+}
+
+fetch(DATA + "?t=" + Math.floor(Date.now() / 300000), {cache: "no-store"})
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(render)
+  .catch(e => { $("status").className = "card warn";
+    $("status").innerHTML = `<b>Data unavailable.</b><div class="dim">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

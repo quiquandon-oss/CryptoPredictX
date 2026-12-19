@@ -47,6 +47,7 @@ jobs:
 
       - run: ./target/release/cpx-collect ledger BTC
       - run: ./target/release/cpx-forecast ledger BTC
+      - run: ./target/release/cpx-report ledger BTC
 
       - name: Commit and push new data
         run: |
