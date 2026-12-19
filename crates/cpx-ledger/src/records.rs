@@ -198,6 +198,10 @@ pub struct ForecastRecordV1 {
     pub created_at_ms: EpochMs,
     pub model: String,
     pub model_version: String,
+    pub model_revision: Option<String>,
+    pub model_artifact_sha256: Option<String>,
+    pub model_runtime_version: Option<String>,
+    pub model_config_sha256: Option<String>,
     pub supersedes_record_id: Option<String>,
     pub feature_set_version: String,
     pub protocol: String,
@@ -225,6 +229,10 @@ impl ForecastRecordV1 {
             self.origin_ms,
             &self.model,
             &self.model_version,
+            &self.model_revision,
+            &self.model_artifact_sha256,
+            &self.model_runtime_version,
+            &self.model_config_sha256,
             &self.supersedes_record_id,
             &self.feature_set_version,
             &self.protocol,
@@ -300,8 +308,16 @@ impl ForecastRecordV1 {
         {
             return Err("forecast uncertainty values must be finite and positive".into());
         }
-        if self.supersedes_record_id.as_deref() == Some("") {
-            return Err("forecast supersedes_record_id cannot be empty".into());
+        if self.supersedes_record_id.as_deref() == Some("")
+            || self.model_revision.as_deref() == Some("")
+            || self.model_runtime_version.as_deref() == Some("")
+        {
+            return Err("forecast provenance identifiers cannot be empty".into());
+        }
+        if self.model_artifact_sha256.as_deref().is_some_and(|v| !is_sha256(v))
+            || self.model_config_sha256.as_deref().is_some_and(|v| !is_sha256(v))
+        {
+            return Err("model artifact/config hashes must be SHA-256 values".into());
         }
         if !is_sha256(&self.input_snapshot_sha256) {
             return Err("input_snapshot_sha256 must be 64 hexadecimal characters".into());
@@ -559,6 +575,10 @@ mod tests {
             created_at_ms,
             model: "B0-always-neutral".into(),
             model_version: "baseline-v1".into(),
+            model_revision: None,
+            model_artifact_sha256: None,
+            model_runtime_version: None,
+            model_config_sha256: None,
             supersedes_record_id: None,
             feature_set_version: "none".into(),
             protocol: "c4-slice-a-1".into(),
