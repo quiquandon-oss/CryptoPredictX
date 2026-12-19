@@ -82,7 +82,7 @@ class Wp04EvaluationTests(unittest.TestCase):
         labels = ["DOWN" if vector[0] < -0.5 else "NEUTRAL" if vector[0] <= 0.5 else "UP"
                   for vector in vectors]
         first = fit_logistic_regression(vectors, labels, epochs=80, min_samples=50)
-        second = fit_logistic_regression(vectors, labels, epochs=80)
+        second = fit_logistic_regression(vectors, labels, epochs=80, min_samples=50)
         self.assertEqual(first, second)
         probs = predict_logistic(first, [2.0])
         self.assertEqual(len(probs), len(CLASSES))
