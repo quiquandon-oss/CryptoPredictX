@@ -27,20 +27,6 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
 type ForecastRevisionKey = (EpochMs, String, String);
-#[derive(Clone)]
-struct ForecastRevisionState {
-    record_id: String,
-    input_snapshot_sha256: String,
-    feature_snapshot_sha256: String,
-    model_version: String,
-    feature_set_version: String,
-    protocol: String,
-    model_revision: Option<String>,
-    model_artifact_sha256: Option<String>,
-    model_runtime_version: Option<String>,
-    model_config_sha256: Option<String>,
-    workflow_commit_sha: Option<String>,
-}
 
 fn main() {
     if let Err(e) = run() {
@@ -85,11 +71,8 @@ fn outcome_is_unchanged(
     })
 }
 
-fn has_forecast_for_key(
-    latest: &HashMap<ForecastRevisionKey, ForecastRevisionState>,
-    key: &ForecastRevisionKey,
-) -> bool {
-    latest.contains_key(key)
+fn has_forecast_for_key(latest: &HashSet<ForecastRevisionKey>, key: &ForecastRevisionKey) -> bool {
+    latest.contains(key)
 }
 
 fn snapshot_ref(asset: &str, origin: EpochMs, cutoff_utc: &str) -> String {
@@ -379,51 +362,8 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let mut latest_forecasts: HashMap<ForecastRevisionKey, ForecastRevisionState> = HashMap::new();
-    for forecast in &forecasts {
-        let Some(k) = key(forecast) else {
-            continue;
-        };
-        let id = forecast["record_id"]
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
-        latest_forecasts.insert(
-            k,
-            ForecastRevisionState {
-                record_id: id,
-                input_snapshot_sha256: forecast["input_snapshot_sha256"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
-                feature_snapshot_sha256: forecast["feature_snapshot_sha256"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
-                model_version: forecast["model_version"]
-                    .as_str()
-                    .unwrap_or("legacy")
-                    .to_string(),
-                feature_set_version: forecast["feature_set_version"]
-                    .as_str()
-                    .unwrap_or("legacy")
-                    .to_string(),
-                protocol: forecast["protocol"]
-                    .as_str()
-                    .unwrap_or("legacy")
-                    .to_string(),
-                model_revision: forecast["model_revision"].as_str().map(str::to_string),
-                model_artifact_sha256: forecast["model_artifact_sha256"]
-                    .as_str()
-                    .map(str::to_string),
-                model_runtime_version: forecast["model_runtime_version"]
-                    .as_str()
-                    .map(str::to_string),
-                model_config_sha256: forecast["model_config_sha256"].as_str().map(str::to_string),
-                workflow_commit_sha: forecast["workflow_commit_sha"].as_str().map(str::to_string),
-            },
-        );
-    }
+    let latest_forecasts: HashSet<ForecastRevisionKey> =
+        forecasts.iter().filter_map(key).collect();
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
@@ -609,26 +549,10 @@ mod tests {
     #[test]
     fn existing_forecast_key_is_noop_even_when_feature_snapshot_changes() {
         let key = (1_800_000_000_000, "1h".to_string(), "B0".to_string());
-        let latest = HashMap::from([(
-            key.clone(),
-            ForecastRevisionState {
-                record_id: "sealed-forecast-record".into(),
-                input_snapshot_sha256: "same-market-snapshot".into(),
-                feature_snapshot_sha256: "previous-feature-snapshot".into(),
-                model_version: "baseline-v1".into(),
-                feature_set_version: "none-baseline".into(),
-                protocol: "baseline-v1".into(),
-                model_revision: None,
-                model_artifact_sha256: None,
-                model_runtime_version: None,
-                model_config_sha256: None,
-                workflow_commit_sha: None,
-            },
-        )]);
+        let latest = HashSet::from([key.clone()]);
 
         // A later rerun may produce a different feature snapshot hash, but it is
         // not permission to append a second forecast for the same key.
-        assert_ne!(latest[&key].feature_snapshot_sha256, "new-feature-snapshot");
         assert!(has_forecast_for_key(&latest, &key));
         assert!(!has_forecast_for_key(
             &latest,
