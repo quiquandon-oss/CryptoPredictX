@@ -18,13 +18,21 @@ fn read_unsealed_jsonl(dir: &Path) -> Result<Vec<Value>, String> {
         Err(error) => return Err(format!("{}: {error}", dir.display())),
     };
     let mut files = entries
-        .map(|entry| entry.map(|entry| entry.path()).map_err(|error| error.to_string()))
+        .map(|entry| {
+            entry
+                .map(|entry| entry.path())
+                .map_err(|error| error.to_string())
+        })
         .collect::<Result<Vec<_>, _>>()?;
-    files.retain(|path| path.extension().is_some_and(|extension| extension == "jsonl"));
+    files.retain(|path| {
+        path.extension()
+            .is_some_and(|extension| extension == "jsonl")
+    });
     files.sort();
     let mut rows = Vec::new();
     for path in files {
-        let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let text =
+            fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         for (index, line) in text.lines().enumerate() {
             if line.trim().is_empty() {
                 continue;
@@ -32,7 +40,11 @@ fn read_unsealed_jsonl(dir: &Path) -> Result<Vec<Value>, String> {
             let value: Value = serde_json::from_str(line)
                 .map_err(|error| format!("{}:{}: {error}", path.display(), index + 1))?;
             if !value.is_object() {
-                return Err(format!("{}:{}: row must be an object", path.display(), index + 1));
+                return Err(format!(
+                    "{}:{}: row must be an object",
+                    path.display(),
+                    index + 1
+                ));
             }
             rows.push(value);
         }
@@ -42,7 +54,9 @@ fn read_unsealed_jsonl(dir: &Path) -> Result<Vec<Value>, String> {
 
 fn contains_key(value: &Value, key: &str) -> bool {
     match value {
-        Value::Object(object) => object.iter().any(|(name, child)| name == key || contains_key(child, key)),
+        Value::Object(object) => object
+            .iter()
+            .any(|(name, child)| name == key || contains_key(child, key)),
         Value::Array(values) => values.iter().any(|child| contains_key(child, key)),
         _ => false,
     }
@@ -56,11 +70,17 @@ fn verify_etf_features(root: &Path, asset: &str) -> Result<usize, String> {
     let rows = read_unsealed_jsonl(&root.join("features").join("etf").join(asset))?;
     for (index, row) in rows.iter().enumerate() {
         if contains_key(row, "raw_response") || contains_key(row, "netFlowUsdM") {
-            return Err(format!("ETF feature row {} contains a raw provider field", index + 1));
+            return Err(format!(
+                "ETF feature row {} contains a raw provider field",
+                index + 1
+            ));
         }
         if let Some(hash) = row.get("snapshot_sha256").and_then(Value::as_str) {
             if !valid_sha256(hash) {
-                return Err(format!("ETF feature row {} has an invalid snapshot SHA-256", index + 1));
+                return Err(format!(
+                    "ETF feature row {} has an invalid snapshot SHA-256",
+                    index + 1
+                ));
             }
         }
     }
@@ -69,7 +89,10 @@ fn verify_etf_features(root: &Path, asset: &str) -> Result<usize, String> {
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
-    let root = PathBuf::from(args.next().ok_or("usage: cpx-verify <copied-ledger-root> [asset]")?);
+    let root = PathBuf::from(
+        args.next()
+            .ok_or("usage: cpx-verify <copied-ledger-root> [asset]")?,
+    );
     let asset = args.next().unwrap_or_else(|| "BTC".into());
 
     let candles = Ledger::new(&root, "hyperliquid-perp", &asset).load()?;
@@ -89,7 +112,6 @@ fn run() -> Result<(), String> {
     println!("Sealed record hashes and candle rows passed validation; no files were changed.");
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
