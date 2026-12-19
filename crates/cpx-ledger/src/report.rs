@@ -216,7 +216,16 @@ pub fn summarize(
     let latest_forecasts = latest_forecast_map(forecasts);
     let mut rows = Vec::new();
     for (h, _) in HORIZONS {
-        for model in REPORT_MODELS {
+        let mut models: Vec<&str> = REPORT_MODELS.to_vec();
+        let mut extra: Vec<&str> = forecasts
+            .iter()
+            .filter_map(|forecast| forecast["model"].as_str())
+            .filter(|model| !REPORT_MODELS.contains(model))
+            .collect();
+        extra.sort_unstable();
+        extra.dedup();
+        models.extend(extra);
+        for model in models.iter().copied() {
             rows.push(json!({
                 "horizon": h, "model": model,
                 "all": metrics(forecasts, &latest_outcomes, &latest_forecasts, h, model, i64::MIN),
