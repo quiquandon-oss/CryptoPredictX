@@ -396,57 +396,91 @@ fn run() -> Result<(), String> {
             benchmark_bars: None,
             peers: &[],
         };
-        let feature_snapshot = compute_point_in_time(&feature_request)?;
-        let feature_dir = root.join("features").join(&asset);
-        let existing_features = read_jsonl(&feature_dir)?;
-        let previous_feature = existing_features
+        // Baselines never depend on features: a feature error is logged and the
+        // forecasts are issued without a feature link. No snapshot is written for
+        // an origin that already has forecasts (it would be referenced by none).
+        let origin_already_forecast = read_jsonl(&root.join("forecasts").join(&asset))?
             .iter()
-            .rev()
-            .find(|record| record["origin_ms"].as_i64() == Some(origin));
-        let (feature_record_id, feature_record_hash) = if previous_feature.is_some_and(|record| {
-            record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
-                && record["regime_version"] == feature_snapshot.regime_version
-                && record["workflow_commit_sha"].as_str() == commit_sha.as_deref()
-                && record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
-        }) {
-            let previous = previous_feature.unwrap();
-            (
-                previous["record_id"]
-                    .as_str()
-                    .ok_or("existing feature record missing record_id")?
-                    .to_string(),
-                previous["record_hash"]
-                    .as_str()
-                    .ok_or("existing feature record missing record_hash")?
-                    .to_string(),
-            )
-        } else {
-            let supersedes = previous_feature
-                .and_then(|record| record["record_id"].as_str())
-                .map(str::to_string);
-            let record = feature_record(
-                &feature_snapshot,
-                FeatureRecordContext {
-                    asset: &asset,
-                    input_snapshot_ref: snapshot_reference.clone(),
-                    input_snapshot_sha256: snapshot_sha256.clone(),
-                    created_at: &at,
-                    created_at_ms: now,
-                    run_id: run_id.clone(),
-                    workflow_commit_sha: commit_sha.clone(),
-                    supersedes_record_id: supersedes,
-                },
-            )?;
-            let record_id = record.record_id.clone();
-            let record_hash = record.record_hash.clone();
-            let value = serde_json::to_value(record).map_err(|e| e.to_string())?;
-            append_jsonl_idempotent(&feature_dir, origin, &[value])?;
-            (record_id, record_hash)
-        };
-        let feature_snapshot_ref = format!(
-            "features/{asset}/{}.jsonl#record_id={feature_record_id}",
-            &origin_utc[..7]
-        );
+            .any(|r| r["origin_ms"].as_i64() == Some(origin));
+        let feature_link: Option<(TechnicalFeatureSnapshot, String, String, String)> =
+            if origin_already_forecast {
+                None
+            } else {
+                let built = (|| -> Result<_, String> {
+                    let feature_snapshot =
+                        compute_point_in_time(&feature_request).map_err(|e| e.to_string())?;
+                    let feature_dir = root.join("features").join(&asset);
+                    let existing_features = read_jsonl(&feature_dir)?;
+                    let previous_feature = existing_features
+                        .iter()
+                        .rev()
+                        .find(|record| record["origin_ms"].as_i64() == Some(origin));
+                    let (feature_record_id, feature_record_hash) =
+                        if previous_feature.is_some_and(|record| {
+                            record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
+                                && record["regime_version"] == feature_snapshot.regime_version
+                                && record["input_snapshot_sha256"].as_str()
+                                    == Some(snapshot_sha256.as_str())
+                        }) {
+                            let previous = previous_feature.unwrap();
+                            (
+                                previous["record_id"]
+                                    .as_str()
+                                    .ok_or("existing feature record missing record_id")?
+                                    .to_string(),
+                                previous["record_hash"]
+                                    .as_str()
+                                    .ok_or("existing feature record missing record_hash")?
+                                    .to_string(),
+                            )
+                        } else {
+                            let supersedes = previous_feature
+                                .and_then(|record| record["record_id"].as_str())
+                                .map(str::to_string);
+                            let record = feature_record(
+                                &feature_snapshot,
+                                FeatureRecordContext {
+                                    asset: &asset,
+                                    input_snapshot_ref: snapshot_reference.clone(),
+                                    input_snapshot_sha256: snapshot_sha256.clone(),
+                                    created_at: &at,
+                                    created_at_ms: now,
+                                    run_id: run_id.clone(),
+                                    workflow_commit_sha: commit_sha.clone(),
+                                    supersedes_record_id: supersedes,
+                                },
+                            )?;
+                            let record_id = record.record_id.clone();
+                            let record_hash = record.record_hash.clone();
+                            let value = serde_json::to_value(record).map_err(|e| e.to_string())?;
+                            append_jsonl_idempotent(&feature_dir, origin, &[value])?;
+                            (record_id, record_hash)
+                        };
+                    let feature_snapshot_ref = format!(
+                        "features/{asset}/{}.jsonl#record_id={feature_record_id}",
+                        &origin_utc[..7]
+                    );
+                    Ok((
+                        feature_snapshot,
+                        feature_snapshot_ref,
+                        feature_record_id,
+                        feature_record_hash,
+                    ))
+                })();
+                match built {
+                    Ok(link) => Some(link),
+                    Err(e) => {
+                        log_event(
+                            &root,
+                            now,
+                            json!({"at": at, "type": "feature_snapshot_failed", "asset": asset,
+                                   "origin": iso_utc(origin), "error": e}),
+                        )?;
+                        None
+                    }
+                }
+            };
+        let fsnap = feature_link.as_ref().map(|l| &l.0);
         for (h, n) in HORIZONS {
             match baseline::forecast(&forecast_series, origin, h, n) {
                 Ok(fs) => {
@@ -478,26 +512,23 @@ fn run() -> Result<(), String> {
                             protocol: PROTOCOL.into(),
                             input_snapshot_ref: snapshot_reference.clone(),
                             input_snapshot_sha256: snapshot_sha256.clone(),
-                            feature_snapshot_ref: Some(feature_snapshot_ref.clone()),
-                            feature_snapshot_record_id: Some(feature_record_id.clone()),
-                            feature_snapshot_sha256: Some(feature_record_hash.clone()),
-                            regime_version: Some(feature_snapshot.regime_version.clone()),
-                            regime_calibration_status: Some(
-                                feature_snapshot.regime_calibration_status.clone(),
-                            ),
-                            feature_quality_status: Some(feature_snapshot.quality_status.clone()),
-                            feature_quality_reason: feature_snapshot.quality_reason.clone(),
-                            trend_regime_probabilities: (feature_snapshot.quality_status
-                                == "ACCEPTED")
-                                .then_some(feature_snapshot.trend_probabilities)
-                                .flatten(),
-                            volatility_regime_probabilities: (feature_snapshot.quality_status
-                                == "ACCEPTED")
-                                .then_some(feature_snapshot.volatility_probabilities)
-                                .flatten(),
-                            transition_score: (feature_snapshot.quality_status == "ACCEPTED")
-                                .then_some(feature_snapshot.transition_score)
-                                .flatten(),
+                            feature_snapshot_ref: feature_link.as_ref().map(|l| l.1.clone()),
+                            feature_snapshot_record_id: feature_link.as_ref().map(|l| l.2.clone()),
+                            feature_snapshot_sha256: feature_link.as_ref().map(|l| l.3.clone()),
+                            regime_version: fsnap.map(|f| f.regime_version.clone()),
+                            regime_calibration_status: fsnap
+                                .map(|f| f.regime_calibration_status.clone()),
+                            feature_quality_status: fsnap.map(|f| f.quality_status.clone()),
+                            feature_quality_reason: fsnap.and_then(|f| f.quality_reason.clone()),
+                            trend_regime_probabilities: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.trend_probabilities),
+                            volatility_regime_probabilities: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.volatility_probabilities),
+                            transition_score: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.transition_score),
                             run_id: run_id.clone(),
                             workflow_commit_sha: commit_sha.clone(),
                             classes: CLASSES.map(str::to_string).to_vec(),
