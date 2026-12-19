@@ -50,13 +50,7 @@ fn outcome_key(v: &Value) -> Option<String> {
 }
 
 fn forecast_group_key(v: &Value) -> Option<String> {
-    let base = legacy_key(v)?;
-    let version = v["model_version"].as_str().unwrap_or("");
-    Some(if version.is_empty() {
-        base
-    } else {
-        format!("{base}:{version}")
-    })
+    legacy_key(v)
 }
 
 fn latest_forecast_map(forecasts: &[Value]) -> BTreeMap<String, String> {
