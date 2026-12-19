@@ -99,5 +99,50 @@ class LedgerPlumbing(unittest.TestCase):
         self.assertAlmostEqual(comb["probs"][2], rows[0]["probs"][2])
 
 
+    def _result(self, chronos=True, timesfm=True):
+        q = [x / 100 for x in range(-4, 5)]
+        errors = {}
+        if not chronos:
+            errors["chronos"] = "RuntimeError: boom"
+        if not timesfm:
+            errors["timesfm"] = "RuntimeError: boom"
+        return {"model_versions": {"v": 1}, "component_errors": errors, "outputs": [
+            {"horizon": h, "chronos_log_return_quantiles": q if chronos else None,
+             "timesfm_log_return_quantiles": q if timesfm else None}
+            for h in ("1h", "4h", "24h")]}
+
+    def _models(self, result):
+        self.write_baselines(ORIGIN)
+        _, base = c.plan(self.root, "BTC")
+        return sorted({r["model"] for r in c.records(ORIGIN, base, result, "BTC", "now")})
+
+    def test_combined_is_marked_experimental(self):
+        self.write_baselines(ORIGIN)
+        _, base = c.plan(self.root, "BTC")
+        rows = c.records(ORIGIN, base, self._result(), "BTC", "now")
+        for r in rows:
+            self.assertEqual(r.get("experimental", False), r["model"] == c.MODELS["combined"])
+
+    def test_chronos_failure_keeps_timesfm(self):
+        r = self._result(chronos=False)
+        self.assertEqual(self._models(r), [c.MODELS["timesfm"]])
+        ev = c.failure_events(r, lambda m, why: {"models": m, "reason": why})
+        self.assertEqual(ev, [{"models": [c.MODELS["chronos"], c.MODELS["combined"]], "reason": "RuntimeError: boom"}])
+
+    def test_timesfm_failure_keeps_chronos(self):
+        r = self._result(timesfm=False)
+        self.assertEqual(self._models(r), [c.MODELS["chronos"]])
+        ev = c.failure_events(r, lambda m, why: m)
+        self.assertEqual(ev, [[c.MODELS["timesfm"], c.MODELS["combined"]]])
+
+    def test_both_fail_writes_nothing_and_two_events(self):
+        r = self._result(chronos=False, timesfm=False)
+        self.assertEqual(self._models(r), [])
+        self.assertEqual(len(c.failure_events(r, lambda m, why: m)), 2)
+
+    def test_no_errors_no_events(self):
+        self.assertEqual(c.failure_events(self._result(), lambda m, why: m), [])
+
+
 if __name__ == "__main__":
     unittest.main()

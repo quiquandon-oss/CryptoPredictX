@@ -55,7 +55,7 @@
 </div>
 
 <footer>
-  Baselines B0 always neutral, B1 class prior, B2 persistence. Challengers: Chronos-3, TimesFM 2.5 and their equal-weight mix. No model is promoted.
+  Baselines B0 always neutral, B1 class prior, B2 persistence. Challengers: C1 Chronos-3 and C2 TimesFM 2.5, evaluated independently; C3 is an experimental equal-weight mix. No model is promoted or selected.
   Forecasts are written before their outcome and never changed.<br>
   Market data: Hyperliquid. Not financial advice. No trading.
 </footer>
@@ -63,7 +63,7 @@
 <script>
 const DATA = "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 const NAMES = {"B0-always-neutral":"B0 Neutral","B1-class-prior":"B1 Prior","B2-persistence":"B2 Persist",
-  "C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM","C3-chronos+timesfm-equal":"Chr+TFM"};
+  "C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM","C3-chronos+timesfm-equal":"Chr+TFM (exp.)"};
 const CLASSES = ["UP","DOWN","NEUTRAL"];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from .contract import INTERVAL_MS, MAX_CONTEXT_BARS
-from .worker import ModelRuntime
+from .worker import CHRONOS_REVISION, QUANTILE_LEVELS, TIMESFM_REVISION, ModelRuntime
 
 
 def make_request() -> dict:
@@ -38,14 +38,16 @@ def main() -> int:
     load_ms = round((time.perf_counter() - load_started) * 1000, 3)
 
     result = runtime.forecast(make_request())
-    assert result["status"] == "COMPONENTS_READY"
+    assert result["status"] == "COMPONENTS_READY", result.get("component_errors")
+    assert result["model_versions"]["chronos_revision"] == CHRONOS_REVISION
+    assert result["model_versions"]["timesfm_revision"] == TIMESFM_REVISION
     assert len(result["outputs"]) == 15
     for output in result["outputs"]:
         for component in ("chronos_log_return_quantiles", "timesfm_log_return_quantiles"):
             values = output[component]
-            assert len(values) == 3
+            assert len(values) == len(QUANTILE_LEVELS)
             assert all(math.isfinite(value) for value in values)
-            assert values[0] <= values[1] <= values[2]
+            assert all(a <= b for a, b in zip(values, values[1:]))
 
     peak_rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 2)
     summary = {
@@ -55,6 +57,8 @@ def main() -> int:
         "outputs": len(result["outputs"]),
         "load_ms": load_ms,
         "inference_ms": result["diagnostics"]["inference_ms"],
+        "component_load_s": result["diagnostics"]["load_s"],
+        "component_inference_ms": result["diagnostics"]["component_inference_ms"],
         "context_bars": result["diagnostics"]["context_bars"],
         "peak_rss_mb": peak_rss_mb,
         "architecture": "amd64 CI runner; CPU only",
