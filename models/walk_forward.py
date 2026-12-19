@@ -88,14 +88,39 @@ def _number(row: dict[str, Any], key: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _parse_iso_ms(value: Any) -> int | None:
+    """Parse an ISO-8601 timestamp, including the legacy UTC string fields."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return int(parsed.timestamp() * 1000)
+
+
+def _timestamp_ms(row: dict[str, Any], ms_key: str, iso_key: str,
+                  fallback_iso_keys: tuple[str, ...] = ()) -> int | None:
+    value = row.get(ms_key)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    for key in (iso_key, *fallback_iso_keys):
+        parsed = _parse_iso_ms(row.get(key))
+        if parsed is not None:
+            return parsed
+    return None
+
+
 def _origin(row: dict[str, Any]) -> int | None:
     value = row.get("origin_ms")
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _target(row: dict[str, Any], horizon: str) -> int | None:
-    value = row.get("target_ms")
-    if isinstance(value, int) and not isinstance(value, bool):
+    value = _timestamp_ms(row, "target_ms", "target_utc")
+    if value is not None:
         return value
     origin = _origin(row)
     bars = row.get("n_bars", HORIZON_BARS.get(horizon))
@@ -122,13 +147,7 @@ def join_forecasts_outcomes(
         if origin is None:
             continue
         key = (origin, row.get("horizon"), row.get("model"))
-        stamp = row.get("created_at_ms")
-        if not isinstance(stamp, int):
-            created_at = row.get("created_at")
-            try:
-                stamp = int(datetime.fromisoformat(created_at.replace("Z", "+00:00")).timestamp() * 1000)
-            except (AttributeError, TypeError, ValueError):
-                stamp = 0
+        stamp = _timestamp_ms(row, "created_at_ms", "created_at") or 0
         previous = latest_forecasts.get(key)
         previous_stamp = previous.get("created_at_ms", 0) if previous else -1
         if previous is None or stamp >= previous_stamp:
@@ -146,8 +165,9 @@ def join_forecasts_outcomes(
         if not identity:
             identity = f"legacy:{outcome.get('origin_ms')}:{outcome.get('horizon')}:{outcome.get('model')}"
         key = str(identity)
-        stamp = outcome.get("created_at_ms")
-        stamp = stamp if isinstance(stamp, int) else 0
+        # The pre-v1 ledger has no created_at field; its resolved_at is the
+        # recorded availability time for that legacy outcome.
+        stamp = _timestamp_ms(outcome, "created_at_ms", "created_at", ("resolved_at",)) or 0
         previous = latest_outcomes.get(key)
         previous_stamp = previous.get("created_at_ms", 0) if previous else -1
         if previous is None or stamp >= previous_stamp:
@@ -194,8 +214,10 @@ def resolved_training_samples(
         realized = _number(row, "log_return")
         sigma = _number(row, "sigma")
         bars = row.get("n_bars", HORIZON_BARS[horizon])
-        resolved_at = row.get("resolved_at_ms")
-        created_at = row.get("created_at_ms")
+        resolved_at = _timestamp_ms(row, "resolved_at_ms", "resolved_at")
+        # Legacy outcomes predate created_at_ms/created_at. Their resolved_at
+        # is the only recorded availability timestamp, so use it conservatively.
+        created_at = _timestamp_ms(row, "created_at_ms", "created_at", ("resolved_at",))
         if origin is None or target is None or realized is None or sigma is None:
             continue
         if not isinstance(bars, int) or bars <= 0 or sigma <= 0:
@@ -398,8 +420,8 @@ def fold_test_rows(
         if origin is None or not start <= origin < end or realized is None or sigma is None or sigma <= 0:
             continue
         target = _target(row, horizon)
-        resolved_at = row.get("resolved_at_ms")
-        created_at = row.get("created_at_ms")
+        resolved_at = _timestamp_ms(row, "resolved_at_ms", "resolved_at")
+        created_at = _timestamp_ms(row, "created_at_ms", "created_at", ("resolved_at",))
         if (target is None or not isinstance(resolved_at, int) or resolved_at < target
                 or not isinstance(created_at, int) or created_at < resolved_at):
             continue
