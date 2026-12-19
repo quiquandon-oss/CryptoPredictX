@@ -96,37 +96,66 @@ def read_market_closes(root: Path, asset: str) -> dict[int, float]:
     return closes
 
 
-def _latest_by_origin(rows: list[dict[str, Any]], timestamp_key: str) -> dict[int, dict[str, Any]]:
-    result: dict[int, dict[str, Any]] = {}
-    for row in rows:
-        origin = row.get("origin_ms")
-        if not isinstance(origin, int):
-            continue
-        stamp = row.get(timestamp_key)
-        if not isinstance(stamp, int):
-            stamp = 0
-        previous = result.get(origin)
-        previous_stamp = previous.get(timestamp_key, 0) if previous else -1
-        if previous is None or stamp >= previous_stamp:
-            result[origin] = row
-    return result
+def _parse_iso_ms(value: Any) -> int | None:
+    if not isinstance(value, str):
+        return None
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return None
 
 
-def load_feature_maps(root: Path, asset: str) -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
-    technical = _latest_by_origin(read_jsonl_dir(root / "features" / asset), "created_at_ms")
-    etf_rows = read_jsonl_dir(root / "features" / "etf" / asset)
-    etf: dict[int, dict[str, Any]] = {}
-    for row in etf_rows:
+def _created_ms(row: dict[str, Any]) -> int:
+    stamp = row.get("created_at_ms")
+    if isinstance(stamp, int):
+        return stamp
+    return _parse_iso_ms(row.get("created_at")) or 0
+
+
+def load_feature_maps(root: Path, asset: str) -> tuple[dict[int, list[dict[str, Any]]], dict[int, list[dict[str, Any]]]]:
+    technical: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in read_jsonl_dir(root / "features" / asset):
         origin = row.get("origin_ms")
         if isinstance(origin, int):
-            etf[origin] = row
-    return technical, etf
+            technical[origin].append(row)
+    etf: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in read_jsonl_dir(root / "features" / "etf" / asset):
+        origin = row.get("origin_ms")
+        if isinstance(origin, int):
+            etf[origin].append(row)
+    for rows in technical.values():
+        rows.sort(key=_created_ms)
+    for rows in etf.values():
+        rows.sort(key=_created_ms)
+    return dict(technical), dict(etf)
 
 
-def feature_values(origin: int, technical: dict[int, dict[str, Any]],
-                   etf: dict[int, dict[str, Any]]) -> dict[str, float | None]:
+def _feature_row(rows: list[dict[str, Any]] | None, origin: int,
+                 asof_ms: int | None, *, technical: bool) -> dict[str, Any] | None:
+    eligible = []
+    origin_utc = _iso_from_ms(origin)
+    for row in rows or []:
+        created = _created_ms(row)
+        if asof_ms is not None and created > asof_ms:
+            continue
+        if technical:
+            cutoff = row.get("information_cutoff_ms")
+            if asof_ms is not None and isinstance(cutoff, int) and cutoff > asof_ms:
+                continue
+        else:
+            first_seen = row.get("snapshot_first_seen_utc")
+            if not isinstance(first_seen, str) or first_seen > origin_utc:
+                continue
+        eligible.append(row)
+    return max(eligible, key=_created_ms) if eligible else None
+
+
+def feature_values(origin: int, technical: dict[int, list[dict[str, Any]]],
+                   etf: dict[int, list[dict[str, Any]]],
+                   asof_ms: int | None = None) -> dict[str, float | None]:
     values: dict[str, float | None] = {name: None for name in FEATURE_NAMES}
-    snapshot = technical.get(origin)
+    snapshot = _feature_row(technical.get(origin), origin, asof_ms, technical=True)
     if snapshot and snapshot.get("quality_status") == "ACCEPTED":
         features = snapshot.get("features")
         if isinstance(features, dict):
@@ -134,15 +163,12 @@ def feature_values(origin: int, technical: dict[int, dict[str, Any]],
                 value = features.get(name)
                 if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
                     values[name] = float(value)
-    flow = etf.get(origin)
+    flow = _feature_row(etf.get(origin), origin, asof_ms, technical=False)
     if flow and flow.get("status") == "OK":
-        first_seen = flow.get("snapshot_first_seen_utc")
-        origin_utc = _iso_from_ms(origin)
-        if isinstance(first_seen, str) and first_seen <= origin_utc:
-            for name in ETF_FEATURES:
-                value = flow.get(name)
-                if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-                    values[name] = float(value)
+        for name in ETF_FEATURES:
+            value = flow.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                values[name] = float(value)
     return values
 
 
@@ -330,6 +356,11 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                 "first_origin_ms": min(origins), "last_origin_ms": max(origins)}
     closes = read_market_closes(root, asset)
     technical, etf = load_feature_maps(root, asset)
+    asof_by_origin: dict[int, int] = {}
+    for forecast in forecasts:
+        origin = forecast.get("origin_ms")
+        if isinstance(origin, int):
+            asof_by_origin[origin] = max(asof_by_origin.get(origin, 0), _created_ms(forecast))
     aggregate: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     fold_summaries = []
 
@@ -338,7 +369,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                                         "test_end_ms": fold["test_end_ms"], "horizons": {}}
         for horizon, bars in HORIZON_BARS.items():
             training = resolved_training_samples(joined, horizon, fold)
-            if len(training) < 50:
+            if len(training) < 200:
                 fold_summary["horizons"][horizon] = {
                     "status": "INSUFFICIENT_TRAINING", "n_train": len(training)}
                 continue
@@ -380,7 +411,8 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                     band = k * sigma * math.sqrt(bars)
                     probs = _quantile_probabilities(row.get("quantiles"), band)
                 elif model == MODEL_E1:
-                    feature = etf.get(origin, {})
+                    feature = _feature_row(etf.get(origin), origin, asof_by_origin.get(origin),
+                                           technical=False) or {}
                     probs = _tilt_e1(prior, feature, row)
                 if probs is not None:
                     aggregate[(horizon, model)].append({
@@ -388,7 +420,8 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                     model_counts[model] = model_counts.get(model, 0) + 1
 
             # Logistic regression is trained and transformed independently inside each fold.
-            train_vectors_raw = [feature_values(row["origin_ms"], technical, etf) for row in training]
+            train_vectors_raw = [feature_values(row["origin_ms"], technical, etf,
+                                                asof_by_origin.get(row["origin_ms"])) for row in training]
             train_labels = [label_return(float(row["log_return"]), float(row["sigma"]), k, bars)
                             for row in training]
             scaler = fit_feature_scaler(train_vectors_raw)
@@ -397,7 +430,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                 weights = fit_logistic_regression(train_vectors, train_labels)
                 if weights is not None:
                     for origin, row in sorted(test_b0.items()):
-                        vector_raw = feature_values(origin, technical, etf)
+                        vector_raw = feature_values(origin, technical, etf, asof_by_origin.get(origin))
                         vector = transform_features(vector_raw, scaler)
                         aggregate[(horizon, MODEL_LR)].append({
                             "origin_ms": origin, "label": row["label"],
