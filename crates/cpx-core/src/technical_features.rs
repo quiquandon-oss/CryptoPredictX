@@ -854,6 +854,17 @@ mod tests {
     }
 
     #[test]
+    fn includes_closed_bars_ingested_after_origin_but_before_cutoff() {
+        let origin = 2_000 * I;
+        let mut data = bars(300, origin, 0.001);
+        data.last_mut().unwrap().first_seen_ms = origin + 30_000;
+        let snapshot = compute_point_in_time(&request(&data, origin)).unwrap();
+        assert_eq!(snapshot.quality_status, "ACCEPTED");
+        assert_eq!(snapshot.max_first_seen_ms, Some(origin + 30_000));
+        assert_eq!(snapshot.information_cutoff_ms, origin + 60_000);
+    }
+
+    #[test]
     fn excludes_unfinished_and_late_ingested_bars() {
         let origin = 2_000 * I;
         let mut data = bars(300, origin, 0.001);
