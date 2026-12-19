@@ -66,8 +66,7 @@ fn outcome_is_unchanged(
     snapshot_sha256: &str,
 ) -> bool {
     previous.is_some_and(|(id, hash, status)| {
-        status == expected_status
-            && (hash == snapshot_sha256 || id.starts_with("legacy-outcome:"))
+        status == expected_status && (hash == snapshot_sha256 || id.starts_with("legacy-outcome:"))
     })
 }
 
@@ -265,10 +264,7 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let legacy_done: HashSet<_> = forecasts
-        .iter()
-        .filter_map(legacy_forecast_key)
-        .collect();
+    let legacy_done: HashSet<_> = forecasts.iter().filter_map(legacy_forecast_key).collect();
     let mut latest_forecasts: std::collections::HashMap<
         ForecastRevisionKey,
         ForecastRevisionValue,
