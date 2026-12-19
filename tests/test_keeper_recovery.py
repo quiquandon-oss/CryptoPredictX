@@ -3,7 +3,7 @@ import unittest
 from scripts.keeper_recovery import recovery_decision
 
 
-SLOT = 1_800_000_000
+SLOT = 1_799_971_200
 
 
 def run(created_at, status="completed", conclusion="failure"):
@@ -16,7 +16,7 @@ class KeeperRecoveryTests(unittest.TestCase):
 
     def test_old_run_does_not_satisfy_current_slot(self):
         self.assertEqual(
-            recovery_decision({"workflow_runs": [run("2027-01-15T00:00:00Z", conclusion="success")]}, SLOT),
+            recovery_decision({"workflow_runs": [run("2027-01-14T23:59:00Z", conclusion="success")]}, SLOT),
             ("dispatch", 0),
         )
 
