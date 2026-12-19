@@ -51,7 +51,7 @@ Do not use CryptoPulse V1–V4 code, data, services, databases, workers, secrets
 | WP02 — ingestion and immutable ledger contract | Core ingestion and immutable ledger contract marked Done in Linear; DeFiLlama context connector follow-up QUI-56 is in progress. |
 | WP03 — point-in-time features and regimes | Draft PR #12; latest CI #97 passed. Actual sealed-WP02 copied-ledger compatibility replay and Claude's complete independent review remain release blockers. |
 | WP04 — baselines and walk-forward evaluation | Blocked by WP03. Existing B0/B1/B2 code is present; frozen neutral-band protocol and complete walk-forward metrics remain to be implemented. |
-| WP06 — hourly orchestration | Owner-approved PR #16 is merged: :07 primary + :37 recovery trigger; forecast issuance remains hourly because reruns are idempotent. PR #16 CI #93 and merge CI #96 passed. A later proposal to remove the recovery trigger (PR #17) was closed as superseded, not merged. |
+| WP06 — hourly orchestration | Owner-approved PR #16 is merged: :07 primary + :37 recovery trigger; forecast issuance remains hourly because reruns are idempotent. PR #16 CI #93 and merge CI #96 passed. Partial C1/C2 recovery follow-up QUI-57 is in draft PR #19; CI #106 passed, Claude review pending. PR #17 (remove recovery trigger) was closed as superseded, not merged. |
 | WP07 — static mobile dashboard | Draft PR #15; CI #94 passed, including static site-contract tests. Browser-based Android/desktop layout, touch and keyboard verification remains outstanding. |
 | WP08 — independent audit and release gate | Backlog; requires WP07 and the upstream evidence gates. |
 
