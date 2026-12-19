@@ -1,0 +1,212 @@
+{
+  "asset": "BTC",
+  "classes": [
+    "UP",
+    "DOWN",
+    "NEUTRAL"
+  ],
+  "counts": {
+    "forecasts": 9,
+    "outcomes": 0,
+    "pending": 9
+  },
+  "generated_at": "2026-12-19T06:40:18Z",
+  "last_bar": {
+    "close": "46951.0",
+    "end_utc": "2026-12-19T06:30:00Z"
+  },
+  "latest": [
+    {
+      "band": 0.0023474253412422235,
+      "horizon": "1h",
+      "model": "B0-always-neutral",
+      "probs": [
+        0.01,
+        0.01,
+        0.98
+      ],
+      "target_utc": "2026-12-19T07:00:00Z"
+    },
+    {
+      "band": 0.0023474253412422235,
+      "horizon": "1h",
+      "model": "B1-class-prior",
+      "probs": [
+        0.3209169054441261,
+        0.3452722063037249,
+        0.333810888252149
+      ],
+      "target_utc": "2026-12-19T07:00:00Z"
+    },
+    {
+      "band": 0.0023474253412422235,
+      "horizon": "1h",
+      "model": "B2-persistence",
+      "probs": [
+        0.98,
+        0.01,
+        0.01
+      ],
+      "target_utc": "2026-12-19T07:00:00Z"
+    },
+    {
+      "band": 0.0051910952891871046,
+      "horizon": "4h",
+      "model": "B0-always-neutral",
+      "probs": [
+        0.01,
+        0.01,
+        0.98
+      ],
+      "target_utc": "2026-12-19T10:00:00Z"
+    },
+    {
+      "band": 0.0051910952891871046,
+      "horizon": "4h",
+      "model": "B1-class-prior",
+      "probs": [
+        0.31366906474820144,
+        0.35251798561151076,
+        0.3338129496402878
+      ],
+      "target_utc": "2026-12-19T10:00:00Z"
+    },
+    {
+      "band": 0.0051910952891871046,
+      "horizon": "4h",
+      "model": "B2-persistence",
+      "probs": [
+        0.01,
+        0.01,
+        0.98
+      ],
+      "target_utc": "2026-12-19T10:00:00Z"
+    },
+    {
+      "band": 0.014633642822823622,
+      "horizon": "24h",
+      "model": "B0-always-neutral",
+      "probs": [
+        0.01,
+        0.01,
+        0.98
+      ],
+      "target_utc": "2026-12-20T06:00:00Z"
+    },
+    {
+      "band": 0.014633642822823622,
+      "horizon": "24h",
+      "model": "B1-class-prior",
+      "probs": [
+        0.28444444444444444,
+        0.38222222222222224,
+        0.3333333333333333
+      ],
+      "target_utc": "2026-12-20T06:00:00Z"
+    },
+    {
+      "band": 0.014633642822823622,
+      "horizon": "24h",
+      "model": "B2-persistence",
+      "probs": [
+        0.98,
+        0.01,
+        0.01
+      ],
+      "target_utc": "2026-12-20T06:00:00Z"
+    }
+  ],
+  "latest_origin_utc": "2026-12-19T06:00:00Z",
+  "metrics": [
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B0-always-neutral"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B1-class-prior"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B2-persistence"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B0-always-neutral"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B1-class-prior"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B2-persistence"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B0-always-neutral"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B1-class-prior"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "B2-persistence"
+    }
+  ]
+}
