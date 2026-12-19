@@ -9,10 +9,10 @@
 
 pub mod candle;
 pub mod features;
-pub mod technical_features;
 pub mod forecast;
 pub mod jobs;
 pub mod model;
+pub mod technical_features;
 
 /// Milliseconds since the Unix epoch, UTC.
 pub type EpochMs = i64;
