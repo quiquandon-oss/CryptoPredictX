@@ -303,6 +303,7 @@ impl FeatureRecordV1 {
             if self.quality_reason.is_some()
                 || self.last_bar_close_time_ms != Some(self.origin_ms)
                 || self.max_first_seen_ms.is_none_or(|t| t > self.information_cutoff_ms)
+                || self.trend_probabilities.is_none()
                 || cpx_core::technical_features::CORE_FEATURES.iter().any(|name| {
                     self.features.get(*name).is_none_or(Option::is_none)
                 })
