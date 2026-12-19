@@ -133,7 +133,7 @@ class WalkForwardTests(unittest.TestCase):
         legacy = {
             "origin_ms": origin, "target_utc": iso(target), "horizon": "1h",
             "model": "B0-always-neutral", "status": "RESOLVED",
-            "log_return": 0.002, "sigma": 0.01, "n_bars": 4,
+            "log_return": 0.02, "sigma": 0.01, "n_bars": 4,
             "resolved_at": iso(resolved),
         }
         train_fold = {
