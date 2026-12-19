@@ -107,31 +107,54 @@ def join_forecasts_outcomes(
     forecasts: Iterable[dict[str, Any]],
     outcomes: Iterable[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Join immutable forecast/outcome rows by exact forecast identity.
+    """Join latest immutable forecast revisions to their latest outcomes.
 
-    Legacy rows without record IDs fall back to (origin, horizon, model).
-    Only the latest appended outcome for each forecast is retained.
+    Forecast revisions are reduced by (origin, horizon, model) using
+    created_at_ms. Outcomes are joined by forecast_record_id; legacy rows
+    without a forecast ID use the exact legacy key. An outcome belonging to
+    an older forecast revision is never attached to the latest forecast.
     """
     forecast_list = list(forecasts)
-    by_id = {row.get("record_id"): row for row in forecast_list if row.get("record_id")}
+    latest_forecasts: dict[tuple[int, Any, Any], dict[str, Any]] = {}
+    for row in forecast_list:
+        origin = _origin(row)
+        if origin is None:
+            continue
+        key = (origin, row.get("horizon"), row.get("model"))
+        stamp = row.get("created_at_ms")
+        if not isinstance(stamp, int):
+            stamp = 0
+        previous = latest_forecasts.get(key)
+        previous_stamp = previous.get("created_at_ms", 0) if previous else -1
+        if previous is None or stamp >= previous_stamp:
+            latest_forecasts[key] = row
+
+    by_id = {row.get("record_id"): row for row in latest_forecasts.values() if row.get("record_id")}
     by_key = {
         (_origin(row), row.get("horizon"), row.get("model")): row
-        for row in forecast_list
+        for row in latest_forecasts.values()
         if _origin(row) is not None
     }
-    latest: dict[str, dict[str, Any]] = {}
+    latest_outcomes: dict[str, dict[str, Any]] = {}
     for outcome in outcomes:
         identity = outcome.get("forecast_record_id")
         if not identity:
             identity = f"legacy:{outcome.get('origin_ms')}:{outcome.get('horizon')}:{outcome.get('model')}"
-        latest[str(identity)] = outcome
+        latest_outcomes[str(identity)] = outcome
+
     joined = []
-    for identity, outcome in latest.items():
-        forecast = by_id.get(outcome.get("forecast_record_id"))
-        if forecast is None:
+    for identity, outcome in latest_outcomes.items():
+        forecast_id = outcome.get("forecast_record_id")
+        if forecast_id:
+            forecast = by_id.get(forecast_id)
+            if forecast is None and str(forecast_id).startswith("legacy:"):
+                forecast = by_key.get((_origin(outcome), outcome.get("horizon"), outcome.get("model")))
+            if forecast is None:
+                continue
+        else:
             forecast = by_key.get((_origin(outcome), outcome.get("horizon"), outcome.get("model")))
-        if forecast is None:
-            continue
+            if forecast is None:
+                continue
         joined.append({**forecast, **outcome, "model": forecast.get("model")})
     return sorted(joined, key=lambda row: (_origin(row) or 0, str(row.get("horizon", "")),
                                            str(row.get("model", ""))))
