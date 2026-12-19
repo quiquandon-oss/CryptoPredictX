@@ -28,12 +28,15 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 /// After this, a missing target bar is recorded as UNRESOLVED.
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
-type ForecastRevisionKey = (EpochMs, String, String, String, String, String);
+type ForecastRevisionKey = (EpochMs, String, String);
 #[derive(Clone)]
 struct ForecastRevisionState {
     record_id: String,
     input_snapshot_sha256: String,
     feature_snapshot_sha256: String,
+    model_version: String,
+    feature_set_version: String,
+    protocol: String,
     model_revision: Option<String>,
     model_artifact_sha256: Option<String>,
     model_runtime_version: Option<String>,
@@ -494,29 +497,15 @@ fn run() -> Result<(), String> {
                             band: f.band,
                             n_train: f.n_train,
                         };
-                        let forecast_key = (
-                            origin,
-                            h.to_string(),
-                            f.model.to_string(),
-                            record.model_version.clone(),
-                            record.feature_set_version.clone(),
-                            record.protocol.clone(),
-                        );
-                        let legacy_key = (
-                            origin,
-                            h.to_string(),
-                            f.model.to_string(),
-                            "legacy".to_string(),
-                            "legacy".to_string(),
-                            "legacy".to_string(),
-                        );
-                        if let Some(previous) = latest_forecasts
-                            .get(&forecast_key)
-                            .or_else(|| latest_forecasts.get(&legacy_key))
-                        {
+                        let forecast_key =
+                            (origin, h.to_string(), f.model.to_string());
+                        if let Some(previous) = latest_forecasts.get(&forecast_key) {
                             if previous.input_snapshot_sha256 == record.input_snapshot_sha256
                                 && record.feature_snapshot_sha256.as_deref()
                                     == Some(previous.feature_snapshot_sha256.as_str())
+                                && previous.model_version == record.model_version
+                                && previous.feature_set_version == record.feature_set_version
+                                && previous.protocol == record.protocol
                                 && previous.model_revision == record.model_revision
                                 && previous.model_artifact_sha256 == record.model_artifact_sha256
                                 && previous.model_runtime_version == record.model_runtime_version
