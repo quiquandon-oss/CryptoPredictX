@@ -30,7 +30,7 @@ The approved architecture has a €0 additional monthly infrastructure-cost cons
 
 ## Context data and prohibited inputs
 
-ETF-flow, macroeconomic and geopolitical information remains separate context until predictive value is demonstrated by a pre-registered, leakage-safe evaluation and the owner explicitly approves integration.
+ETF-flow, macroeconomic and geopolitical information remains separate context until predictive value is demonstrated by a pre-registered, leakage-safe evaluation and the owner explicitly approves integration. FOUFI is a distinct YouTube video-derived information stream, not a sentiment feed: its public RSS metadata is reachable, but compliant transcript access and category extraction remain unverified. Keep it as context-only and outside predictive features until separately evaluated and approved.
 
 Do not use CryptoPulse V1–V4 code, data, services, databases, workers, secrets, infrastructure, pipelines, sentiment, model outputs or archives. CryptoPulse-origin sentiment and sentiment-derived labels are prohibited. GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
 
