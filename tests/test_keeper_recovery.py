@@ -7,7 +7,8 @@ SLOT = 1_799_971_200
 
 
 def run(created_at, status="completed", conclusion="failure"):
-    return {"created_at": created_at, "status": status, "conclusion": conclusion}
+    return {"created_at": created_at, "run_started_at": created_at, "head_branch": "main",
+            "status": status, "conclusion": conclusion}
 
 
 class KeeperRecoveryTests(unittest.TestCase):
@@ -59,6 +60,16 @@ class KeeperRecoveryTests(unittest.TestCase):
             run("2027-01-15T00:10:00Z", status="in_progress", conclusion=None),
         ]
         self.assertEqual(recovery_decision({"workflow_runs": runs}, SLOT), ("wait", 2))
+
+    def test_old_queued_run_that_starts_after_slot_is_counted(self):
+        row = run("2027-01-14T23:59:00Z", status="in_progress", conclusion=None)
+        row["run_started_at"] = "2027-01-15T00:01:00Z"
+        self.assertEqual(recovery_decision({"workflow_runs": [row]}, SLOT), ("wait", 1))
+
+    def test_non_main_success_does_not_satisfy_production_slot(self):
+        row = run("2027-01-15T00:00:00Z", conclusion="success")
+        row["head_branch"] = "feature/test"
+        self.assertEqual(recovery_decision({"workflow_runs": [row]}, SLOT), ("dispatch", 0))
 
     def test_malformed_timestamp_is_ignored(self):
         self.assertEqual(
