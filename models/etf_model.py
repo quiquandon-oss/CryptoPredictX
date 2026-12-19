@@ -91,6 +91,8 @@ CHECKSUM_REASONS = {
 def unavailable_reason(feat: dict[str, Any]) -> str | None:
     if feat["status"] in CHECKSUM_REASONS:
         return CHECKSUM_REASONS[feat["status"]]
+    if feat["status"] == "SNAPSHOT_INVALID":
+        return "ETF snapshot invalid: " + feat.get("invalid_reason", "unknown")
     if feat["status"] != "OK" or feat["flow_3d_usd_m"] is None:
         return "ETF features unavailable"
     if feat["last_flow_age_days"] > MAX_AGE_DAYS:

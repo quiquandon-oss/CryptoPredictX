@@ -163,3 +163,42 @@ def test_interrupted_no_prediction_event_is_written_on_retry_exactly_once(tmp_pa
     feats = "".join(f.read_text() for f in (root / "features" / "etf" / "BTC").glob("*.jsonl"))
     assert feats.count("\n") == 1
     assert not any(r["model"] == "E1-etf-flow" for r in _forecasts(root))
+
+
+def _edit_snapshot(research, fn):
+    raw = next((research / "etf" / "raw").glob("*.jsonl"))
+    snap = json.loads(raw.read_text())
+    fn(snap)
+    from models.etf_features import days_digest
+    snap["days_sha256"] = days_digest(snap)
+    raw.write_text(json.dumps(snap) + "\n")
+
+
+SECRETISH = "2099-99-99T99"
+
+
+def test_malformed_first_seen_or_daily_row_gives_one_no_prediction(tmp_path):
+    cases = {
+        "first_seen garbage": (lambda s: s.__setitem__("first_seen_utc", SECRETISH),
+                               "malformed timestamp"),
+        "first_seen naive": (lambda s: s.__setitem__("first_seen_utc", "2026-01-01T00:00:00"),
+                             "without timezone"),
+        "first_seen missing": (lambda s: s.pop("first_seen_utc"), "not text"),
+        "daily date garbage": (lambda s: s["raw_response"]["days"][0].__setitem__("date", SECRETISH),
+                               "malformed daily date"),
+        "daily date missing": (lambda s: s["raw_response"]["days"][0].pop("date"),
+                               "malformed daily date"),
+        "daily flow text": (lambda s: s["raw_response"]["days"][0].__setitem__("netFlowUsdM", "12"),
+                            "malformed daily flow"),
+    }
+    for i, (name, (edit, reason)) in enumerate(cases.items()):
+        origin = (int(time.time()) // 900) * 900 * 1000
+        root, research = _ledger(tmp_path / str(i), origin)
+        _edit_snapshot(research, edit)
+        for _ in range(2):  # a re-run adds nothing
+            assert etf_model.main(["x", str(root), str(research)]) == 0, name
+        assert not any(r["model"] == "E1-etf-flow" for r in _forecasts(root)), name
+        ev = _events(root)
+        assert len(ev) == 1 and reason in ev[0]["reason"], (name, ev)
+        public = "".join(f.read_text() for d in ("events", "features") for f in (root / d).rglob("*.jsonl"))
+        assert SECRETISH not in public and "netFlowUsdM" not in public, name

@@ -23,8 +23,24 @@ FEATURE_SET = "etf-flow-v1"
 WINDOWS = (1, 3, 5)
 
 
-def _ts(text: str) -> datetime:
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+class SnapshotInvalid(ValueError):
+    """A private snapshot field cannot be trusted: no feature is derived.
+
+    Messages are fixed text and never quote the private value: they go to the
+    public ledger."""
+
+
+def _ts(text: Any) -> datetime:
+    """Timezone-aware UTC timestamp; anything else is invalid, never guessed."""
+    if not isinstance(text, str):
+        raise SnapshotInvalid("timestamp is not text")
+    try:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as e:
+        raise SnapshotInvalid("malformed timestamp") from e
+    if t.tzinfo is None:
+        raise SnapshotInvalid("timestamp without timezone")
+    return t
 
 
 def read_snapshots(raw_dir: Path) -> list[dict[str, Any]]:
@@ -42,7 +58,7 @@ def visible_snapshot(snapshots: Iterable[dict[str, Any]], asset_path: str,
     for s in snapshots:
         if s.get("asset_path") != asset_path:
             continue
-        seen = _ts(s["first_seen_utc"])
+        seen = _ts(s.get("first_seen_utc"))
         if seen <= origin and (best is None or seen >= _ts(best["first_seen_utc"])):
             best = s
     return best
@@ -53,8 +69,14 @@ def daily_flows(snapshot: dict[str, Any], origin: datetime) -> list[tuple[date, 
     cutoff = origin.date()
     out = []
     for row in snapshot["raw_response"]["days"]:
-        d = date.fromisoformat(row["date"])
+        try:
+            d = date.fromisoformat(row["date"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise SnapshotInvalid("malformed daily date") from e
         v = row.get("netFlowUsdM")
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
+                              or v != v or v in (float("inf"), float("-inf"))):
+            raise SnapshotInvalid("malformed daily flow")
         if d >= cutoff or v is None:
             continue
         if v == 0 and d.weekday() >= 5:
@@ -81,9 +103,20 @@ def features(snapshots: list[dict[str, Any]], asset_path: str,
              origin_ms: int) -> dict[str, Any]:
     """ETF features for one asset at one origin. Values are None when missing."""
     origin = datetime.fromtimestamp(origin_ms / 1000, tz=timezone.utc)
-    snap = visible_snapshot(snapshots, asset_path, origin)
     base: dict[str, Any] = {"feature_set": FEATURE_SET, "asset_path": asset_path,
                             "origin_ms": origin_ms}
+    try:
+        return _features(snapshots, asset_path, origin, base)
+    except SnapshotInvalid as e:
+        return {**base, "status": "SNAPSHOT_INVALID", "invalid_reason": str(e),
+                **{f"flow_{n}d_usd_m": None for n in WINDOWS},
+                "last_flow_date": None, "last_flow_age_days": None,
+                "snapshot_first_seen_utc": None, "snapshot_sha256": None}
+
+
+def _features(snapshots: list[dict[str, Any]], asset_path: str, origin: datetime,
+              base: dict[str, Any]) -> dict[str, Any]:
+    snap = visible_snapshot(snapshots, asset_path, origin)
     if snap is None:
         return {**base, "status": "NO_DATA", **{f"flow_{n}d_usd_m": None for n in WINDOWS},
                 "last_flow_date": None, "last_flow_age_days": None,
