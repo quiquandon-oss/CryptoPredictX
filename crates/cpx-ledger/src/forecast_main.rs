@@ -6,12 +6,18 @@
 //! Forecast and outcome records are versioned, sealed and idempotent. Forecasts
 //! are written before outcomes; outcome records reference the exact forecast ID.
 
+use cpx_core::technical_features::{
+    compute_point_in_time, FeatureRequest, MarketBar, TechnicalFeatureSnapshot,
+    TECHNICAL_FEATURE_SET_VERSION,
+};
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
 use cpx_ledger::baseline::{self, Series, CLASSES, HORIZONS, HOUR, PROTOCOL};
-use cpx_ledger::records::{snapshot_hash, ForecastRecordV1, OutcomeRecordV1};
-use cpx_ledger::{append_jsonl_idempotent, iso_utc, log_event, read_jsonl, Ledger, Row};
+use cpx_ledger::records::{snapshot_hash, FeatureRecordV1, ForecastRecordV1, OutcomeRecordV1};
+use cpx_ledger::{
+    append_jsonl_idempotent, iso_utc, log_event, parse_iso_utc, read_jsonl, Ledger, Row,
+};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,8 +26,7 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 /// After this, a missing target bar is recorded as UNRESOLVED.
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
-type ForecastRevisionKey = (EpochMs, String, String, String, String, String);
-type ForecastRevisionValue = (String, String);
+type ForecastRevisionKey = (EpochMs, String, String);
 
 fn main() {
     if let Err(e) = run() {
@@ -56,10 +61,6 @@ fn outcome_forecast_id(v: &Value) -> Option<String> {
         .or_else(|| key(v).map(|k| legacy_id(&k)))
 }
 
-fn legacy_forecast_key(v: &Value) -> Option<(i64, String, String)> {
-    v["record_id"].is_null().then(|| key(v)).flatten()
-}
-
 fn outcome_is_unchanged(
     previous: Option<&(String, String, String)>,
     expected_status: &str,
@@ -70,10 +71,86 @@ fn outcome_is_unchanged(
     })
 }
 
-fn snapshot_ref(asset: &str, origin: EpochMs, created_at: &str) -> String {
+fn has_forecast_for_key(latest: &HashSet<ForecastRevisionKey>, key: &ForecastRevisionKey) -> bool {
+    latest.contains(key)
+}
+
+fn snapshot_ref(asset: &str, origin: EpochMs, cutoff_utc: &str) -> String {
     format!(
-        "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={created_at}"
+        "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={cutoff_utc}"
     )
+}
+
+fn row_to_market_bar(row: &Row) -> Result<MarketBar, String> {
+    let parse = |field: &str, value: &str| {
+        value
+            .parse::<f64>()
+            .map_err(|_| format!("invalid {field} value {value:?}"))
+    };
+    Ok(MarketBar {
+        open_time_ms: row.open_time,
+        first_seen_ms: parse_iso_utc(&row.first_seen_utc)?,
+        open: parse("open", &row.open)?,
+        high: parse("high", &row.high)?,
+        low: parse("low", &row.low)?,
+        close: parse("close", &row.close)?,
+        volume: parse("volume", &row.volume)?,
+    })
+}
+
+struct FeatureRecordContext<'a> {
+    asset: &'a str,
+    input_snapshot_ref: String,
+    input_snapshot_sha256: String,
+    created_at: &'a str,
+    created_at_ms: EpochMs,
+    run_id: Option<String>,
+    workflow_commit_sha: Option<String>,
+    supersedes_record_id: Option<String>,
+}
+
+fn feature_record(
+    snapshot: &TechnicalFeatureSnapshot,
+    context: FeatureRecordContext<'_>,
+) -> Result<FeatureRecordV1, String> {
+    let mut record = FeatureRecordV1 {
+        schema_version: 0,
+        record_type: String::new(),
+        record_id: String::new(),
+        record_hash: String::new(),
+        asset: context.asset.into(),
+        source_id: SOURCE.into(),
+        instrument_id: context.asset.into(),
+        interval_ms: I,
+        origin_ms: snapshot.origin_ms,
+        information_cutoff_ms: snapshot.information_cutoff_ms,
+        created_at: context.created_at.into(),
+        created_at_ms: context.created_at_ms,
+        run_id: context.run_id,
+        workflow_commit_sha: context.workflow_commit_sha,
+        feature_set_version: snapshot.feature_set_version.clone(),
+        input_snapshot_ref: context.input_snapshot_ref,
+        input_snapshot_sha256: context.input_snapshot_sha256,
+        input_bar_count: snapshot.input_bar_count,
+        excluded_unfinished_bars: snapshot.excluded_unfinished_bars,
+        excluded_late_bars: snapshot.excluded_late_bars,
+        input_first_open_time_ms: snapshot.input_first_open_time_ms,
+        last_bar_open_time_ms: snapshot.last_bar_open_time_ms,
+        last_bar_close_time_ms: snapshot.last_bar_close_time_ms,
+        max_first_seen_ms: snapshot.max_first_seen_ms,
+        features: snapshot.features.clone(),
+        quality_status: snapshot.quality_status.clone(),
+        quality_reason: snapshot.quality_reason.clone(),
+        missing_features: snapshot.missing_features.clone(),
+        regime_version: snapshot.regime_version.clone(),
+        regime_calibration_status: snapshot.regime_calibration_status.clone(),
+        trend_probabilities: snapshot.trend_probabilities,
+        volatility_probabilities: snapshot.volatility_probabilities,
+        transition_score: snapshot.transition_score,
+        supersedes_record_id: context.supersedes_record_id,
+    };
+    record.seal()?;
+    Ok(record)
 }
 
 fn outcome_snapshot(
@@ -109,15 +186,17 @@ fn run() -> Result<(), String> {
     let at = iso_utc(now);
 
     let rows = Ledger::new(&root, SOURCE, &asset).load()?;
-    let mut bars = Vec::with_capacity(rows.len());
-    for r in rows.values() {
-        let c: f64 = r
+    let mut all_bars = Vec::with_capacity(rows.len());
+    let mut market_bars = Vec::with_capacity(rows.len());
+    for row in rows.values() {
+        let close: f64 = row
             .close
             .parse()
-            .map_err(|_| format!("bad close {:?}", r.close))?;
-        bars.push((r.open_time, c));
+            .map_err(|_| format!("bad close {:?}", row.close))?;
+        all_bars.push((row.open_time, close));
+        market_bars.push(row_to_market_bar(row)?);
     }
-    let s = Series::new(bars);
+    let all_series = Series::new(all_bars);
 
     let fdir = root.join("forecasts").join(&asset);
     let odir = root.join("outcomes").join(&asset);
@@ -164,7 +243,7 @@ fn run() -> Result<(), String> {
         let (snapshot_ref, snapshot_sha256) = outcome_snapshot(&rows, origin, target, &asset);
         let previous = latest_outcomes.get(&forecast_id).cloned();
 
-        let mut record = match (s.close_at(origin), s.close_at(target)) {
+        let mut record = match (all_series.close_at(origin), all_series.close_at(target)) {
             (Some(c0), Some(c1)) => {
                 if outcome_is_unchanged(previous.as_ref(), "RESOLVED", &snapshot_sha256) {
                     continue;
@@ -258,45 +337,32 @@ fn run() -> Result<(), String> {
         outcomes_written += append_jsonl_idempotent(&odir, origin, &[record])?;
     }
 
-    // 2. New baseline forecasts for the latest hourly origin.
+    // 2. New baseline forecasts and a point-in-time technical feature snapshot.
     let origin = now - now.rem_euclid(HOUR);
+    let cutoff_utc = iso_utc(now);
+    let origin_utc = iso_utc(origin);
+    let mut forecast_rows = BTreeMap::new();
+    for (open_time, row) in &rows {
+        let first_seen_ms = parse_iso_utc(&row.first_seen_utc)?;
+        if *open_time + I <= origin && first_seen_ms <= now {
+            forecast_rows.insert(*open_time, row.clone());
+        }
+    }
+    let forecast_bars: Vec<(EpochMs, f64)> = forecast_rows
+        .values()
+        .map(|row| {
+            row.close
+                .parse::<f64>()
+                .map(|close| (row.open_time, close))
+                .map_err(|_| format!("bad close {:?}", row.close))
+        })
+        .collect::<Result<_, _>>()?;
+    let forecast_series = Series::new(forecast_bars);
     let done_ids: HashSet<String> = forecasts
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let legacy_done: HashSet<_> = forecasts.iter().filter_map(legacy_forecast_key).collect();
-    let mut latest_forecasts: std::collections::HashMap<
-        ForecastRevisionKey,
-        ForecastRevisionValue,
-    > = std::collections::HashMap::new();
-    for forecast in &forecasts {
-        if let Some(k) = key(forecast) {
-            let model_version = forecast["model_version"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let id = forecast["record_id"]
-                .as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
-            let feature_set = forecast["feature_set_version"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let protocol = forecast["protocol"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let snapshot = forecast["input_snapshot_sha256"]
-                .as_str()
-                .unwrap_or("")
-                .to_string();
-            latest_forecasts.insert(
-                (k.0, k.1, k.2, model_version, feature_set, protocol),
-                (id, snapshot),
-            );
-        }
-    }
+    let latest_forecasts: HashSet<ForecastRevisionKey> = forecasts.iter().filter_map(key).collect();
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
@@ -305,27 +371,118 @@ fn run() -> Result<(), String> {
             json!({"at": at, "type": "forecast_skipped", "asset": asset,
                    "origin": iso_utc(origin), "reason": "run started too late"}),
         )?;
-    } else if s.close_at(origin).is_none() {
+    } else if forecast_series.close_at(origin).is_none() {
         log_event(
             &root,
             now,
             json!({"at": at, "type": "forecast_skipped", "asset": asset,
                    "origin": iso_utc(origin), "reason": "origin bar not in ledger",
-                   "last_bar_end": s.last_end().map(iso_utc)}),
+                   "last_bar_end": all_series.last_end().map(iso_utc)}),
         )?;
     } else {
-        let snapshot_rows: Vec<String> = rows
-            .values()
-            .filter(|r| r.open_time + I <= origin)
-            .map(Row::to_csv)
-            .collect();
+        let snapshot_rows: Vec<String> = forecast_rows.values().map(Row::to_csv).collect();
         let snapshot_sha256 = snapshot_hash(snapshot_rows.iter().map(String::as_str));
-        let snapshot_reference = snapshot_ref(&asset, origin, &at);
+        let snapshot_reference = snapshot_ref(&asset, origin, &cutoff_utc);
         let run_id = std::env::var("GITHUB_RUN_ID").ok();
         let commit_sha = std::env::var("GITHUB_SHA").ok();
-
+        let feature_request = FeatureRequest {
+            asset: &asset,
+            interval_ms: I,
+            origin_ms: origin,
+            information_cutoff_ms: now,
+            now_ms: now,
+            max_staleness_ms: MAX_LAG,
+            bars: &market_bars,
+            benchmark_bars: None,
+            peers: &[],
+        };
+        // Baselines never depend on features: a feature error is logged and the
+        // forecasts are issued without a feature link. No snapshot is written for
+        // an origin that already has forecasts (it would be referenced by none).
+        let origin_already_forecast = read_jsonl(&root.join("forecasts").join(&asset))?
+            .iter()
+            .any(|r| r["origin_ms"].as_i64() == Some(origin));
+        let feature_link: Option<(TechnicalFeatureSnapshot, String, String, String)> =
+            if origin_already_forecast {
+                None
+            } else {
+                let built = (|| -> Result<_, String> {
+                    let feature_snapshot =
+                        compute_point_in_time(&feature_request).map_err(|e| e.to_string())?;
+                    let feature_dir = root.join("features").join(&asset);
+                    let existing_features = read_jsonl(&feature_dir)?;
+                    let previous_feature = existing_features
+                        .iter()
+                        .rev()
+                        .find(|record| record["origin_ms"].as_i64() == Some(origin));
+                    let (feature_record_id, feature_record_hash) =
+                        if previous_feature.is_some_and(|record| {
+                            record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
+                                && record["regime_version"] == feature_snapshot.regime_version
+                                && record["input_snapshot_sha256"].as_str()
+                                    == Some(snapshot_sha256.as_str())
+                        }) {
+                            let previous = previous_feature.unwrap();
+                            (
+                                previous["record_id"]
+                                    .as_str()
+                                    .ok_or("existing feature record missing record_id")?
+                                    .to_string(),
+                                previous["record_hash"]
+                                    .as_str()
+                                    .ok_or("existing feature record missing record_hash")?
+                                    .to_string(),
+                            )
+                        } else {
+                            let supersedes = previous_feature
+                                .and_then(|record| record["record_id"].as_str())
+                                .map(str::to_string);
+                            let record = feature_record(
+                                &feature_snapshot,
+                                FeatureRecordContext {
+                                    asset: &asset,
+                                    input_snapshot_ref: snapshot_reference.clone(),
+                                    input_snapshot_sha256: snapshot_sha256.clone(),
+                                    created_at: &at,
+                                    created_at_ms: now,
+                                    run_id: run_id.clone(),
+                                    workflow_commit_sha: commit_sha.clone(),
+                                    supersedes_record_id: supersedes,
+                                },
+                            )?;
+                            let record_id = record.record_id.clone();
+                            let record_hash = record.record_hash.clone();
+                            let value = serde_json::to_value(record).map_err(|e| e.to_string())?;
+                            append_jsonl_idempotent(&feature_dir, origin, &[value])?;
+                            (record_id, record_hash)
+                        };
+                    let feature_snapshot_ref = format!(
+                        "features/{asset}/{}.jsonl#record_id={feature_record_id}",
+                        &origin_utc[..7]
+                    );
+                    Ok((
+                        feature_snapshot,
+                        feature_snapshot_ref,
+                        feature_record_id,
+                        feature_record_hash,
+                    ))
+                })();
+                match built {
+                    Ok(link) => Some(link),
+                    Err(e) => {
+                        log_event(
+                            &root,
+                            now,
+                            json!({"at": at, "type": "feature_snapshot_failed", "asset": asset,
+                                   "origin": iso_utc(origin), "error": e}),
+                        )?;
+                        None
+                    }
+                }
+            };
+        let fsnap = feature_link.as_ref().map(|l| &l.0);
         for (h, n) in HORIZONS {
-            match baseline::forecast(&s, origin, h, n) {
+            match baseline::forecast(&forecast_series, origin, h, n) {
                 Ok(fs) => {
                     for f in fs {
                         let mut record = ForecastRecordV1 {
@@ -340,7 +497,7 @@ fn run() -> Result<(), String> {
                             horizon: h.into(),
                             n_bars: n,
                             origin_ms: origin,
-                            information_cutoff_ms: origin,
+                            information_cutoff_ms: now,
                             target_utc: iso_utc(origin + n * I),
                             created_at: at.clone(),
                             created_at_ms: now,
@@ -355,6 +512,23 @@ fn run() -> Result<(), String> {
                             protocol: PROTOCOL.into(),
                             input_snapshot_ref: snapshot_reference.clone(),
                             input_snapshot_sha256: snapshot_sha256.clone(),
+                            feature_snapshot_ref: feature_link.as_ref().map(|l| l.1.clone()),
+                            feature_snapshot_record_id: feature_link.as_ref().map(|l| l.2.clone()),
+                            feature_snapshot_sha256: feature_link.as_ref().map(|l| l.3.clone()),
+                            regime_version: fsnap.map(|f| f.regime_version.clone()),
+                            regime_calibration_status: fsnap
+                                .map(|f| f.regime_calibration_status.clone()),
+                            feature_quality_status: fsnap.map(|f| f.quality_status.clone()),
+                            feature_quality_reason: fsnap.and_then(|f| f.quality_reason.clone()),
+                            trend_regime_probabilities: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.trend_probabilities),
+                            volatility_regime_probabilities: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.volatility_probabilities),
+                            transition_score: fsnap
+                                .filter(|f| f.quality_status == "ACCEPTED")
+                                .and_then(|f| f.transition_score),
                             run_id: run_id.clone(),
                             workflow_commit_sha: commit_sha.clone(),
                             classes: CLASSES.map(str::to_string).to_vec(),
@@ -364,26 +538,16 @@ fn run() -> Result<(), String> {
                             band: f.band,
                             n_train: f.n_train,
                         };
-                        let forecast_key = (
-                            origin,
-                            h.to_string(),
-                            f.model.to_string(),
-                            record.model_version.clone(),
-                            record.feature_set_version.clone(),
-                            record.protocol.clone(),
-                        );
-                        if let Some((previous_id, previous_snapshot)) =
-                            latest_forecasts.get(&forecast_key)
-                        {
-                            if previous_snapshot == &record.input_snapshot_sha256 {
-                                continue;
-                            }
-                            record.supersedes_record_id = Some(previous_id.clone());
+                        let forecast_key = (origin, h.to_string(), f.model.to_string());
+                        // A forecast is immutable for its (origin, horizon, model) key.
+                        // A plain rerun must never create a superseding forecast merely because
+                        // the run timestamp, feature snapshot, or workflow metadata changed.
+                        // Any future revision path must be an explicit, separately authorised action.
+                        if has_forecast_for_key(&latest_forecasts, &forecast_key) {
+                            continue;
                         }
                         record.seal()?;
-                        if done_ids.contains(&record.record_id)
-                            || legacy_done.contains(&(origin, h.to_string(), f.model.to_string()))
-                        {
+                        if done_ids.contains(&record.record_id) {
                             continue;
                         }
                         new.push(serde_json::to_value(record).map_err(|e| e.to_string())?);
@@ -413,33 +577,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn real_legacy_forecast_and_outcome_share_fallback_identity() {
-        let forecast = json!({
-            "origin_ms": 1797660000000_i64,
-            "horizon": "1h",
-            "model": "B0-always-neutral",
-            "probs": [0.01, 0.01, 0.98]
-        });
-        let outcome = json!({
-            "origin_ms": 1797660000000_i64,
-            "horizon": "1h",
-            "model": "B0-always-neutral",
-            "status": "RESOLVED",
-            "label": "NEUTRAL",
-            "brier": 0.0006000000000000007
-        });
-        assert_eq!(forecast_record_id(&forecast), outcome_forecast_id(&outcome));
-        assert_eq!(
-            legacy_forecast_key(&forecast),
-            Some((1797660000000, "1h".into(), "B0-always-neutral".into()))
-        );
-        let sealed = json!({
-            "record_id": "sealed-record",
-            "origin_ms": 1797660000000_i64,
-            "horizon": "1h",
-            "model": "B0-always-neutral"
-        });
-        assert_eq!(legacy_forecast_key(&sealed), None);
+    fn existing_forecast_key_is_noop_even_when_feature_snapshot_changes() {
+        let key = (1_800_000_000_000, "1h".to_string(), "B0".to_string());
+        let latest = HashSet::from([key.clone()]);
+
+        // A later rerun may produce a different feature snapshot hash, but it is
+        // not permission to append a second forecast for the same key.
+        assert!(has_forecast_for_key(&latest, &key));
+        assert!(!has_forecast_for_key(
+            &latest,
+            &(key.0, "24h".to_string(), key.2.clone())
+        ));
     }
 
     #[test]
