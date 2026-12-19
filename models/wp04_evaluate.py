@@ -349,9 +349,7 @@ def _tilt_e1(base: list[float], feature: dict[str, Any], forecast: dict[str, Any
     elif tilt < 0:
         moved = min(-tilt, max(up - EPS, 0.0))
         up, down = up - moved, down + moved
-    result = [round(up, 6), round(down, 6), round(neutral, 6)]
-    total = sum(result)
-    return [value / total for value in result] if total > 0 else None
+    return [round(up, 6), round(down, 6), round(neutral, 6)]
 
 
 def _hash_files(paths: list[Path]) -> dict[str, str]:
