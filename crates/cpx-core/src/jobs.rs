@@ -13,8 +13,6 @@ pub enum JobKind {
     Ingest15m,
     ForecastHourly,
     ReportDaily,
-    /// Daily forward archive of SoSoValue datasets (owner build requirement).
-    ArchiveSosovalueDaily,
 }
 
 impl JobKind {
@@ -22,7 +20,7 @@ impl JobKind {
         match self {
             JobKind::Ingest15m => 15 * 60 * 1000,
             JobKind::ForecastHourly => 60 * 60 * 1000,
-            JobKind::ReportDaily | JobKind::ArchiveSosovalueDaily => 24 * 60 * 60 * 1000,
+            JobKind::ReportDaily => 24 * 60 * 60 * 1000,
         }
     }
 
@@ -31,7 +29,6 @@ impl JobKind {
             JobKind::Ingest15m => "ingest_15m",
             JobKind::ForecastHourly => "forecast_hourly",
             JobKind::ReportDaily => "report_daily",
-            JobKind::ArchiveSosovalueDaily => "archive_sosovalue_daily",
         }
     }
 }
