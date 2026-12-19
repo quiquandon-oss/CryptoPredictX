@@ -44,6 +44,7 @@ MODEL_C2 = "C2-timesfm2.5"
 MODEL_E1 = "E1-etf-flow"
 MODEL_LR = "LR-logistic"
 MODEL_SET = (MODEL_B0, MODEL_B1, MODEL_B2, MODEL_C1, MODEL_C2, MODEL_E1, MODEL_LR)
+MIN_TRAINING_SAMPLES = 200
 TECHNICAL_FEATURES = (
     "ret_15m", "ret_1h", "ret_4h", "ret_24h",
     "realized_vol_1h", "realized_vol_4h", "realized_vol_24h", "atr_14_pct",
@@ -181,7 +182,7 @@ def _iso_from_ms(value: int) -> str:
 def regime_labels(origin: int, technical: dict[int, list[dict[str, Any]]],
                   asof_ms: int | None = None) -> tuple[str, str, str]:
     snapshot = _feature_row(technical.get(origin), origin, asof_ms, technical=True)
-    if not snapshot:
+    if not snapshot or snapshot.get("quality_status") != "ACCEPTED":
         return "UNKNOWN", "UNKNOWN", "UNKNOWN"
     trend = snapshot.get("trend_probabilities")
     volatility = snapshot.get("volatility_probabilities")
@@ -399,7 +400,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                                         "test_end_ms": fold["test_end_ms"], "horizons": {}}
         for horizon, bars in HORIZON_BARS.items():
             training = resolved_training_samples(joined, horizon, fold)
-            if len(training) < 200:
+            if len(training) < MIN_TRAINING_SAMPLES:
                 fold_summary["horizons"][horizon] = {
                     "status": "INSUFFICIENT_TRAINING", "n_train": len(training)}
                 continue
@@ -467,7 +468,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                 scaler = fit_feature_scaler(train_vectors_raw)
             else:
                 scaler = {}
-            if scaler and len(train_pairs) >= 200:
+            if scaler and len(train_pairs) >= MIN_TRAINING_SAMPLES:
                 train_vectors = [transform_features(row, scaler) for row in train_vectors_raw]
                 weights = fit_logistic_regression(train_vectors, train_labels)
                 if weights is not None:
@@ -520,13 +521,32 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
     source_files += list((root / "features" / asset).glob("*.jsonl"))
     source_files += list((root / "features" / "etf" / asset).glob("*.jsonl"))
     source_files += list((root / "candles" / "hyperliquid-perp" / asset / "15m").glob("*.csv"))
-    return {
-        "status": "SCORED" if results else "NO_SCORABLE_MODELS",
+    config = {
         "protocol": "wp04-walk-forward-v1",
         "asset": asset,
         "horizons": list(HORIZON_BARS),
         "fold_config": {"train_days": train_days, "test_days": test_days,
                         "step_days": step_days, "embargo_ms": DAY_MS},
+        "neutral_band_percentile": 1.0 / 3.0,
+        "minimum_training_samples": MIN_TRAINING_SAMPLES,
+        "logistic_regression": {
+            "learning_rate": 0.1, "epochs": 200, "l2": 0.01,
+            "minimum_samples": MIN_TRAINING_SAMPLES,
+            "features": list(FEATURE_NAMES),
+        },
+        "class_order": list(CLASSES),
+    }
+    config_sha256 = hashlib.sha256(
+        json.dumps(config, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    return {
+        "status": "SCORED" if results else "NO_SCORABLE_MODELS",
+        "protocol": "wp04-walk-forward-v1",
+        "asset": asset,
+        "horizons": list(HORIZON_BARS),
+        "config": config,
+        "config_sha256": config_sha256,
+        "fold_config": config["fold_config"],
         "fold_count": len(folds),
         "models": results,
         "by_regime": by_regime,
