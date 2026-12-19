@@ -9,6 +9,7 @@
 
 pub mod candle;
 pub mod features;
+pub mod technical_features;
 pub mod forecast;
 pub mod jobs;
 pub mod model;
