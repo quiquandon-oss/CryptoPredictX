@@ -30,7 +30,7 @@ For each fold:
 
 1. Set the test interval to [test_start, test_end).
 2. Set the training interval to [test_start - 24h - 30d, test_start - 24h).
-3. A training outcome is eligible only when its exact target has closed and its outcome was resolved no later than the training cutoff. Exclude unresolved, missing, invalid, late-resolved and post-cutoff observations.
+3. A training outcome is eligible only when its exact target has closed, `resolved_at_ms` is at or after the target, and the outcome record `created_at_ms` is no later than the training cutoff. `resolved_at_ms` is the target-close event time; `created_at_ms` is when the outcome became available. Exclude unresolved, missing, invalid, late-created and post-cutoff observations.
 4. Deduplicate outcomes by exact forecast identity. For fitting the neutral-band factor, use one market outcome per origin/horizon; prefer the B0 record when multiple model records share the same outcome.
 5. Keep the 24-hour embargo between the training cutoff and test start. Never use a test outcome to fit any transform, feature scaler, neutral-band factor or model parameter in the same fold.
 6. Test rows are scored only after their exact target horizon is resolved. Unresolved rows remain unresolved and are not converted to labels.
@@ -81,7 +81,8 @@ Do not report a metric when the denominator is undefined. Show null/NA and the r
 
 - Added standard-library fold construction, training-only k fitting, frozen test relabelling, class-prior calculation, multiclass metrics and day-block bootstrap primitives in `models/walk_forward.py`.
 - Added unit coverage in `tests/test_walk_forward.py`.
-- Added read-only runner: `python -m models.wp04_evaluate <copied-ledger-root> BTC`. It joins latest forecasts to exact outcomes, verifies sealed record hashes where present, and emits input-file SHA-256 values.
+- Added read-only verifier: `cargo run --locked --bin cpx-verify -- <copied-ledger-root> BTC`. It validates candle rows and sealed forecast/outcome/technical-feature record hashes, parses ETF feature JSONL and rejects raw provider fields.
+- Added read-only evaluator: `python -m models.wp04_evaluate <copied-ledger-root> BTC`. The CLI runs `cpx-verify` first, joins latest forecasts to exact outcomes, and emits input-file SHA-256 values.
 - The runner reconstructs B0/B1/B2 probabilities under each fold's frozen k; recalculates C1/C2 probabilities from stored quantiles; scores E1 using the approved flow tilt and point-in-time ETF feature row; and fits multinomial logistic regression with fold-local median imputation/scaling and a 200-sample minimum.
 - The report includes aggregate metrics and descriptive trend/volatility regime breakdowns. Regime outputs retain `RULE_BASED_UNCALIBRATED` status.
 - Remaining WP04 work: run the evaluator against an approved copied ledger after independently verifying the exact current outcome/feature schema; reconcile any schema differences without production access; review calibration and uncertainty implementation; freeze untouched holdout protocol; complete independent review.
