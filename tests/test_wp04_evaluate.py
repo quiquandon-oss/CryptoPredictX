@@ -5,12 +5,13 @@ import unittest
 from pathlib import Path
 
 from models.wp04_evaluate import (
-    read_jsonl_dir,
     _quantile_probabilities,
     _tilt_e1,
     feature_values,
     fit_logistic_regression,
     predict_logistic,
+    read_jsonl_dir,
+    regime_labels,
 )
 from models.walk_forward import CLASSES
 
@@ -63,6 +64,22 @@ class Wp04EvaluationTests(unittest.TestCase):
         self.assertEqual(available["ret_15m"], 0.01)
         self.assertEqual(available["flow_3d_usd_m"], 125.0)
 
+    def test_regime_breakdown_keeps_uncalibrated_status_visible(self):
+        origin = 1_767_225_600_000
+        technical = {
+            origin: [{
+                "created_at_ms": origin + 10,
+                "information_cutoff_ms": origin + 10,
+                "trend_probabilities": [0.6, 0.2, 0.2],
+                "volatility_probabilities": [0.8, 0.2],
+                "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
+            }]
+        }
+        self.assertEqual(
+            regime_labels(origin, technical, origin + 100),
+            ("BULLISH", "HIGH_VOLATILITY", "RULE_BASED_UNCALIBRATED"),
+        )
+
     def test_read_jsonl_dir_rejects_tampered_sealed_record(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "2026-12.jsonl"
@@ -70,10 +87,10 @@ class Wp04EvaluationTests(unittest.TestCase):
             canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
                                    ensure_ascii=False, allow_nan=False).encode("utf-8")
             record = {**payload, "record_hash": hashlib.sha256(canonical).hexdigest()}
-            path.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
             self.assertEqual(len(read_jsonl_dir(Path(directory))), 1)
             record["value"] = 2.5
-            path.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "record_hash mismatch"):
                 read_jsonl_dir(Path(directory))
 
