@@ -34,6 +34,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const DIR: &str = "context/defillama-stablecoins";
 const RAW_DIR: &str = "context/defillama-stablecoins/raw";
 
+/// True for exactly 64 lowercase hex characters: the only hash form ever
+/// turned into a path.
+fn is_sha256_hex(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// Ledger-relative path of a raw body with this SHA-256.
 fn raw_rel(sha: &str) -> String {
     format!("{RAW_DIR}/{sha}.json.gz")
@@ -77,6 +85,11 @@ pub fn verify_snapshot(root: &Path, s: &Value) -> Result<(), String> {
         let sha = s[format!("{key}_raw_sha256")]
             .as_str()
             .ok_or_else(|| format!("{date}: no {key}_raw_sha256"))?;
+        if !is_sha256_hex(sha) {
+            return Err(format!(
+                "{date}: {key}_raw_sha256 is not a SHA-256 hex digest"
+            ));
+        }
         let rel = s["raw"][key]
             .as_str()
             .ok_or_else(|| format!("{date}: no raw.{key} reference"))?;
@@ -460,6 +473,32 @@ mod tests {
         assert!(verify_snapshot(&root, &t)
             .unwrap_err()
             .contains("stored rejected"));
+    }
+
+    #[test]
+    fn traversal_shaped_hash_is_refused_before_any_file_is_opened() {
+        let root = temp_root("trav");
+        let outside = root.join("secret.json.gz");
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(ASSETS).unwrap();
+        std::fs::write(&outside, enc.finish().unwrap()).unwrap();
+        let mut s = stored(&root);
+        let evil = "../../../secret";
+        s["assets_raw_sha256"] = json!(evil);
+        s["raw"]["assets"] = json!(raw_rel(evil));
+        let err = verify_snapshot(&root, &s).unwrap_err();
+        assert!(err.contains("not a SHA-256"), "{err}");
+        for bad in [
+            "",
+            "ABC",
+            &"A".repeat(64),
+            &"g".repeat(64),
+            &"a".repeat(65),
+            "a/../b",
+        ] {
+            assert!(!is_sha256_hex(bad), "{bad}");
+        }
+        assert!(is_sha256_hex(&sha256_hex(b"x")));
     }
 
     fn stored_without_raw() -> Value {
