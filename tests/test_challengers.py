@@ -120,7 +120,7 @@ class LedgerPlumbing(unittest.TestCase):
         plan = c.plan(self.root, "BTC")
         self.assertIsNotNone(plan)
         _, base, existing = plan
-        self.assertEqual(existing, set())
+        self.assertEqual(existing, {(h, c.MODELS["combined"]) for h in ("1h", "4h", "24h")})
         q = [x / 100 for x in range(-4, 5)]
         result = {"model_versions": {"v": 1}, "outputs": [
             {"horizon": h, "chronos_log_return_quantiles": q, "timesfm_log_return_quantiles": q}
