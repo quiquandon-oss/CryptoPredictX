@@ -121,6 +121,53 @@ class WalkForwardTests(unittest.TestCase):
         self.assertEqual(joined[0]["sigma"], 0.02)
         self.assertEqual(joined[0]["log_return"], 0.002)
 
+    def test_legacy_iso_outcome_timestamps_are_used_for_training_and_test(self):
+        from datetime import datetime, timezone
+
+        def iso(ms):
+            return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        origin = 2_000_000
+        target = origin + 4 * 15 * 60_000
+        resolved = target + 2_000
+        legacy = {
+            "origin_ms": origin, "target_utc": iso(target), "horizon": "1h",
+            "model": "B0-always-neutral", "status": "RESOLVED",
+            "log_return": 0.002, "sigma": 0.01, "n_bars": 4,
+            "resolved_at": iso(resolved),
+        }
+        train_fold = {
+            "train_start_ms": origin - 1, "train_cutoff_ms": resolved + 1,
+            "test_start_ms": resolved + 1 + DAY_MS,
+            "test_end_ms": resolved + 8 * DAY_MS,
+        }
+        selected = resolved_training_samples([legacy], "1h", train_fold)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["origin_ms"], origin)
+
+        test_fold = {"test_start_ms": origin, "test_end_ms": origin + DAY_MS}
+        scored = fold_test_rows([legacy], "1h", test_fold, k=0.5)
+        self.assertEqual(len(scored), 1)
+        self.assertEqual(scored[0]["label"], "UP")
+
+    def test_legacy_iso_outcome_is_joined_and_used_as_availability_time(self):
+        from datetime import datetime, timezone
+
+        def iso(ms):
+            return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        origin = 3_000_000
+        target = origin + 4 * 15 * 60_000
+        resolved = target + 1_000
+        forecast = {"record_id": "legacy-f", "origin_ms": origin, "horizon": "1h",
+                    "model": "B0-always-neutral", "sigma": 0.01, "n_bars": 4}
+        outcome = {"origin_ms": origin, "target_utc": iso(target), "resolved_at": iso(resolved),
+                   "horizon": "1h", "model": "B0-always-neutral", "status": "RESOLVED",
+                   "log_return": 0.002}
+        joined = join_forecasts_outcomes([forecast], [outcome])
+        self.assertEqual(len(joined), 1)
+        self.assertEqual(joined[0]["sigma"], 0.01)
+
     def test_neutral_band_uses_training_only_33rd_percentile(self):
         rows = [
             sample(1_000_000, 0.01, sigma=0.01),  # normalized 0.5
