@@ -1,12 +1,12 @@
 name: collect
 
-# Hourly forecasts. Triggered at :07 and again at :37 as a backup, because
-# GitHub drops some scheduled runs; a re-run is idempotent (no new records).
-# Fetch closed BTC 15-minute bars, resolve due forecasts and issue
-# the baseline forecasts, all appended to the `ledger` branch. Scheduled runs only start once this file is on `main`.
+# Hourly forecasts at :07 UTC. A missed run is recovered on the next hourly
+# cycle: cpx-collect resumes from the last stored bar with an 8-bar overlap.
+# Fetch closed BTC 15-minute bars, resolve due forecasts and issue baseline
+# forecasts, all appended to the `ledger` branch. Scheduled runs only start once this file is on `main`.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:
