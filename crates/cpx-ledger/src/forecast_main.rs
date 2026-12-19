@@ -20,6 +20,9 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 /// After this, a missing target bar is recorded as UNRESOLVED.
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
+type ForecastRevisionKey = (EpochMs, String, String, String, String, String);
+type ForecastRevisionValue = (String, String);
+
 fn main() {
     if let Err(e) = run() {
         eprintln!("cpx-forecast: {e}");
@@ -257,8 +260,8 @@ fn run() -> Result<(), String> {
         .filter_map(key)
         .collect();
     let mut latest_forecasts: std::collections::HashMap<
-        (EpochMs, String, String, String, String, String),
-        (String, String),
+        ForecastRevisionKey,
+        ForecastRevisionValue,
     > = std::collections::HashMap::new();
     for forecast in &forecasts {
         if let Some(k) = key(forecast) {
