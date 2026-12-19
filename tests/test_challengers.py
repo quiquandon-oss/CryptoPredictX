@@ -1,0 +1,103 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from models import challengers as c
+
+I = c.INTERVAL_MS
+ORIGIN = 1_800_003_600_000 - (1_800_003_600_000 % c.HOUR_MS)
+
+
+class CdfAndProbs(unittest.TestCase):
+    def test_cdf_hits_the_deciles(self):
+        q = [x / 100 for x in range(-4, 5)]  # -0.04 .. 0.04
+        for level, x in zip(c.LEVELS, q):
+            self.assertAlmostEqual(c.cdf(x, q), level)
+        self.assertEqual(c.cdf(-1.0, q), 0.0)
+        self.assertEqual(c.cdf(1.0, q), 1.0)
+
+    def test_flat_segment_is_a_step(self):
+        q = [-0.02, -0.01, 0, 0, 0, 0, 0, 0.01, 0.02]
+        self.assertAlmostEqual(c.cdf(-1e-9, q), 0.3, places=6)
+        self.assertEqual(c.cdf(0.0, q), 0.7)
+
+    def test_rejects_crossing_quantiles(self):
+        with self.assertRaises(ValueError):
+            c.cdf(0.0, [0.0, -0.1] + [0.0] * 7)
+
+    def test_class_probs_valid_and_symmetric(self):
+        q = [x / 100 for x in range(-4, 5)]
+        p = c.class_probs(q, 0.01)
+        self.assertAlmostEqual(sum(p), 1.0)
+        self.assertTrue(all(x >= c.EPS for x in p))
+        self.assertAlmostEqual(p[0], p[1])
+        # Wide band: almost all NEUTRAL. Shifted up: UP wins.
+        self.assertGreater(c.class_probs(q, 1.0)[2], 0.95)
+        self.assertEqual(max(range(3), key=c.class_probs([x + 0.05 for x in q], 0.01).__getitem__), 0)
+
+
+class LedgerPlumbing(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+
+    def write_bars(self, n, gap_at=None):
+        d = self.root / "candles" / c.SOURCE / "BTC" / "15m"
+        d.mkdir(parents=True)
+        with (d / "2027-01.csv").open("w") as f:
+            f.write("open_time_utc,open_time_ms,open,high,low,close,volume,trades,first_seen_utc\n")
+            for j in range(n + 4):  # 4 bars AFTER the origin must never be used
+                end = ORIGIN - (n - 1 - j) * I
+                if end == gap_at:
+                    continue
+                f.write(f"x,{end - I},1,1,1,{100 + j},1,1,x\n")
+
+    def write_baselines(self, origin, extra_models=()):
+        d = self.root / "forecasts" / "BTC"
+        d.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for h, n in (("1h", 4), ("4h", 16), ("24h", 96)):
+            for m in ("B0-always-neutral", *extra_models):
+                rows.append({"origin_ms": origin, "horizon": h, "n_bars": n, "model": m,
+                             "band": 0.01, "k": 0.3, "sigma": 0.004, "n_train": 600,
+                             "target_utc": "t"})
+        (d / "2027-01.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def test_context_ends_at_origin_and_stops_at_gap(self):
+        self.write_bars(1100)
+        ctx = c.context(c.read_bars(self.root, "BTC"), ORIGIN)
+        self.assertEqual(len(ctx), c.CONTEXT_BARS)
+        self.assertEqual(ctx[-1]["close_time_ms"], ORIGIN)
+        self.assertTrue(all(x["close_time_ms"] <= ORIGIN for x in ctx))
+
+    def test_context_stops_at_gap(self):
+        self.write_bars(600, gap_at=ORIGIN - 300 * I)
+        ctx = c.context(c.read_bars(self.root, "BTC"), ORIGIN)
+        self.assertEqual(len(ctx), 300)
+
+    def test_plan_once_per_origin(self):
+        self.write_baselines(ORIGIN)
+        origin, base = c.plan(self.root, "BTC")
+        self.assertEqual(origin, ORIGIN)
+        self.assertEqual(set(base), {"1h", "4h", "24h"})
+        self.write_baselines(ORIGIN, extra_models=(c.MODELS["chronos"],))
+        self.assertIsNone(c.plan(self.root, "BTC"))
+
+    def test_records_use_the_baseline_band(self):
+        self.write_baselines(ORIGIN)
+        _, base = c.plan(self.root, "BTC")
+        q = [x / 100 for x in range(-4, 5)]
+        result = {"model_versions": {"v": 1}, "outputs": [
+            {"horizon": h, "chronos_log_return_quantiles": q, "timesfm_log_return_quantiles": q}
+            for h in ("1h", "4h", "24h")]}
+        rows = c.records(ORIGIN, base, result, "BTC", "now")
+        self.assertEqual(len(rows), 9)
+        for r in rows:
+            self.assertEqual(r["band"], 0.01)
+            self.assertAlmostEqual(sum(r["probs"]), 1.0)
+        comb = [r for r in rows if r["model"] == c.MODELS["combined"]][0]
+        self.assertAlmostEqual(comb["probs"][2], rows[0]["probs"][2])
+
+
+if __name__ == "__main__":
+    unittest.main()

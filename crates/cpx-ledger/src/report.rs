@@ -68,9 +68,19 @@ pub fn summarize(
                    "band": f["band"], "target_utc": f["target_utc"]})
         })
         .collect();
+    // Baselines first, then every other model found in the ledger (challengers).
+    let mut models: Vec<&str> = MODELS.to_vec();
+    let mut extra: Vec<&str> = forecasts
+        .iter()
+        .filter_map(|f| f["model"].as_str())
+        .filter(|m| !MODELS.contains(m))
+        .collect();
+    extra.sort_unstable();
+    extra.dedup();
+    models.extend(extra);
     let mut rows = Vec::new();
     for (h, _) in HORIZONS {
-        for m in MODELS {
+        for m in &models {
             rows.push(json!({
                 "horizon": h, "model": m,
                 "all": metrics(forecasts, outcomes, h, m, i64::MIN),
@@ -136,6 +146,11 @@ mod tests {
         assert_eq!(row["last_7d"]["n"], 1);
         assert_eq!(row["last_7d"]["accuracy"], 0.0);
         assert_eq!(s["metrics"].as_array().unwrap().len(), 9);
+        // A challenger found in the ledger gets its own rows.
+        let mut fs2 = fs.clone();
+        fs2.push(f(DAY, "4h", "C1-chronos3-tiny", [0.2, 0.2, 0.6]));
+        let s2 = summarize("BTC", &fs2, &os, None, now);
+        assert_eq!(s2["metrics"].as_array().unwrap().len(), 12);
         assert_eq!(s["last_bar"]["close"], "100.5");
     }
 
