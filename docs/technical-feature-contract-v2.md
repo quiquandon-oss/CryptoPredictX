@@ -66,6 +66,10 @@ A snapshot is `ACCEPTED` only when the latest eligible bar ends exactly at the o
 
 Otherwise the snapshot is recorded as `NO_PREDICTION` with an explicit reason. Optional warm-up features remain `null`.
 
+## Slice A asset boundary
+
+Slice A runs BTC only. BTC-relative-strength features are 0 by definition for BTC. Cross-asset correlation and market breadth remain `null` until the owner-approved multi-asset expansion gate is passed and aligned peer snapshots are available. Do not discover or add assets dynamically. The target universe remains the five fixed assets BTC, LINK, ETH, SOL and HYPE; expansion follows data-quality and evaluation gates.
+
 ## Persistence and model separation
 
 - Feature snapshots are immutable, append-only records in `features/{asset}/YYYY-MM.jsonl`.
