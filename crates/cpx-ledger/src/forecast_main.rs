@@ -104,6 +104,8 @@ fn feature_record(
     input_snapshot_sha256: String,
     created_at: &str,
     created_at_ms: EpochMs,
+    run_id: Option<String>,
+    workflow_commit_sha: Option<String>,
     supersedes_record_id: Option<String>,
 ) -> Result<FeatureRecordV1, String> {
     let mut record = FeatureRecordV1 {
@@ -119,6 +121,8 @@ fn feature_record(
         information_cutoff_ms: snapshot.information_cutoff_ms,
         created_at: created_at.into(),
         created_at_ms,
+        run_id,
+        workflow_commit_sha,
         feature_set_version: snapshot.feature_set_version.clone(),
         input_snapshot_ref,
         input_snapshot_sha256,
@@ -435,6 +439,8 @@ fn run() -> Result<(), String> {
         let snapshot_rows: Vec<String> = forecast_rows.values().map(Row::to_csv).collect();
         let snapshot_sha256 = snapshot_hash(snapshot_rows.iter().map(String::as_str));
         let snapshot_reference = snapshot_ref(&asset, origin, &cutoff_utc);
+        let run_id = std::env::var("GITHUB_RUN_ID").ok();
+        let commit_sha = std::env::var("GITHUB_SHA").ok();
         let feature_request = FeatureRequest {
             asset: &asset,
             interval_ms: I,
@@ -457,6 +463,7 @@ fn run() -> Result<(), String> {
             record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
                 && record["regime_version"] == feature_snapshot.regime_version
                 && record["information_cutoff_ms"].as_i64() == Some(now)
+                && record["workflow_commit_sha"].as_str() == commit_sha.as_deref()
                 && record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
         }) {
             let previous = previous_feature.unwrap();
@@ -481,6 +488,8 @@ fn run() -> Result<(), String> {
                 snapshot_sha256.clone(),
                 &at,
                 now,
+                run_id.clone(),
+                commit_sha.clone(),
                 supersedes,
             )?;
             let record_id = record.record_id.clone();
@@ -493,9 +502,6 @@ fn run() -> Result<(), String> {
             "features/{asset}/{}.jsonl#record_id={feature_record_id}",
             &origin_utc[..7]
         );
-        let run_id = std::env::var("GITHUB_RUN_ID").ok();
-        let commit_sha = std::env::var("GITHUB_SHA").ok();
-
         for (h, n) in HORIZONS {
             match baseline::forecast(&forecast_series, origin, h, n) {
                 Ok(fs) => {
