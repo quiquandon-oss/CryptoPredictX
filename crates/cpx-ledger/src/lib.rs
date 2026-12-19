@@ -308,7 +308,10 @@ pub fn read_jsonl(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
         Err(e) => return Err(format!("{}: {e}", dir.display())),
     };
     let mut files: Vec<PathBuf> = entries
-        .map(|e| e.map(|e| e.path()).map_err(|e| format!("{}: {e}", dir.display())))
+        .map(|e| {
+            e.map(|e| e.path())
+                .map_err(|e| format!("{}: {e}", dir.display()))
+        })
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
