@@ -1,0 +1,205 @@
+"""Slice B step 1: Chronos-3 and TimesFM 2.5 challengers (protocol c4-slice-a-1).
+
+Usage: python -m models.challengers <ledger-root> [asset]
+
+For the latest hourly origin that already has baseline forecasts (written by
+`cpx-forecast`, so the 45-minute freshness rule and the training-only band
+are already applied), this script:
+
+1. builds the model input from the stored closed 15-minute bars that end at
+   the origin (no bar after the origin is read);
+2. runs both models once (`models.worker.ModelRuntime`);
+3. turns each model's decile forecast of the log return into UP / DOWN /
+   NEUTRAL probabilities with the SAME band as the baselines;
+4. appends three challenger forecasts per horizon to
+   `forecasts/<asset>/<YYYY-MM>.jsonl`: Chronos alone, TimesFM alone and
+   the equal-weight combination. No model is promoted.
+
+Outcomes are resolved by `cpx-forecast` like any other forecast.
+A model failure writes a `no_prediction` event and no forecast: one model is
+never replaced by the other.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+INTERVAL_MS = 15 * 60 * 1000
+HOUR_MS = 3_600_000
+EPS = 0.01
+CLASSES = ["UP", "DOWN", "NEUTRAL"]
+LEVELS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+CONTEXT_BARS = 1024
+SOURCE = "hyperliquid-perp"
+PROTOCOL = "c4-slice-a-1"
+MODELS = {
+    "chronos": "C1-chronos3-tiny",
+    "timesfm": "C2-timesfm2.5",
+    "combined": "C3-chronos+timesfm-equal",
+}
+
+
+def iso(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def cdf(x: float, q: list[float]) -> float:
+    """Piecewise-linear CDF through the decile points (LEVELS, q).
+
+    Beyond the outer deciles the slope of the outer segment is extended and
+    the result is clamped to [0, 1]. A flat segment is treated as a step.
+    """
+    if any(b < a for a, b in zip(q, q[1:])):
+        raise ValueError("quantiles must be non-decreasing")
+    pts = list(zip(q, LEVELS))
+    at = [level for v, level in pts if v == x]
+    if at:
+        return max(at)
+    if x <= pts[0][0]:
+        (x0, p0), (x1, p1) = pts[0], pts[1]
+    elif x >= pts[-1][0]:
+        (x0, p0), (x1, p1) = pts[-2], pts[-1]
+    else:
+        for (x0, p0), (x1, p1) in zip(pts, pts[1:]):
+            if x0 <= x <= x1:
+                break
+    if x1 == x0:
+        return min(1.0, max(0.0, p1 if x >= x1 else p0))
+    return min(1.0, max(0.0, p0 + (p1 - p0) * (x - x0) / (x1 - x0)))
+
+
+def class_probs(q: list[float], band: float) -> list[float]:
+    """UP / DOWN / NEUTRAL with the baseline band; smoothed so each >= EPS."""
+    down = cdf(-band, q)
+    up = 1.0 - cdf(band, q)
+    neutral = max(0.0, 1.0 - up - down)
+    raw = [up, down, neutral]
+    total = sum(raw)
+    raw = [p / total for p in raw]
+    return [(1.0 - 3 * EPS) * p + EPS for p in raw]
+
+
+def read_bars(root: Path, asset: str) -> dict[int, float]:
+    """close by bar END time (open_time + 15m), from the append-only ledger."""
+    out: dict[int, float] = {}
+    for p in sorted((root / "candles" / SOURCE / asset / "15m").glob("*.csv")):
+        with p.open(newline="") as f:
+            for row in csv.DictReader(f):
+                out[int(row["open_time_ms"]) + INTERVAL_MS] = float(row["close"])
+    return out
+
+
+def read_jsonl(d: Path) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for p in sorted(d.glob("*.jsonl")):
+        out += [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+    return out
+
+
+def append(path: Path, rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        for r in rows:
+            f.write(json.dumps(r, separators=(",", ":")) + "\n")
+
+
+def context(bars: dict[int, float], origin: int) -> list[dict[str, Any]]:
+    """The CONTEXT_BARS contiguous closes ending exactly at the origin, or fewer
+    if a gap occurs earlier (the worker contract requires at least 256)."""
+    out = []
+    t = origin
+    while t in bars and len(out) < CONTEXT_BARS:
+        out.append({"close_time_ms": t, "close": bars[t]})
+        t -= INTERVAL_MS
+    return out[::-1]
+
+
+def plan(root: Path, asset: str) -> tuple[int, dict[str, dict[str, Any]]] | None:
+    """Latest origin with baseline forecasts and no challenger forecasts yet.
+    Returns (origin, {horizon: baseline record}) or None."""
+    fc = read_jsonl(root / "forecasts" / asset)
+    if not fc:
+        return None
+    origin = max(f["origin_ms"] for f in fc)
+    at_origin = [f for f in fc if f["origin_ms"] == origin]
+    if any(f["model"] in MODELS.values() for f in at_origin):
+        return None
+    base = {f["horizon"]: f for f in at_origin if f["model"] == "B0-always-neutral"}
+    return (origin, base) if base else None
+
+
+def records(origin: int, base: dict[str, dict[str, Any]], result: dict[str, Any],
+            asset: str, now_iso: str) -> list[dict[str, Any]]:
+    rows = []
+    for o in result["outputs"]:
+        b = base.get(o["horizon"])
+        if b is None:
+            continue
+        pc = class_probs(o["chronos_log_return_quantiles"], b["band"])
+        pt = class_probs(o["timesfm_log_return_quantiles"], b["band"])
+        combined = [(x + y) / 2 for x, y in zip(pc, pt)]
+        for key, probs, extra in (
+            ("chronos", pc, {"quantiles": o["chronos_log_return_quantiles"]}),
+            ("timesfm", pt, {"quantiles": o["timesfm_log_return_quantiles"]}),
+            ("combined", combined, {}),
+        ):
+            rows.append({
+                "origin_ms": origin, "origin_utc": iso(origin), "data_cutoff_utc": iso(origin),
+                "created_at": now_iso, "asset": asset, "source": SOURCE,
+                "horizon": o["horizon"], "n_bars": b["n_bars"], "target_utc": b["target_utc"],
+                "model": MODELS[key], "classes": CLASSES, "probs": probs,
+                "k": b["k"], "sigma": b["sigma"], "band": b["band"], "n_train": b["n_train"],
+                "protocol": PROTOCOL, "quantile_levels": LEVELS,
+                "model_versions": result["model_versions"], **extra,
+            })
+    return rows
+
+
+def main(argv: list[str]) -> int:
+    root = Path(argv[1])
+    asset = argv[2] if len(argv) > 2 else "BTC"
+    now = int(time.time() * 1000)
+    month = iso(now)[:7]
+    p = plan(root, asset)
+    if p is None:
+        print(f"{asset}: nothing to do (no new baseline origin)")
+        return 0
+    origin, base = p
+    if now - origin > 45 * 60_000:
+        print(f"{asset}: origin {iso(origin)} is older than 45 min; skipped")
+        return 0
+    ctx = context(read_bars(root, asset), origin)
+    event = {"at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
+             "models": list(MODELS.values())}
+    try:
+        from models.worker.worker import ModelRuntime
+        started = time.perf_counter()
+        runtime = ModelRuntime()
+        load_s = time.perf_counter() - started
+        result = runtime.forecast({
+            "schema_version": 1, "request_id": f"{asset}-{origin}",
+            "forecast_origin_ms": origin, "information_cutoff_ms": origin,
+            "horizons": ["1h", "4h", "24h"],
+            "assets": [{"symbol": asset, "candles": ctx}],
+        })
+    except Exception as exc:  # both models are required; no fallback
+        append(root / "events" / f"{month}.jsonl", [{**event, "reason": f"{type(exc).__name__}: {exc}"}])
+        print(f"{asset}: NO_PREDICTION {type(exc).__name__}: {exc}")
+        return 0
+    rows = records(origin, base, result, asset, iso(now))
+    append(root / "forecasts" / asset / f"{iso(origin)[:7]}.jsonl", rows)
+    print(f"{asset}: origin={iso(origin)} challenger_forecasts={len(rows)} context_bars={len(ctx)} "
+          f"load_s={load_s:.1f} inference_ms={result['diagnostics']['inference_ms']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
