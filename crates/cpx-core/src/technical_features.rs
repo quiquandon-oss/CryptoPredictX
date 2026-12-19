@@ -160,10 +160,16 @@ fn validate_bar_order(bars: &[MarketBar]) -> Result<(), String> {
     for bar in bars {
         if let Some(prev) = previous {
             if bar.open_time_ms == prev {
-                return Err(format!("duplicate candle open_time_ms {}", bar.open_time_ms));
+                return Err(format!(
+                    "duplicate candle open_time_ms {}",
+                    bar.open_time_ms
+                ));
             }
             if bar.open_time_ms < prev {
-                return Err(format!("out-of-order candle open_time_ms {}", bar.open_time_ms));
+                return Err(format!(
+                    "out-of-order candle open_time_ms {}",
+                    bar.open_time_ms
+                ));
             }
         }
         previous = Some(bar.open_time_ms);
@@ -186,7 +192,10 @@ fn eligible_bars(
             return Err("negative candle or first-seen timestamp".into());
         }
         if bar.open_time_ms.rem_euclid(interval_ms) != 0 {
-            return Err(format!("misaligned candle open_time_ms {}", bar.open_time_ms));
+            return Err(format!(
+                "misaligned candle open_time_ms {}",
+                bar.open_time_ms
+            ));
         }
         if bar.close_time_ms(interval_ms) > origin_ms {
             unfinished += 1;
@@ -276,12 +285,7 @@ fn sma(values: &[f64]) -> Option<f64> {
         .then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
-fn atr_pct(
-    bars: &[MarketBar],
-    count: usize,
-    interval_ms: EpochMs,
-    close: f64,
-) -> Option<f64> {
+fn atr_pct(bars: &[MarketBar], count: usize, interval_ms: EpochMs, close: f64) -> Option<f64> {
     let window = contiguous_tail(bars, count + 1, interval_ms)?;
     let ranges: Vec<f64> = window
         .windows(2)
@@ -423,13 +427,12 @@ pub fn compute_point_in_time(
         return Err("invalid feature request timing or interval".into());
     }
 
-    let (bars, excluded_unfinished, excluded_late) =
-        eligible_bars(
-            request.bars,
-            request.interval_ms,
-            request.origin_ms,
-            request.information_cutoff_ms,
-        )?;
+    let (bars, excluded_unfinished, excluded_late) = eligible_bars(
+        request.bars,
+        request.interval_ms,
+        request.origin_ms,
+        request.information_cutoff_ms,
+    )?;
     let last = bars.last().copied();
     let first = bars.first().copied();
     let max_first_seen = bars.iter().map(|bar| bar.first_seen_ms).max();
@@ -507,13 +510,12 @@ pub fn compute_point_in_time(
 
     for (name, span) in [("ema_12_gap", 12usize), ("ema_26_gap", 26)] {
         let warmup = span * 5;
-        let value = contiguous_tail(&bars, warmup, request.interval_ms)
-            .and_then(|window| {
-                let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
-                ema_series(&values, span)
-                    .and_then(|series| series.last().copied())
-                    .map(|ema| close / ema - 1.0)
-            });
+        let value = contiguous_tail(&bars, warmup, request.interval_ms).and_then(|window| {
+            let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
+            ema_series(&values, span)
+                .and_then(|series| series.last().copied())
+                .map(|ema| close / ema - 1.0)
+        });
         set(&mut features, name, value);
     }
     let ema12 = features["ema_12_gap"].map(|gap| close / (1.0 + gap));
@@ -529,11 +531,10 @@ pub fn compute_point_in_time(
         ("sma_50_gap", 50),
         ("sma_200_gap", 200),
     ] {
-        let value = contiguous_tail(&bars, count, request.interval_ms)
-            .and_then(|window| {
-                let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
-                sma(&values).map(|mean| close / mean - 1.0)
-            });
+        let value = contiguous_tail(&bars, count, request.interval_ms).and_then(|window| {
+            let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
+            sma(&values).map(|mean| close / mean - 1.0)
+        });
         set(&mut features, name, value);
     }
 
@@ -549,11 +550,7 @@ pub fn compute_point_in_time(
         let current_macd = *macd.last().unwrap();
         let signal = ema_series(&macd[macd.len() - 9..], 9).and_then(|v| v.last().copied());
         set(&mut features, "macd_pct", Some(current_macd / close));
-        set(
-            &mut features,
-            "macd_signal_pct",
-            signal.map(|v| v / close),
-        );
+        set(&mut features, "macd_signal_pct", signal.map(|v| v / close));
         set(
             &mut features,
             "macd_histogram_pct",
@@ -565,11 +562,7 @@ pub fn compute_point_in_time(
         let high = window.iter().map(|bar| bar.high).fold(f64::MIN, f64::max);
         let low = window.iter().map(|bar| bar.low).fold(f64::MAX, f64::min);
         set(&mut features, "range_24h_pct", Some((high - low) / close));
-        set(
-            &mut features,
-            "drawdown_24h_pct",
-            Some(close / high - 1.0),
-        );
+        set(&mut features, "drawdown_24h_pct", Some(close / high - 1.0));
     }
     if let Some(window) = contiguous_tail(&bars, BARS_PER_DAY + 1, request.interval_ms) {
         let prior = &window[..window.len() - 1];
@@ -592,16 +585,16 @@ pub fn compute_point_in_time(
     }
 
     if let Some(window) = contiguous_tail(&bars, 21, request.interval_ms) {
-        let prior_volume = sma(
-            &window[..window.len() - 1]
-                .iter()
-                .map(|bar| bar.volume)
-                .collect::<Vec<_>>(),
-        );
+        let prior_volume = sma(&window[..window.len() - 1]
+            .iter()
+            .map(|bar| bar.volume)
+            .collect::<Vec<_>>());
         set(
             &mut features,
             "volume_ratio_20",
-            prior_volume.filter(|v| *v > 0.0).map(|v| window.last().unwrap().volume / v),
+            prior_volume
+                .filter(|v| *v > 0.0)
+                .map(|v| window.last().unwrap().volume / v),
         );
     }
     if let Some(window) = contiguous_tail(&bars, 8, request.interval_ms) {
@@ -635,20 +628,19 @@ pub fn compute_point_in_time(
             set(&mut features, name, Some(0.0));
         }
     } else if let Some(benchmark) = request.benchmark_bars {
-        let (benchmark, _, _) =
-            eligible_bars(
-                benchmark,
-                request.interval_ms,
-                request.origin_ms,
-                request.information_cutoff_ms,
-            )?;
+        let (benchmark, _, _) = eligible_bars(
+            benchmark,
+            request.interval_ms,
+            request.origin_ms,
+            request.information_cutoff_ms,
+        )?;
         for (name, periods) in [
             ("relative_strength_btc_1h", 4usize),
             ("relative_strength_btc_4h", 16),
             ("relative_strength_btc_24h", 96),
         ] {
-            let asset_return = contiguous_tail(&bars, periods + 1, request.interval_ms)
-                .and_then(|w| {
+            let asset_return =
+                contiguous_tail(&bars, periods + 1, request.interval_ms).and_then(|w| {
                     let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
                     Some((closes[periods] / closes[0]).ln())
                 });
@@ -661,12 +653,10 @@ pub fn compute_point_in_time(
                         .zip(benchmark_window)
                         .all(|(a, b)| a.open_time_ms == b.open_time_ms)
                 });
-            let benchmark_return = aligned
-                .then(|| benchmark_window.unwrap())
-                .and_then(|w| {
-                    let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
-                    Some((closes[periods] / closes[0]).ln())
-                });
+            let benchmark_return = aligned.then(|| benchmark_window.unwrap()).and_then(|w| {
+                let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
+                Some((closes[periods] / closes[0]).ln())
+            });
             set(
                 &mut features,
                 name,
@@ -683,19 +673,17 @@ pub fn compute_point_in_time(
         .iter()
         .filter(|peer| !peer.asset.eq_ignore_ascii_case(request.asset))
     {
-        let (peer_bars, _, _) =
-            eligible_bars(
-                peer.bars,
-                request.interval_ms,
-                request.origin_ms,
-                request.information_cutoff_ms,
-            )?;
+        let (peer_bars, _, _) = eligible_bars(
+            peer.bars,
+            request.interval_ms,
+            request.origin_ms,
+            request.information_cutoff_ms,
+        )?;
         let Some(asset_window) = contiguous_tail(&bars, BARS_PER_DAY + 1, request.interval_ms)
         else {
             continue;
         };
-        let Some(peer_window) =
-            contiguous_tail(&peer_bars, BARS_PER_DAY + 1, request.interval_ms)
+        let Some(peer_window) = contiguous_tail(&peer_bars, BARS_PER_DAY + 1, request.interval_ms)
         else {
             continue;
         };
@@ -711,9 +699,8 @@ pub fn compute_point_in_time(
         if let Some(corr) = correlation(&asset_returns, &peer_returns) {
             correlations.push(corr);
         }
-        let peer_return = (peer_window.last().unwrap().close
-            / peer_window.first().unwrap().close)
-            .ln();
+        let peer_return =
+            (peer_window.last().unwrap().close / peer_window.first().unwrap().close).ln();
         valid_peers += 1;
         if peer_return > 0.0 {
             positive_peers += 1;
@@ -774,7 +761,10 @@ pub fn compute_point_in_time(
         if trend_probabilities.is_none() {
             missing.push("trend_regime_probabilities".into());
         }
-        format!("critical feature warm-up or interval gap: {}", missing.join(", "))
+        format!(
+            "critical feature warm-up or interval gap: {}",
+            missing.join(", ")
+        )
     });
 
     Ok(TechnicalFeatureSnapshot {
@@ -933,6 +923,9 @@ mod tests {
         req.now_ms = origin + 2 * I;
         let snapshot = compute_point_in_time(&req).unwrap();
         assert_eq!(snapshot.quality_status, "NO_PREDICTION");
-        assert_eq!(snapshot.quality_reason.as_deref(), Some("latest eligible candle is stale"));
+        assert_eq!(
+            snapshot.quality_reason.as_deref(),
+            Some("latest eligible candle is stale")
+        );
     }
 }
