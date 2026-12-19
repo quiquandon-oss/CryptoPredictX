@@ -920,6 +920,26 @@ mod tests {
     }
 
     #[test]
+    fn sealed_hash_survives_exact_f64_json_round_trip() {
+        #[derive(Serialize, Deserialize)]
+        struct FloatProbe {
+            brier: f64,
+        }
+
+        let original = FloatProbe {
+            brier: 0.0006000000000000007,
+        };
+        let bytes = serde_json::to_vec(&original).unwrap();
+        let parsed: FloatProbe = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            original.brier.to_bits(),
+            parsed.brier.to_bits(),
+            "JSON parsing must preserve the exact f64 value used by the sealed hash"
+        );
+        assert_eq!(hash_record(&original).unwrap(), hash_record(&parsed).unwrap());
+    }
+
+    #[test]
     fn forecast_record_is_stable_and_sealed() {
         let r = forecast();
         r.validate().unwrap();
