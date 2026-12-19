@@ -198,6 +198,7 @@ pub struct ForecastRecordV1 {
     pub created_at_ms: EpochMs,
     pub model: String,
     pub model_version: String,
+    pub supersedes_record_id: Option<String>,
     pub feature_set_version: String,
     pub protocol: String,
     pub input_snapshot_ref: String,
@@ -224,6 +225,7 @@ impl ForecastRecordV1 {
             self.origin_ms,
             &self.model,
             &self.model_version,
+            &self.supersedes_record_id,
             &self.feature_set_version,
             &self.protocol,
             &self.input_snapshot_sha256,
@@ -297,6 +299,9 @@ impl ForecastRecordV1 {
             || self.band <= 0.0
         {
             return Err("forecast uncertainty values must be finite and positive".into());
+        }
+        if self.supersedes_record_id.as_deref() == Some("") {
+            return Err("forecast supersedes_record_id cannot be empty".into());
         }
         if !is_sha256(&self.input_snapshot_sha256) {
             return Err("input_snapshot_sha256 must be 64 hexadecimal characters".into());
@@ -554,6 +559,7 @@ mod tests {
             created_at_ms,
             model: "B0-always-neutral".into(),
             model_version: "baseline-v1".into(),
+            supersedes_record_id: None,
             feature_set_version: "none".into(),
             protocol: "c4-slice-a-1".into(),
             input_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#close<=origin".into(),
