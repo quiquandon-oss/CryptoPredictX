@@ -189,11 +189,15 @@ def resolved_training_samples(
         sigma = _number(row, "sigma")
         bars = row.get("n_bars", HORIZON_BARS[horizon])
         resolved_at = row.get("resolved_at_ms")
+        created_at = row.get("created_at_ms")
         if origin is None or target is None or realized is None or sigma is None:
             continue
         if not isinstance(bars, int) or bars <= 0 or sigma <= 0:
             continue
-        if not isinstance(resolved_at, int) or resolved_at < target or resolved_at > cutoff:
+        # resolved_at_ms is the target-close event time; created_at_ms is
+        # when the outcome record became available to the evaluator.
+        if (not isinstance(resolved_at, int) or resolved_at < target
+                or not isinstance(created_at, int) or created_at > cutoff):
             continue
         if origin < start or origin >= cutoff or target > cutoff:
             continue
@@ -389,7 +393,9 @@ def fold_test_rows(
             continue
         target = _target(row, horizon)
         resolved_at = row.get("resolved_at_ms")
-        if target is None or not isinstance(resolved_at, int) or resolved_at < target:
+        created_at = row.get("created_at_ms")
+        if (target is None or not isinstance(resolved_at, int) or resolved_at < target
+                or not isinstance(created_at, int) or created_at < resolved_at):
             continue
         copy = dict(row)
         copy["label"] = label_return(realized, sigma, k, HORIZON_BARS[horizon])
