@@ -1,7 +1,7 @@
 name: collect
 
-# Hourly: fetch closed BTC 15-minute bars and append them to the `ledger`
-# branch. Scheduled runs only start once this file is on `main`.
+# Hourly: fetch closed BTC 15-minute bars, resolve due forecasts and issue
+# the baseline forecasts, all appended to the `ledger` branch. Scheduled runs only start once this file is on `main`.
 on:
   schedule:
     - cron: "7 * * * *"
@@ -46,6 +46,7 @@ jobs:
           fi
 
       - run: ./target/release/cpx-collect ledger BTC
+      - run: ./target/release/cpx-forecast ledger BTC
 
       - name: Commit and push new data
         run: |
@@ -55,5 +56,5 @@ jobs:
             echo "Nothing new."
             exit 0
           fi
-          git commit -q -m "collect: BTC 15m bars $(date -u +%Y-%m-%dT%H:%MZ)"
+          git commit -q -m "collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
           git push origin ledger

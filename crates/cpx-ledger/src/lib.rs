@@ -8,6 +8,8 @@
 //!   event and the stored row stays as it was.
 //! - Gaps are recorded as events. They are never filled.
 
+pub mod baseline;
+
 use cpx_core::EpochMs;
 use cpx_ingest::SourceCandle;
 use std::collections::BTreeMap;
@@ -202,6 +204,49 @@ pub fn log_event(root: &Path, now: EpochMs, event: serde_json::Value) -> Result<
         .open(&p)
         .map_err(|e| format!("{}: {e}", p.display()))?;
     writeln!(f, "{event}").map_err(|e| e.to_string())
+}
+
+/// Read every JSON line of every `*.jsonl` file in `dir` (sorted). Missing dir: empty.
+pub fn read_jsonl(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(out);
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect();
+    files.sort();
+    for p in files {
+        let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        for l in text.lines().filter(|l| !l.is_empty()) {
+            out.push(serde_json::from_str(l).map_err(|e| format!("{}: {e}", p.display()))?);
+        }
+    }
+    Ok(out)
+}
+
+/// Append JSON lines to `<dir>/<YYYY-MM of month_of>.jsonl`.
+pub fn append_jsonl(
+    dir: &Path,
+    month_of: EpochMs,
+    lines: &[serde_json::Value],
+) -> Result<(), String> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let (y, mo, _) = civil(month_of);
+    let p = dir.join(format!("{y:04}-{mo:02}.jsonl"));
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+        .map_err(|e| format!("{}: {e}", p.display()))?;
+    for l in lines {
+        writeln!(f, "{l}").map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// UTC calendar date (year, month, day) for epoch milliseconds.
