@@ -232,11 +232,7 @@ fn eligible_bars(
     Ok((eligible, unfinished, late))
 }
 
-fn contiguous_tail(
-    bars: &[MarketBar],
-    count: usize,
-    interval_ms: EpochMs,
-) -> Option<&[MarketBar]> {
+fn contiguous_tail(bars: &[MarketBar], count: usize, interval_ms: EpochMs) -> Option<&[MarketBar]> {
     if count == 0 || bars.len() < count {
         return None;
     }
@@ -396,7 +392,9 @@ fn empty_snapshot(
         origin_ms: request.origin_ms,
         information_cutoff_ms: request.information_cutoff_ms,
         last_bar_open_time_ms: stats.last_bar.map(|bar| bar.open_time_ms),
-        last_bar_close_time_ms: stats.last_bar.map(|bar| bar.close_time_ms(request.interval_ms)),
+        last_bar_close_time_ms: stats
+            .last_bar
+            .map(|bar| bar.close_time_ms(request.interval_ms)),
         input_first_open_time_ms: stats.first_bar.map(|bar| bar.open_time_ms),
         max_first_seen_ms: stats.max_first_seen_ms,
         input_bar_count: stats.input_bar_count,
@@ -633,11 +631,10 @@ pub fn compute_point_in_time(
             ("relative_strength_btc_4h", 16),
             ("relative_strength_btc_24h", 96),
         ] {
-            let asset_return =
-                contiguous_tail(&bars, periods + 1, request.interval_ms).map(|w| {
-                    let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
-                    (closes[periods] / closes[0]).ln()
-                });
+            let asset_return = contiguous_tail(&bars, periods + 1, request.interval_ms).map(|w| {
+                let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
+                (closes[periods] / closes[0]).ln()
+            });
             let benchmark_window = contiguous_tail(&benchmark, periods + 1, request.interval_ms);
             let aligned = contiguous_tail(&bars, periods + 1, request.interval_ms)
                 .zip(benchmark_window)
@@ -770,7 +767,9 @@ pub fn compute_point_in_time(
         origin_ms: request.origin_ms,
         information_cutoff_ms: request.information_cutoff_ms,
         last_bar_open_time_ms: stats.last_bar.map(|bar| bar.open_time_ms),
-        last_bar_close_time_ms: stats.last_bar.map(|bar| bar.close_time_ms(request.interval_ms)),
+        last_bar_close_time_ms: stats
+            .last_bar
+            .map(|bar| bar.close_time_ms(request.interval_ms)),
         input_first_open_time_ms: stats.first_bar.map(|bar| bar.open_time_ms),
         max_first_seen_ms: stats.max_first_seen_ms,
         input_bar_count: stats.input_bar_count,
