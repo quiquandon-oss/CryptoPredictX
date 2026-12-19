@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(back.len(), 2);
         assert_eq!(back[&T0], rows[0]);
         // A second append keeps one header per file.
-        l.append(&[Row::from_candle(&sc(T0 + 2 * I, "1"), T0 + 4 * I)])
+        l.append(&[Row::from_candle(&sc(T0 + 2 * I, "101"), T0 + 4 * I)])
             .unwrap();
         let text = fs::read_to_string(l.dir.join("2027-01.csv")).unwrap();
         assert_eq!(text.matches(HEADER).count(), 1);
