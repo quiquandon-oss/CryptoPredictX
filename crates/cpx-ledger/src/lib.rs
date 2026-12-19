@@ -530,7 +530,10 @@ mod tests {
         assert_eq!(iso_utc(T0 + I), "2027-01-01T00:00:00Z");
         assert_eq!(civil(951_782_400_000), (2000, 2, 29));
         assert_eq!(parse_iso_utc("2026-12-31T23:45:00Z").unwrap(), T0);
-        assert_eq!(parse_iso_utc("2000-02-29T00:00:00Z").unwrap(), 951_782_400_000);
+        assert_eq!(
+            parse_iso_utc("2000-02-29T00:00:00Z").unwrap(),
+            951_782_400_000
+        );
         assert!(parse_iso_utc("2026-02-30T12:00:00Z").is_err());
     }
 
