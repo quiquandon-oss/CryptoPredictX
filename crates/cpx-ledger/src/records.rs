@@ -854,7 +854,7 @@ mod tests {
             instrument_id: "BTC".into(),
             interval_ms: 900_000,
             origin_ms,
-            information_cutoff_ms: origin_ms,
+            information_cutoff_ms: origin_ms + 60_000,
             created_at: crate::iso_utc(created_at_ms),
             created_at_ms,
             feature_set_version: cpx_core::technical_features::TECHNICAL_FEATURE_SET_VERSION.into(),
