@@ -163,6 +163,7 @@ fn run() -> Result<(), String> {
             }
             _ if now > target + UNRESOLVED_AFTER => OutcomeRecordV1 {
                 schema_version: 0,
+                record_type: String::new(),
                 record_id: String::new(),
                 record_hash: String::new(),
                 forecast_record_id: forecast_id,
