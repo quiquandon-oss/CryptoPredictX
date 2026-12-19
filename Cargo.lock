@@ -90,6 +90,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpx-ledger"
+version = "0.1.0"
+dependencies = [
+ "cpx-core",
+ "cpx-ingest",
+ "serde_json",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

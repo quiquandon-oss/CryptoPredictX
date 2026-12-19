@@ -1,0 +1,17 @@
+[package]
+name = "cpx-ledger"
+description = "Append-only candle ledger in git: collect closed 15-minute bars into monthly CSV files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "cpx-collect"
+path = "src/main.rs"
+
+[dependencies]
+cpx-core = { path = "../cpx-core" }
+cpx-ingest = { path = "../cpx-ingest" }
+serde_json.workspace = true

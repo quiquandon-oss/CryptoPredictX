@@ -1,0 +1,59 @@
+name: collect
+
+# Hourly: fetch closed BTC 15-minute bars and append them to the `ledger`
+# branch. Scheduled runs only start once this file is on `main`.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: collect-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: cargo build --release --locked -p cpx-ledger
+
+      - name: Check out the ledger branch (create it on first run)
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin ledger >/dev/null; then
+            git fetch --depth 1 origin ledger
+            git worktree add ledger FETCH_HEAD
+            git -C ledger switch -c ledger
+          else
+            git worktree add --detach ledger
+            git -C ledger switch --orphan ledger
+            printf '# CryptoPredict X ledger\n\nAppend-only data written by the collect workflow. Do not edit by hand.\n' > ledger/README.md
+          fi
+
+      - run: ./target/release/cpx-collect ledger BTC
+
+      - name: Commit and push new data
+        run: |
+          cd ledger
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing new."
+            exit 0
+          fi
+          git commit -q -m "collect: BTC 15m bars $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin ledger
