@@ -379,6 +379,13 @@ impl OutcomeRecordV1 {
                 if self.log_return.is_none() || self.label.is_none() || self.log_loss.is_none() || self.brier.is_none() {
                     return Err("resolved outcome requires return, label, log_loss and brier".into());
                 }
+                if !matches!(self.label.as_deref(), Some("UP" | "DOWN" | "NEUTRAL"))
+                    || self.log_return.is_some_and(|v| !v.is_finite())
+                    || self.log_loss.is_some_and(|v| !v.is_finite() || v < 0.0)
+                    || self.brier.is_some_and(|v| !v.is_finite() || v < 0.0)
+                {
+                    return Err("resolved outcome metrics or label are invalid".into());
+                }
                 if self.reason.is_some() {
                     return Err("resolved outcome must not have a reason".into());
                 }
