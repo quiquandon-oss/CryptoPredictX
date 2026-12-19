@@ -536,10 +536,12 @@ fn run() -> Result<(), String> {
                             ),
                             feature_quality_status: Some(feature_snapshot.quality_status.clone()),
                             feature_quality_reason: feature_snapshot.quality_reason.clone(),
-                            trend_regime_probabilities: (feature_snapshot.quality_status == "ACCEPTED")
+                            trend_regime_probabilities: (feature_snapshot.quality_status
+                                == "ACCEPTED")
                                 .then_some(feature_snapshot.trend_probabilities)
                                 .flatten(),
-                            volatility_regime_probabilities: (feature_snapshot.quality_status == "ACCEPTED")
+                            volatility_regime_probabilities: (feature_snapshot.quality_status
+                                == "ACCEPTED")
                                 .then_some(feature_snapshot.volatility_probabilities)
                                 .flatten(),
                             transition_score: (feature_snapshot.quality_status == "ACCEPTED")
