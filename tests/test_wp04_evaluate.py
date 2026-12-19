@@ -1,10 +1,13 @@
+import csv
 import hashlib
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
 
 from models.wp04_evaluate import (
+    evaluate_ledger,
     _quantile_probabilities,
     _tilt_e1,
     feature_values,
@@ -13,7 +16,7 @@ from models.wp04_evaluate import (
     _hash_files,
     regime_labels,
 )
-from models.walk_forward import CLASSES
+from models.walk_forward import CLASSES, DAY_MS, HORIZON_BARS
 
 
 class Wp04EvaluationTests(unittest.TestCase):
@@ -100,6 +103,109 @@ class Wp04EvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(sum(probs), 1.0)
         self.assertTrue(all(0 <= value <= 1 for value in probs))
         self.assertGreater(probs[0], probs[1])
+
+
+    def test_end_to_end_fold_evaluates_baselines_challengers_and_etf_model_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            forecast_dir = root / "forecasts" / "BTC"
+            outcome_dir = root / "outcomes" / "BTC"
+            etf_dir = root / "features" / "etf" / "BTC"
+            candle_dir = root / "candles" / "hyperliquid-perp" / "BTC" / "15m"
+            for path in (forecast_dir, outcome_dir, etf_dir, candle_dir):
+                path.mkdir(parents=True, exist_ok=True)
+
+            origin0 = (1_700_000_000_000 // 900_000) * 900_000
+            hours = 38 * 24
+            forecast_rows = []
+            outcome_rows = []
+            etf_rows = []
+            models = ("B0-always-neutral", "B1-class-prior", "B2-persistence",
+                      "C1-chronos3-tiny", "C2-timesfm2.5")
+            quantiles = [-0.02, -0.01, -0.005, -0.001, 0.0, 0.001, 0.005, 0.01, 0.02]
+
+            for index in range(hours):
+                origin = origin0 + index * 3_600_000
+                for horizon, bars in HORIZON_BARS.items():
+                    target = origin + bars * 15 * 60_000
+                    realized = 0.001 * math.sin(index * 0.11 + bars * 0.01)
+                    for model in models:
+                        record_id = f"f-{index}-{horizon}-{model}"
+                        forecast = {
+                            "record_id": record_id, "origin_ms": origin, "horizon": horizon,
+                            "model": model, "n_bars": bars, "sigma": 0.001,
+                            "created_at_ms": origin + 100, "information_cutoff_ms": origin + 100,
+                            "probs": [0.01, 0.01, 0.98],
+                        }
+                        if model.startswith("C1") or model.startswith("C2"):
+                            forecast["quantiles"] = quantiles
+                        forecast_rows.append(forecast)
+                        outcome_rows.append({
+                            "record_id": f"o-{record_id}", "forecast_record_id": record_id,
+                            "origin_ms": origin, "horizon": horizon, "model": model,
+                            "status": "RESOLVED", "log_return": realized,
+                            "resolved_at_ms": target, "created_at_ms": target,
+                        })
+
+                    if horizon == "24h" and origin >= origin0 + 31 * DAY_MS:
+                        record_id = f"f-{index}-{horizon}-E1-etf-flow"
+                        forecast_rows.append({
+                            "record_id": record_id, "origin_ms": origin, "horizon": horizon,
+                            "model": "E1-etf-flow", "n_bars": bars, "sigma": 0.001,
+                            "created_at": "2026-01-01T00:00:02Z",
+                            "model_params": {"tilt_max": 0.10, "flow_scale_usd_m": 1000.0},
+                        })
+                        outcome_rows.append({
+                            "record_id": f"o-{record_id}", "forecast_record_id": record_id,
+                            "origin_ms": origin, "horizon": horizon, "model": "E1-etf-flow",
+                            "status": "RESOLVED", "log_return": realized,
+                            "resolved_at_ms": target, "created_at_ms": target,
+                        })
+                        etf_rows.append({
+                            "origin_ms": origin, "status": "OK",
+                            "snapshot_first_seen_utc": "2025-12-01T00:00:00Z",
+                            "created_at": "2026-01-01T00:00:01Z",
+                            "flow_3d_usd_m": 1000.0, "last_flow_age_days": 1,
+                        })
+
+            with (forecast_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
+                for row in forecast_rows:
+                    handle.write(json.dumps(row) + "\\n")
+            with (outcome_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
+                for row in outcome_rows:
+                    handle.write(json.dumps(row) + "\\n")
+            with (etf_dir / "2026-01.jsonl").open("w", encoding="utf-8") as handle:
+                for row in etf_rows:
+                    handle.write(json.dumps(row) + "\\n")
+
+            first_open = origin0 - 96 * 900_000
+            candle_path = candle_dir / "2026-01.csv"
+            with candle_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["open_time_ms", "close"])
+                count = hours * 4 + 96
+                for index in range(count):
+                    open_time = first_open + index * 900_000
+                    close = 100.0 * math.exp(0.00001 * index)
+                    writer.writerow([open_time, close])
+
+            before = {str(path.relative_to(root)): path.read_bytes()
+                      for path in root.rglob("*") if path.is_file()}
+            report = evaluate_ledger(root, "BTC")
+            after = {str(path.relative_to(root)): path.read_bytes()
+                     for path in root.rglob("*") if path.is_file()}
+
+            self.assertEqual(report["status"], "SCORED")
+            self.assertEqual(report["fold_count"], 1)
+            self.assertEqual(before, after)
+            scored = {(row["horizon"], row["model"]) for row in report["models"]}
+            for horizon in HORIZON_BARS:
+                for model in models:
+                    self.assertIn((horizon, model), scored)
+            self.assertIn(("24h", "E1-etf-flow"), scored)
+            self.assertNotIn(("1h", "E1-etf-flow"), scored)
+            self.assertTrue(report["config_sha256"])
+            self.assertTrue(report["source_sha256"])
 
 
 if __name__ == "__main__":
