@@ -11,13 +11,15 @@ are already applied), this script:
 2. runs both models once (`models.worker.ModelRuntime`);
 3. turns each model's decile forecast of the log return into UP / DOWN /
    NEUTRAL probabilities with the SAME band as the baselines;
-4. appends three challenger forecasts per horizon to
-   `forecasts/<asset>/<YYYY-MM>.jsonl`: Chronos alone, TimesFM alone and
-   the equal-weight combination. No model is promoted.
+4. appends challenger forecasts per horizon to
+   `forecasts/<asset>/<YYYY-MM>.jsonl`: C1 Chronos and C2 TimesFM, each
+   independently, and C3 (EXPERIMENTAL equal-weight mix) only when both
+   succeeded. No model is promoted or selected.
 
 Outcomes are resolved by `cpx-forecast` like any other forecast.
-A model failure writes a `no_prediction` event and no forecast: one model is
-never replaced by the other.
+A component failure writes a `no_prediction` event for that component (and
+for C3) and no forecast for it; the other component is still written and is
+never used in its place.
 """
 from __future__ import annotations
 
@@ -143,14 +145,16 @@ def records(origin: int, base: dict[str, dict[str, Any]], result: dict[str, Any]
         b = base.get(o["horizon"])
         if b is None:
             continue
-        pc = class_probs(o["chronos_log_return_quantiles"], b["band"])
-        pt = class_probs(o["timesfm_log_return_quantiles"], b["band"])
-        combined = [(x + y) / 2 for x, y in zip(pc, pt)]
-        for key, probs, extra in (
-            ("chronos", pc, {"quantiles": o["chronos_log_return_quantiles"]}),
-            ("timesfm", pt, {"quantiles": o["timesfm_log_return_quantiles"]}),
-            ("combined", combined, {}),
-        ):
+        qc, qt = o.get("chronos_log_return_quantiles"), o.get("timesfm_log_return_quantiles")
+        made = []
+        if qc is not None:
+            made.append(("chronos", class_probs(qc, b["band"]), {"quantiles": qc}))
+        if qt is not None:
+            made.append(("timesfm", class_probs(qt, b["band"]), {"quantiles": qt}))
+        if qc is not None and qt is not None:
+            combined = [(x + y) / 2 for x, y in zip(made[0][1], made[1][1])]
+            made.append(("combined", combined, {"experimental": True}))
+        for key, probs, extra in made:
             rows.append({
                 "origin_ms": origin, "origin_utc": iso(origin), "data_cutoff_utc": iso(origin),
                 "created_at": now_iso, "asset": asset, "source": SOURCE,
@@ -177,28 +181,41 @@ def main(argv: list[str]) -> int:
         print(f"{asset}: origin {iso(origin)} is older than 45 min; skipped")
         return 0
     ctx = context(read_bars(root, asset), origin)
-    event = {"at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
-             "models": list(MODELS.values())}
+    events_path = root / "events" / f"{month}.jsonl"
+
+    def no_prediction(models: list[str], reason: str) -> dict[str, Any]:
+        return {"at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
+                "models": models, "reason": reason}
+
     try:
         from models.worker.worker import ModelRuntime
-        started = time.perf_counter()
         runtime = ModelRuntime()
-        load_s = time.perf_counter() - started
         result = runtime.forecast({
             "schema_version": 1, "request_id": f"{asset}-{origin}",
             "forecast_origin_ms": origin, "information_cutoff_ms": origin,
             "horizons": ["1h", "4h", "24h"],
             "assets": [{"symbol": asset, "candles": ctx}],
         })
-    except Exception as exc:  # both models are required; no fallback
-        append(root / "events" / f"{month}.jsonl", [{**event, "reason": f"{type(exc).__name__}: {exc}"}])
+    except Exception as exc:  # runtime or input failure: nothing to write
+        append(events_path, [no_prediction(list(MODELS.values()), f"{type(exc).__name__}: {exc}")])
         print(f"{asset}: NO_PREDICTION {type(exc).__name__}: {exc}")
         return 0
+    append(events_path, failure_events(result, no_prediction))
     rows = records(origin, base, result, asset, iso(now))
     append(root / "forecasts" / asset / f"{iso(origin)[:7]}.jsonl", rows)
-    print(f"{asset}: origin={iso(origin)} challenger_forecasts={len(rows)} context_bars={len(ctx)} "
-          f"load_s={load_s:.1f} inference_ms={result['diagnostics']['inference_ms']}")
+    d = result["diagnostics"]
+    print(f"{asset}: origin={iso(origin)} status={result['status']} challenger_forecasts={len(rows)} "
+          f"context_bars={len(ctx)} load_s={d.get('load_s')} inference_ms={d.get('component_inference_ms')} "
+          f"errors={result.get('component_errors') or {}}")
     return 0
+
+
+def failure_events(result: dict[str, Any], make) -> list[dict[str, Any]]:
+    """One no_prediction event per failed component; C3 is named with it."""
+    out = []
+    for component, reason in sorted((result.get("component_errors") or {}).items()):
+        out.append(make([MODELS[component], MODELS["combined"]], reason))
+    return out
 
 
 if __name__ == "__main__":

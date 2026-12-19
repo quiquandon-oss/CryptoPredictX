@@ -2,14 +2,16 @@
 
 ## Purpose
 
-This is a persistent local JSON-lines sidecar for model inference. Rust remains the scheduler, data-access and ledger owner. The worker loads both required models once, receives only closed candle series, and returns component quantiles. It does not write to PostgreSQL and does not call ChatGPT, Claude, Gemini, Bedrock or another hosted AI API.
+Python model worker for the Slice B challengers. It is called once per hourly origin by `models/challengers.py` inside the `collect` GitHub Actions job (it can also run as a JSON-lines sidecar via `python -m models.worker.worker`). It receives only closed candle series ending at the information cutoff and returns per-component decile forecasts of the log return. It does not write to any database and does not call any hosted AI API.
 
 ## Initial model candidates
 
-| Component | Checkpoint | Package | Weight licence | Publicly stated size |
-|---|---|---|---|---|
-| Chronos | `amazon/chronos-3-tiny` | `chronos-forecasting==3.0.0` | Apache-2.0 | 25M parameters; 49.5 MB |
-| TimesFM | `google/timesfm-2.5-200m-pytorch` | `timesfm[torch]==2.0.2` | Apache-2.0 | 200M parameters |
+| Component | Checkpoint | Pinned HF revision | Package | Weight licence | Size |
+|---|---|---|---|---|---|
+| Chronos (C1) | `amazon/chronos-3-tiny` | `54f1ce6f9b179e4d276c025ba91ccb17c93df235` | `chronos-forecasting==3.0.0` | Apache-2.0 | 25M parameters; 49.5 MB |
+| TimesFM (C2) | `google/timesfm-2.5-200m-pytorch` | `1d952420fba87f3c6dee4f240de0f1a0fbc790e3` | `timesfm[torch]==2.0.2` | Apache-2.0 | 200M parameters |
+
+Revisions are passed to `from_pretrained(revision=...)` and recorded in every forecast's `model_versions`. Changing a revision is a model change and needs its own PR.
 
 Chronos-3 Tiny is the first Chronos candidate because its publisher describes it as the fastest CPU option and an edge-device model. It is a provisional resource candidate, not a final production pin until target-architecture measurements pass. TimesFM 2.5 remains mandatory; TimesFM 3.0 weights are excluded by the owner decision and their separate non-commercial/non-production licence.
 
@@ -33,21 +35,24 @@ Both components forecast 96 future 15-minute log-close steps. The worker reads s
 
 ## Output and governance
 
-The worker returns component quantiles at 0.1, 0.5 and 0.9 for each asset/horizon. It does **not** create UP/DOWN/NEUTRAL probabilities. Those require leakage-safe calibration and the governed neutral-band labels in QUI-37. The unified Rust ensemble must retain both component outputs, add approved features/regime context, and produce one calibrated forecast.
+For each asset and horizon the worker returns `chronos_log_return_quantiles` and `timesfm_log_return_quantiles` at the nine deciles 0.1 … 0.9 (relative to the last observed log close). `models/challengers.py` turns each into UP / DOWN / NEUTRAL probabilities with the same training-only neutral band as the baselines B0–B2 (protocol `c4-slice-a-1`) and writes:
 
-If either model fails to load or infer, the worker returns NOT_READY or NO_PREDICTION. It never silently substitutes one model for the other.
+- **C1** `C1-chronos3-tiny` — Chronos alone;
+- **C2** `C2-timesfm2.5` — TimesFM alone;
+- **C3** `C3-chronos+timesfm-equal` — **experimental** equal-weight average of C1 and C2, written only when both succeeded and flagged `"experimental": true`.
+
+C1 and C2 are evaluated independently against B0–B2 on resolved outcomes. No model, C3 included, is promoted, selected or shown as a default forecast without independent evaluation and an explicit owner decision.
+
+**Failure isolation.** Each component is loaded and run independently. If one fails (load or inference), the worker returns status `PARTIAL` with `component_errors` naming it; the other component's forecast is still written, and a `no_prediction` event is logged for the failed component and for C3. One model never replaces the other. If both fail, status is `NO_PREDICTION` and nothing is written.
 
 ## CPU smoke validation
 
-`requirements.in` pins direct dependencies. The resolved Linux/amd64 CPU environment is recorded in `requirements.lock.linux-amd64`, including PyTorch 2.7.1+cpu from the official CPU wheel index; do not install CUDA wheels for this CPU runtime. This lock is not ARM64 evidence; resolve a separate ARM64 lock after target-platform testing. The MR exposes an opt-in manual GitLab CI job, `model_inference_smoke`, which downloads both real checkpoints, runs five synthetic 15-minute series through all three horizons, and records load time, inference time, package versions and peak RSS. It runs only when manually started from the MR pipeline. This is amd64 CPU validation, not an ARM64 or production capacity test.
+`requirements.in` pins direct dependencies; `requirements.lock.linux-amd64` is the resolved Linux/amd64 CPU environment (PyTorch 2.7.1+cpu from the official CPU index). The real-checkpoint smoke test (`python -m models.worker.smoke_test`: five synthetic series, three horizons, nine deciles, pinned revisions) runs as the manual `model-smoke` job of the `ci` workflow (Actions → ci → Run workflow).
 
-## Dependency and deployment gates
+Measured on GitHub's ubuntu-latest amd64 runner (19 Dec 2026, live BTC, 1,024 bars): both models load in about 11 s; inference about 0.4–0.6 s per hourly origin.
 
-- `requirements.in` pins the model package versions. A platform-specific, fully resolved lock file is still required before deployment.
-- The worker has not been run with downloaded model weights in this CI environment.
-- PyTorch/Torch CPU availability and model inference on Linux ARM64 are **UNVERIFIED**.
-- Combined resident memory, cold/warm latency, throughput for five assets x three horizons, and the 15-minute/hourly workload are **UNMEASURED**.
-- No runtime host or €0 production capacity is selected.
-- No production service, cloud resource, model fine-tune or external API is authorised by this change.
+## Open gates
 
-Contract tests use only the Python standard library and run in the existing validation job.
+- Lock file has no `--hash` pins yet.
+- ARM64 and memory/throughput for five assets are unmeasured.
+- No production host, model promotion or external API is authorised by this worker.
