@@ -317,9 +317,10 @@ impl FeatureRecordV1 {
         if self.quality_status == "ACCEPTED" {
             if self.quality_reason.is_some()
                 || self.last_bar_close_time_ms != Some(self.origin_ms)
+                || self.last_bar_open_time_ms != self.origin_ms.checked_sub(self.interval_ms)
                 || self
                     .max_first_seen_ms
-                    .is_none_or(|t| t > self.information_cutoff_ms)
+                    .is_none_or(|t| t < self.origin_ms || t > self.information_cutoff_ms)
                 || self.trend_probabilities.is_none()
                 || cpx_core::technical_features::CORE_FEATURES
                     .iter()
@@ -1037,6 +1038,14 @@ mod tests {
         let mut bad = record.clone();
         bad.features.insert("ret_1h".into(), Some(f64::NAN));
         assert!(bad.validate().is_err());
+
+        let mut first_seen_before_close = record.clone();
+        first_seen_before_close.max_first_seen_ms = Some(record.origin_ms - 1);
+        assert!(first_seen_before_close.seal().is_err());
+
+        let mut misaligned_last_bar = record.clone();
+        misaligned_last_bar.last_bar_open_time_ms = Some(record.origin_ms - record.interval_ms - 1);
+        assert!(misaligned_last_bar.seal().is_err());
     }
 
     #[test]
