@@ -518,6 +518,56 @@ impl ForecastRecordV1 {
         if !is_sha256(&self.input_snapshot_sha256) {
             return Err("input_snapshot_sha256 must be 64 hexadecimal characters".into());
         }
+        let feature_refs = [
+            self.feature_snapshot_ref.is_some(),
+            self.feature_snapshot_record_id.is_some(),
+            self.feature_snapshot_sha256.is_some(),
+        ];
+        if feature_refs.iter().any(|present| *present) && !feature_refs.iter().all(|present| *present) {
+            return Err("feature snapshot reference, record ID and hash must be supplied together".into());
+        }
+        if feature_refs.iter().all(|present| *present)
+            && (self.regime_version.is_none() || self.regime_calibration_status.is_none())
+        {
+            return Err("feature-linked forecasts require regime version and calibration status".into());
+        }
+        if feature_refs.iter().all(|present| !*present)
+            && (self.regime_version.is_some()
+                || self.regime_calibration_status.is_some()
+                || self.trend_regime_probabilities.is_some()
+                || self.volatility_regime_probabilities.is_some()
+                || self.transition_score.is_some())
+        {
+            return Err("regime metadata requires a feature snapshot reference".into());
+        }
+        if self.feature_snapshot_ref.as_deref() == Some("")
+            || self.regime_version.as_deref() == Some("")
+            || self.regime_calibration_status.as_deref() == Some("")
+        {
+            return Err("forecast feature/regime provenance cannot be empty".into());
+        }
+        if self.feature_snapshot_record_id.as_deref().is_some_and(|v| !is_sha256(v))
+            || self.feature_snapshot_sha256.as_deref().is_some_and(|v| !is_sha256(v))
+        {
+            return Err("feature snapshot record ID and hash must be SHA-256 values".into());
+        }
+        if let Some(probabilities) = self.trend_regime_probabilities {
+            if probabilities.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+                || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
+            {
+                return Err("invalid forecast trend regime probabilities".into());
+            }
+        }
+        if let Some(probabilities) = self.volatility_regime_probabilities {
+            if probabilities.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+                || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
+            {
+                return Err("invalid forecast volatility regime probabilities".into());
+            }
+        }
+        if self.transition_score.is_some_and(|p| !p.is_finite() || !(0.0..=1.0).contains(&p)) {
+            return Err("forecast transition_score must be between zero and one".into());
+        }
         if self.record_id != self.expected_record_id()? {
             return Err("forecast record_id does not match its identity fields".into());
         }
