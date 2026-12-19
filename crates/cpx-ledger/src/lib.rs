@@ -9,11 +9,12 @@
 //! - Gaps are recorded as events. They are never filled.
 
 pub mod baseline;
+pub mod records;
 pub mod report;
 
 use cpx_core::EpochMs;
 use cpx_ingest::SourceCandle;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -88,7 +89,7 @@ impl Row {
                 "open_time_utc does not match open_time_ms: {line:?}"
             ));
         }
-        Ok(Self {
+        let row = Self {
             open_time,
             open: f[2].into(),
             high: f[3].into(),
@@ -97,7 +98,61 @@ impl Row {
             volume: f[6].into(),
             trades: f[7].into(),
             first_seen_utc: f[8].into(),
-        })
+        };
+        row.validate()?;
+        Ok(row)
+    }
+
+    /// Validate stored decimal text, OHLCV range and ingestion timestamp.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.open_time < 0 {
+            return Err("negative candle open_time".into());
+        }
+        let trades = if self.trades.is_empty() {
+            None
+        } else {
+            let value = self
+                .trades
+                .parse::<i64>()
+                .map_err(|_| "invalid trade count")?;
+            if value < 0 {
+                return Err("negative trade count".into());
+            }
+            Some(value)
+        };
+        let candle = SourceCandle::new(
+            self.open_time,
+            &self.open,
+            &self.high,
+            &self.low,
+            &self.close,
+            &self.volume,
+            trades,
+        )
+        .map_err(|e| e.to_string())?;
+        if let Some(issue) =
+            cpx_core::candle::check(&candle.candle, cpx_core::INTERVAL_15M_MS, i64::MAX)
+        {
+            return Err(format!("invalid stored candle: {issue:?}"));
+        }
+        let t = self.first_seen_utc.as_bytes();
+        let valid_timestamp = t.len() == 20
+            && t[0..4].iter().all(u8::is_ascii_digit)
+            && t[4] == b'-'
+            && t[5..7].iter().all(u8::is_ascii_digit)
+            && t[7] == b'-'
+            && t[8..10].iter().all(u8::is_ascii_digit)
+            && t[10] == b'T'
+            && t[11..13].iter().all(u8::is_ascii_digit)
+            && t[13] == b':'
+            && t[14..16].iter().all(u8::is_ascii_digit)
+            && t[16] == b':'
+            && t[17..19].iter().all(u8::is_ascii_digit)
+            && t[19] == b'Z';
+        if !valid_timestamp {
+            return Err("first_seen_utc must be YYYY-MM-DDTHH:MM:SSZ".into());
+        }
+        Ok(())
     }
 }
 
@@ -146,11 +201,18 @@ impl Ledger {
     /// Read every stored row. Fails on a malformed file: never guess.
     pub fn load(&self) -> Result<BTreeMap<EpochMs, Row>, String> {
         let mut out = BTreeMap::new();
-        let Ok(entries) = fs::read_dir(&self.dir) else {
-            return Ok(out);
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(format!("{}: {e}", self.dir.display())),
         };
         let mut files: Vec<PathBuf> = entries
-            .filter_map(|e| e.ok().map(|e| e.path()))
+            .map(|e| {
+                e.map(|e| e.path())
+                    .map_err(|e| format!("{}: {e}", self.dir.display()))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
             .filter(|p| p.extension().is_some_and(|x| x == "csv"))
             .collect();
         files.sort();
@@ -173,61 +235,102 @@ impl Ledger {
         Ok(out)
     }
 
-    /// Append rows (ascending) to their month files. Creates files with a header.
+    /// Append rows idempotently. Existing rows are never overwritten; a
+    /// conflicting value must be recorded as a revision event instead.
     pub fn append(&self, rows: &[Row]) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        for r in rows {
-            let p = self.month_file(r.open_time);
-            let new_file = !p.exists();
-            let mut f = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&p)
-                .map_err(|e| format!("{}: {e}", p.display()))?;
-            if new_file {
-                writeln!(f, "{HEADER}").map_err(|e| e.to_string())?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let stored = self.load()?;
+        let mut candidates: BTreeMap<EpochMs, Row> = BTreeMap::new();
+        for row in rows {
+            row.validate()?;
+            if let Some(old) = stored.get(&row.open_time) {
+                if old.values() == row.values() {
+                    continue;
+                }
+                return Err(format!(
+                    "append conflict at {}: existing row is immutable; write a revision event",
+                    iso_utc(row.open_time)
+                ));
             }
-            writeln!(f, "{}", r.to_csv()).map_err(|e| e.to_string())?;
+            if let Some(old) = candidates.get(&row.open_time) {
+                if old.values() != row.values() {
+                    return Err(format!(
+                        "conflicting duplicate in append batch at {}",
+                        iso_utc(row.open_time)
+                    ));
+                }
+                continue;
+            }
+            candidates.insert(row.open_time, row.clone());
+        }
+
+        let mut by_month: BTreeMap<PathBuf, Vec<Row>> = BTreeMap::new();
+        for row in candidates.into_values() {
+            by_month
+                .entry(self.month_file(row.open_time))
+                .or_default()
+                .push(row);
+        }
+        for (path, month_rows) in by_month {
+            let mut addition = String::new();
+            if !path.exists() {
+                addition.push_str(HEADER);
+                addition.push('\n');
+            }
+            for row in month_rows {
+                addition.push_str(&row.to_csv());
+                addition.push('\n');
+            }
+            atomic_append_text(&path, addition.as_bytes())?;
         }
         Ok(())
     }
 }
 
-/// Append one JSON event line to `<root>/events/<YYYY-MM>.jsonl`.
+/// Append a sealed, idempotent JSON event line to the monthly event ledger.
 pub fn log_event(root: &Path, now: EpochMs, event: serde_json::Value) -> Result<(), String> {
     let dir = root.join("events");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let (y, mo, _) = civil(now);
-    let p = dir.join(format!("{y:04}-{mo:02}.jsonl"));
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&p)
-        .map_err(|e| format!("{}: {e}", p.display()))?;
-    writeln!(f, "{event}").map_err(|e| e.to_string())
+    let sealed = records::seal_event_value(event)?;
+    append_jsonl_idempotent(&dir, now, &[sealed])?;
+    Ok(())
 }
 
-/// Read every JSON line of every `*.jsonl` file in `dir` (sorted). Missing dir: empty.
+/// Read every JSON line of every `*.jsonl` file in `dir` (sorted).
+/// A missing directory is empty; permission and I/O errors fail closed.
+/// Sealed records are checked for content-hash tampering on every read.
 pub fn read_jsonl(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
     let mut out = Vec::new();
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Ok(out);
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
     };
     let mut files: Vec<PathBuf> = entries
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        .map(|e| {
+            e.map(|e| e.path())
+                .map_err(|e| format!("{}: {e}", dir.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
         .collect();
     files.sort();
     for p in files {
         let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         for l in text.lines().filter(|l| !l.is_empty()) {
-            out.push(serde_json::from_str(l).map_err(|e| format!("{}: {e}", p.display()))?);
+            let value: serde_json::Value =
+                serde_json::from_str(l).map_err(|e| format!("{}: {e}", p.display()))?;
+            records::validate_sealed_value(&value).map_err(|e| format!("{}: {e}", p.display()))?;
+            out.push(value);
         }
     }
     Ok(out)
 }
 
-/// Append JSON lines to `<dir>/<YYYY-MM of month_of>.jsonl`.
+/// Append JSON lines atomically to `<dir>/<YYYY-MM of month_of>.jsonl`.
+/// Use `append_jsonl_idempotent` for versioned records.
 pub fn append_jsonl(
     dir: &Path,
     month_of: EpochMs,
@@ -236,18 +339,105 @@ pub fn append_jsonl(
     if lines.is_empty() {
         return Ok(());
     }
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (y, mo, _) = civil(month_of);
     let p = dir.join(format!("{y:04}-{mo:02}.jsonl"));
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&p)
-        .map_err(|e| format!("{}: {e}", p.display()))?;
-    for l in lines {
-        writeln!(f, "{l}").map_err(|e| e.to_string())?;
+    let mut addition = String::new();
+    for line in lines {
+        addition.push_str(&serde_json::to_string(line).map_err(|e| e.to_string())?);
+        addition.push('\n');
     }
-    Ok(())
+    atomic_append_text(&p, addition.as_bytes())
+}
+
+/// Append sealed JSON records once. A duplicate record ID with the same hash
+/// is a no-op; a duplicate ID with different content is a hard conflict.
+pub fn append_jsonl_idempotent(
+    dir: &Path,
+    month_of: EpochMs,
+    lines: &[serde_json::Value],
+) -> Result<usize, String> {
+    if lines.is_empty() {
+        return Ok(0);
+    }
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for value in read_jsonl(dir)? {
+        if let Some((id, hash)) = records::validate_sealed_value(&value)? {
+            if let Some(previous) = seen.insert(id.clone(), hash.clone()) {
+                if previous != hash {
+                    return Err(format!("existing ledger record_id conflict: {id}"));
+                }
+            }
+        }
+    }
+
+    let mut pending = Vec::new();
+    for value in lines {
+        let (id, hash) = records::validate_sealed_value(value)?
+            .ok_or("idempotent append requires sealed records")?;
+        if let Some(previous) = seen.get(&id) {
+            if previous != &hash {
+                return Err(format!("ledger record_id conflict: {id}"));
+            }
+            continue;
+        }
+        seen.insert(id, hash);
+        pending.push(value);
+    }
+    if pending.is_empty() {
+        return Ok(0);
+    }
+    let (y, mo, _) = civil(month_of);
+    let p = dir.join(format!("{y:04}-{mo:02}.jsonl"));
+    let mut addition = String::new();
+    for value in &pending {
+        addition.push_str(&serde_json::to_string(value).map_err(|e| e.to_string())?);
+        addition.push('\n');
+    }
+    atomic_append_text(&p, addition.as_bytes())?;
+    Ok(pending.len())
+}
+
+/// Append bytes by atomic replacement while preserving the previous file
+/// contents byte-for-byte. A partial trailing line is treated as corruption.
+fn atomic_append_text(path: &Path, addition: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or("ledger path has no parent directory")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let existing = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    if !existing.is_empty() && existing.last() != Some(&b'\n') {
+        return Err(format!(
+            "{}: existing ledger file has a partial trailing line",
+            path.display()
+        ));
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("invalid ledger filename")?;
+    let temp = parent.join(format!(".{name}.tmp-{}", std::process::id()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|e| format!("{}: {e}", temp.display()))?;
+    let result = (|| {
+        file.write_all(&existing).map_err(|e| e.to_string())?;
+        file.write_all(addition).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
+        fs::rename(&temp, path).map_err(|e| e.to_string())?;
+        if let Ok(dir) = fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 
 /// UTC calendar date (year, month, day) for epoch milliseconds.
@@ -344,7 +534,7 @@ mod tests {
         assert_eq!(back.len(), 2);
         assert_eq!(back[&T0], rows[0]);
         // A second append keeps one header per file.
-        l.append(&[Row::from_candle(&sc(T0 + 2 * I, "1"), T0 + 4 * I)])
+        l.append(&[Row::from_candle(&sc(T0 + 2 * I, "101"), T0 + 4 * I)])
             .unwrap();
         let text = fs::read_to_string(l.dir.join("2027-01.csv")).unwrap();
         assert_eq!(text.matches(HEADER).count(), 1);
@@ -353,16 +543,24 @@ mod tests {
     }
 
     #[test]
-    fn load_fails_closed_on_duplicate_or_wrong_file() {
-        let root = tmp("bad");
+    fn append_is_idempotent_and_conflicts_are_rejected() {
+        let root = tmp("append-idempotent");
         let l = Ledger::new(&root, "s", "BTC");
         let r = Row::from_candle(&sc(T0, "105"), T0 + I);
         l.append(&[r.clone(), r.clone()]).unwrap();
-        assert!(l.load().unwrap_err().contains("duplicate"));
+        l.append(std::slice::from_ref(&r)).unwrap();
+        assert_eq!(l.load().unwrap().len(), 1);
+        let conflict = Row::from_candle(&sc(T0, "106"), T0 + 2 * I);
+        assert!(l.append(&[conflict]).unwrap_err().contains("immutable"));
+        assert_eq!(l.load().unwrap().len(), 1);
         fs::remove_dir_all(&root).unwrap();
+    }
 
+    #[test]
+    fn load_fails_closed_on_wrong_file() {
         let root = tmp("wrong");
         let l = Ledger::new(&root, "s", "BTC");
+        let r = Row::from_candle(&sc(T0, "105"), T0 + I);
         fs::create_dir_all(&l.dir).unwrap();
         fs::write(
             l.dir.join("2027-01.csv"),
@@ -370,6 +568,55 @@ mod tests {
         )
         .unwrap();
         assert!(l.load().unwrap_err().contains("wrong month"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn jsonl_append_is_idempotent_and_detects_conflicts() {
+        let root = tmp("jsonl-idempotent");
+        let event = records::seal_event_value(serde_json::json!({
+            "type": "gap", "at": "2026-12-31T23:59:00Z"
+        }))
+        .unwrap();
+        assert_eq!(
+            append_jsonl_idempotent(&root, T0, std::slice::from_ref(&event)).unwrap(),
+            1
+        );
+        assert_eq!(
+            append_jsonl_idempotent(&root, T0, std::slice::from_ref(&event)).unwrap(),
+            0
+        );
+        let mut conflict = serde_json::json!({
+            "schema_version": records::RECORD_SCHEMA_VERSION,
+            "record_id": event["record_id"],
+            "type": "revision",
+            "at": "2026-12-31T23:59:00Z"
+        });
+        conflict = records::seal_event_value(conflict).unwrap();
+        assert!(append_jsonl_idempotent(&root, T0, &[conflict])
+            .unwrap_err()
+            .contains("conflict"));
+        assert_eq!(read_jsonl(&root).unwrap().len(), 1);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn jsonl_read_detects_tampering_and_missing_directory_is_empty() {
+        let root = tmp("jsonl-tamper");
+        assert!(read_jsonl(&root).unwrap().is_empty());
+        let event = records::seal_event_value(serde_json::json!({
+            "type": "gap", "at": "2026-12-31T23:59:00Z"
+        }))
+        .unwrap();
+        append_jsonl_idempotent(&root, T0, &[event]).unwrap();
+        let path = root.join("2026-12.jsonl");
+        let text = fs::read_to_string(&path)
+            .unwrap()
+            .replace("\"gap\"", "\"revision\"");
+        fs::write(&path, text).unwrap();
+        assert!(read_jsonl(&root)
+            .unwrap_err()
+            .contains("record_hash mismatch"));
         fs::remove_dir_all(&root).unwrap();
     }
 }
