@@ -816,6 +816,25 @@ mod tests {
     }
 
     #[test]
+    fn forecast_record_links_feature_snapshot_and_regime_probabilities() {
+        let mut record = forecast();
+        record.feature_snapshot_ref =
+            Some("features/BTC/2026-12.jsonl#record_id=feature".into());
+        record.feature_snapshot_record_id = Some("b".repeat(64));
+        record.feature_snapshot_sha256 = Some("c".repeat(64));
+        record.regime_version = Some("technical-regime-v1".into());
+        record.regime_calibration_status = Some("RULE_BASED_UNCALIBRATED".into());
+        record.trend_regime_probabilities = Some([0.2, 0.3, 0.5]);
+        record.volatility_regime_probabilities = Some([0.4, 0.6]);
+        record.transition_score = Some(0.7);
+        record.seal().unwrap();
+        record.validate().unwrap();
+        let mut invalid = record.clone();
+        invalid.trend_regime_probabilities = Some([0.2, 0.3, 0.6]);
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
     fn forecast_identity_changes_with_model_version_and_snapshot() {
         let a = forecast();
         let mut b = a.clone();
