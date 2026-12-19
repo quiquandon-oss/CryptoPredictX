@@ -39,6 +39,7 @@ jobs:
           last_seen_attempts=0
           local_dispatches=0
           last_dispatch_at=0
+          local_budget_reported=0
           while [ "$(date +%s)" -lt "$end" ]; do
             now=$(date -u +%s)
             hour=$(( now - now % 3600 ))
@@ -50,6 +51,7 @@ jobs:
               last_seen_attempts=0
               local_dispatches=0
               last_dispatch_at=0
+              local_budget_reported=0
             fi
 
             if ! runs=$(gh api "repos/$REPO/actions/workflows/collect.yml/runs?per_page=50"); then
@@ -78,10 +80,13 @@ jobs:
                 echo "$(date -u +%H:%M) collect work is queued or running; no duplicate dispatch."
                 ;;
               dispatch)
-                if [ "$attempts" -eq 0 ] && [ "$local_dispatches" -ge 2 ]; then
-                  echo "::error::Collect dispatch was not visible after two attempts for slot $(date -u -d "@$slot" +%H:%M)."
-                elif [ "$attempts" -eq 0 ] && [ "$last_dispatch_at" -gt 0 ] && [ $((now - last_dispatch_at)) -lt 180 ]; then
+                if [ "$last_dispatch_at" -gt 0 ] && [ $((now - last_dispatch_at)) -lt 180 ]; then
                   echo "Waiting for the previous dispatch to appear in the workflow-run list."
+                elif [ $((attempts + local_dispatches)) -ge 2 ]; then
+                  if [ "$local_budget_reported" -eq 0 ]; then
+                    echo "::error::Collect dispatch was not visible after the bounded retry budget for slot $(date -u -d "@$slot" +%H:%M)."
+                    local_budget_reported=1
+                  fi
                 else
                   if gh workflow run collect.yml --repo "$REPO" --ref main; then
                     echo "$(date -u +%H:%M) dispatched collect for slot $(date -u -d "@$slot" +%H:%M); observed attempts=$attempts."
