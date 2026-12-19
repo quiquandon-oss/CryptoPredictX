@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from collections import defaultdict
 from typing import Any, Iterable, Sequence
 
 CLASSES = ("UP", "DOWN", "NEUTRAL")
@@ -104,6 +103,40 @@ def _target(row: dict[str, Any], horizon: str) -> int | None:
     return origin + bars * 15 * 60_000
 
 
+def join_forecasts_outcomes(
+    forecasts: Iterable[dict[str, Any]],
+    outcomes: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Join immutable forecast/outcome rows by exact forecast identity.
+
+    Legacy rows without record IDs fall back to (origin, horizon, model).
+    Only the latest appended outcome for each forecast is retained.
+    """
+    forecast_list = list(forecasts)
+    by_id = {row.get("record_id"): row for row in forecast_list if row.get("record_id")}
+    by_key = {
+        (_origin(row), row.get("horizon"), row.get("model")): row
+        for row in forecast_list
+        if _origin(row) is not None
+    }
+    latest: dict[str, dict[str, Any]] = {}
+    for outcome in outcomes:
+        identity = outcome.get("forecast_record_id")
+        if not identity:
+            identity = f"legacy:{outcome.get('origin_ms')}:{outcome.get('horizon')}:{outcome.get('model')}"
+        latest[str(identity)] = outcome
+    joined = []
+    for identity, outcome in latest.items():
+        forecast = by_id.get(outcome.get("forecast_record_id"))
+        if forecast is None:
+            forecast = by_key.get((_origin(outcome), outcome.get("horizon"), outcome.get("model")))
+        if forecast is None:
+            continue
+        joined.append({**forecast, **outcome, "model": forecast.get("model")})
+    return sorted(joined, key=lambda row: (_origin(row) or 0, str(row.get("horizon", "")),
+                                           str(row.get("model", ""))))
+
+
 def resolved_training_samples(
     rows: Iterable[dict[str, Any]],
     horizon: str,
@@ -132,7 +165,7 @@ def resolved_training_samples(
             continue
         if not isinstance(bars, int) or bars <= 0 or sigma <= 0:
             continue
-        if not isinstance(resolved_at, int) or resolved_at > cutoff:
+        if not isinstance(resolved_at, int) or resolved_at < target or resolved_at > cutoff:
             continue
         if origin < start or origin >= cutoff or target > cutoff:
             continue
@@ -316,6 +349,10 @@ def fold_test_rows(
         origin = _origin(row)
         realized, sigma = _number(row, "log_return"), _number(row, "sigma")
         if origin is None or not start <= origin < end or realized is None or sigma is None or sigma <= 0:
+            continue
+        target = _target(row, horizon)
+        resolved_at = row.get("resolved_at_ms")
+        if target is None or not isinstance(resolved_at, int) or resolved_at < target:
             continue
         copy = dict(row)
         copy["label"] = label_return(realized, sigma, k, HORIZON_BARS[horizon])
