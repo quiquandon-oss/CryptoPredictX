@@ -6,12 +6,20 @@
 //! Forecast and outcome records are versioned, sealed and idempotent. Forecasts
 //! are written before outcomes; outcome records reference the exact forecast ID.
 
+use cpx_core::technical_features::{
+    compute_point_in_time, FeatureRequest, MarketBar, TechnicalFeatureSnapshot,
+    TECHNICAL_FEATURE_SET_VERSION,
+};
 use cpx_core::{EpochMs, INTERVAL_15M_MS as I};
 use cpx_ledger::baseline::{self, Series, CLASSES, HORIZONS, HOUR, PROTOCOL};
-use cpx_ledger::records::{snapshot_hash, ForecastRecordV1, OutcomeRecordV1};
-use cpx_ledger::{append_jsonl_idempotent, iso_utc, log_event, read_jsonl, Ledger, Row};
+use cpx_ledger::records::{
+    snapshot_hash, FeatureRecordV1, ForecastRecordV1, OutcomeRecordV1,
+};
+use cpx_ledger::{
+    append_jsonl_idempotent, iso_utc, log_event, parse_iso_utc, read_jsonl, Ledger, Row,
+};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -21,7 +29,7 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
 type ForecastRevisionKey = (EpochMs, String, String, String, String, String);
-type ForecastRevisionValue = (String, String);
+type ForecastRevisionValue = (String, String, String);
 
 fn main() {
     if let Err(e) = run() {
@@ -56,10 +64,74 @@ fn outcome_forecast_id(v: &Value) -> Option<String> {
         .or_else(|| key(v).map(|k| legacy_id(&k)))
 }
 
-fn snapshot_ref(asset: &str, origin: EpochMs, created_at: &str) -> String {
+fn snapshot_ref(asset: &str, origin: EpochMs, cutoff_utc: &str) -> String {
     format!(
-        "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={created_at}"
+        "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={cutoff_utc}"
     )
+}
+
+fn row_to_market_bar(row: &Row) -> Result<MarketBar, String> {
+    let parse = |field: &str, value: &str| {
+        value
+            .parse::<f64>()
+            .map_err(|_| format!("invalid {field} value {value:?}"))
+    };
+    Ok(MarketBar {
+        open_time_ms: row.open_time,
+        first_seen_ms: parse_iso_utc(&row.first_seen_utc)?,
+        open: parse("open", &row.open)?,
+        high: parse("high", &row.high)?,
+        low: parse("low", &row.low)?,
+        close: parse("close", &row.close)?,
+        volume: parse("volume", &row.volume)?,
+    })
+}
+
+fn feature_record(
+    snapshot: &TechnicalFeatureSnapshot,
+    asset: &str,
+    input_snapshot_ref: String,
+    input_snapshot_sha256: String,
+    created_at: &str,
+    created_at_ms: EpochMs,
+    supersedes_record_id: Option<String>,
+) -> Result<FeatureRecordV1, String> {
+    let mut record = FeatureRecordV1 {
+        schema_version: 0,
+        record_type: String::new(),
+        record_id: String::new(),
+        record_hash: String::new(),
+        asset: asset.into(),
+        source_id: SOURCE.into(),
+        instrument_id: asset.into(),
+        interval_ms: I,
+        origin_ms: snapshot.origin_ms,
+        information_cutoff_ms: snapshot.information_cutoff_ms,
+        created_at: created_at.into(),
+        created_at_ms,
+        feature_set_version: snapshot.feature_set_version.clone(),
+        input_snapshot_ref,
+        input_snapshot_sha256,
+        input_bar_count: snapshot.input_bar_count,
+        excluded_unfinished_bars: snapshot.excluded_unfinished_bars,
+        excluded_late_bars: snapshot.excluded_late_bars,
+        input_first_open_time_ms: snapshot.input_first_open_time_ms,
+        last_bar_open_time_ms: snapshot.last_bar_open_time_ms,
+        last_bar_close_time_ms: snapshot.last_bar_close_time_ms,
+        max_first_seen_ms: snapshot.max_first_seen_ms,
+        features: snapshot.features.clone(),
+        quality_status: snapshot.quality_status.clone(),
+        quality_reason: snapshot.quality_reason.clone(),
+        missing_features: snapshot.missing_features.clone(),
+        regime_version: snapshot.regime_version.clone(),
+        regime_calibration_status: snapshot.regime_calibration_status.clone(),
+        trend_probabilities: snapshot.trend_probabilities,
+        volatility_probabilities: snapshot.volatility_probabilities,
+        transition_score: snapshot.transition_score,
+        supersedes_record_id,
+    };
+    record.seal()?;
+    Ok(record)
 }
 
 fn outcome_snapshot(
