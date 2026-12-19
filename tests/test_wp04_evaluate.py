@@ -16,6 +16,7 @@ from models.wp04_evaluate import (
     main,
     _quantile_probabilities,
     _tilt_e1,
+    _e1_consistency_delta,
     feature_values,
     fit_logistic_regression,
     predict_logistic,
@@ -55,6 +56,17 @@ class Wp04EvaluationTests(unittest.TestCase):
         stale = {**feature, "last_flow_age_days": 5}
         self.assertIsNone(_tilt_e1(base, stale, forecast))
         self.assertIsNone(_tilt_e1(base, {"status": "NO_DATA"}, forecast))
+
+    def test_e1_consistency_uses_same_origin_stored_b1_not_fold_prior(self):
+        feature = {"status": "OK", "last_flow_age_days": 1, "flow_3d_usd_m": 750.0}
+        b1 = {"probs": [0.25, 0.55, 0.20]}
+        e1 = {"model_params": {"tilt_max": 0.10, "flow_scale_usd_m": 1000.0}}
+        e1["probs"] = _tilt_e1(b1["probs"], feature, e1)
+        self.assertAlmostEqual(_e1_consistency_delta(b1, e1, feature), 0.0, places=12)
+        # A different fold-local B1 prior must not be used for this parity check.
+        fold_prior = [0.60, 0.20, 0.20]
+        self.assertNotEqual(_tilt_e1(fold_prior, feature, e1), e1["probs"])
+        self.assertIsNone(_e1_consistency_delta(None, e1, feature))
 
     def test_features_respect_snapshot_first_seen_and_information_cutoff(self):
         origin = 1_767_225_600_000  # 2026-01-01T00:00:00Z
