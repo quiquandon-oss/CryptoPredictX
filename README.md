@@ -7,7 +7,7 @@ This README reflects the owner-approved architecture and decisions recorded on 1
 ## Approved architecture
 
 - **Application repository:** public GitHub repository `quiquandon-oss/CryptoPredictX`.
-- **Job runner:** GitHub Actions, target cadence hourly, subject to verified free-tier capacity and repository-isolation checks.
+- **Job runner:** GitHub Actions; primary collection trigger :07 UTC plus the owner-approved :37 UTC recovery trigger for GitHub-dropped schedules. Forecast issuance remains hourly because same-origin re-runs are idempotent; missed cycles are recovered with the collector's 8-bar overlap. Continue to verify free-tier capacity and repository isolation.
 - **Primary ledger:** append-only Git data branch. Treat all ledger data as public; never store secrets or private information in it.
 - **Static dashboard:** Cloudflare Pages + Cloudflare Access Free, owner-only, read-only static hosting. Cloudflare is not an ingestion, database, scheduler, model-runtime, backend or API platform for this project.
 - **Archive:** private GitLab project `crypto-group9311650/Crypto-project` is read-only archive only; it is not the active CI or scheduler.
@@ -51,7 +51,7 @@ Do not use CryptoPulse V1–V4 code, data, services, databases, workers, secrets
 | WP02 — ingestion and immutable ledger contract | Core ingestion and immutable ledger contract marked Done in Linear; DeFiLlama context connector follow-up QUI-56 is in progress. |
 | WP03 — point-in-time features and regimes | Draft PR #12; latest CI #97 passed. Actual sealed-WP02 copied-ledger compatibility replay and Claude's complete independent review remain release blockers. |
 | WP04 — baselines and walk-forward evaluation | Blocked by WP03. Existing B0/B1/B2 code is present; frozen neutral-band protocol and complete walk-forward metrics remain to be implemented. |
-| WP06 — hourly orchestration | Draft PR #17; CI #98 passed. Corrects the current main-branch :07/:37 half-hour schedule to one hourly :07 UTC run. Not merged or activated. |
+| WP06 — hourly orchestration | Owner-approved PR #16 is merged: :07 primary + :37 recovery trigger; forecast issuance remains hourly because reruns are idempotent. PR #16 CI #93 and merge CI #96 passed. A later proposal to remove the recovery trigger (PR #17) was closed as superseded, not merged. |
 | WP07 — static mobile dashboard | Draft PR #15; CI #94 passed, including static site-contract tests. Browser-based Android/desktop layout, touch and keyboard verification remains outstanding. |
 | WP08 — independent audit and release gate | Backlog; requires WP07 and the upstream evidence gates. |
 
