@@ -231,6 +231,8 @@ impl FeatureRecordV1 {
             ),
             (
                 &self.feature_set_version,
+                &self.regime_version,
+                &self.regime_calibration_status,
                 &self.input_snapshot_sha256,
                 &self.supersedes_record_id,
             ),
