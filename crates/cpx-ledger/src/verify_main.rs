@@ -89,3 +89,27 @@ fn run() -> Result<(), String> {
     println!("Sealed record hashes and candle rows passed validation; no files were changed.");
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recursively_detects_raw_etf_payload_fields() {
+        let value = serde_json::json!({
+            "status": "OK",
+            "features": {"flow_3d_usd_m": 12.5},
+            "nested": [{"raw_response": {"days": []}}]
+        });
+        assert!(contains_key(&value, "raw_response"));
+        assert!(!contains_key(&value, "netFlowUsdM"));
+    }
+
+    #[test]
+    fn accepts_only_64_character_hex_snapshot_hashes() {
+        assert!(valid_sha256(&"a".repeat(64)));
+        assert!(!valid_sha256("abc"));
+        assert!(!valid_sha256(&"g".repeat(64)));
+    }
+}
