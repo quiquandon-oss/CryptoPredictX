@@ -138,7 +138,7 @@ class LedgerPlumbing(unittest.TestCase):
         result = {"model_versions": {"v": 1}, "outputs": [
             {"horizon": h, "chronos_log_return_quantiles": q, "timesfm_log_return_quantiles": q}
             for h in ("1h", "4h", "24h")]}
-        rows = c.records(ORIGIN, base, result, "BTC", "now")
+        rows = c.records(ORIGIN, base, result, "BTC", "now", existing)
         self.assertEqual(len(rows), 9)
         for r in rows:
             self.assertEqual(r["band"], 0.01)
@@ -161,13 +161,13 @@ class LedgerPlumbing(unittest.TestCase):
 
     def _models(self, result):
         self.write_baselines(ORIGIN)
-        _, base = c.plan(self.root, "BTC")
+        _, base, existing = c.plan(self.root, "BTC")
         return sorted({r["model"] for r in c.records(ORIGIN, base, result, "BTC", "now", existing)})
 
     def test_combined_is_marked_experimental(self):
         self.write_baselines(ORIGIN)
-        _, base = c.plan(self.root, "BTC")
-        rows = c.records(ORIGIN, base, self._result(), "BTC", "now")
+        _, base, existing = c.plan(self.root, "BTC")
+        rows = c.records(ORIGIN, base, self._result(), "BTC", "now", existing)
         for r in rows:
             self.assertEqual(r.get("experimental", False), r["model"] == c.MODELS["combined"])
 
