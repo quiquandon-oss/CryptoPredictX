@@ -6,11 +6,11 @@
     "NEUTRAL"
   ],
   "counts": {
-    "forecasts": 27,
+    "forecasts": 36,
     "outcomes": 9,
-    "pending": 18
+    "pending": 27
   },
-  "generated_at": "2026-12-19T11:34:52Z",
+  "generated_at": "2026-12-19T11:44:20Z",
   "last_bar": {
     "close": "47230.0",
     "end_utc": "2026-12-19T11:30:00Z"
@@ -114,6 +114,105 @@
         0.01
       ],
       "target_utc": "2026-12-20T11:00:00Z"
+    },
+    {
+      "band": 0.002310774614859562,
+      "horizon": "1h",
+      "model": "C1-chronos3-tiny",
+      "probs": [
+        0.3063356631956143,
+        0.3004629346986566,
+        0.3932014021057291
+      ],
+      "target_utc": "2026-12-19T12:00:00Z"
+    },
+    {
+      "band": 0.002310774614859562,
+      "horizon": "1h",
+      "model": "C2-timesfm2.5",
+      "probs": [
+        0.3613612358123352,
+        0.2917017391107754,
+        0.3469370250768894
+      ],
+      "target_utc": "2026-12-19T12:00:00Z"
+    },
+    {
+      "band": 0.002310774614859562,
+      "horizon": "1h",
+      "model": "C3-chronos+timesfm-equal",
+      "probs": [
+        0.33384844950397474,
+        0.29608233690471597,
+        0.3700692135913093
+      ],
+      "target_utc": "2026-12-19T12:00:00Z"
+    },
+    {
+      "band": 0.005095688096908292,
+      "horizon": "4h",
+      "model": "C1-chronos3-tiny",
+      "probs": [
+        0.33024729412374,
+        0.32014903531382327,
+        0.3496036705624367
+      ],
+      "target_utc": "2026-12-19T15:00:00Z"
+    },
+    {
+      "band": 0.005095688096908292,
+      "horizon": "4h",
+      "model": "C2-timesfm2.5",
+      "probs": [
+        0.33990591596042985,
+        0.28898211761633574,
+        0.3711119664232344
+      ],
+      "target_utc": "2026-12-19T15:00:00Z"
+    },
+    {
+      "band": 0.005095688096908292,
+      "horizon": "4h",
+      "model": "C3-chronos+timesfm-equal",
+      "probs": [
+        0.3350766050420849,
+        0.30456557646507953,
+        0.36035781849283555
+      ],
+      "target_utc": "2026-12-19T15:00:00Z"
+    },
+    {
+      "band": 0.014446364433983158,
+      "horizon": "24h",
+      "model": "C1-chronos3-tiny",
+      "probs": [
+        0.26433578514812744,
+        0.4216200275522507,
+        0.31404418729962186
+      ],
+      "target_utc": "2026-12-20T11:00:00Z"
+    },
+    {
+      "band": 0.014446364433983158,
+      "horizon": "24h",
+      "model": "C2-timesfm2.5",
+      "probs": [
+        0.28514759175982485,
+        0.34331290804639364,
+        0.3715395001937815
+      ],
+      "target_utc": "2026-12-20T11:00:00Z"
+    },
+    {
+      "band": 0.014446364433983158,
+      "horizon": "24h",
+      "model": "C3-chronos+timesfm-equal",
+      "probs": [
+        0.2747416884539762,
+        0.38246646779932214,
+        0.3427918437467017
+      ],
+      "target_utc": "2026-12-20T11:00:00Z"
     }
   ],
   "latest_origin_utc": "2026-12-19T11:00:00Z",
@@ -168,6 +267,36 @@
     },
     {
       "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C1-chronos3-tiny"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C2-timesfm2.5"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "1h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C3-chronos+timesfm-equal"
+    },
+    {
+      "all": {
         "accuracy": 1.0,
         "brier": 0.0006000000000000007,
         "log_loss": 0.020202707317519462,
@@ -218,6 +347,36 @@
       "all": {
         "n": 0
       },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C1-chronos3-tiny"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C2-timesfm2.5"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "4h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C3-chronos+timesfm-equal"
+    },
+    {
+      "all": {
+        "n": 0
+      },
       "horizon": "24h",
       "last_7d": {
         "n": 0
@@ -243,6 +402,36 @@
         "n": 0
       },
       "model": "B2-persistence"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C1-chronos3-tiny"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C2-timesfm2.5"
+    },
+    {
+      "all": {
+        "n": 0
+      },
+      "horizon": "24h",
+      "last_7d": {
+        "n": 0
+      },
+      "model": "C3-chronos+timesfm-equal"
     }
   ]
 }
