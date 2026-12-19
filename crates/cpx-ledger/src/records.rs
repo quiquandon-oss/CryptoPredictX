@@ -936,7 +936,10 @@ mod tests {
             parsed.brier.to_bits(),
             "JSON parsing must preserve the exact f64 value used by the sealed hash"
         );
-        assert_eq!(hash_record(&original).unwrap(), hash_record(&parsed).unwrap());
+        assert_eq!(
+            hash_record(&original).unwrap(),
+            hash_record(&parsed).unwrap()
+        );
     }
 
     #[test]
