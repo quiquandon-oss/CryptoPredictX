@@ -188,6 +188,13 @@ pub fn summarize(
             json!({
                 "horizon": f["horizon"],
                 "model": f["model"],
+                "model_version": f["model_version"],
+                "model_revision": f["model_revision"],
+                "model_artifact_sha256": f["model_artifact_sha256"],
+                "model_runtime_version": f["model_runtime_version"],
+                "model_config_sha256": f["model_config_sha256"],
+                "workflow_commit_sha": f["workflow_commit_sha"],
+                "run_id": f["run_id"],
                 "probs": f["probs"],
                 "band": f["band"],
                 "target_utc": f["target_utc"],
