@@ -200,12 +200,6 @@ fn eligible_bars(
         if bar.open_time_ms.rem_euclid(interval_ms) != 0 {
             return Err(format!("misaligned candle open_time_ms {}", bar.open_time_ms));
         }
-        if bar.first_seen_ms < bar.close_time_ms(interval_ms) {
-            return Err(format!(
-                "first-seen time precedes candle close at {}",
-                bar.open_time_ms
-            ));
-        }
         if bar.close_time_ms(interval_ms) > cutoff_ms {
             unfinished += 1;
             continue;
@@ -213,6 +207,12 @@ fn eligible_bars(
         if bar.first_seen_ms > cutoff_ms {
             late += 1;
             continue;
+        }
+        if bar.first_seen_ms < bar.close_time_ms(interval_ms) {
+            return Err(format!(
+                "first-seen time precedes candle close at {}",
+                bar.open_time_ms
+            ));
         }
         if let Some(issue) = candle::check(&bar.candle(), interval_ms, cutoff_ms) {
             return Err(format!("invalid eligible candle: {issue:?}"));
@@ -839,7 +839,7 @@ mod tests {
         let mut data = bars(300, origin, 0.001);
         let mut unfinished = *data.last().unwrap();
         unfinished.open_time_ms = origin;
-        unfinished.first_seen_ms = origin + I;
+        unfinished.first_seen_ms = origin;
         data.push(unfinished);
         data[data.len() - 2].first_seen_ms = origin + 1;
         let req = request(&data, origin);
