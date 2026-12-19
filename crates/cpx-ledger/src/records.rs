@@ -52,6 +52,11 @@ fn is_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn is_git_sha(value: &str) -> bool {
+    (value.len() == 40 || value.len() == 64)
+        && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn expected_horizon_bars(horizon: &str) -> Option<i64> {
     match horizon {
         "1h" => Some(4),
@@ -194,6 +199,8 @@ pub struct FeatureRecordV1 {
     pub information_cutoff_ms: EpochMs,
     pub created_at: String,
     pub created_at_ms: EpochMs,
+    pub run_id: Option<String>,
+    pub workflow_commit_sha: Option<String>,
     pub feature_set_version: String,
     pub input_snapshot_ref: String,
     pub input_snapshot_sha256: String,
@@ -233,6 +240,7 @@ impl FeatureRecordV1 {
                 &self.feature_set_version,
                 &self.regime_version,
                 &self.regime_calibration_status,
+                &self.workflow_commit_sha,
                 &self.input_snapshot_sha256,
                 &self.supersedes_record_id,
             ),
@@ -261,6 +269,11 @@ impl FeatureRecordV1 {
             || self.input_snapshot_ref.is_empty()
             || self.regime_version.is_empty()
             || self.regime_calibration_status.is_empty()
+            || self.run_id.as_deref() == Some("")
+            || self
+                .workflow_commit_sha
+                .as_deref()
+                .is_some_and(|sha| !is_git_sha(sha))
         {
             return Err("feature record required strings cannot be empty".into());
         }
@@ -927,6 +940,8 @@ mod tests {
             information_cutoff_ms: origin_ms + 60_000,
             created_at: crate::iso_utc(created_at_ms),
             created_at_ms,
+            run_id: Some("12345".into()),
+            workflow_commit_sha: Some("a".repeat(40)),
             feature_set_version: cpx_core::technical_features::TECHNICAL_FEATURE_SET_VERSION.into(),
             input_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#cutoff".into(),
             input_snapshot_sha256: sha256_hex(b"feature input"),
