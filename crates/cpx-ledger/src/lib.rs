@@ -496,7 +496,7 @@ pub fn parse_iso_utc(value: &str) -> Result<EpochMs, String> {
         return Err("UTC timestamp day is invalid for its month".into());
     }
     let y = year - i64::from(month <= 2);
-    let era = if y >= 0 { y } else { y - 399 }.div_euclid(400);
+    let era = (if y >= 0 { y } else { y - 399 }).div_euclid(400);
     let year_of_era = y - era * 400;
     let month_prime = month + if month > 2 { -3 } else { 9 };
     let day_of_year = (153 * month_prime + 2).div_euclid(5) + day - 1;
