@@ -362,8 +362,7 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let latest_forecasts: HashSet<ForecastRevisionKey> =
-        forecasts.iter().filter_map(key).collect();
+    let latest_forecasts: HashSet<ForecastRevisionKey> = forecasts.iter().filter_map(key).collect();
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
