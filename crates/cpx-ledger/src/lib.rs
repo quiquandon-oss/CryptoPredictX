@@ -111,7 +111,10 @@ impl Row {
         let trades = if self.trades.is_empty() {
             None
         } else {
-            let value = self.trades.parse::<i64>().map_err(|_| "invalid trade count")?;
+            let value = self
+                .trades
+                .parse::<i64>()
+                .map_err(|_| "invalid trade count")?;
             if value < 0 {
                 return Err("negative trade count".into());
             }
@@ -125,12 +128,11 @@ impl Row {
             &self.close,
             &self.volume,
             trades,
-        ).map_err(|e| e.to_string())?;
-        if let Some(issue) = cpx_core::candle::check(
-            &candle.candle,
-            cpx_core::INTERVAL_15M_MS,
-            i64::MAX,
-        ) {
+        )
+        .map_err(|e| e.to_string())?;
+        if let Some(issue) =
+            cpx_core::candle::check(&candle.candle, cpx_core::INTERVAL_15M_MS, i64::MAX)
+        {
             return Err(format!("invalid stored candle: {issue:?}"));
         }
         let t = self.first_seen_utc.as_bytes();
@@ -205,7 +207,10 @@ impl Ledger {
             Err(e) => return Err(format!("{}: {e}", self.dir.display())),
         };
         let mut files: Vec<PathBuf> = entries
-            .map(|e| e.map(|e| e.path()).map_err(|e| format!("{}: {e}", self.dir.display())))
+            .map(|e| {
+                e.map(|e| e.path())
+                    .map_err(|e| format!("{}: {e}", self.dir.display()))
+            })
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .filter(|p| p.extension().is_some_and(|x| x == "csv"))
@@ -251,7 +256,10 @@ impl Ledger {
             }
             if let Some(old) = candidates.get(&row.open_time) {
                 if old.values() != row.values() {
-                    return Err(format!("conflicting duplicate in append batch at {}", iso_utc(row.open_time)));
+                    return Err(format!(
+                        "conflicting duplicate in append batch at {}",
+                        iso_utc(row.open_time)
+                    ));
                 }
                 continue;
             }
@@ -260,7 +268,10 @@ impl Ledger {
 
         let mut by_month: BTreeMap<PathBuf, Vec<Row>> = BTreeMap::new();
         for row in candidates.into_values() {
-            by_month.entry(self.month_file(row.open_time)).or_default().push(row);
+            by_month
+                .entry(self.month_file(row.open_time))
+                .or_default()
+                .push(row);
         }
         for (path, month_rows) in by_month {
             let mut addition = String::new();
@@ -308,8 +319,7 @@ pub fn read_jsonl(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
         for l in text.lines().filter(|l| !l.is_empty()) {
             let value: serde_json::Value =
                 serde_json::from_str(l).map_err(|e| format!("{}: {e}", p.display()))?;
-            records::validate_sealed_value(&value)
-                .map_err(|e| format!("{}: {e}", p.display()))?;
+            records::validate_sealed_value(&value).map_err(|e| format!("{}: {e}", p.display()))?;
             out.push(value);
         }
     }
@@ -395,9 +405,15 @@ fn atomic_append_text(path: &Path, addition: &[u8]) -> Result<(), String> {
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     if !existing.is_empty() && existing.last() != Some(&b'\n') {
-        return Err(format!("{}: existing ledger file has a partial trailing line", path.display()));
+        return Err(format!(
+            "{}: existing ledger file has a partial trailing line",
+            path.display()
+        ));
     }
-    let name = path.file_name().and_then(|n| n.to_str()).ok_or("invalid ledger filename")?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("invalid ledger filename")?;
     let temp = parent.join(format!(".{name}.tmp-{}", std::process::id()));
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -557,9 +573,16 @@ mod tests {
         let root = tmp("jsonl-idempotent");
         let event = records::seal_event_value(serde_json::json!({
             "type": "gap", "at": "2026-12-31T23:59:00Z"
-        })).unwrap();
-        assert_eq!(append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(), 1);
-        assert_eq!(append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(), 0);
+        }))
+        .unwrap();
+        assert_eq!(
+            append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(),
+            1
+        );
+        assert_eq!(
+            append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(),
+            0
+        );
         let mut conflict = serde_json::json!({
             "schema_version": RECORD_SCHEMA_VERSION,
             "record_id": event["record_id"],
@@ -567,7 +590,9 @@ mod tests {
             "at": "2026-12-31T23:59:00Z"
         });
         conflict = records::seal_event_value(conflict).unwrap();
-        assert!(append_jsonl_idempotent(&root, T0, &[conflict]).unwrap_err().contains("conflict"));
+        assert!(append_jsonl_idempotent(&root, T0, &[conflict])
+            .unwrap_err()
+            .contains("conflict"));
         assert_eq!(read_jsonl(&root).unwrap().len(), 1);
         fs::remove_dir_all(&root).unwrap();
     }
@@ -578,12 +603,17 @@ mod tests {
         assert!(read_jsonl(&root).unwrap().is_empty());
         let event = records::seal_event_value(serde_json::json!({
             "type": "gap", "at": "2026-12-31T23:59:00Z"
-        })).unwrap();
+        }))
+        .unwrap();
         append_jsonl_idempotent(&root, T0, &[event]).unwrap();
         let path = root.join("2026-12.jsonl");
-        let text = fs::read_to_string(&path).unwrap().replace("\"gap\"", "\"revision\"");
+        let text = fs::read_to_string(&path)
+            .unwrap()
+            .replace("\"gap\"", "\"revision\"");
         fs::write(&path, text).unwrap();
-        assert!(read_jsonl(&root).unwrap_err().contains("record_hash mismatch"));
+        assert!(read_jsonl(&root)
+            .unwrap_err()
+            .contains("record_hash mismatch"));
         fs::remove_dir_all(&root).unwrap();
     }
 }
