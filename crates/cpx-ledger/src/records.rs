@@ -407,6 +407,7 @@ impl ForecastRecordV1 {
                 &self.instrument_id,
                 &self.horizon,
                 self.origin_ms,
+                self.information_cutoff_ms,
             ),
             (
                 &self.model,
