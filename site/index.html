@@ -1,119 +1,127 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
-<title>CryptoPredict X</title>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101419"><title>CryptoPredict X</title>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --fg:#e8eaf0; --dim:#9aa3b2;
-          --up:#3fb37f; --down:#e0605e; --neu:#8a94a6; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg);
-         font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-         padding: max(12px, env(safe-area-inset-top)) 12px 24px; }
-  header { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
-  h1 { font-size:18px; margin:0; }
-  h2 { font-size:14px; color:var(--dim); font-weight:600; margin:18px 0 8px; text-transform:uppercase; letter-spacing:.04em; }
-  .dim { color:var(--dim); font-size:12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
-  .price { font-size:26px; font-weight:700; }
-  .hz { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
-  .hz b { font-size:16px; }
-  .model { display:grid; grid-template-columns: 7.5em 1fr 3.2em; gap:8px; align-items:center; margin:5px 0; font-size:13px; }
-  .bar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--line); }
-  .bar span:nth-child(1){background:var(--up)} .bar span:nth-child(2){background:var(--down)} .bar span:nth-child(3){background:var(--neu)}
-  .call { font-weight:700; text-align:right; }
-  .UP{color:var(--up)} .DOWN{color:var(--down)} .NEUTRAL{color:var(--neu)}
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { padding:6px 4px; text-align:right; border-bottom:1px solid var(--line); }
-  th:first-child, td:first-child { text-align:left; }
-  th { color:var(--dim); font-weight:600; }
-  .best { color:var(--up); font-weight:700; }
-  .warn { border-color:#7a5b1d; color:#f0c36a; }
-  .legend { display:flex; gap:12px; font-size:12px; color:var(--dim); margin-top:4px; }
-  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
-  footer { margin-top:18px; font-size:11px; color:var(--dim); }
-</style>
-</head>
+:root{color-scheme:dark;--bg:#101419;--surface:#171e24;--surface2:#1d272e;--line:#2b3940;--text:#eef4f3;--muted:#9aabae;--accent:#42d6c1;--up:#42c99a;--down:#f07178;--neutral:#9baab0;--warn:#f0bd62;--radius:18px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 calc(82px + env(safe-area-inset-bottom)}
+button{font:inherit}.app-header{display:flex;align-items:center;justify-content:space-between;padding:18px;max-width:1180px;margin:auto}
+.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#2c8e86,#42d6c1);display:grid;place-items:center;color:#071b1a;font-weight:900}.brand h1{font-size:16px;margin:0}.brand-sub{font-size:11px;color:var(--muted)}
+.asset-chip{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.08em}
+.layout{max-width:1180px;margin:auto;padding:0 18px;display:grid;grid-template-columns:168px minmax(0,1fr);gap:20px}.side-nav{display:flex;flex-direction:column;gap:7px;position:sticky;top:16px;align-self:start;padding-top:4px}
+.nav-btn{border:0;background:transparent;color:var(--muted);text-align:left;padding:11px 12px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:600}.nav-btn[aria-selected="true"]{background:rgba(66,214,193,.12);color:var(--accent)}
+.nav-btn:focus-visible,.info-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}main{min-width:0}.view{display:none}.view.active{display:block}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:10px 0 9px}.section-head h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.11em;margin:0;font-weight:700}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px;min-width:0}.price-card{background:linear-gradient(135deg,#18272b,#172126 65%,#1b2c31);border-color:#31514f}
+.price-label,.metric-label{font-size:11px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}.price{font-size:29px;font-weight:750;letter-spacing:-.04em;margin:3px 0 2px;font-variant-numeric:tabular-nums}
+.status-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}.dot{width:7px;height:7px;border-radius:50%;background:var(--up);display:inline-block}.dot.warn{background:var(--warn)}
+.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{background:var(--surface2);border-radius:13px;padding:11px;min-width:0}.metric-value{font-size:18px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.horizon-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.horizon-title strong{font-size:16px}.target{font-size:11px;color:var(--muted);text-align:right}
+.model-row{padding:10px 0;border-top:1px solid var(--line)}.model-row:first-of-type{border-top:0;padding-top:0}.model-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+.model-name{font-size:12px;font-weight:700}.model-call{font-size:11px;font-weight:800}.model-call.UP{color:var(--up)}.model-call.DOWN{color:var(--down)}.model-call.NEUTRAL{color:var(--neutral)}
+.probbar{display:flex;height:7px;overflow:hidden;border-radius:8px;background:#28343a}.probbar span:nth-child(1){background:var(--up)}.probbar span:nth-child(2){background:var(--down)}.probbar span:nth-child(3){background:var(--neutral)}
+.prob-labels{display:flex;justify-content:space-between;margin-top:5px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}.model-foot{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px;margin-top:5px}
+.info-row{display:flex;align-items:center;gap:7px}.info-btn{width:22px;height:22px;border-radius:50%;border:1px solid #53656a;background:transparent;color:var(--accent);font-size:12px;font-weight:800;cursor:pointer;padding:0;flex:0 0 auto}
+.info-panel{display:none;margin-top:9px;padding:10px 11px;background:#111a1f;border:1px solid var(--line);border-radius:11px;color:#b6c4c5;font-size:11px}.info-panel.open{display:block}
+.empty{padding:18px;border:1px dashed #46575d;border-radius:14px;color:var(--muted);font-size:12px}.warning-card{border-color:#745b31;background:#282318;color:var(--warn)}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:11px;min-width:420px;font-variant-numeric:tabular-nums}th,td{padding:9px 7px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600}
+.small{font-size:11px;color:var(--muted)}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.system-item{background:var(--surface2);border-radius:13px;padding:12px}.system-item .metric-value{font-size:17px}
+.view-title{font-size:20px;font-weight:750;letter-spacing:-.03em;margin:6px 0 4px}.view-intro{font-size:12px;color:var(--muted);margin:0 0 14px}.footer{max-width:1180px;margin:18px auto 0;padding:0 18px;color:var(--muted);font-size:10px}
+.mobile-nav{display:none}
+@media(max-width:720px){body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}.app-header{padding:14px 15px 12px}.layout{display:block;padding:0 14px}.side-nav{display:none}.grid-3{gap:7px}.metric{padding:9px}.metric-value{font-size:16px}.card{padding:13px;border-radius:16px}.price{font-size:27px}
+.mobile-nav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;z-index:10;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(16,20,25,.96);backdrop-filter:blur(14px);border-top:1px solid var(--line)}.mobile-nav .nav-btn{text-align:center;padding:9px 3px;font-size:10px}.footer{padding:0 14px}}
+@media(min-width:721px){.mobile-nav{display:none!important}}@media(max-width:360px){.grid-3{grid-template-columns:1fr}.system-grid{grid-template-columns:1fr}.price{font-size:24px}}
+</style></head>
 <body>
-<header>
-  <h1>CryptoPredict X</h1>
-  <span class="dim" id="asset">BTC</span>
-</header>
-
-<div class="card" id="status"><span class="dim">Loading…</span></div>
-
-<h2>Latest forecast</h2>
-<div id="latest"></div>
-<div class="legend"><span><i style="background:var(--up)"></i>Up</span><span><i style="background:var(--down)"></i>Down</span><span><i style="background:var(--neu)"></i>Neutral</span></div>
-
-<h2>Accuracy</h2>
-<div class="card">
-  <div class="dim" style="margin-bottom:6px">Resolved forecasts. Log loss: lower is better. Best per horizon in green.</div>
-  <div id="accuracy"></div>
-</div>
-
-<footer>
-  Baselines B0 always neutral, B1 class prior, B2 persistence. Challengers: C1 Chronos-3 and C2 TimesFM 2.5, evaluated independently; C3 is an experimental equal-weight mix. No model is promoted or selected.
-  Forecasts are written before their outcome and never changed.<br>
-  Market data: Hyperliquid. Not financial advice. No trading.
-</footer>
-
+<header class="app-header"><div class="brand"><div class="brand-mark" aria-hidden="true">X</div><div><h1>CryptoPredict X</h1><div class="brand-sub">Independent forecast monitor</div></div></div><span class="asset-chip" id="asset-chip">BTC · SLICE A</span></header>
+<div class="layout">
+<nav class="side-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button></nav>
+<main>
+<section class="view active" id="view-overview" aria-labelledby="overview-title">
+<div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
+<div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
+<div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
+<div class="info-panel" id="overview-help">Each horizon shows the independently recorded baseline, Chronos and TimesFM outputs. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed.</div>
+<div id="overview-forecasts"></div><div class="small">Only BTC is currently shown in Slice A. Other assets remain unavailable until their data and evaluation gates pass.</div>
+</section>
+<section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
+<div class="view-title" id="forecasts-title">Forecasts</div><p class="view-intro">Independent model outputs by horizon. No ensemble or trading signal.</p>
+<div class="info-row section-head"><h2>Probability and uncertainty</h2><button class="info-btn" data-info="forecast-help" aria-expanded="false" aria-controls="forecast-help" aria-label="About probabilities and uncertainty">i</button></div>
+<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
+<div id="all-forecasts"></div></section>
+<section class="view" id="view-evidence" aria-labelledby="evidence-title">
+<div class="view-title" id="evidence-title">Evidence</div><p class="view-intro">Resolved outcomes and model metrics from the public append-only ledger.</p>
+<div class="info-row section-head"><h2>Historical evaluation</h2><button class="info-btn" data-info="evidence-help" aria-expanded="false" aria-controls="evidence-help" aria-label="About historical evaluation">i</button></div>
+<div class="info-panel" id="evidence-help">Metrics are descriptive until enough out-of-sample observations exist. Always inspect n beside every metric. Small samples are not promotion evidence. Baselines, Chronos and TimesFM remain separate; no combined model is approved.</div>
+<div id="accuracy-tables"></div><div class="card"><div class="section-head"><h2>Ledger counts</h2></div><div class="grid-3" id="ledger-counts"></div></div>
+</section>
+<section class="view" id="view-system" aria-labelledby="system-title">
+<div class="view-title" id="system-title">System</div><p class="view-intro">Data freshness, collection state and operational evidence.</p>
+<div class="info-row section-head"><h2>Operational status</h2><button class="info-btn" data-info="system-help" aria-expanded="false" aria-controls="system-help" aria-label="About system status">i</button></div>
+<div class="info-panel" id="system-help">The dashboard reads the public ledger summary only. Missing or stale critical market data must not be interpreted as a valid forecast. Context-only sources do not override market-data eligibility.</div>
+<div class="card"><div class="system-grid" id="system-grid"></div></div><div class="card"><div class="small">Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only. No trading controls.</div></div>
+</section>
+</main></div>
+<nav class="mobile-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button></nav>
+<footer class="footer">CryptoPredict X · Read-only research interface · No automated trading</footer>
 <script>
-const DATA = "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
-const NAMES = {"B0-always-neutral":"B0 Neutral","B1-class-prior":"B1 Prior","B2-persistence":"B2 Persist",
-  "C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM","C3-chronos+timesfm-equal":"Chr+TFM (exp.)"};
-const CLASSES = ["UP","DOWN","NEUTRAL"];
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  return isNaN(m) ? "?" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
-const pct = x => (x * 100).toFixed(0) + "%";
-const num = (x, d) => typeof x === "number" && isFinite(x) ? x.toFixed(d) : "–";
-
-function render(s) {
-  $("asset").textContent = s.asset || "BTC";
-  const stale = s.last_bar && (Date.now() - Date.parse(s.last_bar.end_utc)) > 2 * 3600e3;
-  $("status").className = "card" + (stale || !s.last_bar ? " warn" : "");
-  $("status").innerHTML = s.last_bar
-    ? `<div class="price">$${Number(s.last_bar.close).toLocaleString("en-US")}</div>
-       <div class="dim">Last closed 15-min bar ${esc(s.last_bar.end_utc)} (${ago(s.last_bar.end_utc)})${stale ? " · DATA STALE" : ""}</div>
-       <div class="dim">Summary ${ago(s.generated_at)} · ${s.counts.forecasts} forecasts · ${s.counts.outcomes} resolved</div>`
-    : `<b>No data yet.</b>`;
-
-  const byH = {};
-  for (const f of s.latest || []) (byH[f.horizon] ||= []).push(f);
-  $("latest").innerHTML = ["1h","4h","24h"].map(h => {
-    const fs = byH[h];
-    if (!fs) return `<div class="card"><div class="hz"><b>${h}</b><span class="dim">no forecast</span></div></div>`;
-    const rows = fs.map(f => {
-      const p = f.probs, c = p.indexOf(Math.max(...p));
-      return `<div class="model"><span>${esc(NAMES[f.model] || f.model)}</span>
-        <div class="bar">${p.map(x => `<span style="width:${(x*100).toFixed(1)}%"></span>`).join("")}</div>
-        <span class="call ${CLASSES[c]}">${pct(p[c])}</span></div>`;
-    }).join("");
-    return `<div class="card"><div class="hz"><b>${h}</b>
-      <span class="dim">target ${esc((fs[0].target_utc || "").slice(5,16).replace("T"," "))} UTC · neutral ±${num(fs[0].band*100,2)}%</span></div>${rows}</div>`;
-  }).join("");
-
-  $("accuracy").innerHTML = ["1h","4h","24h"].map(h => {
-    const rows = (s.metrics || []).filter(r => r.horizon === h);
-    const lls = rows.map(r => r.all.n ? r.all.log_loss : Infinity);
-    const best = Math.min(...lls);
-    return `<table><tr><th>${h}</th><th>n</th><th>Log loss</th><th>Hit</th><th>7d hit</th></tr>` +
-      rows.map((r, i) => `<tr><td>${esc(NAMES[r.model] || r.model)}</td><td>${r.all.n}</td>
-        <td class="${r.all.n && lls[i] === best ? "best" : ""}">${num(r.all.log_loss,3)}</td>
-        <td>${r.all.n ? pct(r.all.accuracy) : "–"}</td><td>${r.last_7d.n ? pct(r.last_7d.accuracy) : "–"}</td></tr>`).join("") +
-      `</table>`;
-  }).join("<div style='height:8px'></div>");
+"use strict";
+const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
+const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5"};
+const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5"];
+const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const finite=v=>typeof v==="number"&&Number.isFinite(v);
+const localTime=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?"Unavailable":new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(d)+" local";};
+const age=iso=>{const d=Date.parse(iso);if(!Number.isFinite(d))return"Unavailable";const m=Math.max(0,Math.floor((Date.now()-d)/60000));return m<60?m+" min ago":Math.floor(m/60)+" h "+(m%60)+" min ago";};
+const pct=v=>finite(v)?(v*100).toFixed(1)+"%":"—";
+const currency=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n):"—";};
+const band=v=>finite(v)?"±"+(v*100).toFixed(2)+"%":"Uncertainty unavailable";
+function eligible(s){return(s.latest||[]).filter(f=>MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(finite));}
+function modelRow(f){
+ const p=f.probs.map(Number),sum=p.reduce((a,b)=>a+b,0);if(Math.abs(sum-1)>.00001)return"";
+ const call=CLASSES[p.indexOf(Math.max(...p))];
+ return '<div class="model-row"><div class="model-top"><span class="model-name">'+esc(MODEL_NAMES[f.model]||f.model)+'</span><span class="model-call '+call+'">'+call+' · '+pct(Math.max(...p))+'</span></div><div class="probbar" role="img" aria-label="UP '+pct(p[0])+', DOWN '+pct(p[1])+', NEUTRAL '+pct(p[2])+'">'+p.map(v=>'<span style="width:'+(v*100).toFixed(2)+'%"></span>').join('')+'</div><div class="prob-labels"><span>UP '+pct(p[0])+'</span><span>DOWN '+pct(p[1])+'</span><span>NEUTRAL '+pct(p[2])+'</span></div><div class="model-foot"><span>'+esc(band(f.band))+'</span><span>Target '+esc(localTime(f.target_utc))+'</span></div></div>';
 }
-
-fetch(DATA + "?t=" + Math.floor(Date.now() / 300000), {cache: "no-store"})
-  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-  .then(render)
-  .catch(e => { $("status").className = "card warn";
-    $("status").innerHTML = `<b>Data unavailable.</b><div class="dim">${esc(e.message)}</div>`; });
-</script>
-</body>
-</html>
+function horizonCard(s,h){
+ const rows=eligible(s).filter(f=>f.horizon===h).sort((a,b)=>MODEL_ORDER.indexOf(a.model)-MODEL_ORDER.indexOf(b.model)),target=rows[0]?.target_utc;
+ return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+(target?esc(localTime(target)):"No eligible forecast")+'</span></div>'+(rows.map(modelRow).filter(Boolean).join('')||'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>')+'</article>';
+}
+function metricTables(s){
+ const rows=(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon));
+ return HORIZONS.map(h=>{
+  const data=rows.filter(r=>r.horizon===h&&r.all&&Number(r.all.n)>0);
+  const table=data.length?'<div class="table-wrap"><table><thead><tr><th>Model</th><th>n</th><th>Accuracy</th><th>Log loss</th><th>Brier</th></tr></thead><tbody>'+data.map(r=>'<tr><td>'+esc(MODEL_NAMES[r.model]||r.model)+'</td><td>'+esc(r.all.n)+'</td><td>'+pct(r.all.accuracy)+'</td><td>'+(finite(r.all.log_loss)?r.all.log_loss.toFixed(3):"—")+'</td><td>'+(finite(r.all.brier)?r.all.brier.toFixed(3):"—")+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">No resolved outcomes yet for this horizon.</div>';
+  return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="small">'+data.length+' models with resolved outcomes</span></div>'+table+'</article>';
+ }).join('');
+}
+function metric(label,value){return '<div class="metric"><div class="metric-label">'+label+'</div><div class="metric-value">'+esc(value)+'</div></div>';}
+function showError(message){
+ $("market-status").innerHTML='<span class="status-pill warn">DATA UNAVAILABLE</span><span>'+esc(message)+'</span>';
+ $("overview-forecasts").innerHTML='<div class="empty">NO_PREDICTION · No verified ledger summary is available.</div>';
+ $("all-forecasts").innerHTML='<div class="empty">NO_PREDICTION · Forecast data unavailable.</div>';
+ $("accuracy-tables").innerHTML='<div class="empty">Historical metrics unavailable.</div>';
+}
+function render(s){
+ const last=s.last_bar,barTime=last?.end_utc,barMs=Date.parse(barTime||""),stale=!Number.isFinite(barMs)||(Date.now()-barMs)>7200000;
+ $("asset-chip").textContent=(s.asset||"BTC")+" · SLICE A";$("generated-at").textContent="Updated "+age(s.generated_at);
+ $("last-price").textContent=last?currency(last.close):"—";
+ $("market-status").innerHTML=last?'<span class="dot '+(stale?"warn":"")+'"></span><span>'+(stale?"STALE MARKET DATA":"MARKET DATA FRESH")+'</span><span>Last closed bar '+esc(localTime(barTime))+' · '+esc(age(barTime))+'</span>':'<span class="status-pill warn">NO MARKET DATA</span>';
+ $("market-card").classList.toggle("warning-card",stale);
+ const usable=stale?[]:eligible(s),viewData={...s,latest:usable};
+ const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available.</div></div>':"";
+ $("overview-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
+ $("all-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
+ $("accuracy-tables").innerHTML=metricTables(s);
+ $("ledger-counts").innerHTML=metric("Forecasts",s.counts?.forecasts??"—")+metric("Resolved",s.counts?.resolved??"—")+metric("Pending",s.counts?.pending??"—");
+ const system=[["Last closed bar",last?localTime(barTime):"Unavailable"],["Data age",last?age(barTime):"Unavailable"],["Last summary",s.generated_at?localTime(s.generated_at):"Unavailable"],["Summary age",s.generated_at?age(s.generated_at):"Unavailable"],["Forecast records",s.counts?.forecasts??"Unavailable"],["Resolved outcomes",s.counts?.resolved??"Unavailable"],["Market state",stale?"STALE / NO_PREDICTION":"FRESH"],["Data source","Hyperliquid"]];
+ $("system-grid").innerHTML=system.map(([a,b])=>'<div class="system-item"><div class="metric-label">'+esc(a)+'</div><div class="metric-value">'+esc(b)+'</div></div>').join('');
+}
+function selectView(name){document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+name));document.querySelectorAll(".nav-btn").forEach(btn=>btn.setAttribute("aria-selected",String(btn.dataset.view===name)));}
+document.addEventListener("click",event=>{
+ const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);return;}
+ const info=event.target.closest("[data-info]");if(info){const panel=$(info.dataset.info);if(!panel)return;const open=!panel.classList.contains("open");panel.classList.toggle("open",open);info.setAttribute("aria-expanded",String(open));}
+});
+fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).catch(e=>showError(e.message||"Unable to read public ledger"));
+</script></body></html>
