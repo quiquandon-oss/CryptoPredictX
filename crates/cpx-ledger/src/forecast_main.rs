@@ -139,6 +139,7 @@ fn run() -> Result<(), String> {
                 let (log_loss, brier) = baseline::scores(probs, c);
                 OutcomeRecordV1 {
                     schema_version: 0,
+                    record_type: String::new(),
                     record_id: String::new(),
                     record_hash: String::new(),
                     forecast_record_id: forecast_id,
@@ -234,6 +235,7 @@ fn run() -> Result<(), String> {
                         }
                         let mut record = ForecastRecordV1 {
                             schema_version: 0,
+                            record_type: String::new(),
                             record_id: String::new(),
                             record_hash: String::new(),
                             asset: asset.clone(),
