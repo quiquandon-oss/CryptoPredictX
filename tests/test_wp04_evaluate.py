@@ -5,6 +5,7 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
 
 from models.wp04_evaluate import (
     evaluate_ledger,
@@ -120,6 +121,9 @@ class Wp04EvaluationTests(unittest.TestCase):
             forecast_rows = []
             outcome_rows = []
             etf_rows = []
+
+            def iso(timestamp_ms):
+                return datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             models = ("B0-always-neutral", "B1-class-prior", "B2-persistence",
                       "C1-chronos3-tiny", "C2-timesfm2.5")
             quantiles = [-0.02, -0.01, -0.005, -0.001, 0.0, 0.001, 0.005, 0.01, 0.02]
@@ -152,7 +156,7 @@ class Wp04EvaluationTests(unittest.TestCase):
                         forecast_rows.append({
                             "record_id": record_id, "origin_ms": origin, "horizon": horizon,
                             "model": "E1-etf-flow", "n_bars": bars, "sigma": 0.001,
-                            "created_at": "2026-01-01T00:00:02Z",
+                            "created_at": iso(origin + 2_000),
                             "model_params": {"tilt_max": 0.10, "flow_scale_usd_m": 1000.0},
                         })
                         outcome_rows.append({
@@ -163,8 +167,8 @@ class Wp04EvaluationTests(unittest.TestCase):
                         })
                         etf_rows.append({
                             "origin_ms": origin, "status": "OK",
-                            "snapshot_first_seen_utc": "2025-12-01T00:00:00Z",
-                            "created_at": "2026-01-01T00:00:01Z",
+                            "snapshot_first_seen_utc": iso(origin - DAY_MS),
+                            "created_at": iso(origin + 1_000),
                             "flow_3d_usd_m": 1000.0, "last_flow_age_days": 1,
                         })
 
