@@ -85,8 +85,11 @@ fn outcome_is_unchanged(
     })
 }
 
-fn is_legacy_forecast_revision(record_id: &str) -> bool {
-    record_id.starts_with("legacy-forecast:")
+fn has_forecast_for_key(
+    latest: &HashMap<ForecastRevisionKey, ForecastRevisionState>,
+    key: &ForecastRevisionKey,
+) -> bool {
+    latest.contains_key(key)
 }
 
 fn snapshot_ref(asset: &str, origin: EpochMs, cutoff_utc: &str) -> String {
@@ -464,7 +467,6 @@ fn run() -> Result<(), String> {
         let (feature_record_id, feature_record_hash) = if previous_feature.is_some_and(|record| {
             record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
                 && record["regime_version"] == feature_snapshot.regime_version
-                && record["information_cutoff_ms"].as_i64() == Some(now)
                 && record["workflow_commit_sha"].as_str() == commit_sha.as_deref()
                 && record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
         }) {
@@ -567,27 +569,12 @@ fn run() -> Result<(), String> {
                             n_train: f.n_train,
                         };
                         let forecast_key = (origin, h.to_string(), f.model.to_string());
-                        if let Some(previous) = latest_forecasts.get(&forecast_key) {
-                            // A legacy forecast has no reproducible snapshot hash. Preserve it as
-                            // the original record; do not manufacture a revision on a plain rerun.
-                            if is_legacy_forecast_revision(&previous.record_id) {
-                                continue;
-                            }
-                            if previous.input_snapshot_sha256 == record.input_snapshot_sha256
-                                && record.feature_snapshot_sha256.as_deref()
-                                    == Some(previous.feature_snapshot_sha256.as_str())
-                                && previous.model_version == record.model_version
-                                && previous.feature_set_version == record.feature_set_version
-                                && previous.protocol == record.protocol
-                                && previous.model_revision == record.model_revision
-                                && previous.model_artifact_sha256 == record.model_artifact_sha256
-                                && previous.model_runtime_version == record.model_runtime_version
-                                && previous.model_config_sha256 == record.model_config_sha256
-                                && previous.workflow_commit_sha == record.workflow_commit_sha
-                            {
-                                continue;
-                            }
-                            record.supersedes_record_id = Some(previous.record_id.clone());
+                        // A forecast is immutable for its (origin, horizon, model) key.
+                        // A plain rerun must never create a superseding forecast merely because
+                        // the run timestamp, feature snapshot, or workflow metadata changed.
+                        // Any future revision path must be an explicit, separately authorised action.
+                        if has_forecast_for_key(&latest_forecasts, &forecast_key) {
+                            continue;
                         }
                         record.seal()?;
                         if done_ids.contains(&record.record_id) {
@@ -620,11 +607,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn existing_legacy_forecast_is_not_reissued_on_plain_rerun() {
-        assert!(is_legacy_forecast_revision(
-            "legacy-forecast:1797685200000:1h:B0-always-neutral"
+    fn existing_forecast_key_is_noop_even_when_feature_snapshot_changes() {
+        let key = (1_800_000_000_000, "1h".to_string(), "B0".to_string());
+        let latest = HashMap::from([(
+            key.clone(),
+            ForecastRevisionState {
+                record_id: "sealed-forecast-record".into(),
+                input_snapshot_sha256: "same-market-snapshot".into(),
+                feature_snapshot_sha256: "previous-feature-snapshot".into(),
+                model_version: "baseline-v1".into(),
+                feature_set_version: "none-baseline".into(),
+                protocol: "baseline-v1".into(),
+                model_revision: None,
+                model_artifact_sha256: None,
+                model_runtime_version: None,
+                model_config_sha256: None,
+                workflow_commit_sha: None,
+            },
+        )]);
+
+        // A later rerun may produce a different feature snapshot hash, but it is
+        // not permission to append a second forecast for the same key.
+        assert_ne!(
+            latest[&key].feature_snapshot_sha256,
+            "new-feature-snapshot"
+        );
+        assert!(has_forecast_for_key(&latest, &key));
+        assert!(!has_forecast_for_key(
+            &latest,
+            &(key.0, "24h".to_string(), key.2.clone())
         ));
-        assert!(!is_legacy_forecast_revision("sealed-forecast-record"));
     }
 
     #[test]
