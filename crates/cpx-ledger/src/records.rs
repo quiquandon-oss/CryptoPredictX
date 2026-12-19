@@ -405,10 +405,16 @@ impl OutcomeRecordV1 {
 
 /// Seal an event Value so it can be written through the idempotent ledger API.
 pub fn seal_event_value(mut value: Value) -> Result<Value, String> {
-    let object = value.as_object_mut().ok_or("event must be a JSON object")?;
-    object.entry("schema_version").or_insert(Value::from(RECORD_SCHEMA_VERSION));
-    object.entry("record_type").or_insert(Value::String("event".into()));
-    if !object.contains_key("record_id") {
+    if !value.is_object() {
+        return Err("event must be a JSON object".into());
+    }
+    if value.get("schema_version").is_none() {
+        value["schema_version"] = Value::from(RECORD_SCHEMA_VERSION);
+    }
+    if value.get("record_type").is_none() {
+        value["record_type"] = Value::String("event".into());
+    }
+    if value.get("record_id").is_none() {
         let mut identity = value.clone();
         let identity_object = identity.as_object_mut().ok_or("event must be a JSON object")?;
         identity_object.remove("record_id");
