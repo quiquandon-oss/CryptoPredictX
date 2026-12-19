@@ -185,19 +185,6 @@ fn eligible_bars(
         if bar.open_time_ms < 0 || bar.first_seen_ms < 0 {
             return Err("negative candle or first-seen timestamp".into());
         }
-        if !bar.open.is_finite()
-            || !bar.high.is_finite()
-            || !bar.low.is_finite()
-            || !bar.close.is_finite()
-            || !bar.volume.is_finite()
-            || bar.open <= 0.0
-            || bar.high <= 0.0
-            || bar.low <= 0.0
-            || bar.close <= 0.0
-            || bar.volume < 0.0
-        {
-            return Err(format!("invalid OHLCV values at {}", bar.open_time_ms));
-        }
         if bar.open_time_ms.rem_euclid(interval_ms) != 0 {
             return Err(format!("misaligned candle open_time_ms {}", bar.open_time_ms));
         }
@@ -214,6 +201,19 @@ fn eligible_bars(
                 "first-seen time precedes candle close at {}",
                 bar.open_time_ms
             ));
+        }
+        if !bar.open.is_finite()
+            || !bar.high.is_finite()
+            || !bar.low.is_finite()
+            || !bar.close.is_finite()
+            || !bar.volume.is_finite()
+            || bar.open <= 0.0
+            || bar.high <= 0.0
+            || bar.low <= 0.0
+            || bar.close <= 0.0
+            || bar.volume < 0.0
+        {
+            return Err(format!("invalid OHLCV values at {}", bar.open_time_ms));
         }
         if let Some(issue) = candle::check(&bar.candle(), interval_ms, origin_ms) {
             return Err(format!("invalid eligible candle: {issue:?}"));
