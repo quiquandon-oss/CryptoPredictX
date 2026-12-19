@@ -362,8 +362,7 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let mut latest_forecasts: HashMap<ForecastRevisionKey, ForecastRevisionState> =
-        HashMap::new();
+    let mut latest_forecasts: HashMap<ForecastRevisionKey, ForecastRevisionState> = HashMap::new();
     for forecast in &forecasts {
         let Some(k) = key(forecast) else {
             continue;
@@ -403,12 +402,8 @@ fn run() -> Result<(), String> {
                 model_runtime_version: forecast["model_runtime_version"]
                     .as_str()
                     .map(str::to_string),
-                model_config_sha256: forecast["model_config_sha256"]
-                    .as_str()
-                    .map(str::to_string),
-                workflow_commit_sha: forecast["workflow_commit_sha"]
-                    .as_str()
-                    .map(str::to_string),
+                model_config_sha256: forecast["model_config_sha256"].as_str().map(str::to_string),
+                workflow_commit_sha: forecast["workflow_commit_sha"].as_str().map(str::to_string),
             },
         );
     }
