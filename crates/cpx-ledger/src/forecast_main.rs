@@ -274,7 +274,10 @@ fn run() -> Result<(), String> {
                 .as_str()
                 .unwrap_or("legacy")
                 .to_string();
-            let protocol = forecast["protocol"].as_str().unwrap_or("legacy").to_string();
+            let protocol = forecast["protocol"]
+                .as_str()
+                .unwrap_or("legacy")
+                .to_string();
             let snapshot = forecast["input_snapshot_sha256"]
                 .as_str()
                 .unwrap_or("")
