@@ -329,7 +329,7 @@ fn run() -> Result<(), String> {
     }
     let forecasts_written = append_jsonl_idempotent(&fdir, origin, &new)?;
     println!(
-        "{asset}: origin={} forecasts_written={} outcomes_written={n_out}",
+        "{asset}: origin={} forecasts_written={} outcomes_written={outcomes_written}",
         iso_utc(origin),
         forecasts_written
     );
