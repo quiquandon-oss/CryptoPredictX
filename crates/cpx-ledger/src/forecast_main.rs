@@ -361,64 +361,6 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
-    let legacy_done: HashSet<_> = forecasts
-        .iter()
-        .filter(|f| f["record_id"].is_null())
-        .filter_map(key)
-        .collect();
-    let mut latest_forecasts: std::collections::HashMap<
-        ForecastRevisionKey,
-        ForecastRevisionState,
-    > = std::collections::HashMap::new();
-    for forecast in &forecasts {
-        if let Some(k) = key(forecast) {
-            let model_version = forecast["model_version"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let id = forecast["record_id"]
-                .as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
-            let feature_set = forecast["feature_set_version"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let protocol = forecast["protocol"]
-                .as_str()
-                .unwrap_or("legacy")
-                .to_string();
-            let snapshot = forecast["input_snapshot_sha256"]
-                .as_str()
-                .unwrap_or("")
-                .to_string();
-            let feature_snapshot = forecast["feature_snapshot_sha256"]
-                .as_str()
-                .unwrap_or("")
-                .to_string();
-            latest_forecasts.insert(
-                (k.0, k.1, k.2, model_version, feature_set, protocol),
-                ForecastRevisionState {
-                    record_id: id,
-                    input_snapshot_sha256: snapshot,
-                    feature_snapshot_sha256: feature_snapshot,
-                    model_revision: forecast["model_revision"].as_str().map(str::to_string),
-                    model_artifact_sha256: forecast["model_artifact_sha256"]
-                        .as_str()
-                        .map(str::to_string),
-                    model_runtime_version: forecast["model_runtime_version"]
-                        .as_str()
-                        .map(str::to_string),
-                    model_config_sha256: forecast["model_config_sha256"]
-                        .as_str()
-                        .map(str::to_string),
-                    workflow_commit_sha: forecast["workflow_commit_sha"]
-                        .as_str()
-                        .map(str::to_string),
-                },
-            );
-        }
-    }
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
@@ -560,7 +502,18 @@ fn run() -> Result<(), String> {
                             record.feature_set_version.clone(),
                             record.protocol.clone(),
                         );
-                        if let Some(previous) = latest_forecasts.get(&forecast_key) {
+                        let legacy_key = (
+                            origin,
+                            h.to_string(),
+                            f.model.to_string(),
+                            "legacy".to_string(),
+                            "legacy".to_string(),
+                            "legacy".to_string(),
+                        );
+                        if let Some(previous) = latest_forecasts
+                            .get(&forecast_key)
+                            .or_else(|| latest_forecasts.get(&legacy_key))
+                        {
                             if previous.input_snapshot_sha256 == record.input_snapshot_sha256
                                 && record.feature_snapshot_sha256.as_deref()
                                     == Some(previous.feature_snapshot_sha256.as_str())
@@ -575,9 +528,7 @@ fn run() -> Result<(), String> {
                             record.supersedes_record_id = Some(previous.record_id.clone());
                         }
                         record.seal()?;
-                        if done_ids.contains(&record.record_id)
-                            || legacy_done.contains(&(origin, h.to_string(), f.model.to_string()))
-                        {
+                        if done_ids.contains(&record.record_id) {
                             continue;
                         }
                         new.push(serde_json::to_value(record).map_err(|e| e.to_string())?);
