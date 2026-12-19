@@ -73,6 +73,15 @@ def read_jsonl_dir(path: Path) -> list[dict[str, Any]]:
                     raise ValueError(f"{file}:{line_number}: invalid JSON: {exc}") from exc
                 if not isinstance(value, dict):
                     raise ValueError(f"{file}:{line_number}: ledger row is not an object")
+                stored_hash = value.get("record_hash")
+                if isinstance(stored_hash, str) and stored_hash:
+                    payload = dict(value)
+                    payload.pop("record_hash", None)
+                    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                                           ensure_ascii=False, allow_nan=False).encode("utf-8")
+                    actual_hash = hashlib.sha256(canonical).hexdigest()
+                    if actual_hash != stored_hash:
+                        raise ValueError(f"{file}:{line_number}: record_hash mismatch")
                 rows.append(value)
     return rows
 
