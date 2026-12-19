@@ -67,6 +67,10 @@ def daily_flows(snapshot: dict[str, Any], origin: datetime) -> list[tuple[date, 
     return out
 
 
+def is_sha256_hex(v: Any) -> bool:
+    return isinstance(v, str) and len(v) == 64 and all(c in "0123456789abcdef" for c in v)
+
+
 def days_digest(snapshot: dict[str, Any]) -> str:
     """SHA-256 of the daily rows, canonicalised exactly as the private collector does."""
     canon = json.dumps(snapshot["raw_response"]["days"], sort_keys=True, separators=(",", ":"))
@@ -87,8 +91,18 @@ def features(snapshots: list[dict[str, Any]], asset_path: str,
                 "snapshot_sha256": None}
     computed = days_digest(snap)
     stored = snap.get("days_sha256")
-    if stored is not None and stored != computed:
-        return {**base, "status": "CHECKSUM_MISMATCH", **{f"flow_{n}d_usd_m": None for n in WINDOWS},
+    # The stored checksum is required and must match exactly: a missing or
+    # malformed one is never replaced by the recomputed value.
+    if stored is None:
+        bad = "CHECKSUM_MISSING"
+    elif not is_sha256_hex(stored):
+        bad = "CHECKSUM_INVALID"
+    elif stored != computed:
+        bad = "CHECKSUM_MISMATCH"
+    else:
+        bad = None
+    if bad:
+        return {**base, "status": bad, **{f"flow_{n}d_usd_m": None for n in WINDOWS},
                 "last_flow_date": None, "last_flow_age_days": None,
                 "snapshot_first_seen_utc": snap["first_seen_utc"], "snapshot_sha256": computed}
     flows = daily_flows(snap, origin)

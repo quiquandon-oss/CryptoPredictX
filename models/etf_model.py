@@ -81,9 +81,16 @@ def forecast_row(base: dict[str, Any], feat: dict[str, Any], asset: str,
     }
 
 
+CHECKSUM_REASONS = {
+    "CHECKSUM_MISMATCH": "ETF snapshot checksum mismatch",
+    "CHECKSUM_MISSING": "ETF snapshot checksum missing",
+    "CHECKSUM_INVALID": "ETF snapshot checksum malformed",
+}
+
+
 def unavailable_reason(feat: dict[str, Any]) -> str | None:
-    if feat["status"] == "CHECKSUM_MISMATCH":
-        return "ETF snapshot checksum mismatch"
+    if feat["status"] in CHECKSUM_REASONS:
+        return CHECKSUM_REASONS[feat["status"]]
     if feat["status"] != "OK" or feat["flow_3d_usd_m"] is None:
         return "ETF features unavailable"
     if feat["last_flow_age_days"] > MAX_AGE_DAYS:
@@ -91,7 +98,15 @@ def unavailable_reason(feat: dict[str, Any]) -> str | None:
     return None
 
 
+def has_no_prediction(root: Path, origin: int) -> bool:
+    return any(e.get("type") == "no_prediction" and MODEL in e.get("models", [])
+               and e.get("origin") == iso(origin) for e in read_jsonl(root / "events"))
+
+
 def record_no_prediction(root: Path, asset: str, origin: int, now: int, reason: str) -> None:
+    """Idempotent: at most one E1 no_prediction event per origin."""
+    if has_no_prediction(root, origin):
+        return
     append(root / "events" / f"{iso(now)[:7]}.jsonl", [{
         "at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
         "models": [MODEL], "reason": reason}])
@@ -105,9 +120,7 @@ def record_step_failure(root: Path, asset: str, reason: str) -> int:
         print(f"{asset}: E1 failure not recorded (E1 already present or no origin)")
         return 0
     origin = base["origin_ms"]
-    events = read_jsonl(root / "events")
-    if any(e.get("type") == "no_prediction" and MODEL in e.get("models", [])
-           and e.get("origin") == iso(origin) for e in events):
+    if has_no_prediction(root, origin):
         return 0
     record_no_prediction(root, asset, origin, now, reason)
     print(f"{asset}: E1 NO_PREDICTION ({reason})")
@@ -144,8 +157,9 @@ def main(argv: list[str]) -> int:
         feat_row = {**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}
         append(feat_dir / f"{month}.jsonl", [feat_row])
     if reason:
-        if new_row:
-            record_no_prediction(root, asset, origin, now, reason)
+        # Also on a retry that reuses the stored row: the event may be the
+        # part that was lost.
+        record_no_prediction(root, asset, origin, now, reason)
         print(f"{asset}: E1 NO_PREDICTION ({reason})")
         return 0
     ref = f"features/etf/{asset}/{month}.jsonl#origin_ms={origin}"

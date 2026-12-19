@@ -103,3 +103,63 @@ def test_step_failure_records_one_event(tmp_path):
         etf_model.main(["x", "--step-failed", str(root), "BTC", "private ETF store checkout failed"])
     events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
     assert len(events) == 1 and events[0]["models"] == ["E1-etf-flow"]
+
+
+def _events(root):
+    return [json.loads(l) for f in (root / "events").glob("*.jsonl")
+            for l in f.read_text().splitlines()] if (root / "events").exists() else []
+
+
+def _set_checksum(research, value):
+    raw = next((research / "etf" / "raw").glob("*.jsonl"))
+    snap = json.loads(raw.read_text())
+    if value is None:
+        snap.pop("days_sha256", None)
+    else:
+        snap["days_sha256"] = value
+    raw.write_text(json.dumps(snap) + "\n")
+
+
+def test_missing_or_malformed_checksum_gives_no_prediction(tmp_path):
+    cases = {None: "checksum missing", "abc": "checksum malformed",
+             "A" * 64: "checksum malformed", "g" * 64: "checksum malformed",
+             12345: "checksum malformed"}
+    for i, (value, reason) in enumerate(cases.items()):
+        origin = (int(time.time()) // 900) * 900 * 1000
+        root, research = _ledger(tmp_path / str(i), origin)
+        _set_checksum(research, value)
+        assert etf_model.main(["x", str(root), str(research)]) == 0
+        assert not any(r["model"] == "E1-etf-flow" for r in _forecasts(root)), value
+        ev = _events(root)
+        assert len(ev) == 1 and reason in ev[0]["reason"], (value, ev)
+        feats = "".join(f.read_text() for f in (root / "features" / "etf" / "BTC").glob("*.jsonl"))
+        assert json.loads(feats)["flow_3d_usd_m"] is None
+
+
+def test_interrupted_no_prediction_event_is_written_on_retry_exactly_once(tmp_path, monkeypatch):
+    origin = (int(time.time()) // 900) * 900 * 1000
+    root, research = _ledger(tmp_path, origin)
+    _set_checksum(research, None)
+    real_append = etf_model.append
+
+    def crash_on_event(path, rows):
+        if "events" in str(path):
+            raise RuntimeError("runner killed")
+        real_append(path, rows)
+
+    monkeypatch.setattr(etf_model, "append", crash_on_event)
+    try:
+        etf_model.main(["x", str(root), str(research)])
+        raise AssertionError("expected the simulated crash")
+    except RuntimeError:
+        pass
+    assert _events(root) == []
+    assert (root / "features" / "etf" / "BTC").exists()  # feature row was appended
+    monkeypatch.setattr(etf_model, "append", real_append)
+    for _ in range(2):
+        assert etf_model.main(["x", str(root), str(research)]) == 0
+    ev = _events(root)
+    assert len(ev) == 1 and "checksum missing" in ev[0]["reason"]
+    feats = "".join(f.read_text() for f in (root / "features" / "etf" / "BTC").glob("*.jsonl"))
+    assert feats.count("\n") == 1
+    assert not any(r["model"] == "E1-etf-flow" for r in _forecasts(root))
