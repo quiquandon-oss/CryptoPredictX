@@ -72,10 +72,9 @@ fn metrics(forecasts: &[Value], outcomes: &[Value], h: &str, m: &str, since: Epo
         if origin < since {
             continue;
         }
-        let (Some(log_loss), Some(brier)) = (
-            outcome["log_loss"].as_f64(),
-            outcome["brier"].as_f64(),
-        ) else {
+        let (Some(log_loss), Some(brier)) =
+            (outcome["log_loss"].as_f64(), outcome["brier"].as_f64())
+        else {
             continue;
         };
         n += 1;
@@ -86,13 +85,13 @@ fn metrics(forecasts: &[Value], outcomes: &[Value], h: &str, m: &str, since: Epo
             .and_then(|id| forecasts.iter().find(|f| f["record_id"] == id))
             .or_else(|| {
                 let key = outcome_key(outcome)?;
-                forecasts.iter().find(|f| forecast_key(f).as_deref() == Some(key.as_str()))
+                forecasts
+                    .iter()
+                    .find(|f| forecast_key(f).as_deref() == Some(key.as_str()))
             })
             .or_else(|| {
                 forecasts.iter().find(|f| {
-                    f["origin_ms"].as_i64() == Some(origin)
-                        && f["horizon"] == h
-                        && f["model"] == m
+                    f["origin_ms"].as_i64() == Some(origin) && f["horizon"] == h && f["model"] == m
                 })
             });
         let call = forecast.and_then(|f| argmax(f["probs"].as_array()?));
@@ -119,9 +118,10 @@ pub fn summarize(
         .filter_map(|f| f["origin_ms"].as_i64())
         .max();
     let mut latest_by_model: BTreeMap<(String, String), (EpochMs, Value)> = BTreeMap::new();
-    for forecast in forecasts.iter().filter(|f| {
-        f["origin_ms"].as_i64() == latest_origin && latest_origin.is_some()
-    }) {
+    for forecast in forecasts
+        .iter()
+        .filter(|f| f["origin_ms"].as_i64() == latest_origin && latest_origin.is_some())
+    {
         let key = (
             forecast["horizon"].as_str().unwrap_or("").to_string(),
             forecast["model"].as_str().unwrap_or("").to_string(),
@@ -248,12 +248,20 @@ mod tests {
         let s = summarize("BTC", &fs, &os, None, 30 * DAY);
         assert_eq!(s["counts"]["outcomes"], 2);
         assert_eq!(s["counts"]["resolved"], 2);
-        let b2 = s["metrics"].as_array().unwrap().iter()
-            .find(|r| r["horizon"] == "1h" && r["model"] == "B2-persistence").unwrap();
+        let b2 = s["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["horizon"] == "1h" && r["model"] == "B2-persistence")
+            .unwrap();
         assert_eq!(b2["all"]["n"], 1);
         assert!((b2["all"]["log_loss"].as_f64().unwrap() - 0.1).abs() < 1e-9);
-        let c1 = s["metrics"].as_array().unwrap().iter()
-            .find(|r| r["horizon"] == "1h" && r["model"] == "C1-chronos3-tiny").unwrap();
+        let c1 = s["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["horizon"] == "1h" && r["model"] == "C1-chronos3-tiny")
+            .unwrap();
         assert_eq!(c1["all"]["n"], 1);
     }
 
