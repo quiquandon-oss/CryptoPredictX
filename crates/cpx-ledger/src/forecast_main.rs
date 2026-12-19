@@ -182,6 +182,8 @@ fn run() -> Result<(), String> {
                     target_utc: iso_utc(target),
                     resolved_at: at.clone(),
                     resolved_at_ms: now,
+                    created_at: at.clone(),
+                    created_at_ms: now,
                     protocol: forecast["protocol"]
                         .as_str()
                         .unwrap_or(PROTOCOL)
@@ -217,6 +219,8 @@ fn run() -> Result<(), String> {
                     target_utc: iso_utc(target),
                     resolved_at: iso_utc(unresolved_at),
                     resolved_at_ms: unresolved_at,
+                    created_at: at.clone(),
+                    created_at_ms: now,
                     protocol: forecast["protocol"]
                         .as_str()
                         .unwrap_or(PROTOCOL)
