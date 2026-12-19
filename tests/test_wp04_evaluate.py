@@ -4,11 +4,16 @@ import json
 import math
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+import sys
 from pathlib import Path
 from datetime import datetime, timezone
 
 from models.wp04_evaluate import (
     evaluate_ledger,
+    main,
     _quantile_probabilities,
     _tilt_e1,
     feature_values,
@@ -21,6 +26,15 @@ from models.walk_forward import CLASSES, DAY_MS, HORIZON_BARS
 
 
 class Wp04EvaluationTests(unittest.TestCase):
+    def test_cli_keeps_verifier_output_off_json_stdout(self):
+        output = StringIO()
+        with patch("models.wp04_evaluate.subprocess.run") as run, \
+             patch("models.wp04_evaluate.evaluate_ledger", return_value={"status": "INSUFFICIENT_DATA"}), \
+             redirect_stdout(output):
+            self.assertEqual(main(["wp04_evaluate", "/copied-ledger", "BTC"]), 0)
+        self.assertIs(run.call_args.kwargs["stdout"], sys.stderr)
+        self.assertEqual(json.loads(output.getvalue())["status"], "INSUFFICIENT_DATA")
+
     def test_quantile_probabilities_use_supplied_fold_band(self):
         quantiles = [-0.05, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03, 0.05]
         probs = _quantile_probabilities(quantiles, 0.01)
