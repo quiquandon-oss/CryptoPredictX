@@ -11,6 +11,10 @@ rust-version.workspace = true
 name = "cpx-collect"
 path = "src/main.rs"
 
+[[bin]]
+name = "cpx-forecast"
+path = "src/forecast_main.rs"
+
 [dependencies]
 cpx-core = { path = "../cpx-core" }
 cpx-ingest = { path = "../cpx-ingest" }
