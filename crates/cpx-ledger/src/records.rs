@@ -866,8 +866,8 @@ mod tests {
     use super::*;
 
     fn forecast() -> ForecastRecordV1 {
-        let created_at_ms: EpochMs = 1_800_003_600_000;
-        let origin_ms = created_at_ms - created_at_ms.rem_euclid(3_600_000);
+        let origin_ms: EpochMs = 1_800_003_600_000;
+        let created_at_ms = origin_ms + 60_000;
         let mut r = ForecastRecordV1 {
             schema_version: 0,
             record_type: String::new(),
