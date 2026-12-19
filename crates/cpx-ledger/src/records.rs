@@ -7,8 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 use crate::EpochMs;
 
@@ -53,8 +53,7 @@ fn is_sha256(value: &str) -> bool {
 }
 
 fn is_git_sha(value: &str) -> bool {
-    (value.len() == 40 || value.len() == 64)
-        && value.bytes().all(|b| b.is_ascii_hexdigit())
+    (value.len() == 40 || value.len() == 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn expected_horizon_bars(horizon: &str) -> Option<i64> {
@@ -296,7 +295,10 @@ impl FeatureRecordV1 {
                 .copied()
                 .collect();
         if self.features.len() != allowed.len()
-            || self.features.keys().any(|name| !allowed.contains(name.as_str()))
+            || self
+                .features
+                .keys()
+                .any(|name| !allowed.contains(name.as_str()))
             || self.features.values().flatten().any(|v| !v.is_finite())
         {
             return Err("feature values do not match the technical feature schema".into());
@@ -315,13 +317,17 @@ impl FeatureRecordV1 {
         if self.quality_status == "ACCEPTED" {
             if self.quality_reason.is_some()
                 || self.last_bar_close_time_ms != Some(self.origin_ms)
-                || self.max_first_seen_ms.is_none_or(|t| t > self.information_cutoff_ms)
+                || self
+                    .max_first_seen_ms
+                    .is_none_or(|t| t > self.information_cutoff_ms)
                 || self.trend_probabilities.is_none()
-                || cpx_core::technical_features::CORE_FEATURES.iter().any(|name| {
-                    self.features.get(*name).is_none_or(Option::is_none)
-                })
+                || cpx_core::technical_features::CORE_FEATURES
+                    .iter()
+                    .any(|name| self.features.get(*name).is_none_or(Option::is_none))
             {
-                return Err("accepted feature record is missing critical point-in-time inputs".into());
+                return Err(
+                    "accepted feature record is missing critical point-in-time inputs".into(),
+                );
             }
         } else if self.quality_reason.as_deref().unwrap_or("").is_empty() {
             return Err("NO_PREDICTION feature record requires a reason".into());
@@ -536,13 +542,19 @@ impl ForecastRecordV1 {
             self.feature_snapshot_record_id.is_some(),
             self.feature_snapshot_sha256.is_some(),
         ];
-        if feature_refs.iter().any(|present| *present) && !feature_refs.iter().all(|present| *present) {
-            return Err("feature snapshot reference, record ID and hash must be supplied together".into());
+        if feature_refs.iter().any(|present| *present)
+            && !feature_refs.iter().all(|present| *present)
+        {
+            return Err(
+                "feature snapshot reference, record ID and hash must be supplied together".into(),
+            );
         }
         if feature_refs.iter().all(|present| *present)
             && (self.regime_version.is_none() || self.regime_calibration_status.is_none())
         {
-            return Err("feature-linked forecasts require regime version and calibration status".into());
+            return Err(
+                "feature-linked forecasts require regime version and calibration status".into(),
+            );
         }
         if feature_refs.iter().all(|present| !*present)
             && (self.regime_version.is_some()
@@ -559,26 +571,39 @@ impl ForecastRecordV1 {
         {
             return Err("forecast feature/regime provenance cannot be empty".into());
         }
-        if self.feature_snapshot_record_id.as_deref().is_some_and(|v| !is_sha256(v))
-            || self.feature_snapshot_sha256.as_deref().is_some_and(|v| !is_sha256(v))
+        if self
+            .feature_snapshot_record_id
+            .as_deref()
+            .is_some_and(|v| !is_sha256(v))
+            || self
+                .feature_snapshot_sha256
+                .as_deref()
+                .is_some_and(|v| !is_sha256(v))
         {
             return Err("feature snapshot record ID and hash must be SHA-256 values".into());
         }
         if let Some(probabilities) = self.trend_regime_probabilities {
-            if probabilities.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+            if probabilities
+                .iter()
+                .any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
                 || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
             {
                 return Err("invalid forecast trend regime probabilities".into());
             }
         }
         if let Some(probabilities) = self.volatility_regime_probabilities {
-            if probabilities.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+            if probabilities
+                .iter()
+                .any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
                 || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
             {
                 return Err("invalid forecast volatility regime probabilities".into());
             }
         }
-        if self.transition_score.is_some_and(|p| !p.is_finite() || !(0.0..=1.0).contains(&p)) {
+        if self
+            .transition_score
+            .is_some_and(|p| !p.is_finite() || !(0.0..=1.0).contains(&p))
+        {
             return Err("forecast transition_score must be between zero and one".into());
         }
         if self.record_id != self.expected_record_id()? {
@@ -881,8 +906,7 @@ mod tests {
     #[test]
     fn forecast_record_links_feature_snapshot_and_regime_probabilities() {
         let mut record = forecast();
-        record.feature_snapshot_ref =
-            Some("features/BTC/2026-12.jsonl#record_id=feature".into());
+        record.feature_snapshot_ref = Some("features/BTC/2026-12.jsonl#record_id=feature".into());
         record.feature_snapshot_record_id = Some("b".repeat(64));
         record.feature_snapshot_sha256 = Some("c".repeat(64));
         record.regime_version = Some("technical-regime-v1".into());
@@ -957,7 +981,8 @@ mod tests {
             quality_reason: None,
             missing_features: Vec::new(),
             regime_version: cpx_core::technical_features::TECHNICAL_REGIME_VERSION.into(),
-            regime_calibration_status: cpx_core::technical_features::REGIME_CALIBRATION_STATUS.into(),
+            regime_calibration_status: cpx_core::technical_features::REGIME_CALIBRATION_STATUS
+                .into(),
             trend_probabilities: Some([0.3, 0.3, 0.4]),
             volatility_probabilities: Some([0.4, 0.6]),
             transition_score: Some(0.7),
