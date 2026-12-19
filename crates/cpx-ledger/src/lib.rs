@@ -89,7 +89,7 @@ impl Row {
                 "open_time_utc does not match open_time_ms: {line:?}"
             ));
         }
-        Ok(Self {
+        let row = Self {
             open_time,
             open: f[2].into(),
             high: f[3].into(),
@@ -98,7 +98,59 @@ impl Row {
             volume: f[6].into(),
             trades: f[7].into(),
             first_seen_utc: f[8].into(),
-        })
+        };
+        row.validate()?;
+        Ok(row)
+    }
+
+    /// Validate stored decimal text, OHLCV range and ingestion timestamp.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.open_time < 0 {
+            return Err("negative candle open_time".into());
+        }
+        let trades = if self.trades.is_empty() {
+            None
+        } else {
+            let value = self.trades.parse::<i64>().map_err(|_| "invalid trade count")?;
+            if value < 0 {
+                return Err("negative trade count".into());
+            }
+            Some(value)
+        };
+        let candle = SourceCandle::new(
+            self.open_time,
+            &self.open,
+            &self.high,
+            &self.low,
+            &self.close,
+            &self.volume,
+            trades,
+        ).map_err(|e| e.to_string())?;
+        if let Some(issue) = cpx_core::candle::check(
+            &candle.candle,
+            cpx_core::INTERVAL_15M_MS,
+            i64::MAX,
+        ) {
+            return Err(format!("invalid stored candle: {issue:?}"));
+        }
+        let t = self.first_seen_utc.as_bytes();
+        let valid_timestamp = t.len() == 20
+            && t[0..4].iter().all(u8::is_ascii_digit)
+            && t[4] == b'-'
+            && t[5..7].iter().all(u8::is_ascii_digit)
+            && t[7] == b'-'
+            && t[8..10].iter().all(u8::is_ascii_digit)
+            && t[10] == b'T'
+            && t[11..13].iter().all(u8::is_ascii_digit)
+            && t[13] == b':'
+            && t[14..16].iter().all(u8::is_ascii_digit)
+            && t[16] == b':'
+            && t[17..19].iter().all(u8::is_ascii_digit)
+            && t[19] == b'Z';
+        if !valid_timestamp {
+            return Err("first_seen_utc must be YYYY-MM-DDTHH:MM:SSZ".into());
+        }
+        Ok(())
     }
 }
 
@@ -187,6 +239,7 @@ impl Ledger {
         let stored = self.load()?;
         let mut candidates: BTreeMap<EpochMs, Row> = BTreeMap::new();
         for row in rows {
+            row.validate()?;
             if let Some(old) = stored.get(&row.open_time) {
                 if old.values() == row.values() {
                     continue;
