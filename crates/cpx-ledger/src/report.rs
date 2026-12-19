@@ -124,7 +124,7 @@ pub fn summarize(
         let created_at = forecast["created_at_ms"].as_i64().unwrap_or(i64::MIN);
         if latest_by_model
             .get(&key)
-            .is_none_or(|(previous, _)| created_at >= *previous)
+            .map_or(true, |(previous, _)| created_at >= *previous)
         {
             latest_by_model.insert(key, (created_at, forecast.clone()));
         }
