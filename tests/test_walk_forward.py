@@ -8,6 +8,7 @@ from models.walk_forward import (
     evaluate_predictions,
     fit_neutral_band_k,
     fold_test_rows,
+    join_forecasts_outcomes,
     label_return,
     resolved_training_samples,
 )
@@ -56,6 +57,41 @@ class WalkForwardTests(unittest.TestCase):
         rows = [eligible, late_target, unresolved, other_horizon]
         selected = resolved_training_samples(rows, "1h", fold)
         self.assertEqual([row["origin_ms"] for row in selected], [1_100_000])
+
+    def test_forecast_outcome_join_keeps_latest_exact_outcome_and_forecast_fields(self):
+        forecast = {
+            "record_id": "forecast-1",
+            "origin_ms": 1_000_000,
+            "horizon": "1h",
+            "model": "B0-always-neutral",
+            "sigma": 0.01,
+            "n_bars": 4,
+            "probs": [0.01, 0.01, 0.98],
+        }
+        earlier = {
+            "record_id": "outcome-old",
+            "forecast_record_id": "forecast-1",
+            "origin_ms": 1_000_000,
+            "horizon": "1h",
+            "model": "B0-always-neutral",
+            "status": "UNRESOLVED",
+        }
+        latest = {
+            "record_id": "outcome-new",
+            "forecast_record_id": "forecast-1",
+            "origin_ms": 1_000_000,
+            "horizon": "1h",
+            "model": "B0-always-neutral",
+            "status": "RESOLVED",
+            "log_return": 0.002,
+            "resolved_at_ms": 4_600_000,
+        }
+        joined = join_forecasts_outcomes([forecast], [earlier, latest])
+        self.assertEqual(len(joined), 1)
+        self.assertEqual(joined[0]["record_id"], "outcome-new")
+        self.assertEqual(joined[0]["sigma"], 0.01)
+        self.assertEqual(joined[0]["log_return"], 0.002)
+        self.assertEqual(joined[0]["model"], "B0-always-neutral")
 
     def test_neutral_band_uses_training_only_33rd_percentile(self):
         rows = [
