@@ -56,8 +56,7 @@ fn forecast_group_key(v: &Value) -> Option<String> {
 fn latest_forecast_map(forecasts: &[Value]) -> BTreeMap<String, String> {
     let mut latest: BTreeMap<String, (EpochMs, String)> = BTreeMap::new();
     for forecast in forecasts {
-        let (Some(group), Some(id)) = (forecast_group_key(forecast), forecast_key(forecast))
-        else {
+        let (Some(group), Some(id)) = (forecast_group_key(forecast), forecast_key(forecast)) else {
             continue;
         };
         let created_at = forecast["created_at_ms"].as_i64().unwrap_or(i64::MIN);
