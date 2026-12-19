@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Contract and challenger tests (standard library only)
-        run: python -m unittest tests.test_challengers tests.test_model_worker_contract -v
+        run: python -m unittest tests.test_challengers tests.test_model_worker_contract tests.test_workflow_contract -v
 
   # Real-checkpoint smoke test. Manual only (Actions > ci > Run workflow).
   model-smoke:
