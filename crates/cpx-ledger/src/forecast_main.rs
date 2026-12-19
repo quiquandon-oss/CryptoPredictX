@@ -120,7 +120,7 @@ fn feature_record(
         record_hash: String::new(),
         asset: context.asset.into(),
         source_id: SOURCE.into(),
-        instrument_id: asset.into(),
+        instrument_id: context.asset.into(),
         interval_ms: I,
         origin_ms: snapshot.origin_ms,
         information_cutoff_ms: snapshot.information_cutoff_ms,
