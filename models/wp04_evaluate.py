@@ -224,11 +224,12 @@ def fit_logistic_regression(
     labels: list[str],
     *,
     learning_rate: float = 0.1,
-    epochs: int = 500,
+    epochs: int = 200,
     l2: float = 0.01,
+    min_samples: int = 200,
 ) -> list[list[float]] | None:
     """Deterministic full-batch multinomial logistic regression."""
-    if len(vectors) != len(labels) or len(vectors) < 50 or not vectors:
+    if len(vectors) != len(labels) or len(vectors) < min_samples or not vectors:
         return None
     if len({len(vector) for vector in vectors}) != 1 or len(set(labels)) < 2:
         return None
@@ -422,20 +423,32 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
             # Logistic regression is trained and transformed independently inside each fold.
             train_vectors_raw = [feature_values(row["origin_ms"], technical, etf,
                                                 asof_by_origin.get(row["origin_ms"])) for row in training]
-            train_labels = [label_return(float(row["log_return"]), float(row["sigma"]), k, bars)
-                            for row in training]
-            scaler = fit_feature_scaler(train_vectors_raw)
-            if scaler:
+            train_pairs = [
+                (vector, label_return(float(row["log_return"]), float(row["sigma"]), k, bars))
+                for row, vector in zip(training, train_vectors_raw)
+                if any(value is not None for value in vector.values())
+            ]
+            if train_pairs:
+                train_vectors_raw = [pair[0] for pair in train_pairs]
+                train_labels = [pair[1] for pair in train_pairs]
+                scaler = fit_feature_scaler(train_vectors_raw)
+            else:
+                scaler = {}
+            if scaler and len(train_pairs) >= 200:
                 train_vectors = [transform_features(row, scaler) for row in train_vectors_raw]
                 weights = fit_logistic_regression(train_vectors, train_labels)
                 if weights is not None:
+                    scored_lr = 0
                     for origin, row in sorted(test_b0.items()):
                         vector_raw = feature_values(origin, technical, etf, asof_by_origin.get(origin))
+                        if not any(value is not None for value in vector_raw.values()):
+                            continue
                         vector = transform_features(vector_raw, scaler)
                         aggregate[(horizon, MODEL_LR)].append({
                             "origin_ms": origin, "label": row["label"],
                             "probs": predict_logistic(weights, vector)})
-                    model_counts[MODEL_LR] = len(test_b0)
+                        scored_lr += 1
+                    model_counts[MODEL_LR] = scored_lr
 
             fold_summary["horizons"][horizon] = {
                 "status": "SCORED", "n_train": len(training), "k_h": k,
