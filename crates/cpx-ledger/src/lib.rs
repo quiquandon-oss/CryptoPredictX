@@ -135,22 +135,9 @@ impl Row {
         {
             return Err(format!("invalid stored candle: {issue:?}"));
         }
-        let t = self.first_seen_utc.as_bytes();
-        let valid_timestamp = t.len() == 20
-            && t[0..4].iter().all(u8::is_ascii_digit)
-            && t[4] == b'-'
-            && t[5..7].iter().all(u8::is_ascii_digit)
-            && t[7] == b'-'
-            && t[8..10].iter().all(u8::is_ascii_digit)
-            && t[10] == b'T'
-            && t[11..13].iter().all(u8::is_ascii_digit)
-            && t[13] == b':'
-            && t[14..16].iter().all(u8::is_ascii_digit)
-            && t[16] == b':'
-            && t[17..19].iter().all(u8::is_ascii_digit)
-            && t[19] == b'Z';
-        if !valid_timestamp {
-            return Err("first_seen_utc must be YYYY-MM-DDTHH:MM:SSZ".into());
+        let first_seen_ms = parse_iso_utc(&self.first_seen_utc)?;
+        if first_seen_ms < self.open_time.saturating_add(cpx_core::INTERVAL_15M_MS) {
+            return Err("first_seen_utc cannot precede candle close".into());
         }
         Ok(())
     }
@@ -467,6 +454,57 @@ pub fn iso_utc(t: EpochMs) -> String {
     )
 }
 
+/// Parse the canonical UTC timestamp used by the candle ledger.
+pub fn parse_iso_utc(value: &str) -> Result<EpochMs, String> {
+    let b = value.as_bytes();
+    if b.len() != 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || b[19] != b'Z'
+    {
+        return Err("first_seen_utc must be YYYY-MM-DDTHH:MM:SSZ".into());
+    }
+    let parse = |range: std::ops::Range<usize>| -> Result<i64, String> {
+        value[range]
+            .parse::<i64>()
+            .map_err(|_| "invalid UTC timestamp digits".into())
+    };
+    let year = parse(0..4)?;
+    let month = parse(5..7)?;
+    let day = parse(8..10)?;
+    let hour = parse(11..13)?;
+    let minute = parse(14..16)?;
+    let second = parse(17..19)?;
+    if !(1..=12).contains(&month)
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=59).contains(&second)
+    {
+        return Err("UTC timestamp component is out of range".into());
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=days_in_month).contains(&day) {
+        return Err("UTC timestamp day is invalid for its month".into());
+    }
+    let y = year - i64::from(month <= 2);
+    let era = if y >= 0 { y } else { y - 399 }.div_euclid(400);
+    let year_of_era = y - era * 400;
+    let month_prime = month + if month > 2 { -3 } else { 9 };
+    let day_of_year = (153 * month_prime + 2).div_euclid(5) + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days_since_epoch = era * 146_097 + day_of_era - 719_468;
+    Ok((days_since_epoch * 86_400 + hour * 3_600 + minute * 60 + second) * 1_000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,6 +529,9 @@ mod tests {
         assert_eq!(iso_utc(T0), "2026-12-31T23:45:00Z");
         assert_eq!(iso_utc(T0 + I), "2027-01-01T00:00:00Z");
         assert_eq!(civil(951_782_400_000), (2000, 2, 29));
+        assert_eq!(parse_iso_utc("2026-12-31T23:45:00Z").unwrap(), T0);
+        assert_eq!(parse_iso_utc("2000-02-29T00:00:00Z").unwrap(), 951_782_400_000);
+        assert!(parse_iso_utc("2026-02-30T12:00:00Z").is_err());
     }
 
     #[test]
