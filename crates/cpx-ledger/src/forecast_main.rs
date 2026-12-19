@@ -257,7 +257,7 @@ fn run() -> Result<(), String> {
         .filter_map(key)
         .collect();
     let mut latest_forecasts: std::collections::HashMap<
-        (EpochMs, String, String, String),
+        (EpochMs, String, String, String, String, String),
         (String, String),
     > = std::collections::HashMap::new();
     for forecast in &forecasts {
@@ -270,11 +270,19 @@ fn run() -> Result<(), String> {
                 .as_str()
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
+            let feature_set = forecast["feature_set_version"]
+                .as_str()
+                .unwrap_or("legacy")
+                .to_string();
+            let protocol = forecast["protocol"].as_str().unwrap_or("legacy").to_string();
             let snapshot = forecast["input_snapshot_sha256"]
                 .as_str()
                 .unwrap_or("")
                 .to_string();
-            latest_forecasts.insert((k.0, k.1, k.2, model_version), (id, snapshot));
+            latest_forecasts.insert(
+                (k.0, k.1, k.2, model_version, feature_set, protocol),
+                (id, snapshot),
+            );
         }
     }
     let mut new = Vec::new();
@@ -345,13 +353,16 @@ fn run() -> Result<(), String> {
                             h.to_string(),
                             f.model.to_string(),
                             record.model_version.clone(),
+                            record.feature_set_version.clone(),
+                            record.protocol.clone(),
                         );
                         if let Some((previous_id, previous_snapshot)) =
                             latest_forecasts.get(&forecast_key)
                         {
-                            if previous_snapshot != &record.input_snapshot_sha256 {
-                                record.supersedes_record_id = Some(previous_id.clone());
+                            if previous_snapshot == &record.input_snapshot_sha256 {
+                                continue;
                             }
+                            record.supersedes_record_id = Some(previous_id.clone());
                         }
                         record.seal()?;
                         if done_ids.contains(&record.record_id)
