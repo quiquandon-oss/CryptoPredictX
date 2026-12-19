@@ -470,7 +470,7 @@ pub fn compute_point_in_time(
     }
 
     let mut features = empty_features();
-    let close = last.unwrap().close;
+    let close = stats.last_bar.unwrap().close;
     for (name, periods) in [
         ("ret_15m", 1usize),
         ("ret_1h", 4),
