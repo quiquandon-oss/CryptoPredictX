@@ -411,9 +411,7 @@ pub struct ForecastRecordV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_snapshot_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_calibration_status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
