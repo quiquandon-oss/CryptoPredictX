@@ -324,11 +324,11 @@ fn run() -> Result<(), String> {
 
     // 2. New baseline forecasts and a point-in-time technical feature snapshot.
     let origin = now - now.rem_euclid(HOUR);
-    let cutoff_utc = iso_utc(origin);
+    let cutoff_utc = iso_utc(now);
     let mut forecast_rows = BTreeMap::new();
     for (open_time, row) in &rows {
         let first_seen_ms = parse_iso_utc(&row.first_seen_utc)?;
-        if *open_time + I <= origin && first_seen_ms <= origin {
+        if *open_time + I <= origin && first_seen_ms <= now {
             forecast_rows.insert(*open_time, row.clone());
         }
     }
@@ -411,7 +411,7 @@ fn run() -> Result<(), String> {
             asset: &asset,
             interval_ms: I,
             origin_ms: origin,
-            information_cutoff_ms: origin,
+            information_cutoff_ms: now,
             now_ms: now,
             max_staleness_ms: MAX_LAG,
             bars: &market_bars,
@@ -481,7 +481,7 @@ fn run() -> Result<(), String> {
                             horizon: h.into(),
                             n_bars: n,
                             origin_ms: origin,
-                            information_cutoff_ms: origin,
+                            information_cutoff_ms: now,
                             target_utc: iso_utc(origin + n * I),
                             created_at: at.clone(),
                             created_at_ms: now,
