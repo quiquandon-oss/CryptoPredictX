@@ -174,7 +174,8 @@ fn validate_bar_order(bars: &[MarketBar]) -> Result<(), String> {
 fn eligible_bars(
     bars: &[MarketBar],
     interval_ms: EpochMs,
-    cutoff_ms: EpochMs,
+    origin_ms: EpochMs,
+    information_cutoff_ms: EpochMs,
 ) -> Result<(Vec<MarketBar>, usize, usize), String> {
     validate_bar_order(bars)?;
     let mut eligible = Vec::new();
@@ -200,11 +201,11 @@ fn eligible_bars(
         if bar.open_time_ms.rem_euclid(interval_ms) != 0 {
             return Err(format!("misaligned candle open_time_ms {}", bar.open_time_ms));
         }
-        if bar.close_time_ms(interval_ms) > cutoff_ms {
+        if bar.close_time_ms(interval_ms) > origin_ms {
             unfinished += 1;
             continue;
         }
-        if bar.first_seen_ms > cutoff_ms {
+        if bar.first_seen_ms > information_cutoff_ms {
             late += 1;
             continue;
         }
@@ -214,7 +215,7 @@ fn eligible_bars(
                 bar.open_time_ms
             ));
         }
-        if let Some(issue) = candle::check(&bar.candle(), interval_ms, cutoff_ms) {
+        if let Some(issue) = candle::check(&bar.candle(), interval_ms, origin_ms) {
             return Err(format!("invalid eligible candle: {issue:?}"));
         }
         eligible.push(*bar);
@@ -415,6 +416,7 @@ pub fn compute_point_in_time(
     }
     if request.interval_ms <= 0
         || request.origin_ms != request.information_cutoff_ms
+        || request.information_cutoff_ms < request.origin_ms
         || request.information_cutoff_ms > request.now_ms
         || request.max_staleness_ms < 0
     {
@@ -422,7 +424,12 @@ pub fn compute_point_in_time(
     }
 
     let (bars, excluded_unfinished, excluded_late) =
-        eligible_bars(request.bars, request.interval_ms, request.information_cutoff_ms)?;
+        eligible_bars(
+            request.bars,
+            request.interval_ms,
+            request.origin_ms,
+            request.information_cutoff_ms,
+        )?;
     let last = bars.last().copied();
     let first = bars.first().copied();
     let max_first_seen = bars.iter().map(|bar| bar.first_seen_ms).max();
@@ -440,7 +447,7 @@ pub fn compute_point_in_time(
         ));
     }
     let last_close_time = last.unwrap().close_time_ms(request.interval_ms);
-    if last_close_time != request.information_cutoff_ms {
+    if last_close_time != request.origin_ms {
         return Ok(empty_snapshot(
             request,
             "latest eligible candle does not end at the information cutoff",
@@ -452,7 +459,7 @@ pub fn compute_point_in_time(
             max_first_seen,
         ));
     }
-    if request.now_ms - request.information_cutoff_ms > request.max_staleness_ms {
+    if request.now_ms - request.origin_ms > request.max_staleness_ms {
         return Ok(empty_snapshot(
             request,
             "latest eligible candle is stale",
@@ -629,7 +636,12 @@ pub fn compute_point_in_time(
         }
     } else if let Some(benchmark) = request.benchmark_bars {
         let (benchmark, _, _) =
-            eligible_bars(benchmark, request.interval_ms, request.information_cutoff_ms)?;
+            eligible_bars(
+                benchmark,
+                request.interval_ms,
+                request.origin_ms,
+                request.information_cutoff_ms,
+            )?;
         for (name, periods) in [
             ("relative_strength_btc_1h", 4usize),
             ("relative_strength_btc_4h", 16),
@@ -672,7 +684,12 @@ pub fn compute_point_in_time(
         .filter(|peer| !peer.asset.eq_ignore_ascii_case(request.asset))
     {
         let (peer_bars, _, _) =
-            eligible_bars(peer.bars, request.interval_ms, request.information_cutoff_ms)?;
+            eligible_bars(
+                peer.bars,
+                request.interval_ms,
+                request.origin_ms,
+                request.information_cutoff_ms,
+            )?;
         let Some(asset_window) = contiguous_tail(&bars, BARS_PER_DAY + 1, request.interval_ms)
         else {
             continue;
@@ -808,7 +825,7 @@ mod tests {
             asset: "BTC",
             interval_ms: I,
             origin_ms: origin,
-            information_cutoff_ms: origin,
+            information_cutoff_ms: origin + 60_000,
             now_ms: origin + 60_000,
             max_staleness_ms: I,
             bars: data,
@@ -826,7 +843,7 @@ mod tests {
         let b = compute_point_in_time(&req).unwrap();
         assert_eq!(a, b);
         assert_eq!(a.quality_status, "ACCEPTED");
-        assert_eq!(a.information_cutoff_ms, origin);
+        assert_eq!(a.information_cutoff_ms, origin + 60_000);
         assert_eq!(a.last_bar_close_time_ms, Some(origin));
         assert!(a.features["ret_24h"].is_some());
         assert!(a.features["sma_200_gap"].is_some());
@@ -841,7 +858,7 @@ mod tests {
         unfinished.open_time_ms = origin;
         unfinished.first_seen_ms = origin;
         data.push(unfinished);
-        data[data.len() - 2].first_seen_ms = origin + 1;
+        data[data.len() - 2].first_seen_ms = origin + 60_001;
         let req = request(&data, origin);
         let snapshot = compute_point_in_time(&req).unwrap();
         assert_eq!(snapshot.excluded_unfinished_bars, 1);
