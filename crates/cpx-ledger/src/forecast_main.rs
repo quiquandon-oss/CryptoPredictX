@@ -362,6 +362,56 @@ fn run() -> Result<(), String> {
         .iter()
         .filter_map(|f| f["record_id"].as_str().map(str::to_string))
         .collect();
+    let mut latest_forecasts: HashMap<ForecastRevisionKey, ForecastRevisionState> =
+        HashMap::new();
+    for forecast in &forecasts {
+        let Some(k) = key(forecast) else {
+            continue;
+        };
+        let id = forecast["record_id"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
+        latest_forecasts.insert(
+            k,
+            ForecastRevisionState {
+                record_id: id,
+                input_snapshot_sha256: forecast["input_snapshot_sha256"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+                feature_snapshot_sha256: forecast["feature_snapshot_sha256"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+                model_version: forecast["model_version"]
+                    .as_str()
+                    .unwrap_or("legacy")
+                    .to_string(),
+                feature_set_version: forecast["feature_set_version"]
+                    .as_str()
+                    .unwrap_or("legacy")
+                    .to_string(),
+                protocol: forecast["protocol"]
+                    .as_str()
+                    .unwrap_or("legacy")
+                    .to_string(),
+                model_revision: forecast["model_revision"].as_str().map(str::to_string),
+                model_artifact_sha256: forecast["model_artifact_sha256"]
+                    .as_str()
+                    .map(str::to_string),
+                model_runtime_version: forecast["model_runtime_version"]
+                    .as_str()
+                    .map(str::to_string),
+                model_config_sha256: forecast["model_config_sha256"]
+                    .as_str()
+                    .map(str::to_string),
+                workflow_commit_sha: forecast["workflow_commit_sha"]
+                    .as_str()
+                    .map(str::to_string),
+            },
+        );
+    }
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
