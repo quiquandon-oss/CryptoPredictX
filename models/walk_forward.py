@@ -227,7 +227,7 @@ def class_prior(training_rows: Sequence[dict[str, Any]], horizon: str, k: float,
 def _prediction_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     matrix = [[0 for _ in CLASSES] for _ in CLASSES]
     brier_total = log_total = correct = 0.0
-    ece_total = 0.0
+    calibration_bins: list[list[tuple[float, float]]] = [[] for _ in range(10)]
     n = 0
     for row in rows:
         truth = row.get("label")
@@ -250,7 +250,9 @@ def _prediction_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         brier_total += sum((p[i] - float(i == actual)) ** 2 for i in range(3))
         log_total += -math.log(max(p[actual], 1e-15))
         confidence = p[predicted]
-        ece_total += abs(confidence - float(predicted == actual))
+        calibration_bins[min(int(confidence * 10), 9)].append(
+            (confidence, float(predicted == actual))
+        )
         n += 1
     if n == 0:
         return {"n": 0}
@@ -266,6 +268,13 @@ def _prediction_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         for i in range(3)
     }
     total_correct = sum(matrix[i][i] for i in range(3))
+    calibration_error = sum(
+        len(bucket) / n * abs(
+            sum(item[0] for item in bucket) / len(bucket)
+            - sum(item[1] for item in bucket) / len(bucket)
+        )
+        for bucket in calibration_bins if bucket
+    )
     sum_pred_sq = sum(value * value for value in predicted_support)
     sum_true_sq = sum(value * value for value in support)
     denominator = math.sqrt(max(0.0, (n * n - sum_pred_sq) * (n * n - sum_true_sq)))
@@ -278,7 +287,7 @@ def _prediction_metrics(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "mcc": mcc,
         "brier": brier_total / n,
         "log_loss": log_total / n,
-        "calibration_error": ece_total / n,
+        "calibration_error": calibration_error,
         "precision": precisions,
         "recall": class_recalls,
         "confusion_matrix": matrix,
