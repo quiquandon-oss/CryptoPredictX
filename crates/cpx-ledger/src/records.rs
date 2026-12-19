@@ -940,6 +940,11 @@ mod tests {
         let mut invalid = record.clone();
         invalid.trend_regime_probabilities = Some([0.2, 0.3, 0.6]);
         assert!(invalid.validate().is_err());
+
+        let mut unaccepted = record.clone();
+        unaccepted.feature_quality_status = Some("NO_PREDICTION".into());
+        unaccepted.feature_quality_reason = Some("missing critical feature".into());
+        assert!(unaccepted.seal().is_err());
     }
 
     #[test]
