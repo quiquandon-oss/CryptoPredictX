@@ -153,7 +153,9 @@ impl Ledger {
             Err(e) => return Err(format!("{}: {e}", self.dir.display())),
         };
         let mut files: Vec<PathBuf> = entries
-            .filter_map(|e| e.ok().map(|e| e.path()))
+            .map(|e| e.map(|e| e.path()).map_err(|e| format!("{}: {e}", self.dir.display())))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
             .filter(|p| p.extension().is_some_and(|x| x == "csv"))
             .collect();
         files.sort();
