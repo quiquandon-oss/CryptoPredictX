@@ -70,6 +70,7 @@ class Wp04EvaluationTests(unittest.TestCase):
             origin: [{
                 "created_at_ms": origin + 10,
                 "information_cutoff_ms": origin + 10,
+                "quality_status": "ACCEPTED",
                 "trend_probabilities": [0.6, 0.2, 0.2],
                 "volatility_probabilities": [0.8, 0.2],
                 "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
