@@ -42,25 +42,25 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
 <div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
 <div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
-<div class="info-panel" id="overview-help">Each horizon shows the independently recorded baseline, Chronos and TimesFM outputs. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed.</div>
-<div id="overview-forecasts"></div><div class="small">Only BTC is currently shown in Slice A. Other assets remain unavailable until their data and evaluation gates pass.</div>
+<div class="info-panel" id="overview-help">Each horizon shows the independently recorded baseline, Chronos and TimesFM outputs. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
+<div id="overview-forecasts"></div>
 </section>
 <section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
-<div class="view-title" id="forecasts-title">Forecasts</div><p class="view-intro">Independent model outputs by horizon. No ensemble or trading signal.</p>
+<div class="view-title" id="forecasts-title">Forecasts</div>
 <div class="info-row section-head"><h2>Probability and uncertainty</h2><button class="info-btn" data-info="forecast-help" aria-expanded="false" aria-controls="forecast-help" aria-label="About probabilities and uncertainty">i</button></div>
 <div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
 <div id="all-forecasts"></div></section>
 <section class="view" id="view-evidence" aria-labelledby="evidence-title">
-<div class="view-title" id="evidence-title">Evidence</div><p class="view-intro">Resolved outcomes and model metrics from the public append-only ledger.</p>
+<div class="view-title" id="evidence-title">Evidence</div>
 <div class="info-row section-head"><h2>Historical evaluation</h2><button class="info-btn" data-info="evidence-help" aria-expanded="false" aria-controls="evidence-help" aria-label="About historical evaluation">i</button></div>
 <div class="info-panel" id="evidence-help">Metrics are descriptive until enough out-of-sample observations exist. Always inspect n beside every metric. Small samples are not promotion evidence. Baselines, Chronos and TimesFM remain separate; no combined model is approved.</div>
 <div id="accuracy-tables"></div><div class="card"><div class="section-head"><h2>Ledger counts</h2></div><div class="grid-3" id="ledger-counts"></div></div>
 </section>
 <section class="view" id="view-system" aria-labelledby="system-title">
-<div class="view-title" id="system-title">System</div><p class="view-intro">Data freshness, collection state and operational evidence.</p>
+<div class="view-title" id="system-title">System</div>
 <div class="info-row section-head"><h2>Operational status</h2><button class="info-btn" data-info="system-help" aria-expanded="false" aria-controls="system-help" aria-label="About system status">i</button></div>
-<div class="info-panel" id="system-help">The dashboard reads the public ledger summary only. Missing or stale critical market data must not be interpreted as a valid forecast. Context-only sources do not override market-data eligibility.</div>
-<div class="card"><div class="system-grid" id="system-grid"></div></div><div class="card"><div class="small">Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only. No trading controls.</div></div>
+<div class="info-panel" id="system-help">The dashboard reads the public ledger summary only. Missing or stale critical market data must not be interpreted as a valid forecast. Context-only sources do not override market-data eligibility. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
+<div class="card"><div class="system-grid" id="system-grid"></div></div>
 </section>
 </main></div>
 <nav class="mobile-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button></nav>
