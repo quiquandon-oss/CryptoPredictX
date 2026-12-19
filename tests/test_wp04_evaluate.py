@@ -37,8 +37,8 @@ class Wp04EvaluationTests(unittest.TestCase):
         technical = {
             origin: [{
                 "quality_status": "ACCEPTED",
-                "created_at_ms": 300,
-                "information_cutoff_ms": 250,
+                "created_at_ms": origin + 300,
+                "information_cutoff_ms": origin + 250,
                 "features": {"ret_15m": 0.01},
             }]
         }
@@ -46,14 +46,15 @@ class Wp04EvaluationTests(unittest.TestCase):
             origin: [{
                 "status": "OK",
                 "snapshot_first_seen_utc": "2026-01-01T00:00:00Z",
+                "created_at": "2026-01-01T00:00:00Z",
                 "flow_3d_usd_m": 125.0,
                 "last_flow_age_days": 1,
             }]
         }
-        too_early = feature_values(origin, technical, etf, asof_ms=200)
+        too_early = feature_values(origin, technical, etf, asof_ms=origin - 1)
         self.assertIsNone(too_early["ret_15m"])
         self.assertIsNone(too_early["flow_3d_usd_m"])
-        available = feature_values(origin, technical, etf, asof_ms=400)
+        available = feature_values(origin, technical, etf, asof_ms=origin + 1_000)
         self.assertEqual(available["ret_15m"], 0.01)
         self.assertEqual(available["flow_3d_usd_m"], 125.0)
 
