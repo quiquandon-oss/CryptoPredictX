@@ -974,8 +974,13 @@ mod tests {
         a.probs = [0.2, 0.2, 0.2];
         assert!(a.seal().is_err());
         let mut b = forecast();
-        b.information_cutoff_ms -= 1;
+        b.information_cutoff_ms = b.origin_ms - 1;
         assert!(b.seal().is_err());
+
+        let mut c = forecast();
+        c.created_at_ms = c.information_cutoff_ms - 1;
+        c.created_at = crate::iso_utc(c.created_at_ms);
+        assert!(c.seal().is_err());
     }
 
     fn feature_record() -> FeatureRecordV1 {
