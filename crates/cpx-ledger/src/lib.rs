@@ -526,7 +526,7 @@ mod tests {
         })).unwrap();
         append_jsonl_idempotent(&root, T0, &[event]).unwrap();
         let path = root.join("2026-12.jsonl");
-        let text = fs::read_to_string(&path).unwrap().replace("\\"gap\\"","\\"revision\\"");
+        let text = fs::read_to_string(&path).unwrap().replace("\"gap\"", "\"revision\"");
         fs::write(&path, text).unwrap();
         assert!(read_jsonl(&root).unwrap_err().contains("record_hash mismatch"));
         fs::remove_dir_all(&root).unwrap();
