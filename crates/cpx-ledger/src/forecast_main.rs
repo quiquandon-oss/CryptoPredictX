@@ -86,6 +86,10 @@ fn outcome_is_unchanged(
     })
 }
 
+fn is_legacy_forecast_revision(record_id: &str) -> bool {
+    record_id.starts_with("legacy-forecast:")
+}
+
 fn snapshot_ref(asset: &str, origin: EpochMs, cutoff_utc: &str) -> String {
     format!(
         "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={cutoff_utc}"
@@ -567,7 +571,7 @@ fn run() -> Result<(), String> {
                         if let Some(previous) = latest_forecasts.get(&forecast_key) {
                             // A legacy forecast has no reproducible snapshot hash. Preserve it as
                             // the original record; do not manufacture a revision on a plain rerun.
-                            if previous.record_id.starts_with("legacy-forecast:") {
+                            if is_legacy_forecast_revision(&previous.record_id) {
                                 continue;
                             }
                             if previous.input_snapshot_sha256 == record.input_snapshot_sha256
@@ -615,6 +619,14 @@ fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_legacy_forecast_is_not_reissued_on_plain_rerun() {
+        assert!(is_legacy_forecast_revision(
+            "legacy-forecast:1797685200000:1h:B0-always-neutral"
+        ));
+        assert!(!is_legacy_forecast_revision("sealed-forecast-record"));
+    }
 
     #[test]
     fn legacy_resolved_outcome_is_not_written_again_without_snapshot_hash() {
