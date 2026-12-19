@@ -314,8 +314,14 @@ impl ForecastRecordV1 {
         {
             return Err("forecast provenance identifiers cannot be empty".into());
         }
-        if self.model_artifact_sha256.as_deref().is_some_and(|v| !is_sha256(v))
-            || self.model_config_sha256.as_deref().is_some_and(|v| !is_sha256(v))
+        if self
+            .model_artifact_sha256
+            .as_deref()
+            .is_some_and(|v| !is_sha256(v))
+            || self
+                .model_config_sha256
+                .as_deref()
+                .is_some_and(|v| !is_sha256(v))
         {
             return Err("model artifact/config hashes must be SHA-256 values".into());
         }
