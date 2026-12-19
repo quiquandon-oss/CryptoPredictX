@@ -222,21 +222,27 @@ impl ForecastRecordV1 {
         let identity = serde_json::to_vec(&(
             "forecast",
             self.schema_version,
-            &self.asset,
-            &self.source,
-            &self.instrument_id,
-            &self.horizon,
-            self.origin_ms,
-            &self.model,
-            &self.model_version,
-            &self.model_revision,
-            &self.model_artifact_sha256,
-            &self.model_runtime_version,
-            &self.model_config_sha256,
-            &self.supersedes_record_id,
-            &self.feature_set_version,
-            &self.protocol,
-            &self.input_snapshot_sha256,
+            (
+                &self.asset,
+                &self.source,
+                &self.instrument_id,
+                &self.horizon,
+                self.origin_ms,
+            ),
+            (
+                &self.model,
+                &self.model_version,
+                &self.model_revision,
+                &self.model_artifact_sha256,
+                &self.model_runtime_version,
+                &self.model_config_sha256,
+                &self.supersedes_record_id,
+            ),
+            (
+                &self.feature_set_version,
+                &self.protocol,
+                &self.input_snapshot_sha256,
+            ),
         ))
         .map_err(|e| e.to_string())?;
         Ok(sha256_hex(&identity))
@@ -561,7 +567,7 @@ mod tests {
     use super::*;
 
     fn forecast() -> ForecastRecordV1 {
-        let created_at_ms = 1_800_003_600_000;
+        let created_at_ms: EpochMs = 1_800_003_600_000;
         let origin_ms = created_at_ms - created_at_ms.rem_euclid(3_600_000);
         let mut r = ForecastRecordV1 {
             schema_version: 0,
