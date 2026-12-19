@@ -81,15 +81,20 @@ fn metrics(forecasts: &[Value], outcomes: &[Value], h: &str, m: &str, since: Epo
         n += 1;
         ll += log_loss;
         br += brier;
-        let forecast = if let Some(id) = outcome["forecast_record_id"].as_str() {
-            forecasts.iter().find(|f| f["record_id"] == id)
-        } else {
-            forecasts.iter().find(|f| {
-                f["origin_ms"].as_i64() == Some(origin)
-                    && f["horizon"] == h
-                    && f["model"] == m
+        let forecast = outcome["forecast_record_id"]
+            .as_str()
+            .and_then(|id| forecasts.iter().find(|f| f["record_id"] == id))
+            .or_else(|| {
+                let key = outcome_key(outcome)?;
+                forecasts.iter().find(|f| forecast_key(f).as_deref() == Some(key.as_str()))
             })
-        };
+            .or_else(|| {
+                forecasts.iter().find(|f| {
+                    f["origin_ms"].as_i64() == Some(origin)
+                        && f["horizon"] == h
+                        && f["model"] == m
+                })
+            });
         let call = forecast.and_then(|f| argmax(f["probs"].as_array()?));
         if call.is_some() && call == outcome["label"].as_str().and_then(class_index) {
             hit += 1;
