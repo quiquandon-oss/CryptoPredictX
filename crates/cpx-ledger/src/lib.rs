@@ -583,7 +583,7 @@ mod tests {
             1
         );
         assert_eq!(
-            append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(),
+            append_jsonl_idempotent(&root, T0, std::slice::from_ref(&event)).unwrap(),
             0
         );
         let mut conflict = serde_json::json!({
