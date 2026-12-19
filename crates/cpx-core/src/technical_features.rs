@@ -873,6 +873,7 @@ mod tests {
         let mut unfinished = *data.last().unwrap();
         unfinished.open_time_ms = origin;
         unfinished.first_seen_ms = origin;
+        unfinished.high = f64::NAN;
         data.push(unfinished);
         data[data.len() - 2].first_seen_ms = origin + 60_001;
         let req = request(&data, origin);
