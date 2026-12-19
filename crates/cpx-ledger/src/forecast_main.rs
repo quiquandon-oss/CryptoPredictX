@@ -81,8 +81,7 @@ fn outcome_is_unchanged(
     snapshot_sha256: &str,
 ) -> bool {
     previous.is_some_and(|(id, hash, status)| {
-        status == expected_status
-            && (hash == snapshot_sha256 || id.starts_with("legacy-outcome:"))
+        status == expected_status && (hash == snapshot_sha256 || id.starts_with("legacy-outcome:"))
     })
 }
 
