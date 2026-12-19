@@ -56,6 +56,17 @@ fn outcome_forecast_id(v: &Value) -> Option<String> {
         .or_else(|| key(v).map(|k| legacy_id(&k)))
 }
 
+fn outcome_is_unchanged(
+    previous: Option<&(String, String, String)>,
+    expected_status: &str,
+    snapshot_sha256: &str,
+) -> bool {
+    previous.is_some_and(|(id, hash, status)| {
+        status == expected_status
+            && (hash == snapshot_sha256 || id.starts_with("legacy-outcome:"))
+    })
+}
+
 fn snapshot_ref(asset: &str, origin: EpochMs, created_at: &str) -> String {
     format!(
         "candles/{SOURCE}/{asset}/15m/*.csv#close_time_ms<={origin};first_seen_utc<={created_at}"
@@ -152,10 +163,7 @@ fn run() -> Result<(), String> {
 
         let mut record = match (s.close_at(origin), s.close_at(target)) {
             (Some(c0), Some(c1)) => {
-                if previous.as_ref().is_some_and(|(id, hash, status)| {
-                    status == "RESOLVED"
-                        && (hash == &snapshot_sha256 || id.starts_with("legacy-outcome:"))
-                }) {
+                if outcome_is_unchanged(previous.as_ref(), "RESOLVED", &snapshot_sha256) {
                     continue;
                 }
                 let realized = (c1 / c0).ln();
@@ -200,10 +208,7 @@ fn run() -> Result<(), String> {
                 }
             }
             _ if now > target + UNRESOLVED_AFTER => {
-                if previous.as_ref().is_some_and(|(id, hash, status)| {
-                    status == "UNRESOLVED"
-                        && (hash == &snapshot_sha256 || id.starts_with("legacy-outcome:"))
-                }) {
+                if outcome_is_unchanged(previous.as_ref(), "UNRESOLVED", &snapshot_sha256) {
                     continue;
                 }
                 let unresolved_at = target + UNRESOLVED_AFTER;
@@ -402,4 +407,47 @@ fn run() -> Result<(), String> {
         forecasts_written
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_resolved_outcome_is_not_written_again_without_snapshot_hash() {
+        let legacy = (
+            "legacy-outcome:1797660000000:1h:B0-always-neutral".to_string(),
+            String::new(),
+            "RESOLVED".to_string(),
+        );
+        assert!(outcome_is_unchanged(
+            Some(&legacy),
+            "RESOLVED",
+            "new-snapshot-hash"
+        ));
+        assert!(!outcome_is_unchanged(
+            Some(&legacy),
+            "UNRESOLVED",
+            "new-snapshot-hash"
+        ));
+    }
+
+    #[test]
+    fn sealed_outcome_is_idempotent_only_for_same_snapshot() {
+        let sealed = (
+            "record-id".to_string(),
+            "snapshot-hash".to_string(),
+            "RESOLVED".to_string(),
+        );
+        assert!(outcome_is_unchanged(
+            Some(&sealed),
+            "RESOLVED",
+            "snapshot-hash"
+        ));
+        assert!(!outcome_is_unchanged(
+            Some(&sealed),
+            "RESOLVED",
+            "changed-snapshot-hash"
+        ));
+    }
 }
