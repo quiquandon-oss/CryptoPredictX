@@ -352,6 +352,30 @@ def _tilt_e1(base: list[float], feature: dict[str, Any], forecast: dict[str, Any
     return [round(up, 6), round(down, 6), round(neutral, 6)]
 
 
+def _e1_consistency_delta(b1_forecast: dict[str, Any] | None,
+                          e1_forecast: dict[str, Any],
+                          feature: dict[str, Any]) -> float | None:
+    """Compare stored E1 probabilities with the same-origin stored B1 base."""
+    if b1_forecast is None:
+        return None
+    base_raw, stored_raw = b1_forecast.get("probs"), e1_forecast.get("probs")
+    if (not isinstance(base_raw, list) or len(base_raw) != 3
+            or not isinstance(stored_raw, list) or len(stored_raw) != 3):
+        return None
+    try:
+        base = [float(value) for value in base_raw]
+        stored = [float(value) for value in stored_raw]
+    except (TypeError, ValueError):
+        return None
+    if (not all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in base + stored)
+            or abs(sum(base) - 1.0) > 1e-5 or abs(sum(stored) - 1.0) > 1e-5):
+        return None
+    recomputed = _tilt_e1(base, feature, e1_forecast)
+    if recomputed is None:
+        return None
+    return max(abs(actual - expected) for actual, expected in zip(recomputed, stored))
+
+
 def _hash_files(paths: list[Path]) -> dict[str, str]:
     result = {}
     for path in sorted(set(paths)):
@@ -415,9 +439,12 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                     "status": "NO_RESOLVED_TEST_OUTCOMES", "n_train": len(training), "k_h": k}
                 continue
             test_b0 = {}
+            stored_b1_by_origin = {}
             for row in test:
                 if row.get("model") == MODEL_B0:
                     test_b0[row["origin_ms"]] = row
+                elif row.get("model") == MODEL_B1:
+                    stored_b1_by_origin[row["origin_ms"]] = row
 
             model_counts = CounterLike()
             for row in test:
@@ -444,16 +471,12 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                     feature = _feature_row(etf.get(origin), origin, asof_by_origin.get(origin),
                                            technical=False) or {}
                     probs = _tilt_e1(prior, feature, row)
-                    stored_probs = row.get("probs")
-                    if (probs is not None and isinstance(stored_probs, list)
-                            and len(stored_probs) == 3):
-                        try:
-                            stored = [float(value) for value in stored_probs]
-                            if all(math.isfinite(value) for value in stored):
-                                e1_consistency[horizon].append(
-                                    max(abs(a - b) for a, b in zip(probs, stored)))
-                        except (TypeError, ValueError):
-                            pass
+                    # The consistency check must reproduce the live E1 rule
+                    # from the same-origin stored B1 forecast, not the fold's
+                    # training-only prior used for evaluation scoring.
+                    delta = _e1_consistency_delta(stored_b1_by_origin.get(origin), row, feature)
+                    if delta is not None:
+                        e1_consistency[horizon].append(delta)
                 if probs is not None:
                     trend_regime, volatility_regime, regime_status = regime_labels(
                         origin, technical, asof_by_origin.get(origin))
