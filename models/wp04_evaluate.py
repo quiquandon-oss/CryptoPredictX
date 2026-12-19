@@ -186,6 +186,34 @@ def _iso_from_ms(value: int) -> str:
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def regime_labels(origin: int, technical: dict[int, list[dict[str, Any]]],
+                  asof_ms: int | None = None) -> tuple[str, str, str]:
+    snapshot = _feature_row(technical.get(origin), origin, asof_ms, technical=True)
+    if not snapshot:
+        return "UNKNOWN", "UNKNOWN", "UNKNOWN"
+    trend = snapshot.get("trend_probabilities")
+    volatility = snapshot.get("volatility_probabilities")
+    trend_names = ("BULLISH", "BEARISH", "SIDEWAYS")
+    volatility_names = ("HIGH_VOLATILITY", "LOW_VOLATILITY")
+    trend_label = "UNKNOWN"
+    volatility_label = "UNKNOWN"
+    if isinstance(trend, (list, tuple)) and len(trend) == 3:
+        try:
+            values = [float(value) for value in trend]
+            if all(math.isfinite(value) for value in values):
+                trend_label = trend_names[max(range(3), key=lambda index: values[index])]
+        except (TypeError, ValueError):
+            pass
+    if isinstance(volatility, (list, tuple)) and len(volatility) == 2:
+        try:
+            values = [float(value) for value in volatility]
+            if all(math.isfinite(value) for value in values):
+                volatility_label = volatility_names[max(range(2), key=lambda index: values[index])]
+        except (TypeError, ValueError):
+            pass
+    return trend_label, volatility_label, str(snapshot.get("regime_calibration_status", "UNKNOWN"))
+
+
 def _median(values: list[float]) -> float:
     ordered = sorted(values)
     middle = len(ordered) // 2
@@ -425,8 +453,12 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                                            technical=False) or {}
                     probs = _tilt_e1(prior, feature, row)
                 if probs is not None:
+                    trend_regime, volatility_regime, regime_status = regime_labels(
+                        origin, technical, asof_by_origin.get(origin))
                     aggregate[(horizon, model)].append({
-                        "origin_ms": origin, "label": row["label"], "probs": probs})
+                        "origin_ms": origin, "label": row["label"], "probs": probs,
+                        "trend_regime": trend_regime, "volatility_regime": volatility_regime,
+                        "regime_calibration_status": regime_status})
                     model_counts[model] = model_counts.get(model, 0) + 1
 
             # Logistic regression is trained and transformed independently inside each fold.
@@ -453,9 +485,13 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                         if not any(value is not None for value in vector_raw.values()):
                             continue
                         vector = transform_features(vector_raw, scaler)
+                        trend_regime, volatility_regime, regime_status = regime_labels(
+                            origin, technical, asof_by_origin.get(origin))
                         aggregate[(horizon, MODEL_LR)].append({
                             "origin_ms": origin, "label": row["label"],
-                            "probs": predict_logistic(weights, vector)})
+                            "probs": predict_logistic(weights, vector),
+                            "trend_regime": trend_regime, "volatility_regime": volatility_regime,
+                            "regime_calibration_status": regime_status})
                         scored_lr += 1
                     model_counts[MODEL_LR] = scored_lr
 
@@ -472,6 +508,21 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
         metrics["mcc_ci_95"] = block_bootstrap_interval(rows, "mcc")
         results.append({"horizon": horizon, "model": model, **metrics})
 
+    by_regime = []
+    grouped_regimes: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    for (horizon, model), rows in aggregate.items():
+        for row in rows:
+            key = (horizon, model, row["trend_regime"], row["volatility_regime"],
+                   row["regime_calibration_status"])
+            grouped_regimes[key].append(row)
+    for (horizon, model, trend, volatility, calibration_status), rows in sorted(grouped_regimes.items()):
+        metrics = evaluate_predictions(rows)
+        by_regime.append({
+            "horizon": horizon, "model": model, "trend_regime": trend,
+            "volatility_regime": volatility, "regime_calibration_status": calibration_status,
+            **metrics,
+        })
+
     source_files = list((root / "forecasts" / asset).glob("*.jsonl"))
     source_files += list((root / "outcomes" / asset).glob("*.jsonl"))
     source_files += list((root / "features" / asset).glob("*.jsonl"))
@@ -486,6 +537,7 @@ def evaluate_ledger(root: Path, asset: str = "BTC", *, train_days: int = 30,
                         "step_days": step_days, "embargo_ms": DAY_MS},
         "fold_count": len(folds),
         "models": results,
+        "by_regime": by_regime,
         "folds": fold_summaries,
         "source_sha256": _hash_files(source_files),
         "limitations": [
