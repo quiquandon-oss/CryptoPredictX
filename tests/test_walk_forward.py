@@ -1,7 +1,6 @@
 import unittest
 
 from models.walk_forward import (
-    CLASSES,
     DAY_MS,
     block_bootstrap_interval,
     build_folds,
@@ -50,7 +49,7 @@ class WalkForwardTests(unittest.TestCase):
             "test_start_ms": 5_000_000 + DAY_MS,
             "test_end_ms": 5_000_000 + 8 * DAY_MS,
         }
-        eligible = sample(1_100_000, 0.001, resolved_at=2_000_000)
+        eligible = sample(1_100_000, 0.001, resolved_at=4_700_000)
         late_target = sample(4_000_000, 0.001, resolved_at=5_000_001)
         unresolved = sample(1_200_000, 0.001, status="UNRESOLVED")
         other_horizon = sample(1_300_000, 0.001, horizon="4h")
@@ -63,6 +62,7 @@ class WalkForwardTests(unittest.TestCase):
             sample(1_000_000, 0.01, sigma=0.01),  # normalized 0.5
             sample(2_000_000, 0.02, sigma=0.01),  # normalized 1.0
             sample(3_000_000, 0.03, sigma=0.01),  # normalized 1.5
+            sample(4_000_000, 0.04, sigma=0.01),  # normalized 2.0
         ]
         k = fit_neutral_band_k(rows, "1h")
         self.assertAlmostEqual(k, 1.0, places=12)
