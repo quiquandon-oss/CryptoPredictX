@@ -134,8 +134,7 @@ fn run() -> Result<(), String> {
     let mut outcomes: Vec<(EpochMs, Value)> = Vec::new();
     let mut visited = HashSet::new();
     for forecast in &forecasts {
-        let forecast_id =
-            forecast_record_id(forecast).ok_or("forecast record without identity")?;
+        let forecast_id = forecast_record_id(forecast).ok_or("forecast record without identity")?;
         if !visited.insert(forecast_id.clone()) {
             continue;
         }
@@ -156,9 +155,7 @@ fn run() -> Result<(), String> {
                     continue;
                 }
                 let realized = (c1 / c0).ln();
-                let band = forecast["band"]
-                    .as_f64()
-                    .ok_or("forecast without band")?;
+                let band = forecast["band"].as_f64().ok_or("forecast without band")?;
                 let class = baseline::label(realized, band);
                 let p: Vec<f64> = forecast["probs"]
                     .as_array()
@@ -166,8 +163,7 @@ fn run() -> Result<(), String> {
                     .iter()
                     .filter_map(Value::as_f64)
                     .collect();
-                let probs: [f64; 3] =
-                    p.try_into().map_err(|_| "probs must have 3 values")?;
+                let probs: [f64; 3] = p.try_into().map_err(|_| "probs must have 3 values")?;
                 let (log_loss, brier) = baseline::scores(probs, class);
                 OutcomeRecordV1 {
                     schema_version: 0,
