@@ -320,6 +320,7 @@ pub struct OutcomeRecordV1 {
     pub record_id: String,
     pub record_hash: String,
     pub forecast_record_id: String,
+    pub supersedes_record_id: Option<String>,
     pub origin_ms: EpochMs,
     pub horizon: String,
     pub model: String,
@@ -344,6 +345,7 @@ impl OutcomeRecordV1 {
             "outcome",
             self.schema_version,
             &self.forecast_record_id,
+            &self.supersedes_record_id,
             &self.outcome_source_id,
             &self.outcome_snapshot_sha256,
             &self.status,
@@ -376,6 +378,9 @@ impl OutcomeRecordV1 {
             if value.trim().is_empty() {
                 return Err(format!("outcome {name} is required"));
             }
+        }
+        if self.supersedes_record_id.as_deref() == Some("") {
+            return Err("supersedes_record_id cannot be empty".into());
         }
         let bars = expected_horizon_bars(&self.horizon).ok_or("unsupported outcome horizon")?;
         let target = self.origin_ms.saturating_add(bars * 15 * 60 * 1000);
@@ -650,6 +655,7 @@ mod tests {
             record_id: String::new(),
             record_hash: String::new(),
             forecast_record_id: f.record_id,
+            supersedes_record_id: None,
             origin_ms: f.origin_ms,
             horizon: f.horizon,
             model: f.model,
