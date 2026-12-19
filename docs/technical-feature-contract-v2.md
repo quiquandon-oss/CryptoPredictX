@@ -66,6 +66,8 @@ A snapshot is `ACCEPTED` only when the latest eligible bar ends exactly at the o
 
 Otherwise the snapshot is recorded as `NO_PREDICTION` with an explicit reason. Optional warm-up features remain `null`.
 
+A feature snapshot with `NO_PREDICTION` must not supply regime probabilities to a forecast record. The forecast record carries the feature quality status/reason and null regime probabilities. A standalone baseline may still be recorded only when its own raw-market inputs pass its separate quality gate; baselines do not consume this feature vector. Any model that consumes the feature vector must abstain when the snapshot is `NO_PREDICTION`.
+
 ## Slice A asset boundary
 
 Slice A runs BTC only. BTC-relative-strength features are 0 by definition for BTC. Cross-asset correlation and market breadth remain `null` until the owner-approved multi-asset expansion gate is passed and aligned peer snapshots are available. Do not discover or add assets dynamically. The target universe remains the five fixed assets BTC, LINK, ETH, SOL and HYPE; expansion follows data-quality and evaluation gates.
