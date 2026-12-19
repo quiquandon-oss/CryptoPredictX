@@ -534,10 +534,17 @@ fn run() -> Result<(), String> {
                             regime_calibration_status: Some(
                                 feature_snapshot.regime_calibration_status.clone(),
                             ),
-                            trend_regime_probabilities: feature_snapshot.trend_probabilities,
-                            volatility_regime_probabilities: feature_snapshot
-                                .volatility_probabilities,
-                            transition_score: feature_snapshot.transition_score,
+                            feature_quality_status: Some(feature_snapshot.quality_status.clone()),
+                            feature_quality_reason: feature_snapshot.quality_reason.clone(),
+                            trend_regime_probabilities: (feature_snapshot.quality_status == "ACCEPTED")
+                                .then_some(feature_snapshot.trend_probabilities)
+                                .flatten(),
+                            volatility_regime_probabilities: (feature_snapshot.quality_status == "ACCEPTED")
+                                .then_some(feature_snapshot.volatility_probabilities)
+                                .flatten(),
+                            transition_score: (feature_snapshot.quality_status == "ACCEPTED")
+                                .then_some(feature_snapshot.transition_score)
+                                .flatten(),
                             run_id: run_id.clone(),
                             workflow_commit_sha: commit_sha.clone(),
                             classes: CLASSES.map(str::to_string).to_vec(),
