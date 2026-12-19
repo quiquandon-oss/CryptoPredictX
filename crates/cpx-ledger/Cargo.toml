@@ -23,6 +23,10 @@ path = "src/report_main.rs"
 name = "cpx-context"
 path = "src/context_main.rs"
 
+[[bin]]
+name = "cpx-verify"
+path = "src/verify_main.rs"
+
 [dependencies]
 cpx-core = { path = "../cpx-core" }
 cpx-ingest = { path = "../cpx-ingest" }
