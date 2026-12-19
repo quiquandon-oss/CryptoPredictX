@@ -778,6 +778,14 @@ mod tests {
             protocol: "c4-slice-a-1".into(),
             input_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#close<=origin".into(),
             input_snapshot_sha256: sha256_hex(b"snapshot"),
+            feature_snapshot_ref: None,
+            feature_snapshot_record_id: None,
+            feature_snapshot_sha256: None,
+            regime_version: None,
+            regime_calibration_status: None,
+            trend_regime_probabilities: None,
+            volatility_regime_probabilities: None,
+            transition_score: None,
             run_id: Some("12345".into()),
             workflow_commit_sha: Some("a".repeat(40)),
             classes: CLASSES.map(str::to_string).to_vec(),
@@ -823,6 +831,78 @@ mod tests {
         let mut b = forecast();
         b.information_cutoff_ms -= 1;
         assert!(b.seal().is_err());
+    }
+
+    fn feature_record() -> FeatureRecordV1 {
+        let origin_ms = 1_800_000_000_000;
+        let created_at_ms = origin_ms + 900_000;
+        let features = cpx_core::technical_features::TECHNICAL_FEATURE_NAMES
+            .iter()
+            .map(|name| ((*name).to_string(), Some(0.01)))
+            .collect();
+        let mut record = FeatureRecordV1 {
+            schema_version: 0,
+            record_type: String::new(),
+            record_id: String::new(),
+            record_hash: String::new(),
+            asset: "BTC".into(),
+            source_id: "hyperliquid-perp".into(),
+            instrument_id: "BTC".into(),
+            interval_ms: 900_000,
+            origin_ms,
+            information_cutoff_ms: origin_ms,
+            created_at: crate::iso_utc(created_at_ms),
+            created_at_ms,
+            feature_set_version: cpx_core::technical_features::TECHNICAL_FEATURE_SET_VERSION.into(),
+            input_snapshot_ref: "candles/hyperliquid-perp/BTC/15m#cutoff".into(),
+            input_snapshot_sha256: sha256_hex(b"feature input"),
+            input_bar_count: 300,
+            excluded_unfinished_bars: 1,
+            excluded_late_bars: 0,
+            input_first_open_time_ms: Some(origin_ms - 300 * 900_000),
+            last_bar_open_time_ms: Some(origin_ms - 900_000),
+            last_bar_close_time_ms: Some(origin_ms),
+            max_first_seen_ms: Some(origin_ms),
+            features,
+            quality_status: "ACCEPTED".into(),
+            quality_reason: None,
+            missing_features: Vec::new(),
+            regime_version: cpx_core::technical_features::TECHNICAL_REGIME_VERSION.into(),
+            regime_calibration_status: cpx_core::technical_features::REGIME_CALIBRATION_STATUS.into(),
+            trend_probabilities: Some([0.3, 0.3, 0.4]),
+            volatility_probabilities: Some([0.4, 0.6]),
+            transition_score: Some(0.7),
+            supersedes_record_id: None,
+        };
+        record.seal().unwrap();
+        record
+    }
+
+    #[test]
+    fn feature_record_is_versioned_and_sealed() {
+        let record = feature_record();
+        record.validate().unwrap();
+        let value = serde_json::to_value(&record).unwrap();
+        assert_eq!(
+            validate_sealed_value(&value).unwrap().unwrap().0,
+            record.record_id
+        );
+        let mut bad = record.clone();
+        bad.features.insert("ret_1h".into(), Some(f64::NAN));
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn feature_record_identity_changes_with_input_snapshot_and_revision() {
+        let a = feature_record();
+        let mut b = a.clone();
+        b.input_snapshot_sha256 = sha256_hex(b"new feature input");
+        b.seal().unwrap();
+        assert_ne!(a.record_id, b.record_id);
+        let mut c = a.clone();
+        c.supersedes_record_id = Some(a.record_id.clone());
+        c.seal().unwrap();
+        assert_ne!(a.record_id, c.record_id);
     }
 
     #[test]
