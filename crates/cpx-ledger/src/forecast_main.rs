@@ -56,6 +56,10 @@ fn outcome_forecast_id(v: &Value) -> Option<String> {
         .or_else(|| key(v).map(|k| legacy_id(&k)))
 }
 
+fn legacy_forecast_key(v: &Value) -> Option<(i64, String, String)> {
+    v["record_id"].is_null().then(|| key(v)).flatten()
+}
+
 fn outcome_is_unchanged(
     previous: Option<&(String, String, String)>,
     expected_status: &str,
@@ -263,8 +267,7 @@ fn run() -> Result<(), String> {
         .collect();
     let legacy_done: HashSet<_> = forecasts
         .iter()
-        .filter(|f| f["record_id"].is_null())
-        .filter_map(key)
+        .filter_map(legacy_forecast_key)
         .collect();
     let mut latest_forecasts: std::collections::HashMap<
         ForecastRevisionKey,
@@ -412,6 +415,36 @@ fn run() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_legacy_forecast_and_outcome_share_fallback_identity() {
+        let forecast = json!({
+            "origin_ms": 1797660000000_i64,
+            "horizon": "1h",
+            "model": "B0-always-neutral",
+            "probs": [0.01, 0.01, 0.98]
+        });
+        let outcome = json!({
+            "origin_ms": 1797660000000_i64,
+            "horizon": "1h",
+            "model": "B0-always-neutral",
+            "status": "RESOLVED",
+            "label": "NEUTRAL",
+            "brier": 0.0006000000000000007
+        });
+        assert_eq!(forecast_record_id(&forecast), outcome_forecast_id(&outcome));
+        assert_eq!(
+            legacy_forecast_key(&forecast),
+            Some((1797660000000, "1h".into(), "B0-always-neutral".into()))
+        );
+        let sealed = json!({
+            "record_id": "sealed-record",
+            "origin_ms": 1797660000000_i64,
+            "horizon": "1h",
+            "model": "B0-always-neutral"
+        });
+        assert_eq!(legacy_forecast_key(&sealed), None);
+    }
 
     #[test]
     fn legacy_resolved_outcome_is_not_written_again_without_snapshot_hash() {
