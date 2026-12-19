@@ -900,6 +900,8 @@ mod tests {
             feature_snapshot_sha256: None,
             regime_version: None,
             regime_calibration_status: None,
+            feature_quality_status: None,
+            feature_quality_reason: None,
             trend_regime_probabilities: None,
             volatility_regime_probabilities: None,
             transition_score: None,
