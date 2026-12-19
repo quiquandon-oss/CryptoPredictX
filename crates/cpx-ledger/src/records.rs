@@ -152,7 +152,9 @@ impl ObservationRecordV1 {
             return Err("observation close time and information cutoff must match".into());
         }
         if self.fetched_at_ms < close || self.fetched_at_utc != crate::iso_utc(self.fetched_at_ms) {
-            return Err("observation ingestion time must be valid and no earlier than candle close".into());
+            return Err(
+                "observation ingestion time must be valid and no earlier than candle close".into(),
+            );
         }
         if !is_sha256(&self.raw_payload_sha256) {
             return Err("raw_payload_sha256 must be 64 hexadecimal characters".into());
@@ -160,7 +162,9 @@ impl ObservationRecordV1 {
         if self.validation_status != "accepted" && self.validation_status != "revision" {
             return Err("validation_status must be accepted or revision".into());
         }
-        if self.validation_status == "revision" && self.revision_of.as_deref().unwrap_or("").is_empty() {
+        if self.validation_status == "revision"
+            && self.revision_of.as_deref().unwrap_or("").is_empty()
+        {
             return Err("revision record must reference revision_of".into());
         }
         if self.record_id != self.expected_record_id()? {
@@ -266,21 +270,31 @@ impl ForecastRecordV1 {
         if self.created_at_ms < self.information_cutoff_ms {
             return Err("forecast cannot be created before its information cutoff".into());
         }
-        let target = self.origin_ms.saturating_add(self.n_bars * self.interval_ms);
-        if self.target_utc != crate::iso_utc(target) || self.created_at != crate::iso_utc(self.created_at_ms) {
+        let target = self
+            .origin_ms
+            .saturating_add(self.n_bars * self.interval_ms);
+        if self.target_utc != crate::iso_utc(target)
+            || self.created_at != crate::iso_utc(self.created_at_ms)
+        {
             return Err("forecast UTC timestamps do not match their millisecond values".into());
         }
         if self.classes != CLASSES.map(str::to_string) {
             return Err("forecast classes must be UP, DOWN, NEUTRAL".into());
         }
-        if self.probs.iter().any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+        if self
+            .probs
+            .iter()
+            .any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
             || (self.probs.iter().sum::<f64>() - 1.0).abs() > 1e-8
         {
             return Err("forecast probabilities must be finite, in [0,1], and sum to 1".into());
         }
-        if !self.k.is_finite() || self.k <= 0.0
-            || !self.sigma.is_finite() || self.sigma <= 0.0
-            || !self.band.is_finite() || self.band <= 0.0
+        if !self.k.is_finite()
+            || self.k <= 0.0
+            || !self.sigma.is_finite()
+            || self.sigma <= 0.0
+            || !self.band.is_finite()
+            || self.band <= 0.0
         {
             return Err("forecast uncertainty values must be finite and positive".into());
         }
@@ -376,8 +390,14 @@ impl OutcomeRecordV1 {
         }
         match self.status.as_str() {
             "RESOLVED" => {
-                if self.log_return.is_none() || self.label.is_none() || self.log_loss.is_none() || self.brier.is_none() {
-                    return Err("resolved outcome requires return, label, log_loss and brier".into());
+                if self.log_return.is_none()
+                    || self.label.is_none()
+                    || self.log_loss.is_none()
+                    || self.brier.is_none()
+                {
+                    return Err(
+                        "resolved outcome requires return, label, log_loss and brier".into(),
+                    );
                 }
                 if !matches!(self.label.as_deref(), Some("UP" | "DOWN" | "NEUTRAL"))
                     || self.log_return.is_some_and(|v| !v.is_finite())
@@ -394,7 +414,11 @@ impl OutcomeRecordV1 {
                 if self.reason.as_deref().unwrap_or("").is_empty() {
                     return Err("unresolved outcome requires a reason".into());
                 }
-                if self.log_return.is_some() || self.label.is_some() || self.log_loss.is_some() || self.brier.is_some() {
+                if self.log_return.is_some()
+                    || self.label.is_some()
+                    || self.log_loss.is_some()
+                    || self.brier.is_some()
+                {
                     return Err("unresolved outcome must not contain outcome metrics".into());
                 }
             }
@@ -423,15 +447,23 @@ pub fn seal_event_value(mut value: Value) -> Result<Value, String> {
     }
     if value.get("record_id").is_none() {
         let mut identity = value.clone();
-        let identity_object = identity.as_object_mut().ok_or("event must be a JSON object")?;
+        let identity_object = identity
+            .as_object_mut()
+            .ok_or("event must be a JSON object")?;
         identity_object.remove("record_id");
         identity_object.remove("record_hash");
         let bytes = serde_json::to_vec(&identity).map_err(|e| e.to_string())?;
         value["record_id"] = Value::String(sha256_hex(&bytes));
     }
-    if !value.as_object().is_some_and(|o| o.contains_key("record_hash")) {
+    if !value
+        .as_object()
+        .is_some_and(|o| o.contains_key("record_hash"))
+    {
         let mut hashable = value.clone();
-        hashable.as_object_mut().ok_or("event must be a JSON object")?.remove("record_hash");
+        hashable
+            .as_object_mut()
+            .ok_or("event must be a JSON object")?
+            .remove("record_hash");
         let bytes = serde_json::to_vec(&hashable).map_err(|e| e.to_string())?;
         value["record_hash"] = Value::String(sha256_hex(&bytes));
     }
@@ -442,7 +474,9 @@ pub fn seal_event_value(mut value: Value) -> Result<Value, String> {
 /// Validate the content hash on any sealed JSONL record. Legacy records without
 /// either field remain readable; a partially sealed record is rejected.
 pub fn validate_sealed_value(value: &Value) -> Result<Option<(String, String)>, String> {
-    let object = value.as_object().ok_or("ledger record must be a JSON object")?;
+    let object = value
+        .as_object()
+        .ok_or("ledger record must be a JSON object")?;
     let id = object.get("record_id");
     let hash = object.get("record_hash");
     match (id, hash) {
@@ -451,21 +485,29 @@ pub fn validate_sealed_value(value: &Value) -> Result<Option<(String, String)>, 
             if !is_sha256(id) || !is_sha256(hash) {
                 return Err("record_id and record_hash must be 64-character SHA-256 values".into());
             }
-            if object.get("schema_version").and_then(Value::as_u64) != Some(RECORD_SCHEMA_VERSION as u64) {
+            if object.get("schema_version").and_then(Value::as_u64)
+                != Some(RECORD_SCHEMA_VERSION as u64)
+            {
                 return Err("sealed record has unsupported schema_version".into());
             }
             match object.get("record_type").and_then(Value::as_str) {
                 Some("forecast") => serde_json::from_value::<ForecastRecordV1>(value.clone())
-                    .map_err(|e| e.to_string())?.validate()?,
+                    .map_err(|e| e.to_string())?
+                    .validate()?,
                 Some("outcome") => serde_json::from_value::<OutcomeRecordV1>(value.clone())
-                    .map_err(|e| e.to_string())?.validate()?,
+                    .map_err(|e| e.to_string())?
+                    .validate()?,
                 Some("observation") => serde_json::from_value::<ObservationRecordV1>(value.clone())
-                    .map_err(|e| e.to_string())?.validate()?,
+                    .map_err(|e| e.to_string())?
+                    .validate()?,
                 Some("event") => {}
                 _ => return Err("sealed record has unknown or missing record_type".into()),
             }
             let mut hashable = value.clone();
-            hashable.as_object_mut().ok_or("ledger record must be an object")?.remove("record_hash");
+            hashable
+                .as_object_mut()
+                .ok_or("ledger record must be an object")?
+                .remove("record_hash");
             let bytes = serde_json::to_vec(&hashable).map_err(|e| e.to_string())?;
             if sha256_hex(&bytes) != *hash {
                 return Err(format!("record_hash mismatch for record_id {id}"));
@@ -577,13 +619,18 @@ mod tests {
             fetched_at_utc: crate::iso_utc(1_800_000_901_000),
             fetched_at_ms: 1_800_000_901_000,
             information_cutoff_ms: 1_800_000_900_000,
-            raw_payload_ref: "candles/hyperliquid-perp/BTC/15m/2026-12.csv#open_time_ms=1800000000000".into(),
+            raw_payload_ref:
+                "candles/hyperliquid-perp/BTC/15m/2026-12.csv#open_time_ms=1800000000000".into(),
             raw_payload_sha256: sha256_hex(b"raw candle"),
             validation_status: "accepted".into(),
             revision_of: None,
             payload: CandlePayloadV1 {
-                open: "100".into(), high: "101".into(), low: "99".into(),
-                close: "100.5".into(), volume: "10".into(), trades: Some(5),
+                open: "100".into(),
+                high: "101".into(),
+                low: "99".into(),
+                close: "100.5".into(),
+                volume: "10".into(),
+                trades: Some(5),
             },
         };
         r.seal().unwrap();
@@ -629,7 +676,8 @@ mod tests {
 
     #[test]
     fn sealed_event_detects_tampering() {
-        let event = seal_event_value(serde_json::json!({"type":"gap","at":"2026-12-19T12:00:00Z"})).unwrap();
+        let event = seal_event_value(serde_json::json!({"type":"gap","at":"2026-12-19T12:00:00Z"}))
+            .unwrap();
         validate_sealed_value(&event).unwrap();
         let mut bad = event;
         bad["type"] = Value::String("revision".into());
