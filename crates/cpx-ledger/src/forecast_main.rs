@@ -29,7 +29,16 @@ const MAX_LAG: EpochMs = 45 * 60_000;
 const UNRESOLVED_AFTER: EpochMs = 24 * HOUR;
 
 type ForecastRevisionKey = (EpochMs, String, String, String, String, String);
-type ForecastRevisionValue = (String, String, String);
+#[derive(Clone)]
+struct ForecastRevisionState {
+    record_id: String,
+    input_snapshot_sha256: String,
+    feature_snapshot_sha256: String,
+    model_revision: Option<String>,
+    model_artifact_sha256: Option<String>,
+    model_runtime_version: Option<String>,
+    model_config_sha256: Option<String>,
+}
 
 fn main() {
     if let Err(e) = run() {
@@ -354,7 +363,7 @@ fn run() -> Result<(), String> {
         .collect();
     let mut latest_forecasts: std::collections::HashMap<
         ForecastRevisionKey,
-        ForecastRevisionValue,
+        ForecastRevisionState,
     > = std::collections::HashMap::new();
     for forecast in &forecasts {
         if let Some(k) = key(forecast) {
@@ -384,7 +393,21 @@ fn run() -> Result<(), String> {
                 .to_string();
             latest_forecasts.insert(
                 (k.0, k.1, k.2, model_version, feature_set, protocol),
-                (id, snapshot, feature_snapshot),
+                ForecastRevisionState {
+                    record_id: id,
+                    input_snapshot_sha256: snapshot,
+                    feature_snapshot_sha256: feature_snapshot,
+                    model_revision: forecast["model_revision"].as_str().map(str::to_string),
+                    model_artifact_sha256: forecast["model_artifact_sha256"]
+                        .as_str()
+                        .map(str::to_string),
+                    model_runtime_version: forecast["model_runtime_version"]
+                        .as_str()
+                        .map(str::to_string),
+                    model_config_sha256: forecast["model_config_sha256"]
+                        .as_str()
+                        .map(str::to_string),
+                },
             );
         }
     }
@@ -527,16 +550,18 @@ fn run() -> Result<(), String> {
                             record.feature_set_version.clone(),
                             record.protocol.clone(),
                         );
-                        if let Some((previous_id, previous_snapshot, previous_feature_snapshot)) =
-                            latest_forecasts.get(&forecast_key)
-                        {
-                            if previous_snapshot == &record.input_snapshot_sha256
+                        if let Some(previous) = latest_forecasts.get(&forecast_key) {
+                            if previous.input_snapshot_sha256 == record.input_snapshot_sha256
                                 && record.feature_snapshot_sha256.as_deref()
-                                    == Some(previous_feature_snapshot.as_str())
+                                    == Some(previous.feature_snapshot_sha256.as_str())
+                                && previous.model_revision == record.model_revision
+                                && previous.model_artifact_sha256 == record.model_artifact_sha256
+                                && previous.model_runtime_version == record.model_runtime_version
+                                && previous.model_config_sha256 == record.model_config_sha256
                             {
                                 continue;
                             }
-                            record.supersedes_record_id = Some(previous_id.clone());
+                            record.supersedes_record_id = Some(previous.record_id.clone());
                         }
                         record.seal()?;
                         if done_ids.contains(&record.record_id)
