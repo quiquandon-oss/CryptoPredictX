@@ -227,6 +227,7 @@ impl FeatureRecordV1 {
                 &self.instrument_id,
                 self.interval_ms,
                 self.origin_ms,
+                self.information_cutoff_ms,
             ),
             (
                 &self.feature_set_version,
@@ -262,7 +263,7 @@ impl FeatureRecordV1 {
             return Err("feature record required strings cannot be empty".into());
         }
         if self.interval_ms <= 0
-            || self.origin_ms != self.information_cutoff_ms
+            || self.information_cutoff_ms < self.origin_ms
             || self.created_at_ms < self.information_cutoff_ms
             || self.created_at != crate::iso_utc(self.created_at_ms)
         {
@@ -298,7 +299,7 @@ impl FeatureRecordV1 {
         }
         if self.quality_status == "ACCEPTED" {
             if self.quality_reason.is_some()
-                || self.last_bar_close_time_ms != Some(self.information_cutoff_ms)
+                || self.last_bar_close_time_ms != Some(self.origin_ms)
                 || self.max_first_seen_ms.is_none_or(|t| t > self.information_cutoff_ms)
                 || cpx_core::technical_features::CORE_FEATURES.iter().any(|name| {
                     self.features.get(*name).is_none_or(Option::is_none)
@@ -459,8 +460,8 @@ impl ForecastRecordV1 {
         if expected_horizon_bars(&self.horizon) != Some(self.n_bars) {
             return Err("forecast horizon and n_bars do not match".into());
         }
-        if self.origin_ms != self.information_cutoff_ms {
-            return Err("forecast origin and information cutoff must match".into());
+        if self.information_cutoff_ms < self.origin_ms {
+            return Err("forecast information cutoff cannot precede its origin".into());
         }
         if self.created_at_ms < self.information_cutoff_ms {
             return Err("forecast cannot be created before its information cutoff".into());
@@ -763,7 +764,7 @@ mod tests {
             horizon: "1h".into(),
             n_bars: 4,
             origin_ms,
-            information_cutoff_ms: origin_ms,
+            information_cutoff_ms: origin_ms + 60_000,
             target_utc: crate::iso_utc(origin_ms + 4 * 900_000),
             created_at: crate::iso_utc(created_at_ms),
             created_at_ms,
