@@ -98,35 +98,39 @@ fn row_to_market_bar(row: &Row) -> Result<MarketBar, String> {
     })
 }
 
-fn feature_record(
-    snapshot: &TechnicalFeatureSnapshot,
-    asset: &str,
+struct FeatureRecordContext<'a> {
+    asset: &'a str,
     input_snapshot_ref: String,
     input_snapshot_sha256: String,
-    created_at: &str,
+    created_at: &'a str,
     created_at_ms: EpochMs,
     run_id: Option<String>,
     workflow_commit_sha: Option<String>,
     supersedes_record_id: Option<String>,
+}
+
+fn feature_record(
+    snapshot: &TechnicalFeatureSnapshot,
+    context: FeatureRecordContext<'_>,
 ) -> Result<FeatureRecordV1, String> {
     let mut record = FeatureRecordV1 {
         schema_version: 0,
         record_type: String::new(),
         record_id: String::new(),
         record_hash: String::new(),
-        asset: asset.into(),
+        asset: context.asset.into(),
         source_id: SOURCE.into(),
         instrument_id: asset.into(),
         interval_ms: I,
         origin_ms: snapshot.origin_ms,
         information_cutoff_ms: snapshot.information_cutoff_ms,
-        created_at: created_at.into(),
-        created_at_ms,
-        run_id,
-        workflow_commit_sha,
+        created_at: context.created_at.into(),
+        created_at_ms: context.created_at_ms,
+        run_id: context.run_id,
+        workflow_commit_sha: context.workflow_commit_sha,
         feature_set_version: snapshot.feature_set_version.clone(),
-        input_snapshot_ref,
-        input_snapshot_sha256,
+        input_snapshot_ref: context.input_snapshot_ref,
+        input_snapshot_sha256: context.input_snapshot_sha256,
         input_bar_count: snapshot.input_bar_count,
         excluded_unfinished_bars: snapshot.excluded_unfinished_bars,
         excluded_late_bars: snapshot.excluded_late_bars,
@@ -143,7 +147,7 @@ fn feature_record(
         trend_probabilities: snapshot.trend_probabilities,
         volatility_probabilities: snapshot.volatility_probabilities,
         transition_score: snapshot.transition_score,
-        supersedes_record_id,
+        supersedes_record_id: context.supersedes_record_id,
     };
     record.seal()?;
     Ok(record)
@@ -471,14 +475,16 @@ fn run() -> Result<(), String> {
                 .map(str::to_string);
             let record = feature_record(
                 &feature_snapshot,
-                &asset,
-                snapshot_reference.clone(),
-                snapshot_sha256.clone(),
-                &at,
-                now,
-                run_id.clone(),
-                commit_sha.clone(),
-                supersedes,
+                FeatureRecordContext {
+                    asset: &asset,
+                    input_snapshot_ref: snapshot_reference.clone(),
+                    input_snapshot_sha256: snapshot_sha256.clone(),
+                    created_at: &at,
+                    created_at_ms: now,
+                    run_id: run_id.clone(),
+                    workflow_commit_sha: commit_sha.clone(),
+                    supersedes_record_id: supersedes,
+                },
             )?;
             let record_id = record.record_id.clone();
             let record_hash = record.record_hash.clone();
