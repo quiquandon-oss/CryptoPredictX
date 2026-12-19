@@ -532,7 +532,7 @@ mod tests {
             interval_ms: 900_000,
             event_time_ms: 1_800_000_000_000,
             observation_time_ms: 1_800_000_900_000,
-            fetched_at_utc: "2026-12-19T12:00:00Z".into(),
+            fetched_at_utc: "2027-01-15T08:15:00Z".into(),
             information_cutoff_ms: 1_800_000_900_000,
             raw_payload_ref: "candles/hyperliquid-perp/BTC/15m/2026-12.csv#open_time_ms=1800000000000".into(),
             raw_payload_sha256: sha256_hex(b"raw candle"),
