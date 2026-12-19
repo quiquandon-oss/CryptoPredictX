@@ -562,12 +562,17 @@ impl ForecastRecordV1 {
             match self.feature_quality_status.as_deref() {
                 Some("ACCEPTED") if self.feature_quality_reason.is_none() => {}
                 Some("NO_PREDICTION")
-                    if self.feature_quality_reason.as_deref().is_some_and(|reason| !reason.is_empty())
+                    if self
+                        .feature_quality_reason
+                        .as_deref()
+                        .is_some_and(|reason| !reason.is_empty())
                         && self.trend_regime_probabilities.is_none()
                         && self.volatility_regime_probabilities.is_none()
                         && self.transition_score.is_none() => {}
                 _ => {
-                    return Err("feature-linked forecasts require a valid feature quality state".into());
+                    return Err(
+                        "feature-linked forecasts require a valid feature quality state".into(),
+                    );
                 }
             }
         } else if self.feature_quality_status.is_some() || self.feature_quality_reason.is_some() {
