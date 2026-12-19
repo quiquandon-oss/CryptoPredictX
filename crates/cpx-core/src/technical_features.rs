@@ -232,11 +232,11 @@ fn eligible_bars(
     Ok((eligible, unfinished, late))
 }
 
-fn contiguous_tail<'a>(
-    bars: &'a [MarketBar],
+fn contiguous_tail(
+    bars: &[MarketBar],
     count: usize,
     interval_ms: EpochMs,
-) -> Option<&'a [MarketBar]> {
+) -> Option<&[MarketBar]> {
     if count == 0 || bars.len() < count {
         return None;
     }
@@ -350,7 +350,7 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
     }
     values.sort_by(f64::total_cmp);
     let middle = values.len() / 2;
-    if values.len().is_multiple_of(2) {
+    if values.len() % 2 == 0 {
         Some((values[middle - 1] + values[middle]) / 2.0)
     } else {
         Some(values[middle])
@@ -372,15 +372,20 @@ fn volatility_reference_30d(bars: &[MarketBar], interval_ms: EpochMs) -> Option<
     median(rolling)
 }
 
-fn empty_snapshot(
-    request: &FeatureRequest<'_>,
-    reason: &str,
+#[derive(Debug, Clone, Copy, Default)]
+struct FeatureInputStats {
     input_bar_count: usize,
     excluded_unfinished_bars: usize,
     excluded_late_bars: usize,
-    last_bar: Option<MarketBar>,
     first_bar: Option<MarketBar>,
+    last_bar: Option<MarketBar>,
     max_first_seen_ms: Option<EpochMs>,
+}
+
+fn empty_snapshot(
+    request: &FeatureRequest<'_>,
+    reason: &str,
+    stats: FeatureInputStats,
 ) -> TechnicalFeatureSnapshot {
     TechnicalFeatureSnapshot {
         feature_set_version: TECHNICAL_FEATURE_SET_VERSION.into(),
@@ -390,13 +395,13 @@ fn empty_snapshot(
         interval_ms: request.interval_ms,
         origin_ms: request.origin_ms,
         information_cutoff_ms: request.information_cutoff_ms,
-        last_bar_open_time_ms: last_bar.map(|bar| bar.open_time_ms),
-        last_bar_close_time_ms: last_bar.map(|bar| bar.close_time_ms(request.interval_ms)),
-        input_first_open_time_ms: first_bar.map(|bar| bar.open_time_ms),
-        max_first_seen_ms,
-        input_bar_count,
-        excluded_unfinished_bars,
-        excluded_late_bars,
+        last_bar_open_time_ms: stats.last_bar.map(|bar| bar.open_time_ms),
+        last_bar_close_time_ms: stats.last_bar.map(|bar| bar.close_time_ms(request.interval_ms)),
+        input_first_open_time_ms: stats.first_bar.map(|bar| bar.open_time_ms),
+        max_first_seen_ms: stats.max_first_seen_ms,
+        input_bar_count: stats.input_bar_count,
+        excluded_unfinished_bars: stats.excluded_unfinished_bars,
+        excluded_late_bars: stats.excluded_late_bars,
         features: empty_features(),
         trend_probabilities: None,
         volatility_probabilities: None,
@@ -419,7 +424,6 @@ pub fn compute_point_in_time(
         return Err("asset is required".into());
     }
     if request.interval_ms <= 0
-        || request.origin_ms != request.information_cutoff_ms
         || request.information_cutoff_ms < request.origin_ms
         || request.information_cutoff_ms > request.now_ms
         || request.max_staleness_ms < 0
@@ -433,45 +437,35 @@ pub fn compute_point_in_time(
         request.origin_ms,
         request.information_cutoff_ms,
     )?;
-    let last = bars.last().copied();
-    let first = bars.first().copied();
-    let max_first_seen = bars.iter().map(|bar| bar.first_seen_ms).max();
+    let stats = FeatureInputStats {
+        input_bar_count: bars.len(),
+        excluded_unfinished_bars: excluded_unfinished,
+        excluded_late_bars: excluded_late,
+        first_bar: bars.first().copied(),
+        last_bar: bars.last().copied(),
+        max_first_seen_ms: bars.iter().map(|bar| bar.first_seen_ms).max(),
+    };
 
     if bars.is_empty() {
         return Ok(empty_snapshot(
             request,
             "no closed, point-in-time eligible bars",
-            0,
-            excluded_unfinished,
-            excluded_late,
-            None,
-            None,
-            None,
+            stats,
         ));
     }
-    let last_close_time = last.unwrap().close_time_ms(request.interval_ms);
+    let last_close_time = stats.last_bar.unwrap().close_time_ms(request.interval_ms);
     if last_close_time != request.origin_ms {
         return Ok(empty_snapshot(
             request,
-            "latest eligible candle does not end at the information cutoff",
-            bars.len(),
-            excluded_unfinished,
-            excluded_late,
-            last,
-            first,
-            max_first_seen,
+            "latest eligible candle does not end at the forecast origin",
+            stats,
         ));
     }
     if request.now_ms - request.origin_ms > request.max_staleness_ms {
         return Ok(empty_snapshot(
             request,
             "latest eligible candle is stale",
-            bars.len(),
-            excluded_unfinished,
-            excluded_late,
-            last,
-            first,
-            max_first_seen,
+            stats,
         ));
     }
 
@@ -640,9 +634,9 @@ pub fn compute_point_in_time(
             ("relative_strength_btc_24h", 96),
         ] {
             let asset_return =
-                contiguous_tail(&bars, periods + 1, request.interval_ms).and_then(|w| {
+                contiguous_tail(&bars, periods + 1, request.interval_ms).map(|w| {
                     let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
-                    Some((closes[periods] / closes[0]).ln())
+                    (closes[periods] / closes[0]).ln()
                 });
             let benchmark_window = contiguous_tail(&benchmark, periods + 1, request.interval_ms);
             let aligned = contiguous_tail(&bars, periods + 1, request.interval_ms)
@@ -653,9 +647,9 @@ pub fn compute_point_in_time(
                         .zip(benchmark_window)
                         .all(|(a, b)| a.open_time_ms == b.open_time_ms)
                 });
-            let benchmark_return = aligned.then(|| benchmark_window.unwrap()).and_then(|w| {
+            let benchmark_return = aligned.then(|| benchmark_window.unwrap()).map(|w| {
                 let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
-                Some((closes[periods] / closes[0]).ln())
+                (closes[periods] / closes[0]).ln()
             });
             set(
                 &mut features,
@@ -775,13 +769,13 @@ pub fn compute_point_in_time(
         interval_ms: request.interval_ms,
         origin_ms: request.origin_ms,
         information_cutoff_ms: request.information_cutoff_ms,
-        last_bar_open_time_ms: last.map(|bar| bar.open_time_ms),
-        last_bar_close_time_ms: last.map(|bar| bar.close_time_ms(request.interval_ms)),
-        input_first_open_time_ms: first.map(|bar| bar.open_time_ms),
-        max_first_seen_ms: max_first_seen,
-        input_bar_count: bars.len(),
-        excluded_unfinished_bars: excluded_unfinished,
-        excluded_late_bars: excluded_late,
+        last_bar_open_time_ms: stats.last_bar.map(|bar| bar.open_time_ms),
+        last_bar_close_time_ms: stats.last_bar.map(|bar| bar.close_time_ms(request.interval_ms)),
+        input_first_open_time_ms: stats.first_bar.map(|bar| bar.open_time_ms),
+        max_first_seen_ms: stats.max_first_seen_ms,
+        input_bar_count: stats.input_bar_count,
+        excluded_unfinished_bars: stats.excluded_unfinished_bars,
+        excluded_late_bars: stats.excluded_late_bars,
         features,
         trend_probabilities,
         volatility_probabilities,
@@ -865,7 +859,8 @@ mod tests {
         unfinished.first_seen_ms = origin;
         unfinished.high = f64::NAN;
         data.push(unfinished);
-        data[data.len() - 2].first_seen_ms = origin + 60_001;
+        let late_index = data.len() - 2;
+        data[late_index].first_seen_ms = origin + 60_001;
         let req = request(&data, origin);
         let snapshot = compute_point_in_time(&req).unwrap();
         assert_eq!(snapshot.excluded_unfinished_bars, 1);
