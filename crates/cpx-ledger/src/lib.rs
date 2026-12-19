@@ -587,7 +587,7 @@ mod tests {
             0
         );
         let mut conflict = serde_json::json!({
-            "schema_version": RECORD_SCHEMA_VERSION,
+            "schema_version": records::RECORD_SCHEMA_VERSION,
             "record_id": event["record_id"],
             "type": "revision",
             "at": "2026-12-31T23:59:00Z"
