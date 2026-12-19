@@ -38,6 +38,7 @@ struct ForecastRevisionState {
     model_artifact_sha256: Option<String>,
     model_runtime_version: Option<String>,
     model_config_sha256: Option<String>,
+    workflow_commit_sha: Option<String>,
 }
 
 fn main() {
@@ -407,6 +408,9 @@ fn run() -> Result<(), String> {
                     model_config_sha256: forecast["model_config_sha256"]
                         .as_str()
                         .map(str::to_string),
+                    workflow_commit_sha: forecast["workflow_commit_sha"]
+                        .as_str()
+                        .map(str::to_string),
                 },
             );
         }
@@ -558,6 +562,7 @@ fn run() -> Result<(), String> {
                                 && previous.model_artifact_sha256 == record.model_artifact_sha256
                                 && previous.model_runtime_version == record.model_runtime_version
                                 && previous.model_config_sha256 == record.model_config_sha256
+                                && previous.workflow_commit_sha == record.workflow_commit_sha
                             {
                                 continue;
                             }
