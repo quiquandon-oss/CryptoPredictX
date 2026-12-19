@@ -429,6 +429,7 @@ fn run() -> Result<(), String> {
         let (feature_record_id, feature_record_hash) = if previous_feature.is_some_and(|record| {
             record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
                 && record["regime_version"] == feature_snapshot.regime_version
+                && record["information_cutoff_ms"].as_i64() == Some(now)
                 && record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
         }) {
             let previous = previous_feature.unwrap();
