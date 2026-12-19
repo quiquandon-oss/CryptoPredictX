@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 
 use crate::EpochMs;
@@ -178,6 +179,173 @@ impl ObservationRecordV1 {
 }
 
 /// Forecast record. Probabilities use the canonical UP, DOWN, NEUTRAL order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureRecordV1 {
+    pub schema_version: u16,
+    pub record_type: String,
+    pub record_id: String,
+    pub record_hash: String,
+    pub asset: String,
+    pub source_id: String,
+    pub instrument_id: String,
+    pub interval_ms: EpochMs,
+    pub origin_ms: EpochMs,
+    pub information_cutoff_ms: EpochMs,
+    pub created_at: String,
+    pub created_at_ms: EpochMs,
+    pub feature_set_version: String,
+    pub input_snapshot_ref: String,
+    pub input_snapshot_sha256: String,
+    pub input_bar_count: usize,
+    pub excluded_unfinished_bars: usize,
+    pub excluded_late_bars: usize,
+    pub input_first_open_time_ms: Option<EpochMs>,
+    pub last_bar_open_time_ms: Option<EpochMs>,
+    pub last_bar_close_time_ms: Option<EpochMs>,
+    pub max_first_seen_ms: Option<EpochMs>,
+    pub features: BTreeMap<String, Option<f64>>,
+    pub quality_status: String,
+    pub quality_reason: Option<String>,
+    pub missing_features: Vec<String>,
+    pub regime_version: String,
+    pub regime_calibration_status: String,
+    pub trend_probabilities: Option<[f64; 3]>,
+    pub volatility_probabilities: Option<[f64; 2]>,
+    pub transition_score: Option<f64>,
+    pub supersedes_record_id: Option<String>,
+}
+
+impl FeatureRecordV1 {
+    pub fn expected_record_id(&self) -> Result<String, String> {
+        let identity = serde_json::to_vec(&(
+            "feature",
+            self.schema_version,
+            (
+                &self.asset,
+                &self.source_id,
+                &self.instrument_id,
+                self.interval_ms,
+                self.origin_ms,
+            ),
+            (
+                &self.feature_set_version,
+                &self.input_snapshot_sha256,
+                &self.supersedes_record_id,
+            ),
+        ))
+        .map_err(|e| e.to_string())?;
+        Ok(sha256_hex(&identity))
+    }
+
+    pub fn seal(&mut self) -> Result<(), String> {
+        self.schema_version = RECORD_SCHEMA_VERSION;
+        self.record_type = "feature".into();
+        self.record_id = self.expected_record_id()?;
+        self.record_hash.clear();
+        self.record_hash = hash_record(self)?;
+        self.validate()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != RECORD_SCHEMA_VERSION || self.record_type != "feature" {
+            return Err("unsupported feature record type or schema_version".into());
+        }
+        if self.asset.is_empty()
+            || self.source_id.is_empty()
+            || self.instrument_id.is_empty()
+            || self.feature_set_version.is_empty()
+            || self.input_snapshot_ref.is_empty()
+            || self.regime_version.is_empty()
+            || self.regime_calibration_status.is_empty()
+        {
+            return Err("feature record required strings cannot be empty".into());
+        }
+        if self.interval_ms <= 0
+            || self.origin_ms != self.information_cutoff_ms
+            || self.created_at_ms < self.information_cutoff_ms
+            || self.created_at != crate::iso_utc(self.created_at_ms)
+        {
+            return Err("feature record timing is invalid".into());
+        }
+        if !is_sha256(&self.input_snapshot_sha256) {
+            return Err("feature input_snapshot_sha256 must be a SHA-256 value".into());
+        }
+        if self.supersedes_record_id.as_deref() == Some("") {
+            return Err("feature supersedes_record_id cannot be empty".into());
+        }
+        let allowed: std::collections::HashSet<&str> =
+            cpx_core::technical_features::TECHNICAL_FEATURE_NAMES
+                .iter()
+                .copied()
+                .collect();
+        if self.features.len() != allowed.len()
+            || self.features.keys().any(|name| !allowed.contains(name.as_str()))
+            || self.features.values().flatten().any(|v| !v.is_finite())
+        {
+            return Err("feature values do not match the technical feature schema".into());
+        }
+        let expected_missing: Vec<String> = self
+            .features
+            .iter()
+            .filter_map(|(name, value)| value.is_none().then_some(name.clone()))
+            .collect();
+        if expected_missing != self.missing_features {
+            return Err("feature missing_features does not match null feature values".into());
+        }
+        if !matches!(self.quality_status.as_str(), "ACCEPTED" | "NO_PREDICTION") {
+            return Err("unsupported feature quality_status".into());
+        }
+        if self.quality_status == "ACCEPTED" {
+            if self.quality_reason.is_some()
+                || self.last_bar_close_time_ms != Some(self.information_cutoff_ms)
+                || self.max_first_seen_ms.is_none_or(|t| t > self.information_cutoff_ms)
+                || cpx_core::technical_features::CORE_FEATURES.iter().any(|name| {
+                    self.features.get(*name).is_none_or(Option::is_none)
+                })
+            {
+                return Err("accepted feature record is missing critical point-in-time inputs".into());
+            }
+        } else if self.quality_reason.as_deref().unwrap_or("").is_empty() {
+            return Err("NO_PREDICTION feature record requires a reason".into());
+        }
+        if let Some(probabilities) = self.trend_probabilities {
+            if probabilities
+                .iter()
+                .any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+                || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
+            {
+                return Err("invalid trend regime probabilities".into());
+            }
+        }
+        if let Some(probabilities) = self.volatility_probabilities {
+            if probabilities
+                .iter()
+                .any(|p| !p.is_finite() || !(0.0..=1.0).contains(p))
+                || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-9
+            {
+                return Err("invalid volatility regime probabilities".into());
+            }
+        }
+        if self
+            .transition_score
+            .is_some_and(|p| !p.is_finite() || !(0.0..=1.0).contains(&p))
+        {
+            return Err("transition_score must be between zero and one".into());
+        }
+        if !is_sha256(&self.record_id) || !is_sha256(&self.record_hash) {
+            return Err("feature record_id and record_hash must be SHA-256 values".into());
+        }
+        if self.record_id != self.expected_record_id()? {
+            return Err("feature record_id mismatch".into());
+        }
+        if hash_record(self)? != self.record_hash {
+            return Err("feature record_hash mismatch".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ForecastRecordV1 {
@@ -535,6 +703,9 @@ pub fn validate_sealed_value(value: &Value) -> Result<Option<(String, String)>, 
                 return Err("sealed record has unsupported schema_version".into());
             }
             match object.get("record_type").and_then(Value::as_str) {
+                Some("feature") => serde_json::from_value::<FeatureRecordV1>(value.clone())
+                    .map_err(|e| e.to_string())?
+                    .validate()?,
                 Some("forecast") => serde_json::from_value::<ForecastRecordV1>(value.clone())
                     .map_err(|e| e.to_string())?
                     .validate()?,
