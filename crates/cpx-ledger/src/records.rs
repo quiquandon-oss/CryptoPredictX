@@ -500,7 +500,11 @@ impl ForecastRecordV1 {
             return Err("forecast horizon and n_bars do not match".into());
         }
         // Legacy WP02 schema-v1 rows omit information_cutoff_ms. Treat 0 as origin_ms.
-        let effective_cutoff_ms = if self.information_cutoff_ms == 0 { self.origin_ms } else { self.information_cutoff_ms };
+        let effective_cutoff_ms = if self.information_cutoff_ms == 0 {
+            self.origin_ms
+        } else {
+            self.information_cutoff_ms
+        };
         if effective_cutoff_ms < self.origin_ms {
             return Err("forecast information cutoff cannot precede its origin".into());
         }
@@ -966,11 +970,20 @@ mod tests {
         let mut legacy_json = serde_json::to_value(&legacy).unwrap();
         let object = legacy_json.as_object_mut().unwrap();
         for field in [
-            "information_cutoff_ms", "feature_snapshot_ref", "feature_snapshot_record_id",
-            "feature_snapshot_sha256", "regime_version", "regime_calibration_status",
-            "feature_quality_status", "feature_quality_reason", "trend_regime_probabilities",
-            "volatility_regime_probabilities", "transition_score",
-        ] { object.remove(field); }
+            "information_cutoff_ms",
+            "feature_snapshot_ref",
+            "feature_snapshot_record_id",
+            "feature_snapshot_sha256",
+            "regime_version",
+            "regime_calibration_status",
+            "feature_quality_status",
+            "feature_quality_reason",
+            "trend_regime_probabilities",
+            "volatility_regime_probabilities",
+            "transition_score",
+        ] {
+            object.remove(field);
+        }
         let decoded: ForecastRecordV1 = serde_json::from_value(legacy_json).unwrap();
         decoded.validate().unwrap();
         assert_eq!(decoded.record_id, legacy.record_id);
