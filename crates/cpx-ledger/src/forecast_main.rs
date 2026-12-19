@@ -256,6 +256,27 @@ fn run() -> Result<(), String> {
         .filter(|f| f["record_id"].is_null())
         .filter_map(key)
         .collect();
+    let mut latest_forecasts: std::collections::HashMap<
+        (EpochMs, String, String, String),
+        (String, String),
+    > = std::collections::HashMap::new();
+    for forecast in &forecasts {
+        if let Some(k) = key(forecast) {
+            let model_version = forecast["model_version"]
+                .as_str()
+                .unwrap_or("legacy")
+                .to_string();
+            let id = forecast["record_id"]
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("legacy-forecast:{}:{}:{}", k.0, k.1, k.2));
+            let snapshot = forecast["input_snapshot_sha256"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            latest_forecasts.insert((k.0, k.1, k.2, model_version), (id, snapshot));
+        }
+    }
     let mut new = Vec::new();
     if now - origin > MAX_LAG {
         log_event(
@@ -305,6 +326,7 @@ fn run() -> Result<(), String> {
                             created_at_ms: now,
                             model: f.model.into(),
                             model_version: format!("baseline-v1-{PROTOCOL}"),
+                            supersedes_record_id: None,
                             feature_set_version: "none-baseline".into(),
                             protocol: PROTOCOL.into(),
                             input_snapshot_ref: snapshot_reference.clone(),
@@ -318,6 +340,19 @@ fn run() -> Result<(), String> {
                             band: f.band,
                             n_train: f.n_train,
                         };
+                        let forecast_key = (
+                            origin,
+                            h.to_string(),
+                            f.model.to_string(),
+                            record.model_version.clone(),
+                        );
+                        if let Some((previous_id, previous_snapshot)) =
+                            latest_forecasts.get(&forecast_key)
+                        {
+                            if previous_snapshot != &record.input_snapshot_sha256 {
+                                record.supersedes_record_id = Some(previous_id.clone());
+                            }
+                        }
                         record.seal()?;
                         if done_ids.contains(&record.record_id)
                             || legacy_done.contains(&(origin, h.to_string(), f.model.to_string()))
