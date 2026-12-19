@@ -1,0 +1,53 @@
+name: keeper
+
+# GitHub drops most scheduled runs of `collect` (19 Dec 2026: 2 of ~24 slots
+# fired). This job stays alive for up to ~5h50m and, once a minute, starts
+# `collect` if no collect run has started since the current hour's :07 slot
+# (3 minutes' grace for the scheduler first). Re-runs of collect are
+# idempotent, so a late duplicate writes nothing new.
+#
+# It needs no secret: GITHUB_TOKEN may start workflow_dispatch runs. Public
+# repository, so the runner minutes are free. The chain restarts itself at the
+# end of each run, and the schedule below restarts it if the chain breaks.
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Start collect when the scheduler misses its slot
+        run: |
+          end=$(( $(date +%s) + 345 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            now=$(date -u +%s)
+            hour=$(( now - now % 3600 ))
+            min=$(( (now % 3600) / 60 ))
+            if [ "$min" -ge 10 ]; then slot=$(( hour + 7 * 60 )); else slot=$(( hour - 3600 + 7 * 60 )); fi
+            last=$(gh api "repos/$REPO/actions/workflows/collect.yml/runs?per_page=1" \
+                     --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"' || echo error)
+            if [ "$last" != error ] && [ "$(date -u -d "$last" +%s)" -lt "$slot" ]; then
+              if gh workflow run collect.yml --repo "$REPO" --ref main; then
+                echo "$(date -u +%H:%M) started collect for slot $(date -u -d "@$slot" +%H:%M)"
+                sleep 120
+              fi
+            fi
+            sleep 60
+          done
+      - name: Restart the chain
+        if: always()
+        run: gh workflow run keeper.yml --repo "$REPO" --ref main
