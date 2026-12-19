@@ -104,7 +104,6 @@ pub struct ObservationRecordV1 {
     pub fetched_at_utc: String,
     pub fetched_at_ms: EpochMs,
     /// Latest information time permitted for consumers of this observation.
-    #[serde(default, skip_serializing_if = "is_zero_epoch")]
     pub information_cutoff_ms: EpochMs,
     pub raw_payload_ref: String,
     pub raw_payload_sha256: String,
@@ -223,7 +222,6 @@ pub struct FeatureRecordV1 {
     pub regime_calibration_status: String,
     pub trend_probabilities: Option<[f64; 3]>,
     pub volatility_probabilities: Option<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition_score: Option<f64>,
     pub supersedes_record_id: Option<String>,
 }
@@ -390,6 +388,7 @@ pub struct ForecastRecordV1 {
     pub horizon: String,
     pub n_bars: i64,
     pub origin_ms: EpochMs,
+    #[serde(default, skip_serializing_if = "is_zero_epoch")]
     pub information_cutoff_ms: EpochMs,
     pub target_utc: String,
     pub created_at: String,
@@ -412,7 +411,9 @@ pub struct ForecastRecordV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature_snapshot_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regime_calibration_status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -423,6 +424,7 @@ pub struct ForecastRecordV1 {
     pub trend_regime_probabilities: Option<[f64; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volatility_regime_probabilities: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition_score: Option<f64>,
     pub run_id: Option<String>,
     pub workflow_commit_sha: Option<String>,
