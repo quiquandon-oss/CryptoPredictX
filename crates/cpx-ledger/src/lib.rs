@@ -548,7 +548,7 @@ mod tests {
         let l = Ledger::new(&root, "s", "BTC");
         let r = Row::from_candle(&sc(T0, "105"), T0 + I);
         l.append(&[r.clone(), r.clone()]).unwrap();
-        l.append(&[r.clone()]).unwrap();
+        l.append(std::slice::from_ref(&r)).unwrap();
         assert_eq!(l.load().unwrap().len(), 1);
         let conflict = Row::from_candle(&sc(T0, "106"), T0 + 2 * I);
         assert!(l.append(&[conflict]).unwrap_err().contains("immutable"));
@@ -579,7 +579,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            append_jsonl_idempotent(&root, T0, &[event.clone()]).unwrap(),
+            append_jsonl_idempotent(&root, T0, std::slice::from_ref(&event)).unwrap(),
             1
         );
         assert_eq!(
