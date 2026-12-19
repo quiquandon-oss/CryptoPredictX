@@ -730,15 +730,14 @@ pub fn compute_point_in_time(
         (valid_peers > 0).then(|| positive_peers as f64 / valid_peers as f64),
     );
 
-    let trend_probabilities = features["ema_12_26_gap"]
-        .zip(features["sma_50_gap"])
-        .zip(features["sma_200_gap"])
+    let trend_probabilities = features["ret_4h"]
+        .zip(features["ret_24h"])
         .zip(features["realized_vol_24h"])
-        .and_then(|(((ema_gap, sma50_gap), sma200_gap), vol)| {
+        .and_then(|((ret_4h, ret_24h), vol)| {
             if vol <= 0.0 {
                 return None;
             }
-            let trend_score = (0.5 * ema_gap + 0.5 * (sma50_gap - sma200_gap)) / vol;
+            let trend_score = (0.6 * ret_4h + 0.4 * ret_24h) / vol;
             let score = trend_score.clamp(-5.0, 5.0);
             softmax3([score, -score, 0.0])
         });
@@ -760,16 +759,20 @@ pub fn compute_point_in_time(
         .filter(|name| features.get(**name).is_none_or(Option::is_none))
         .copied()
         .collect();
-    let quality_status = if missing_core.is_empty() {
+    let quality_status = if missing_core.is_empty() && trend_probabilities.is_some() {
         "ACCEPTED"
     } else {
         "NO_PREDICTION"
     };
-    let quality_reason = (!missing_core.is_empty()).then(|| {
-        format!(
-            "critical feature warm-up or interval gap: {}",
-            missing_core.join(", ")
-        )
+    let quality_reason = (quality_status == "NO_PREDICTION").then(|| {
+        let mut missing = missing_core
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect::<Vec<_>>();
+        if trend_probabilities.is_none() {
+            missing.push("trend_regime_probabilities".into());
+        }
+        format!("critical feature warm-up or interval gap: {}", missing.join(", "))
     });
 
     Ok(TechnicalFeatureSnapshot {
