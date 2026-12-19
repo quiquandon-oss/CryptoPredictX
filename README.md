@@ -47,8 +47,8 @@ Do not use CryptoPulse V1–V4 code, data, services, databases, workers, secrets
 
 | Work package | Current status |
 |---|---|
-| WP01 — source/API register and €0 verification | In progress. DeFiLlama stablecoin directory and one-expiry OKX options coverage probed; FOUFI RSS metadata works; GDELT rate-limited; ECB series response, secure raw FRED access and a primary raw ETF-flow source remain unverified. |
-| WP02 — ingestion and immutable ledger contract | Marked Done in Linear. |
+| WP01 — source/API register and €0 verification | In progress. CoinGecko covers the five target assets; DeFiLlama free stablecoin snapshots (491 assets / 219 chains) are verified with connector handoff QUI-56; OKX options were probed for one expiry only; UN News RSS is a context-only candidate; FOUFI RSS metadata works; GDELT is rate-limited; ECB series response, secure raw FRED access and a primary raw ETF-flow source remain unverified. |
+| WP02 — ingestion and immutable ledger contract | Core ingestion and immutable ledger contract marked Done in Linear; DeFiLlama context connector follow-up QUI-56 is in progress. |
 | WP03 — point-in-time features and regimes | Draft PR #12; latest CI #97 passed. Actual sealed-WP02 copied-ledger compatibility replay and Claude's complete independent review remain release blockers. |
 | WP04 — baselines and walk-forward evaluation | Blocked by WP03. Existing B0/B1/B2 code is present; frozen neutral-band protocol and complete walk-forward metrics remain to be implemented. |
 | WP06 — hourly orchestration | Draft PR #17; CI #98 passed. Corrects the current main-branch :07/:37 half-hour schedule to one hourly :07 UTC run. Not merged or activated. |
