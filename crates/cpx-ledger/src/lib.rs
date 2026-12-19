@@ -339,7 +339,7 @@ fn atomic_append_text(path: &Path, addition: &[u8]) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    if !existing.is_empty() && existing.last() != Some(&b'\\n') {
+    if !existing.is_empty() && existing.last() != Some(&b'\n') {
         return Err(format!("{}: existing ledger file has a partial trailing line", path.display()));
     }
     let name = path.file_name().and_then(|n| n.to_str()).ok_or("invalid ledger filename")?;
