@@ -200,6 +200,12 @@ fn eligible_bars(
         if bar.open_time_ms.rem_euclid(interval_ms) != 0 {
             return Err(format!("misaligned candle open_time_ms {}", bar.open_time_ms));
         }
+        if bar.first_seen_ms < bar.close_time_ms(interval_ms) {
+            return Err(format!(
+                "first-seen time precedes candle close at {}",
+                bar.open_time_ms
+            ));
+        }
         if bar.close_time_ms(interval_ms) > cutoff_ms {
             unfinished += 1;
             continue;
@@ -240,13 +246,6 @@ fn log_returns(bars: &[MarketBar]) -> Vec<f64> {
         .collect()
 }
 
-fn log_return(bars: &[MarketBar], periods: usize) -> Option<f64> {
-    let window = contiguous_tail(bars, periods + 1, bars.last()?.close_time_ms(1))?;
-    let first = window.first()?.close;
-    let last = window.last()?.close;
-    (first > 0.0 && last > 0.0).then(|| (last / first).ln())
-}
-
 fn std_dev(values: &[f64]) -> Option<f64> {
     if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
         return None;
@@ -276,8 +275,13 @@ fn sma(values: &[f64]) -> Option<f64> {
         .then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
-fn atr_pct(bars: &[MarketBar], count: usize, close: f64) -> Option<f64> {
-    let window = contiguous_tail(bars, count + 1, bars.last()?.close_time_ms(1))?;
+fn atr_pct(
+    bars: &[MarketBar],
+    count: usize,
+    interval_ms: EpochMs,
+    close: f64,
+) -> Option<f64> {
+    let window = contiguous_tail(bars, count + 1, interval_ms)?;
     let ranges: Vec<f64> = window
         .windows(2)
         .map(|pair| {
@@ -349,7 +353,7 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
 }
 
 fn volatility_reference_30d(bars: &[MarketBar], interval_ms: EpochMs) -> Option<f64> {
-    let required = VOLATILITY_REFERENCE_BARS + BARS_PER_DAY + 1;
+    let required = VOLATILITY_REFERENCE_BARS + BARS_PER_DAY;
     let window = contiguous_tail(bars, required, interval_ms)?;
     let closes: Vec<f64> = window.iter().map(|bar| bar.close).collect();
     let returns: Vec<f64> = closes
@@ -463,9 +467,6 @@ pub fn compute_point_in_time(
 
     let mut features = empty_features();
     let close = last.unwrap().close;
-    let closes: Vec<f64> = bars.iter().map(|bar| bar.close).collect();
-    let volumes: Vec<f64> = bars.iter().map(|bar| bar.volume).collect();
-
     for (name, periods) in [
         ("ret_15m", 1usize),
         ("ret_1h", 4),
@@ -494,11 +495,12 @@ pub fn compute_point_in_time(
     set(
         &mut features,
         "atr_14_pct",
-        atr_pct(&bars, 14, close).filter(|v| v.is_finite()),
+        atr_pct(&bars, 14, request.interval_ms, close).filter(|v| v.is_finite()),
     );
 
     for (name, span) in [("ema_12_gap", 12usize), ("ema_26_gap", 26)] {
-        let value = contiguous_tail(&bars, span, request.interval_ms)
+        let warmup = span * 5;
+        let value = contiguous_tail(&bars, warmup, request.interval_ms)
             .and_then(|window| {
                 let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
                 ema_series(&values, span)
@@ -528,7 +530,7 @@ pub fn compute_point_in_time(
         set(&mut features, name, value);
     }
 
-    if let Some(window) = contiguous_tail(&bars, 34, request.interval_ms) {
+    if let Some(window) = contiguous_tail(&bars, 130, request.interval_ms) {
         let values: Vec<f64> = window.iter().map(|bar| bar.close).collect();
         let ema12_series = ema_series(&values, 12).unwrap();
         let ema26_series = ema_series(&values, 26).unwrap();
@@ -638,7 +640,17 @@ pub fn compute_point_in_time(
                     let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
                     Some((closes[periods] / closes[0]).ln())
                 });
-            let benchmark_return = contiguous_tail(&benchmark, periods + 1, request.interval_ms)
+            let benchmark_window = contiguous_tail(&benchmark, periods + 1, request.interval_ms);
+            let aligned = contiguous_tail(&bars, periods + 1, request.interval_ms)
+                .zip(benchmark_window)
+                .is_some_and(|(asset_window, benchmark_window)| {
+                    asset_window
+                        .iter()
+                        .zip(benchmark_window)
+                        .all(|(a, b)| a.open_time_ms == b.open_time_ms)
+                });
+            let benchmark_return = aligned
+                .then(|| benchmark_window.unwrap())
                 .and_then(|w| {
                     let closes: Vec<f64> = w.iter().map(|bar| bar.close).collect();
                     Some((closes[periods] / closes[0]).ln())
@@ -654,7 +666,11 @@ pub fn compute_point_in_time(
     let mut correlations = Vec::new();
     let mut positive_peers = 0usize;
     let mut valid_peers = 0usize;
-    for peer in request.peers.iter().filter(|peer| peer.asset != request.asset) {
+    for peer in request
+        .peers
+        .iter()
+        .filter(|peer| !peer.asset.eq_ignore_ascii_case(request.asset))
+    {
         let (peer_bars, _, _) =
             eligible_bars(peer.bars, request.interval_ms, request.information_cutoff_ms)?;
         let Some(asset_window) = contiguous_tail(&bars, BARS_PER_DAY + 1, request.interval_ms)
@@ -823,13 +839,9 @@ mod tests {
         let mut data = bars(300, origin, 0.001);
         let mut unfinished = *data.last().unwrap();
         unfinished.open_time_ms = origin;
-        unfinished.first_seen_ms = origin;
+        unfinished.first_seen_ms = origin + I;
         data.push(unfinished);
-        let mut late = *data.last().unwrap();
-        late.open_time_ms = origin - I;
-        late.first_seen_ms = origin + 1;
-        data.pop();
-        data.push(late);
+        data[data.len() - 2].first_seen_ms = origin + 1;
         let req = request(&data, origin);
         let snapshot = compute_point_in_time(&req).unwrap();
         assert_eq!(snapshot.excluded_unfinished_bars, 1);
