@@ -96,7 +96,7 @@ class LedgerPlumbing(unittest.TestCase):
                 "4h": (c.MODELS["chronos"],),
             }.items():
                 for model in models:
-                    f.write(json.dumps({"origin_ms": ORIGIN, "horizon": h, "model": model}) + "\\n")
+                    f.write(json.dumps({"origin_ms": ORIGIN, "horizon": h, "model": model}) + "\n")
         _, base, existing = c.plan(self.root, "BTC")
         self.assertEqual(existing, {
             ("1h", c.MODELS["chronos"]), ("1h", c.MODELS["timesfm"]),
