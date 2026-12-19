@@ -403,6 +403,8 @@ pub struct ForecastRecordV1 {
     pub feature_snapshot_sha256: Option<String>,
     pub regime_version: Option<String>,
     pub regime_calibration_status: Option<String>,
+    pub feature_quality_status: Option<String>,
+    pub feature_quality_reason: Option<String>,
     pub trend_regime_probabilities: Option<[f64; 3]>,
     pub volatility_regime_probabilities: Option<[f64; 2]>,
     pub transition_score: Option<f64>,
@@ -556,9 +558,26 @@ impl ForecastRecordV1 {
                 "feature-linked forecasts require regime version and calibration status".into(),
             );
         }
+        if feature_refs.iter().all(|present| *present) {
+            match self.feature_quality_status.as_deref() {
+                Some("ACCEPTED") if self.feature_quality_reason.is_none() => {}
+                Some("NO_PREDICTION")
+                    if self.feature_quality_reason.as_deref().is_some_and(|reason| !reason.is_empty())
+                        && self.trend_regime_probabilities.is_none()
+                        && self.volatility_regime_probabilities.is_none()
+                        && self.transition_score.is_none() => {}
+                _ => {
+                    return Err("feature-linked forecasts require a valid feature quality state".into());
+                }
+            }
+        } else if self.feature_quality_status.is_some() || self.feature_quality_reason.is_some() {
+            return Err("feature quality state requires a feature snapshot reference".into());
+        }
         if feature_refs.iter().all(|present| !*present)
             && (self.regime_version.is_some()
                 || self.regime_calibration_status.is_some()
+                || self.feature_quality_status.is_some()
+                || self.feature_quality_reason.is_some()
                 || self.trend_regime_probabilities.is_some()
                 || self.volatility_regime_probabilities.is_some()
                 || self.transition_score.is_some())
@@ -911,6 +930,8 @@ mod tests {
         record.feature_snapshot_sha256 = Some("c".repeat(64));
         record.regime_version = Some("technical-regime-v1".into());
         record.regime_calibration_status = Some("RULE_BASED_UNCALIBRATED".into());
+        record.feature_quality_status = Some("ACCEPTED".into());
+        record.feature_quality_reason = None;
         record.trend_regime_probabilities = Some([0.2, 0.3, 0.5]);
         record.volatility_regime_probabilities = Some([0.4, 0.6]);
         record.transition_score = Some(0.7);
