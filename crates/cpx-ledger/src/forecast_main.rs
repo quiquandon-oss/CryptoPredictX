@@ -325,6 +325,7 @@ fn run() -> Result<(), String> {
     // 2. New baseline forecasts and a point-in-time technical feature snapshot.
     let origin = now - now.rem_euclid(HOUR);
     let cutoff_utc = iso_utc(now);
+    let origin_utc = iso_utc(origin);
     let mut forecast_rows = BTreeMap::new();
     for (open_time, row) in &rows {
         let first_seen_ms = parse_iso_utc(&row.first_seen_utc)?;
@@ -421,12 +422,14 @@ fn run() -> Result<(), String> {
         let feature_snapshot = compute_point_in_time(&feature_request)?;
         let feature_dir = root.join("features").join(&asset);
         let existing_features = read_jsonl(&feature_dir)?;
-        let previous_feature = existing_features.iter().rev().find(|record| {
-            record["origin_ms"].as_i64() == Some(origin)
-                && record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
-        });
+        let previous_feature = existing_features
+            .iter()
+            .rev()
+            .find(|record| record["origin_ms"].as_i64() == Some(origin));
         let (feature_record_id, feature_record_hash) = if previous_feature.is_some_and(|record| {
-            record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
+            record["feature_set_version"] == TECHNICAL_FEATURE_SET_VERSION
+                && record["regime_version"] == feature_snapshot.regime_version
+                && record["input_snapshot_sha256"].as_str() == Some(snapshot_sha256.as_str())
         }) {
             let previous = previous_feature.unwrap();
             (
@@ -460,7 +463,7 @@ fn run() -> Result<(), String> {
         };
         let feature_snapshot_ref = format!(
             "features/{asset}/{}.jsonl#record_id={feature_record_id}",
-            &cutoff_utc[..7]
+            &origin_utc[..7]
         );
         let run_id = std::env::var("GITHUB_RUN_ID").ok();
         let commit_sha = std::env::var("GITHUB_SHA").ok();
