@@ -93,6 +93,31 @@ class WalkForwardTests(unittest.TestCase):
         self.assertEqual(joined[0]["log_return"], 0.002)
         self.assertEqual(joined[0]["model"], "B0-always-neutral")
 
+    def test_forecast_outcome_join_excludes_superseded_forecast_revision(self):
+        old = {
+            "record_id": "forecast-old", "origin_ms": 1_000_000, "horizon": "1h",
+            "model": "B0-always-neutral", "created_at_ms": 100, "sigma": 0.01,
+        }
+        latest = {
+            "record_id": "forecast-latest", "origin_ms": 1_000_000, "horizon": "1h",
+            "model": "B0-always-neutral", "created_at_ms": 200, "sigma": 0.02,
+        }
+        old_outcome = {
+            "record_id": "outcome-old", "forecast_record_id": "forecast-old",
+            "origin_ms": 1_000_000, "horizon": "1h", "model": "B0-always-neutral",
+            "status": "RESOLVED", "log_return": 0.001,
+        }
+        latest_outcome = {
+            "record_id": "outcome-latest", "forecast_record_id": "forecast-latest",
+            "origin_ms": 1_000_000, "horizon": "1h", "model": "B0-always-neutral",
+            "status": "RESOLVED", "log_return": 0.002,
+        }
+        joined = join_forecasts_outcomes([old, latest], [old_outcome, latest_outcome])
+        self.assertEqual(len(joined), 1)
+        self.assertEqual(joined[0]["record_id"], "outcome-latest")
+        self.assertEqual(joined[0]["sigma"], 0.02)
+        self.assertEqual(joined[0]["log_return"], 0.002)
+
     def test_neutral_band_uses_training_only_33rd_percentile(self):
         rows = [
             sample(1_000_000, 0.01, sigma=0.01),  # normalized 0.5
