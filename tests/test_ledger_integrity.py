@@ -258,6 +258,34 @@ class LedgerIntegrityRuleTests(unittest.TestCase):
         with self.assertRaisesRegex(li.IntegrityError, "exceeds max"):
             self._validate(max_file_bytes=exact, max_push_bytes=exact - 1)
 
+    def test_rejects_non_standard_json_constants(self) -> None:
+        jsonl_prefix = json.dumps({"id": "f1"}) + "\n" + json.dumps({"id": "f2"}) + "\n"
+        for const in ("NaN", "Infinity", "-Infinity"):
+            payload = f'{{"x":{const}}}'
+            with self.subTest(target="jsonl", constant=const):
+                _write_file(self.d, "forecasts/BTC/2026-12.jsonl", jsonl_prefix + payload + "\n")
+                _git(self.d, "add", "-A")
+                with self.assertRaisesRegex(li.IntegrityError, "non-standard JSON constant"):
+                    self._validate()
+                _git(self.d, "reset", "-q", "--hard", self.base)
+
+            with self.subTest(target="summary.json", constant=const):
+                _write_file(self.d, "summary.json", payload)
+                _git(self.d, "add", "-A")
+                with self.assertRaisesRegex(li.IntegrityError, "non-standard JSON constant"):
+                    self._validate()
+                _git(self.d, "reset", "-q", "--hard", self.base)
+
+            with self.subTest(target="raw_archive", constant=const):
+                raw_bytes = payload.encode("utf-8")
+                sha = hashlib.sha256(raw_bytes).hexdigest()
+                raw_rel = f"context/defillama-stablecoins/raw/{sha}.json.gz"
+                _write_file(self.d, raw_rel, gzip.compress(raw_bytes))
+                _git(self.d, "add", "-A")
+                with self.assertRaisesRegex(li.IntegrityError, "non-standard JSON constant"):
+                    self._validate()
+                _git(self.d, "reset", "-q", "--hard", self.base)
+
 
 class CollectPublishWorkflowEndToEndTests(unittest.TestCase):
     """Execute the real stage, prepare, validate, and push blocks against a local bare remote."""
@@ -469,6 +497,53 @@ class CollectPublishWorkflowEndToEndTests(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             refs = _git(remote, "for-each-ref").strip()
             self.assertEqual(refs, "")
+        finally:
+            tmp.cleanup()
+
+    def test_nan_jsonl_append_rejected_and_remote_unchanged(self) -> None:
+        tmp, remote, cws, pws, base = self._setup_workspace()
+        try:
+            led = os.path.join(cws, "ledger")
+            _write_file(led, "forecasts/BTC/2026-12.jsonl", '{"id":"f1"}\n{"x":NaN}\n')
+            stage, r = self._run_pipeline(cws, pws, base, orphan=False)
+            self.assertEqual(stage, "validate")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("non-standard JSON constant", r.stderr)
+            self.assertEqual(_git(remote, "rev-parse", "ledger").strip(), base)
+        finally:
+            tmp.cleanup()
+
+    def test_multi_commit_orphan_bundle_rejected_and_remote_stays_empty(self) -> None:
+        tmp, remote, cws, pws, _base = self._setup_workspace(orphan=True)
+        try:
+            led = os.path.join(cws, "ledger")
+            # Commit 1 adds a secret/junk file; commit 2 removes it so final tree looks clean.
+            _write_file(led, "leaked-secret.txt", "TOP_SECRET=1\n")
+            _git(led, "add", "-A")
+            _git(led, "commit", "-q", "-m", "orphan commit 1 with junk")
+            os.remove(os.path.join(led, "leaked-secret.txt"))
+            _git(led, "add", "-A")
+            _git(led, "commit", "-q", "-m", "orphan commit 2 removes junk")
+            bundle_path = os.path.join(cws, "ledger-update.bundle")
+            _git(led, "bundle", "create", bundle_path, "HEAD")
+            shutil.copy2(bundle_path, os.path.join(pws, "ledger-update.bundle"))
+
+            prepare_script = self.prepare_script.replace(
+                'git -C ledger remote set-url origin "https://github.com/${TARGET_REPO}.git"',
+                'git -C ledger remote set-url origin "$(git remote get-url origin)"',
+            )
+            env = {
+                "LEDGER_IS_ORPHAN": "true",
+                "LEDGER_BASE_SHA": "",
+                "TARGET_REPO": "local/test",
+                "GH_TOKEN": "secret-token-value",
+            }
+            r_prep = self._run_bash(prepare_script, pws, env)
+            self.assertEqual(r_prep.returncode, 0, r_prep.stdout + r_prep.stderr)
+            r_val = self._run_bash(self.validate_script, pws, env)
+            self.assertNotEqual(r_val.returncode, 0)
+            self.assertIn("exactly 1 commit", r_val.stderr)
+            self.assertEqual(_git(remote, "for-each-ref").strip(), "")
         finally:
             tmp.cleanup()
 

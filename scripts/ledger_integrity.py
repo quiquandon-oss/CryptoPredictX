@@ -18,15 +18,17 @@ Rules (calibrated against `origin/ledger` history and `cpx-ledger`):
   4. Append-only semantics:
      - Existing `*.jsonl` files must keep the prior bytes as an exact prefix.
        Every appended line (and every line of a newly added `*.jsonl`) must
-       end with `\\n` and parse as a JSON object.
+       end with `\\n` and parse as a strict RFC 8259 JSON object (rejecting
+       `NaN`, `Infinity`, and `-Infinity` so Rust `serde_json` / `cpx-verify`
+       can always read the append-only history).
      - Existing `candles/**/*.csv` files must keep the prior bytes as an exact
        prefix. Every appended line must end with `\\n`, be valid single-line
        UTF-8 without control characters, and match the header column count.
-     - `summary.json` may be added or replaced if it parses as a JSON object.
+     - `summary.json` may be added or replaced if it parses as a strict JSON object.
      - `README.md` may only be added on the orphan first run.
      - Files under `context/**/raw/` are add-only, must be named
        `<sha256>.json.gz`, must decompress cleanly within size bounds as valid
-       JSON, and `<sha256>` must match the SHA-256 of the **decompressed**
+       strict JSON, and `<sha256>` must match the SHA-256 of the **decompressed**
        bytes (matching `crates/cpx-ledger/src/context_main.rs`).
   5. Conservative size caps (tunable via CLI flags):
      - `--max-file-bytes`: default 25 MiB per file.
@@ -34,6 +36,9 @@ Rules (calibrated against `origin/ledger` history and `cpx-ledger`):
      - `--max-raw-decompressed-bytes`: default 25 MiB per gzip archive.
   6. Clean working tree: rejects any unstaged or untracked file so nothing
      outside the validated tree can be staged later.
+  7. Orphan single-commit root: `--orphan` requires `HEAD` to be a single root
+     commit with no parents (`rev-list --count HEAD == 1`), preventing hidden
+     files or junk in earlier commits of a multi-commit orphan bundle.
 
 Any violation prints a `::error::` line and exits non-zero (fail closed).
 """
@@ -109,15 +114,24 @@ def is_context_raw_path(parts: list[str]) -> bool:
     return len(parts) >= 3 and parts[0] == "context" and "raw" in parts[1:-1]
 
 
+def _reject_json_constant(token: str) -> None:
+    raise ValueError(f"non-standard JSON constant {token!r}")
+
+
+def _strict_json_loads(text: str, label: str) -> object:
+    try:
+        return json.loads(text, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
+        detail = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+        raise IntegrityError(f"{label}: invalid JSON ({detail})") from exc
+
+
 def _check_json_object(data: bytes, label: str) -> None:
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise IntegrityError(f"{label}: invalid UTF-8") from exc
-    try:
-        obj = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise IntegrityError(f"{label}: invalid JSON ({exc.msg})") from exc
+    obj = _strict_json_loads(text, label)
     if not isinstance(obj, dict):
         raise IntegrityError(f"{label}: expected a JSON object")
 
@@ -134,12 +148,7 @@ def _check_jsonl_appended(added: bytes, label: str) -> None:
     for idx, line in enumerate(text.split("\n")[:-1], 1):
         if not line:
             raise IntegrityError(f"{label}: empty line at appended line {idx}")
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise IntegrityError(
-                f"{label}: invalid JSON at appended line {idx} ({exc.msg})"
-            ) from exc
+        obj = _strict_json_loads(line, f"{label} appended line {idx}")
         if not isinstance(obj, dict):
             raise IntegrityError(
                 f"{label}: appended line {idx} must be a JSON object"
@@ -275,6 +284,22 @@ def validate_changes(
     _check_clean_worktree(cwd, orphan=orphan)
 
     if orphan:
+        rev_count = int(
+            _git_bytes(["rev-list", "--count", "HEAD"], cwd).decode("ascii").strip()
+        )
+        if rev_count != 1:
+            raise IntegrityError(
+                f"orphan ledger bundle must contain exactly 1 commit, got {rev_count}"
+            )
+        parents = (
+            _git_bytes(["rev-list", "--parents", "-n", "1", "HEAD"], cwd)
+            .decode("ascii")
+            .split()
+        )
+        if len(parents) != 1:
+            raise IntegrityError(
+                "orphan ledger HEAD must be a root commit with no parents"
+            )
         diff_raw = _git_bytes(
             ["diff-tree", "-r", "--raw", "--no-renames", "-z", EMPTY_TREE, "HEAD"],
             cwd,
@@ -344,11 +369,12 @@ def validate_changes(
                     f"{path}: decompressed SHA-256 {actual_sha} does not match filename {expected_sha}"
                 )
             try:
-                json.loads(decompressed.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raw_text = decompressed.decode("utf-8")
+            except UnicodeDecodeError as exc:
                 raise IntegrityError(
                     f"{path}: decompressed raw archive is not valid UTF-8 JSON"
                 ) from exc
+            _strict_json_loads(raw_text, path)
             push_bytes += len(new_blob)
         elif path.endswith(".jsonl"):
             if status == "A":
