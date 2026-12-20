@@ -22,8 +22,11 @@ Commands
   ensure     add the marker to the head commit when safe, strip it when unsafe
              (--apply, otherwise dry run)
   pre-push   git pre-push hook entry point (reads the ref list on stdin)
-  staged-clean  exit 0 only if no staged path is under site/ (used by collect.yml
-             before it adds the marker to the ledger commit; any error exits non-zero)
+  ledger-safe  exit 0 only if the COMPLETE range about to be pushed to the ledger
+             (remote base SHA .. HEAD, every commit, merges against every parent, the
+             net diff, plus the staged paths) has no path under site/. The base must
+             be an ancestor of HEAD and the range small enough to inspect; any doubt or
+             error exits non-zero. Used by collect.yml before it adds the marker.
 """
 from __future__ import annotations
 
@@ -196,15 +199,28 @@ def cmd_ensure(a: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_staged_clean(a: argparse.Namespace) -> int:
+def cmd_ledger_safe(a: argparse.Namespace) -> int:
+    def fail(why: str, code: int = 1) -> int:
+        print(f"ledger-safe: {why}", file=sys.stderr)
+        return code
     try:
-        paths = [p for p in git(["diff", "--cached", "--name-only", "-z"], a.cwd).split("\0") if p]
+        base = git(["rev-parse", "--verify", "--quiet", f"{a.base}^{{commit}}"], a.cwd).strip()
+        head = git(["rev-parse", "HEAD"], a.cwd).strip()
+        anc = subprocess.run(["git", "merge-base", "--is-ancestor", base, head], cwd=a.cwd, capture_output=True)
+        if anc.returncode != 0:
+            return fail("the remote base is not an ancestor of HEAD (diverged or unknown)")
+        shas = git(["rev-list", f"{base}..{head}"], a.cwd).split()
+        if len(shas) > MAX_COMMITS:
+            return fail("range too large to inspect")
+        bad = [s[:7] for s in shas if touches_site(_files(s, a.cwd))]
+        if bad:
+            return fail(f"commit(s) in the range change site/: {', '.join(bad)}")
+        if touches_site([p for p in git(["diff", "--name-only", "-z", base, head], a.cwd).split("\0") if p]):
+            return fail("the net diff of the range changes site/")
+        if touches_site([p for p in git(["diff", "--cached", "--name-only", "-z"], a.cwd).split("\0") if p]):
+            return fail("a staged path is under site/")
     except GitError as e:
-        print(f"staged-clean: cannot inspect the index ({e})", file=sys.stderr)
-        return 2
-    if touches_site(paths):
-        print("staged-clean: a staged path is under site/", file=sys.stderr)
-        return 1
+        return fail(f"cannot inspect the range ({e})", 2)
     return 0
 
 
@@ -243,8 +259,9 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--base", default=None)
     e.add_argument("--apply", action="store_true")
     e.set_defaults(fn=cmd_ensure)
-    sc = sub.add_parser("staged-clean")
-    sc.set_defaults(fn=cmd_staged_clean)
+    ls = sub.add_parser("ledger-safe")
+    ls.add_argument("--base", required=True)
+    ls.set_defaults(fn=cmd_ledger_safe)
     h = sub.add_parser("pre-push")
     h.add_argument("remote", nargs="*")
     h.set_defaults(fn=cmd_pre_push)

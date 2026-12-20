@@ -114,13 +114,16 @@ jobs:
             exit 0
           fi
           subject="collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
-          # The skip marker is only correct while the staged data touches no site/ path.
-          # Anything else (a path under site/, or a check that cannot run) is committed
-          # WITHOUT the marker, so Pages still builds it; the ledger data is never held back.
-          if python3 ../scripts/pages_skip.py --cwd . staged-clean; then
+          # The skip marker is only correct if NOTHING in the whole range about to be pushed
+          # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
+          # staged paths) touches site/. If the remote base cannot be resolved, is not an
+          # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
+          # Pages builds it; the ledger data is never held back.
+          if git fetch -q --depth 1 origin ledger \
+             && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
             subject="[CF-Pages-Skip] $subject"
           else
-            echo "::warning::staged ledger paths include site/ or could not be checked; committing without the Pages skip marker"
+            echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
           fi
           git commit -q -m "$subject"
           git push origin ledger
