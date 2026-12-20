@@ -38,3 +38,12 @@ Treasury Fiscal Data API is open, free and documents unrestricted use, but the e
 - U.S. Treasury interest-rate statistics: https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics
 - U.S. Treasury XML feed: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
 - U.S. Treasury Fiscal Data API: https://fiscaldata.treasury.gov/api-documentation/
+
+
+## Official series-key confirmation — 20 Dec 2026
+
+The ECB Data Portal's official series pages confirm both exact keys and definitions:
+- 2Y: `YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y` — AAA yield curve 2-year spot rate, daily businessweek, percent per annum, end-of-period.
+- 10Y: `YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` — AAA yield curve 10-year spot rate, daily businessweek, percent per annum, end-of-period.
+
+Official series pages: https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y and https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y.
