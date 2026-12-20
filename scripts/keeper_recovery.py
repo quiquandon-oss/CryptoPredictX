@@ -35,6 +35,8 @@ def recovery_decision(
     if not isinstance(runs, list):
         raise ValueError("GitHub response must contain workflow_runs[]")
 
+    active = {"queued", "in_progress", "waiting", "requested", "pending"}
+    any_active = False
     slot_runs = []
     for run in runs:
         if not isinstance(run, dict):
@@ -42,6 +44,10 @@ def recovery_decision(
         # Only the production main-branch workflow satisfies the live slot.
         if run.get("head_branch") != "main":
             continue
+        # A main run still queued or running blocks a new dispatch whenever it
+        # was created: it may complete the slot, and collect is not concurrent.
+        if run.get("status") in active:
+            any_active = True
         created = _epoch(run.get("created_at"))
         started = _epoch(run.get("run_started_at"))
         if ((created is not None and created >= slot_epoch)
@@ -52,8 +58,7 @@ def recovery_decision(
            for run in slot_runs):
         return "complete", len(slot_runs)
 
-    if any(run.get("status") in {"queued", "in_progress", "waiting", "requested"}
-           for run in slot_runs):
+    if any_active:
         return "wait", len(slot_runs)
 
     attempts = len([run for run in slot_runs if run.get("status") == "completed"])

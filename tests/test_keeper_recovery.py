@@ -77,6 +77,18 @@ class KeeperRecoveryTests(unittest.TestCase):
             ("dispatch", 0),
         )
 
+    def test_main_run_active_since_before_the_slot_blocks_dispatch(self):
+        # Created and started before the slot, still running: never duplicate it.
+        row = run("2027-01-14T23:50:00Z", status="in_progress", conclusion=None)
+        self.assertEqual(recovery_decision({"workflow_runs": [row]}, SLOT), ("wait", 0))
+        failed = run("2027-01-15T00:01:00Z")
+        self.assertEqual(recovery_decision({"workflow_runs": [failed, row]}, SLOT), ("wait", 1))
+
+    def test_active_non_main_run_does_not_block_production_recovery(self):
+        row = run("2027-01-14T23:50:00Z", status="in_progress", conclusion=None)
+        row["head_branch"] = "feature/test"
+        self.assertEqual(recovery_decision({"workflow_runs": [row]}, SLOT), ("dispatch", 0))
+
     def test_invalid_api_shape_fails_closed(self):
         with self.assertRaises(ValueError):
             recovery_decision({}, SLOT)
