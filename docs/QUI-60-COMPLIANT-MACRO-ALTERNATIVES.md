@@ -105,3 +105,11 @@ Before any macro series enters a feature pipeline or ledger:
 - U.S. Treasury XML changes notice: https://home.treasury.gov/developer-notice-xml-changes
 - U.S. Treasury site policies & notices: https://home.treasury.gov/subfooter/site-policies-and-notices
 - FRED API Terms of Use (blocked): https://fred.stlouisfed.org/docs/api/terms_of_use.html
+
+## Stage 2: `M1-macro-rates` (candidate only, disabled by default)
+
+`models/macro_features.py` builds point-in-time features from `cpx-macro-snapshot/1` documents; `models/macro_model.py` tilts the B1 class prior by `-0.05 * tanh(d10y_5d_pp / 0.25)` (UP/DOWN only, NEUTRAL unchanged, nothing fitted; the sign is a hypothesis, scored like every model, no promotion without evidence and an owner decision). Spread and ECB changes are recorded as evidence and do not enter the tilt.
+
+Visibility at an origin requires all of: snapshot `retrieved_at_utc` at or before the origin (collector first sight; back-filled snapshots are invisible); observation past its availability time (Treasury date D at D 23:00 UTC; ECB date D at the next weekday 13:00 UTC); latest visible vintage wins and changed values are counted in `revisions_seen`. Missing, stale (> 4 days), short (< 6 observations), malformed, out-of-range (-5 to 30 percent) or duplicated data gives a status and a `no_prediction` event, never a fill.
+
+`python -m models.macro_model` does nothing unless `CPX_M1_ENABLED=1`; no workflow sets it. Activation needs the ECB/Treasury terms, vintage and storage decisions (QUI-60). Only derived values may ever reach the public ledger, and only after legal clearance; raw snapshots stay in the private store.

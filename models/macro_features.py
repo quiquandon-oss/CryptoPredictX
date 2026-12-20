@@ -1,0 +1,172 @@
+"""Point-in-time macro rate features from ECB and U.S. Treasury snapshots (QUI-60 stage 2).
+
+Candidate only: nothing here is wired into a workflow, and the public ledger may hold the
+derived values below only after the owner/legal gates on ECB and Treasury reuse are cleared.
+Input is the ``cpx-macro-snapshot/1`` document written by ``cpx-macro-probe`` (one document
+per line in the private store). Raw snapshots stay private.
+
+Point-in-time rules (a value enters a feature only if all hold at the forecast origin):
+- the snapshot that carries it was retrieved at or before the origin (``retrieved_at_utc`` is
+  the collector's first sight; a later or back-filled snapshot is invisible);
+- the observation is past its availability time: Treasury date D at D 23:00 UTC; ECB date D at
+  the next weekday 13:00 UTC (conservative: a TARGET holiday only delays real publication);
+- for a date seen in several visible snapshots, the latest visible one wins (the vintage known
+  at the origin); the count of changed values is recorded as ``revisions_seen``.
+Missing, stale, malformed or out-of-range data gives a status, never a guess or a fill.
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Iterable
+
+FEATURE_SET = "macro-rates-v1"
+SCHEMA = "cpx-macro-snapshot/1"
+LOOKBACK_OBS = 5          # change over the last 5 published observations
+MIN_OBS = LOOKBACK_OBS + 1
+MIN_PCT, MAX_PCT = Decimal("-5"), Decimal("30")   # plausible percent-per-annum range
+
+
+class SnapshotInvalid(ValueError):
+    """A snapshot cannot be trusted. Messages are fixed text and never quote a value."""
+
+
+def _ts(text: Any) -> datetime:
+    if not isinstance(text, str):
+        raise SnapshotInvalid("timestamp is not text")
+    try:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as e:
+        raise SnapshotInvalid("malformed timestamp") from e
+    if t.tzinfo is None:
+        raise SnapshotInvalid("timestamp without timezone")
+    return t
+
+
+def read_snapshots(raw_dir: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for path in sorted(raw_dir.glob("*.jsonl")):
+        with path.open(encoding="utf-8") as f:
+            rows.extend(json.loads(line) for line in f if line.strip())
+    return rows
+
+
+def _value(text: Any) -> Decimal:
+    if not isinstance(text, str):
+        raise SnapshotInvalid("value is not text")
+    try:
+        v = Decimal(text)
+    except InvalidOperation as e:
+        raise SnapshotInvalid("malformed value") from e
+    if not v.is_finite() or not (MIN_PCT <= v <= MAX_PCT):
+        raise SnapshotInvalid("value out of range")
+    return v
+
+
+def _day(text: Any) -> date:
+    try:
+        return date.fromisoformat(text)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as e:
+        raise SnapshotInvalid("malformed observation date") from e
+
+
+def available_at(source: str, d: date) -> datetime:
+    """UTC time from which an observation dated ``d`` may be used."""
+    if source == "U.S. Treasury":
+        return datetime.combine(d, time(23, 0), tzinfo=timezone.utc)
+    if source == "ECB":
+        n = d + timedelta(days=1)
+        while n.weekday() >= 5:
+            n += timedelta(days=1)
+        return datetime.combine(n, time(13, 0), tzinfo=timezone.utc)
+    raise SnapshotInvalid("unknown source")
+
+
+def _check_snapshot(s: dict[str, Any]) -> None:
+    if not isinstance(s, dict) or s.get("schema") != SCHEMA:
+        raise SnapshotInvalid("unexpected schema")
+    _ts(s.get("retrieved_at_utc"))
+    if not isinstance(s.get("series"), list):
+        raise SnapshotInvalid("series missing")
+
+
+def _series(snapshot: dict[str, Any], source: str, tenor: str) -> list[dict[str, Any]]:
+    out = [x for x in snapshot["series"]
+           if isinstance(x, dict) and x.get("source") == source and x.get("tenor") == tenor]
+    if len(out) > 1:
+        raise SnapshotInvalid("duplicate series")
+    return out[0]["observations"] if out else []
+
+
+def _vintage(snapshots: list[dict[str, Any]], origin: datetime, source: str,
+             tenor: str) -> tuple[list[tuple[date, Decimal, str]], int]:
+    """Usable (date, value, response sha) at the origin, oldest first, and revision count."""
+    visible = sorted((s for s in snapshots if _ts(s["retrieved_at_utc"]) <= origin),
+                     key=lambda s: _ts(s["retrieved_at_utc"]))
+    best: dict[date, tuple[Decimal, str]] = {}
+    revisions = 0
+    for snap in visible:
+        seen: set[date] = set()
+        sha = ""
+        for series in snap["series"]:
+            if series.get("source") == source and series.get("tenor") == tenor:
+                sha = series.get("raw_response_sha256") or ""
+        for ob in _series(snap, source, tenor):
+            d = _day(ob.get("observation_date"))
+            if d in seen:
+                raise SnapshotInvalid("duplicate observation date")
+            seen.add(d)
+            v = _value(ob.get("value"))
+            if available_at(source, d) > origin:
+                continue
+            osha = ob.get("raw_response_sha256") or sha
+            if d in best and best[d][0] != v:
+                revisions += 1
+            best[d] = (v, osha)
+    return [(d, best[d][0], best[d][1]) for d in sorted(best)], revisions
+
+
+def _change(obs: list[tuple[date, Decimal, str]]) -> float:
+    return round(float(obs[-1][1] - obs[-1 - LOOKBACK_OBS][1]), 4)
+
+
+def features(snapshots: Iterable[dict[str, Any]], origin_ms: int) -> dict[str, Any]:
+    """Derived features at an origin. Never raises on bad data: returns a status instead."""
+    origin = datetime.fromtimestamp(origin_ms / 1000, tz=timezone.utc)
+    base: dict[str, Any] = {
+        "feature_set": FEATURE_SET, "origin_ms": origin_ms, "status": "OK",
+        "d10y_5d_pp": None, "spread_10y2y_pp": None, "d_spread_5d_pp": None,
+        "ecb_d10y_5d_pp": None, "latest_obs_date": None, "age_days": None,
+        "n_obs": 0, "revisions_seen": 0, "ust_10y_sha256": None, "ust_2y_sha256": None,
+    }
+    try:
+        snaps = list(snapshots)
+        for s in snaps:
+            _check_snapshot(s)
+        ten, r10 = _vintage(snaps, origin, "U.S. Treasury", "10Y")
+        two, r2 = _vintage(snaps, origin, "U.S. Treasury", "2Y")
+        ecb, re_ = _vintage(snaps, origin, "ECB", "10Y")
+    except SnapshotInvalid as e:
+        return {**base, "status": "SNAPSHOT_INVALID", "invalid_reason": str(e)}
+    base["revisions_seen"] = r10 + r2 + re_
+    two_by_date = {d: v for d, v, _ in two}
+    both = [(d, v, h) for d, v, h in ten if d in two_by_date]
+    base["n_obs"] = len(both)
+    if len(both) < MIN_OBS:
+        return {**base, "status": "INSUFFICIENT_HISTORY"}
+    spreads = [(d, v - two_by_date[d], h) for d, v, h in both]
+    last = both[-1][0]
+    base.update({
+        "d10y_5d_pp": _change(both),
+        "spread_10y2y_pp": round(float(spreads[-1][1]), 4),
+        "d_spread_5d_pp": _change(spreads),
+        "latest_obs_date": last.isoformat(),
+        "age_days": (origin.date() - last).days,
+        "ust_10y_sha256": both[-1][2] or None,
+        "ust_2y_sha256": next((h for d, _, h in two if d == last), None) or None,
+    })
+    if len(ecb) >= MIN_OBS:
+        base["ecb_d10y_5d_pp"] = _change(ecb)
+    return base
