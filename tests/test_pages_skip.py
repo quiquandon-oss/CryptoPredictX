@@ -128,8 +128,11 @@ class AnalyseTests(Repo):
 
 class EnsureTests(Repo):
     def ensure(self, *extra):
+        # No identity in the environment, like a CI runner.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=self.d, GIT_CONFIG_NOSYSTEM="1")
         return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
-                               "--cwd", self.d, "ensure", *extra], capture_output=True, text=True)
+                               "--cwd", self.d, "ensure", *extra], capture_output=True, text=True, env=env)
 
     def test_dry_run_changes_nothing(self):
         self.commit("models/a.py", "1", "work")
@@ -176,16 +179,20 @@ class EnsureTests(Repo):
 
 class WorkflowTests(unittest.TestCase):
     """The guard workflow's command line must be accepted by the real parser
-    (a live run once failed on option order)."""
+    (a live run once failed on option order). Standard library only: the CI
+    step that runs this module has no PyYAML."""
+
+    @staticmethod
+    def text():
+        with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "pages-guard.yml")) as f:
+            return f.read()
 
     def test_guard_command_parses(self):
+        import re
         import shlex
-        import yaml
-        wf = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows",
-                                              "pages-guard.yml")))
-        cmds = [s["run"] for s in wf["jobs"]["guard"]["steps"] if "run" in s]
-        self.assertEqual(len(cmds), 1)
-        line = cmds[0].replace('"$BASE"', "0" * 40).replace('"$HEAD_SHA"', "abc")
+        runs = re.findall(r"^\s+run: (.+)$", self.text(), re.M)
+        self.assertEqual(len(runs), 1)
+        line = runs[0].replace('"$BASE"', "0" * 40).replace('"$HEAD_SHA"', "abc")
         argv = shlex.split(line)
         self.assertEqual(argv[:2], ["python3", "scripts/pages_skip.py"])
         args = ps.build_parser().parse_args(argv[2:])
@@ -195,11 +202,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(args.base, "0" * 40)
 
     def test_guard_has_read_only_permissions_and_ignores_ledger(self):
-        import yaml
-        wf = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows",
-                                              "pages-guard.yml")))
-        self.assertEqual(wf["permissions"], {"contents": "read"})
-        self.assertEqual(wf[True]["push"]["branches-ignore"], ["ledger"])
+        t = self.text()
+        self.assertIn("permissions:\n  contents: read\n", t)
+        self.assertIn("branches-ignore: [ledger]", t)
+        self.assertNotIn("contents: write", t)
 
 
 class PrefixTests(unittest.TestCase):

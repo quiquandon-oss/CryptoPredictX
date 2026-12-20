@@ -18,6 +18,7 @@ Commands
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 
@@ -166,8 +167,16 @@ def cmd_ensure(a: argparse.Namespace) -> int:
         return 2
     msg = git(["log", "-1", "--format=%B", "HEAD"], cwd).rstrip("\n")
     new = with_marker(msg) if want == "add" else without_marker(msg)
-    subprocess.run(["git", "commit", "--amend", "--allow-empty", "--only", "-F", "-"], cwd=cwd,
-                   input=new + "\n", text=True, check=True, capture_output=True)
+    # Keep the original committer: an amend must work where no identity is configured.
+    env = dict(os.environ)
+    for var, fmt in (("GIT_COMMITTER_NAME", "%cn"), ("GIT_COMMITTER_EMAIL", "%ce")):
+        env.setdefault(var, git(["log", "-1", f"--format={fmt}", "HEAD"], cwd).strip())
+    try:
+        subprocess.run(["git", "commit", "--amend", "--allow-empty", "--only", "-F", "-"], cwd=cwd,
+                       env=env, input=new + "\n", text=True, check=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        print(f"ERROR: amend failed: {e.stderr.strip()[:300]}")
+        return 3
     return 0
 
 
