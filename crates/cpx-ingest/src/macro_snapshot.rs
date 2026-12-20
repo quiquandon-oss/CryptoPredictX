@@ -7,17 +7,23 @@
 //! Rules: values stay decimal strings exactly as the source published them; the snapshot is
 //! all-or-nothing for the selected sources (any adapter error fails the whole build, so a
 //! consumer can never mistake a failed series for "no data"); provider observation dates and
-//! `retrieved_at_utc` are kept separate. `retrieved_at_utc` is when this process fetched, not a
-//! publication or vintage time: point-in-time safety is the collector's `first_seen_utc`.
+//! `retrieved_at_utc` are kept separate. `retrieved_at_utc` is read from the clock AFTER the last
+//! response has been received (never before the requests), so a consumer that treats a snapshot
+//! as visible only from `retrieved_at_utc` cannot see a value earlier than it was fetched.
+//! `fetch_started_at_utc` (clock before the first request) is informational. Neither is a
+//! publication or vintage time.
 use crate::{
     error::IngestError,
-    macro_data::{EcbTenor, EcbYieldClient},
+    macro_data::{valid_utc_timestamp, EcbTenor, EcbYieldClient},
     transport::Transport,
     treasury::{TreasuryTenor, TreasuryYieldClient},
 };
 use serde_json::{json, Value};
 
-pub const SCHEMA: &str = "cpx-macro-snapshot/1";
+/// Schema 2: `retrieved_at_utc` is stamped AFTER the last response was received (schema 1 stamped
+/// it before the requests, which could make a snapshot visible at an origin earlier than the data
+/// it contains). Consumers must reject schema 1.
+pub const SCHEMA: &str = "cpx-macro-snapshot/2";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
@@ -64,8 +70,15 @@ pub fn build_snapshot<T: Transport>(
     selection: Selection,
     start: &str,
     end: &str,
-    retrieved_at_utc: &str,
+    clock: &dyn Fn() -> String,
 ) -> Result<Value, IngestError> {
+    let fetch_started_at_utc = clock();
+    if !valid_utc_timestamp(&fetch_started_at_utc) {
+        return Err(IngestError::Mapping(
+            "clock returned an invalid UTC timestamp".into(),
+        ));
+    }
+    let retrieved_at_utc: &str = &fetch_started_at_utc;
     let mut series: Vec<Value> = Vec::new();
     if matches!(selection, Selection::Ecb | Selection::All) {
         let client = EcbYieldClient::new(transport);
@@ -115,8 +128,19 @@ pub fn build_snapshot<T: Transport>(
             }));
         }
     }
+    // Stamped only now: after every response has been received and parsed.
+    let mut retrieved_at_utc = clock();
+    if !valid_utc_timestamp(&retrieved_at_utc) {
+        return Err(IngestError::Mapping(
+            "clock returned an invalid UTC timestamp".into(),
+        ));
+    }
+    if retrieved_at_utc < fetch_started_at_utc {
+        retrieved_at_utc = fetch_started_at_utc.clone(); // never earlier than the fetch start
+    }
     Ok(json!({
         "schema": SCHEMA,
+        "fetch_started_at_utc": fetch_started_at_utc,
         "retrieved_at_utc": retrieved_at_utc,
         "range": { "start": start, "end": end },
         "series": series,
@@ -244,6 +268,10 @@ mod tests {
 
     const NOW: &str = "2026-12-20T18:00:00Z";
 
+    fn fixed() -> impl Fn() -> String {
+        || NOW.to_string()
+    }
+
     #[test]
     fn iso_formatting_matches_known_instants() {
         assert_eq!(iso_utc_from_unix(0), "1970-01-01T00:00:00Z");
@@ -258,7 +286,7 @@ mod tests {
     #[test]
     fn builds_all_four_series_with_strings_untouched() {
         let t = fake(false);
-        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap();
+        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap();
         assert_eq!(s["schema"], SCHEMA);
         assert_eq!(s["retrieved_at_utc"], NOW);
         let series = s["series"].as_array().unwrap();
@@ -273,16 +301,57 @@ mod tests {
     }
 
     #[test]
+    fn retrieved_at_is_read_after_the_last_response() {
+        const BASE: u64 = 1_797_000_000;
+        let t = fake(false);
+        let clock = || iso_utc_from_unix(BASE + t.requests.borrow().len() as u64);
+        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &clock).unwrap();
+        let requests = t.requests.borrow().len() as u64;
+        assert!(requests >= 4);
+        assert_eq!(s["fetch_started_at_utc"], iso_utc_from_unix(BASE));
+        // A clock read before the requests would give BASE, which is earlier than the data.
+        assert_eq!(s["retrieved_at_utc"], iso_utc_from_unix(BASE + requests));
+        assert!(s["retrieved_at_utc"].as_str() > s["fetch_started_at_utc"].as_str());
+    }
+
+    #[test]
+    fn retrieved_at_is_never_earlier_than_the_fetch_start() {
+        let t = fake(false);
+        let calls = std::cell::Cell::new(0u32);
+        let clock = || {
+            calls.set(calls.get() + 1);
+            // second read goes backwards (clock step): the start time must win
+            if calls.get() == 1 {
+                "2026-12-20T18:00:10Z"
+            } else {
+                "2026-12-20T18:00:00Z"
+            }
+            .to_string()
+        };
+        let s =
+            build_snapshot(&t, Selection::Treasury, "2026-12-01", "2026-12-19", &clock).unwrap();
+        assert_eq!(s["retrieved_at_utc"], "2026-12-20T18:00:10Z");
+    }
+
+    #[test]
     fn any_adapter_error_fails_the_whole_snapshot() {
         let t = fake(true);
-        let e = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap_err();
+        let e =
+            build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap_err();
         assert!(matches!(e, IngestError::Http { status: 503 }));
     }
 
     #[test]
     fn selection_limits_requests() {
         let t = fake(true); // ECB 10Y would fail, but Treasury-only never asks for it
-        let s = build_snapshot(&t, Selection::Treasury, "2026-12-01", "2026-12-19", NOW).unwrap();
+        let s = build_snapshot(
+            &t,
+            Selection::Treasury,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+        )
+        .unwrap();
         assert_eq!(s["series"].as_array().unwrap().len(), 2);
         assert!(t.requests.borrow().iter().all(|u| u.contains("treasury")));
     }
@@ -290,8 +359,12 @@ mod tests {
     #[test]
     fn rejects_bad_inputs_before_any_request() {
         let t = fake(false);
-        assert!(build_snapshot(&t, Selection::All, "2026-12-19", "2026-12-01", NOW).is_err());
-        assert!(build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", "now").is_err());
+        assert!(build_snapshot(&t, Selection::All, "2026-12-19", "2026-12-01", &fixed()).is_err());
+        assert!(
+            build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &|| "now"
+                .to_string())
+            .is_err()
+        );
         assert!(t.requests.borrow().is_empty());
     }
 
@@ -348,7 +421,7 @@ mod tests {
     #[test]
     fn redacted_summary_contains_no_values() {
         let t = fake(false);
-        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap();
+        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap();
         let lines = redacted_summary(&s).join("\n");
         assert!(lines.contains("ECB 2Y count=2 last=2026-12-18"));
         for secret in ["2.20", "2.80", "4.98", "4.01"] {

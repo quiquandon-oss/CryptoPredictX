@@ -32,13 +32,16 @@ fn main() -> ExitCode {
         eprintln!("source must be ecb, treasury or all");
         return ExitCode::from(2);
     };
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let now = iso_utc_from_unix(secs);
+    // Read from the clock again after the last response: build_snapshot calls it twice.
+    let clock = || {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        iso_utc_from_unix(secs)
+    };
     let transport = HttpTransport::default();
-    let snapshot = match build_snapshot(&transport, selection, &a[2], &a[3], &now) {
+    let snapshot = match build_snapshot(&transport, selection, &a[2], &a[3], &clock) {
         Ok(s) => s,
         Err(e) => {
             println!("macro-probe FAIL {}", kind(&e));
@@ -49,7 +52,10 @@ fn main() -> ExitCode {
         println!("macro-probe FAIL {e}");
         return ExitCode::FAILURE;
     }
-    println!("macro-probe OK retrieved_at_utc={now}");
+    println!(
+        "macro-probe OK retrieved_at_utc={}",
+        snapshot["retrieved_at_utc"].as_str().unwrap_or("")
+    );
     for line in redacted_summary(&snapshot) {
         println!("{line}");
     }
