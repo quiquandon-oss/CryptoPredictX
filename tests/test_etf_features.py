@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from models.etf_features import features
+from models.etf_features import days_digest, features
 
 
 def ms(text):
@@ -8,8 +8,10 @@ def ms(text):
 
 
 def snap(first_seen, days, asset="btc"):
-    return {"asset_path": asset, "first_seen_utc": first_seen, "days_sha256": "d" * 64,
-            "raw_response": {"days": [{"date": d, "netFlowUsdM": v} for d, v in days]}}
+    s = {"asset_path": asset, "first_seen_utc": first_seen,
+         "raw_response": {"days": [{"date": d, "netFlowUsdM": v} for d, v in days]}}
+    s["days_sha256"] = days_digest(s)
+    return s
 
 
 # 2026-12-14 is a Monday.

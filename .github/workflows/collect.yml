@@ -75,6 +75,29 @@ jobs:
         run: |
           python -m pip install -q -r models/worker/requirements.lock.linux-amd64
           python -m models.challengers ledger BTC
+      # E1 ETF-flow model (owner decision 19 Dec). Reads the private research
+      # repo; writes only derived values and prints counts, never raw rows.
+      # A failure here never blocks the baselines.
+      - name: Check out the private ETF store
+        id: research
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: quiquandon-oss/CryptoPredictX-research
+          token: ${{ secrets.RESEARCH_READ_TOKEN }}
+          path: research
+          persist-credentials: false
+      - name: E1 ETF-flow model
+        id: e1
+        if: steps.research.outcome == 'success'
+        continue-on-error: true
+        run: python -m models.etf_model ledger research BTC
+      - name: Record an E1 step failure as no_prediction
+        if: steps.research.outcome != 'success' || steps.e1.outcome == 'failure'
+        continue-on-error: true
+        run: >-
+          python -m models.etf_model --step-failed ledger BTC
+          "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Commit and push new data
