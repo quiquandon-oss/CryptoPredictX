@@ -1,0 +1,31 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "schema_version": "context-api-v1",
+  "worker": "pulseworker-v1",
+  "provider": "CoinGecko",
+  "dataset": "markets",
+  "request_id": "fixture-request-id",
+  "retrieved_at": "2026-12-20T06:00:00.000Z",
+  "provider_time_semantics": "last_updated",
+  "observations": [
+   {
+    "id": "bitcoin",
+    "symbol": "btc",
+    "current_price": 101234.5,
+    "last_updated": "2026-12-20T05:59:00.000Z"
+   }
+  ],
+  "provenance": {
+   "provider_url": "https://api.coingecko.com/api/v3/coins/markets",
+   "asset_ids": [
+    "bitcoin"
+   ],
+   "vs_currency": "usd",
+   "raw": true,
+   "attribution_notice": "Data provided by CoinGecko",
+   "attribution_url": "https://www.coingecko.com/en/api"
+  }
+ }
+}
