@@ -8,16 +8,25 @@ marker is only ever correct when NO commit in the whole pushed range changes a
 file under ``site/``. This module decides that from git, commit by commit,
 and fails safe: any doubt means "touches site/", i.e. no marker.
 
+Where the marker is allowed (enforced paths only)
+  1. The automated ledger push in collect.yml (the ledger branch has no site/).
+  2. git pushes made with the pre-push hook installed (.githooks/pre-push): the
+     hook REFUSES, before anything reaches Cloudflare, a push whose head commit
+     carries the marker while any commit in the pushed range changes site/.
+Everything else (API commits, web-UI merges, pushes without the hook) must stay
+unmarked, so its preview is built. pages-guard.yml only detects a mistake after
+Cloudflare has already skipped the build; it cannot undo that.
+
 Commands
-  check          report the decision for a range; --strict exits 1 on misuse
-                 (marker present although the range touches site/)
-  ensure         local pre-push helper: add the marker to the head commit when
-                 safe, or strip it when unsafe (--apply, otherwise dry run)
-  paths-prefix   marker for a single API commit that writes the given paths
+  check      report the decision for a range; --strict exits 1 on misuse
+  ensure     add the marker to the head commit when safe, strip it when unsafe
+             (--apply, otherwise dry run)
+  pre-push   git pre-push hook entry point (reads the ref list on stdin)
 """
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 
@@ -58,16 +67,12 @@ def touches_site(paths: list[str]) -> bool:
     return any(p.startswith(SITE_PREFIX) or p == SITE_PREFIX.rstrip("/") for p in paths)
 
 
-def paths_prefix(paths: list[str]) -> str:
-    """Prefix for one API commit that writes exactly these paths."""
-    return "" if (not paths or touches_site(paths)) else MARKER + " "
-
-
 def _files(sha: str, cwd: str | None) -> list[str]:
-    # -m --first-parent: a merge commit is diffed against its first parent, so
-    # a site change brought in or resolved by a merge is not missed.
-    out = git(["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m",
-               "--first-parent", "-z", sha], cwd)
+    # -m: a merge commit is diffed against EVERY parent, so a site change
+    # brought in or resolved by a merge is never missed. This is deliberately
+    # conservative: merging a branch that already differs under site/ counts as
+    # touching site/ (no marker, the preview is kept).
+    out = git(["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m", "-z", sha], cwd)
     return [p for p in out.split("\0") if p]
 
 
@@ -89,7 +94,8 @@ def analyse(base: str | None, head: str = "HEAD", cwd: str | None = None,
     result is the safe one (site touched, no marker added)."""
     result = {"head": None, "base": None, "subject": "", "commits": 0, "site_commits": [],
               "net_site": False, "touches_site": True, "has_marker": False,
-              "needs_marker": False, "misuse": False, "error": None}
+              "needs_marker": False, "misuse": False, "unverified_marker": False,
+              "error": None}
     try:
         head_sha = git(["rev-parse", head], cwd).strip()
         b = resolve_base(base, head_sha, cwd, main_ref)
@@ -110,7 +116,12 @@ def analyse(base: str | None, head: str = "HEAD", cwd: str | None = None,
         result["error"] = str(e)
         result["touches_site"] = True
         result["needs_marker"] = False
-        result["misuse"] = False  # unknown, not proven: do not fail a push on a tooling error
+        result["misuse"] = False
+        # A marker we cannot verify is treated as a violation by the strict guard and the hook.
+        try:
+            result["unverified_marker"] = has_marker(git(["log", "-1", "--format=%s", head], cwd).strip())
+        except GitError:
+            result["unverified_marker"] = False
     return result
 
 
@@ -128,7 +139,12 @@ def cmd_check(a: argparse.Namespace) -> int:
     print(_describe(r))
     if r["misuse"]:
         print(f"ERROR: the head commit starts with {MARKER} but this push changes site/; "
-              "Cloudflare skipped the preview. Re-push the head commit without the marker.")
+              "Cloudflare has already skipped the preview and this check cannot restore it. "
+              "Re-push the head commit without the marker.")
+        return 1 if a.strict else 0
+    if r["unverified_marker"]:
+        print(f"ERROR: the head commit starts with {MARKER} but the push could not be inspected; "
+              "a marker that cannot be verified is treated as a violation.")
         return 1 if a.strict else 0
     if r["needs_marker"]:
         print(f"NOTICE: no site/ change in this push; the head commit could start with {MARKER}.")
@@ -165,14 +181,38 @@ def cmd_ensure(a: argparse.Namespace) -> int:
         return 2
     msg = git(["log", "-1", "--format=%B", "HEAD"], cwd).rstrip("\n")
     new = with_marker(msg) if want == "add" else without_marker(msg)
-    subprocess.run(["git", "commit", "--amend", "--allow-empty", "--only", "-F", "-"], cwd=cwd,
-                   input=new + "\n", text=True, check=True, capture_output=True)
+    # Keep the original committer: an amend must work where no identity is configured.
+    env = dict(os.environ)
+    for var, fmt in (("GIT_COMMITTER_NAME", "%cn"), ("GIT_COMMITTER_EMAIL", "%ce")):
+        env.setdefault(var, git(["log", "-1", f"--format={fmt}", "HEAD"], cwd).strip())
+    try:
+        subprocess.run(["git", "commit", "--amend", "--allow-empty", "--only", "-F", "-"], cwd=cwd,
+                       env=env, input=new + "\n", text=True, check=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        print(f"ERROR: amend failed: {e.stderr.strip()[:300]}")
+        return 3
     return 0
 
 
-def cmd_paths(a: argparse.Namespace) -> int:
-    sys.stdout.write(paths_prefix(a.paths))
-    return 0
+def cmd_pre_push(a: argparse.Namespace) -> int:
+    """git pre-push hook: stdin lines are '<local ref> <local sha> <remote ref> <remote sha>'."""
+    blocked = 0
+    for line in sys.stdin:
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        _lref, lsha, rref, rsha = parts
+        if lsha == ZERO_SHA or not rref.startswith("refs/heads/") or rref == "refs/heads/ledger":
+            continue
+        r = analyse(rsha, lsha, a.cwd, a.main_ref)
+        if r["misuse"] or r["unverified_marker"]:
+            blocked += 1
+            why = ("changes site/ in the pushed range" if r["misuse"] else "could not be inspected")
+            print(f"pages-skip: push of {rref} REFUSED: the head commit starts with {MARKER} but the push {why}.\n"
+                  f"  {_describe(r)}\n"
+                  "  Remove the marker (python3 scripts/pages_skip.py ensure --apply) and push again, "
+                  "so Cloudflare builds the preview.", file=sys.stderr)
+    return 1 if blocked else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -189,9 +229,9 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--base", default=None)
     e.add_argument("--apply", action="store_true")
     e.set_defaults(fn=cmd_ensure)
-    q = sub.add_parser("paths-prefix")
-    q.add_argument("paths", nargs="*")
-    q.set_defaults(fn=cmd_paths)
+    h = sub.add_parser("pre-push")
+    h.add_argument("remote", nargs="*")
+    h.set_defaults(fn=cmd_pre_push)
     return p
 
 
