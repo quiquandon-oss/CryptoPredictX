@@ -31,10 +31,10 @@ This README reflects the active owner-approved decisions recorded through 20 Dec
 - **Raw PulseWorker V1/V2 exception (19–20 December 2026):** CryptoPredict X reuses approved raw provider APIs exposed by PulseWorker V1/V2 rather than rebuilding duplicate connectors.
   - **CoinGecko (V1):** permitted raw provider values (`global`, `markets`, `market-chart`).
   - **FRED (`DGS2`, `DGS10`, `NASDAQCOM`, `SP500`):** **BLOCKED** for model development and retained ledger/archive use under current FRED terms. Transport reachability does not grant data-use permission.
-- **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily context-only snapshot (uncapped retention approved). Not a model feature. Provider terms/rate-limit clauses remain under review.
-- **Foufi (`QUI-62`):** original YouTube channel RSS metadata is reachable; compliant transcript access remains blocked pending channel-owner permission. Outside predictive features.
-- **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), GDELT, ReliefWeb v2, and OKX options (`QUI-59`) remain candidates outside predictive features pending source, legal, and vintage gates.
-- **Strict exclusions:** no CryptoPulse V1–V4 sentiment data, scores, leans, Gemini summaries, processed outputs, application code, databases, or sentiment-derived labels. GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
+- **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily context-only snapshot; current owner-approved uncapped raw retention remains in force. Public-repository/public-ledger publication legality under DeFiLlama Terms Clause 8/14 is **unresolved** pending the `QUI-63` owner decision; do not silently change retention or publication. Not a model feature.
+- **Foufi (`QUI-62` — owner decision 20 Dec 2026):** **approved predictive input** (no longer excluded/context-only). Use verified official YouTube RSS metadata (`yt:videoId`, `published`, `title`, `media:description`) as a separately identifiable, leakage-safe feature/challenger with publication/`first_seen_utc` timestamps and measurable incremental evaluation against baselines and other models. Do not fabricate transcripts or scrape undocumented endpoints; captions/transcripts remain **BLOCKED** pending channel-owner permission.
+- **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), GDELT, and ReliefWeb v2 (needs approved `appname`) remain candidates outside predictive features pending source, legal, and vintage gates.
+- **Strict exclusions:** no CryptoPulse V1–V4 sentiment data, scores, leans, Gemini summaries, processed outputs, application code, databases, or sentiment-derived labels. **OKX options (`QUI-59`, Canceled) are excluded by owner decision (20 Dec 2026).** GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
 
 ## Six-stage application flow
 
