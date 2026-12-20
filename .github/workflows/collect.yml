@@ -21,10 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify checkout has no persisted GitHub credential
+        run: |
+          if git config --get-regexp 'http.*extraheader' >/dev/null 2>&1; then
+            echo "::error::GitHub checkout credentials must not persist into model execution."
+            exit 1
+          fi
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -55,13 +63,13 @@ jobs:
         continue-on-error: true
 
       # Slice B challengers. A failure here never blocks the baselines.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         continue-on-error: true
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: models/worker/requirements.lock.linux-amd64
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.cache/huggingface
@@ -81,7 +89,7 @@ jobs:
       - name: Check out the private ETF store
         id: research
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: quiquandon-oss/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
