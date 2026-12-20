@@ -100,11 +100,20 @@ fn req_text(o: &Map<String, Value>, key: &str) -> Result<String, String> {
     }
 }
 
+/// A finite number or null that must not be negative (supply, totals, price).
+/// Zero is a real value; null stays null.
+fn non_negative(v: Option<&Value>, what: &str) -> Result<Option<f64>, String> {
+    match number(v, what)? {
+        Some(x) if x < 0.0 => Err(format!("{what}: negative ({x})")),
+        x => Ok(x),
+    }
+}
+
 /// Supply in the asset's peg unit from a `{<pegType>: n}` object.
 fn pegged(o: &Map<String, Value>, key: &str, peg: &str) -> Result<Option<f64>, String> {
     match o.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(m)) => number(m.get(peg), &format!("{key}.{peg}")),
+        Some(Value::Object(m)) => non_negative(m.get(peg), &format!("{key}.{peg}")),
         Some(_) => Err(format!("{key}: expected object")),
     }
 }
@@ -125,7 +134,11 @@ fn parse_asset(v: &Value) -> Result<StablecoinAsset, String> {
                 let c = c
                     .as_object()
                     .ok_or_else(|| format!("chainCirculating.{chain}: expected object"))?;
-                chain_circulating.insert(chain.clone(), pegged(c, "current", &peg_type)?);
+                chain_circulating.insert(
+                    chain.clone(),
+                    pegged(c, "current", &peg_type)
+                        .map_err(|m| format!("chainCirculating.{chain}.{m}"))?,
+                );
             }
         }
         Some(_) => return Err("chainCirculating: expected object".into()),
@@ -139,7 +152,7 @@ fn parse_asset(v: &Value) -> Result<StablecoinAsset, String> {
         circulating_prev_week: pegged(o, "circulatingPrevWeek", &peg_type)?,
         circulating_prev_month: pegged(o, "circulatingPrevMonth", &peg_type)?,
         chain_circulating,
-        price: number(o.get("price"), "price")?,
+        price: non_negative(o.get("price"), "price")?,
         price_source: opt_text(o.get("priceSource"), "priceSource")?,
         id,
         peg_type,
@@ -204,7 +217,7 @@ pub fn parse_chains(body: &[u8]) -> Result<Vec<ChainAggregate>, IngestError> {
         match o.get("totalCirculatingUSD") {
             Some(Value::Object(m)) => {
                 for (peg, n) in m {
-                    let x = number(Some(n), peg)
+                    let x = non_negative(Some(n), peg)
                         .map_err(|m| bad(&m))?
                         .ok_or_else(|| bad(&format!("{peg}: null")))?;
                     total.insert(peg.clone(), x);
@@ -310,6 +323,75 @@ mod tests {
         assert!(
             parse_chains(br#"[{"name":"x","totalCirculatingUSD":{"peggedUSD":null}}]"#).is_err()
         );
+    }
+
+    #[test]
+    fn negative_values_are_rejected_and_null_stays_distinct_from_zero() {
+        let body = br#"{"peggedAssets":[
+            {"id":"1","name":"A","symbol":"A","pegType":"peggedUSD","circulating":{"peggedUSD":-1}},
+            {"id":"2","name":"B","symbol":"B","pegType":"peggedUSD","circulating":{"peggedUSD":5},
+             "chainCirculating":{"Ethereum":{"current":{"peggedUSD":-0.5}}}},
+            {"id":"3","name":"C","symbol":"C","pegType":"peggedUSD","price":-0.99},
+            {"id":"4","name":"D","symbol":"D","pegType":"peggedUSD","circulating":{"peggedUSD":0},
+             "chainCirculating":{"Ethereum":{"current":{"peggedUSD":null}},"Tron":{"current":{"peggedUSD":0}}},
+             "price":null}]}"#;
+        let p = parse_assets(body).unwrap();
+        let why: Vec<_> = p
+            .rejected
+            .iter()
+            .map(|(id, r)| (id.as_str(), r.as_str()))
+            .collect();
+        assert_eq!(why.len(), 3);
+        assert!(why[0].0 == "1" && why[0].1.contains("negative"));
+        assert!(why[1].0 == "2" && why[1].1.contains("chainCirculating.Ethereum"));
+        assert!(why[2].0 == "3" && why[2].1.contains("price"));
+        let d = &p.assets[0];
+        assert_eq!(d.circulating, Some(0.0));
+        assert_eq!(d.price, None);
+        assert_eq!(
+            d.chain_circulating["Ethereum"], None,
+            "null chain supply stays null"
+        );
+        assert_eq!(
+            d.chain_circulating["Tron"],
+            Some(0.0),
+            "zero chain supply stays zero"
+        );
+    }
+
+    #[test]
+    fn negative_or_non_finite_chain_totals_fail_the_response() {
+        assert!(parse_chains(br#"[{"name":"x","totalCirculatingUSD":{"peggedUSD":-3}}]"#).is_err());
+        assert!(
+            parse_chains(br#"[{"name":"x","totalCirculatingUSD":{"peggedUSD":1e400}}]"#).is_err()
+        );
+        assert!(
+            parse_chains(br#"[{"name":"x","totalCirculatingUSD":{"peggedUSD":"NaN"}}]"#).is_err()
+        );
+        assert!(parse_chains(br#"[{"name":"x","totalCirculatingUSD":{"peggedUSD":0}}]"#).is_ok());
+    }
+
+    #[test]
+    fn non_finite_asset_value_is_not_stored() {
+        // JSON has no NaN/Infinity: an overflowing number is a parse error for
+        // the whole body, never a stored infinity.
+        let body = br#"{"peggedAssets":[{"id":"1","name":"A","symbol":"A","pegType":"peggedUSD",
+            "circulating":{"peggedUSD":1e400}}]}"#;
+        match parse_assets(body) {
+            Err(_) => {}
+            Ok(p) => assert!(p.assets.is_empty() && p.rejected.len() == 1),
+        }
+    }
+
+    #[test]
+    fn supply_is_read_in_the_asset_peg_unit() {
+        let body = br#"{"peggedAssets":[{"id":"9","name":"E","symbol":"EURx","pegType":"peggedEUR",
+            "circulating":{"peggedUSD":999,"peggedEUR":42},
+            "chainCirculating":{"Ethereum":{"current":{"peggedUSD":999,"peggedEUR":40}}},"price":1.08}]}"#;
+        let a = &parse_assets(body).unwrap().assets[0];
+        assert_eq!(a.circulating, Some(42.0));
+        assert_eq!(a.chain_circulating["Ethereum"], Some(40.0));
+        assert_eq!(a.usd_value(), None, "EUR peg has no USD value here");
     }
 
     struct Fake(
