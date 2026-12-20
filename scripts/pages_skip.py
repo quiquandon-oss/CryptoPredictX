@@ -22,6 +22,8 @@ Commands
   ensure     add the marker to the head commit when safe, strip it when unsafe
              (--apply, otherwise dry run)
   pre-push   git pre-push hook entry point (reads the ref list on stdin)
+  staged-clean  exit 0 only if no staged path is under site/ (used by collect.yml
+             before it adds the marker to the ledger commit; any error exits non-zero)
 """
 from __future__ import annotations
 
@@ -194,6 +196,18 @@ def cmd_ensure(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_staged_clean(a: argparse.Namespace) -> int:
+    try:
+        paths = [p for p in git(["diff", "--cached", "--name-only", "-z"], a.cwd).split("\0") if p]
+    except GitError as e:
+        print(f"staged-clean: cannot inspect the index ({e})", file=sys.stderr)
+        return 2
+    if touches_site(paths):
+        print("staged-clean: a staged path is under site/", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_pre_push(a: argparse.Namespace) -> int:
     """git pre-push hook: stdin lines are '<local ref> <local sha> <remote ref> <remote sha>'."""
     blocked = 0
@@ -229,6 +243,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--base", default=None)
     e.add_argument("--apply", action="store_true")
     e.set_defaults(fn=cmd_ensure)
+    sc = sub.add_parser("staged-clean")
+    sc.set_defaults(fn=cmd_staged_clean)
     h = sub.add_parser("pre-push")
     h.add_argument("remote", nargs="*")
     h.set_defaults(fn=cmd_pre_push)

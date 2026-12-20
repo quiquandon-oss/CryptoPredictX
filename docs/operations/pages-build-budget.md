@@ -40,7 +40,7 @@ happen before the push, and anything that cannot be checked before the push must
 
 | Path | Marker | Why |
 |---|---|---|
-| Automated ledger push in `collect.yml` | always | the `ledger` branch holds data only, no `site/` |
+| Automated ledger push in `collect.yml` | only after `pages_skip.py staged-clean` passes (no staged path under `site/`); otherwise the data is committed **without** the marker, with a workflow warning | the `ledger` branch holds data only; the check makes that a per-push assertion, not a snapshot |
 | `git push` with the repository pre-push hook enabled | allowed | the hook **refuses the push** if the head commit starts with the marker while **any commit in the pushed range** changes `site/` (merges against every parent, plus the net diff; a range that cannot be inspected counts as a violation) |
 | API commits (one file per call), web-UI merges and squash merges, pushes without the hook | **not allowed** | nothing checks the range first; their previews are built |
 

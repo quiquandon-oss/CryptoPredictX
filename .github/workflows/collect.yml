@@ -113,5 +113,14 @@ jobs:
             echo "Nothing new."
             exit 0
           fi
-          git commit -q -m "[CF-Pages-Skip] collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          subject="collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          # The skip marker is only correct while the staged data touches no site/ path.
+          # Anything else (a path under site/, or a check that cannot run) is committed
+          # WITHOUT the marker, so Pages still builds it; the ledger data is never held back.
+          if python3 ../scripts/pages_skip.py --cwd . staged-clean; then
+            subject="[CF-Pages-Skip] $subject"
+          else
+            echo "::warning::staged ledger paths include site/ or could not be checked; committing without the Pages skip marker"
+          fi
+          git commit -q -m "$subject"
           git push origin ledger

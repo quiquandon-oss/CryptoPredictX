@@ -221,6 +221,114 @@ class MarkerHelperTests(unittest.TestCase):
         self.assertFalse(ps.touches_site(["sitemap.xml", "website/x", "docs/site/x"]))
 
 
+class StagedCleanTests(Repo):
+    def staged_clean(self, cwd=None):
+        return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                               "--cwd", cwd or self.d, "staged-clean"], capture_output=True, text=True)
+
+    def test_clean_when_only_non_site_paths_are_staged(self):
+        self.write("candles/BTC/2026-12.jsonl", "{}")
+        run(self.d, "add", "-A")
+        self.assertEqual(self.staged_clean().returncode, 0)
+
+    def test_not_clean_when_a_site_path_is_staged(self):
+        self.write("candles/BTC/2026-12.jsonl", "{}")
+        self.write("site/injected.html", "x")
+        run(self.d, "add", "-A")
+        r = self.staged_clean()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("site/", r.stderr)
+
+    def test_unstaged_site_change_does_not_count(self):
+        self.write("site/index.html", "changed but not staged")
+        self.write("candles/x.jsonl", "{}")
+        run(self.d, "add", "candles")
+        self.assertEqual(self.staged_clean().returncode, 0)
+
+    def test_not_a_git_repo_is_not_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.staged_clean(d).returncode, 2)
+
+
+class CollectWorkflowTests(unittest.TestCase):
+    """collect.yml must check the staged paths BEFORE it can add the marker, and an
+    unclean or unverifiable check must lead to an unmarked commit, never a failure
+    that holds back ledger data."""
+
+    @staticmethod
+    def step():
+        with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "collect.yml")) as f:
+            text = f.read()
+        return text[text.index("Commit and push new data"):]
+
+    def test_marker_is_only_added_after_the_staged_check(self):
+        step = self.step()
+        self.assertEqual(step.count("[CF-Pages-Skip]"), 1)  # only in the conditional assignment
+        self.assertLess(step.index("git add -A"), step.index("staged-clean"))
+        self.assertLess(step.index("staged-clean"), step.index('subject="[CF-Pages-Skip] $subject"'))
+        self.assertLess(step.index('subject="[CF-Pages-Skip] $subject"'), step.index('git commit -q -m "$subject"'))
+        self.assertNotIn('git commit -q -m "[CF-Pages-Skip]', step)
+
+    def run_step(self, files):
+        """Run the real shell of the step in a temp checkout with a ledger repo."""
+        import re
+        import shutil
+        step = self.step()
+        script = re.search(r"run: \|\n((?:\s{10}.*\n?)+)", step).group(1)
+        script = "\n".join(line[10:] for line in script.splitlines())
+        script = script.replace("git push origin ledger", "git log -1 --format=%s")
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "scripts"))
+            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                        os.path.join(d, "scripts", "pages_skip.py"))
+            led = os.path.join(d, "ledger")
+            os.makedirs(led)
+            run(led, "init", "-q", "-b", "ledger")
+            for p, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(led, p)) or led, exist_ok=True)
+                with open(os.path.join(led, p), "w") as f:
+                    f.write(text)
+            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+                   "GIT_COMMITTER_EMAIL": "t@x"}
+            return subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+
+    def test_real_step_marks_a_clean_ledger_commit(self):
+        r = self.run_step({"candles/BTC/2026-12.jsonl": "{}"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.strip().startswith(M + " collect: "), r.stdout)
+
+    def test_real_step_does_not_mark_when_a_site_path_is_staged(self):
+        r = self.run_step({"candles/BTC/2026-12.jsonl": "{}", "site/injected.html": "x"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        subject = r.stdout.strip().splitlines()[-1]
+        self.assertTrue(subject.startswith("collect: "), r.stdout)
+        self.assertNotIn(M, subject)
+        self.assertIn("::warning::", r.stdout + r.stderr)
+
+    def test_real_step_does_not_mark_when_the_check_cannot_run(self):
+        # the helper is missing: the check fails, the data is still committed, unmarked
+        import re
+        step = self.step()
+        script = re.search(r"run: \|\n((?:\s{10}.*\n?)+)", step).group(1)
+        script = "\n".join(line[10:] for line in script.splitlines()).replace("git push origin ledger", "git log -1 --format=%s")
+        with tempfile.TemporaryDirectory() as d:
+            led = os.path.join(d, "ledger")
+            os.makedirs(led)
+            run(led, "init", "-q", "-b", "ledger")
+            with open(os.path.join(led, "a.jsonl"), "w") as f:
+                f.write("{}")
+            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+                   "GIT_COMMITTER_EMAIL": "t@x"}
+            r = subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(M, r.stdout.strip().splitlines()[-1])
+
+    def test_unclean_check_commits_without_the_marker_and_warns(self):
+        step = self.step()
+        self.assertIn("else", step[step.index("staged-clean"):step.index("git commit")])
+        self.assertIn("::warning::", step)
+
+
 class StrictCheckTests(Repo):
     def check(self, *extra):
         return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
