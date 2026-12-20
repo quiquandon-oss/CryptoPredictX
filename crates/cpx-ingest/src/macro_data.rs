@@ -214,16 +214,35 @@ fn date_ordinal(s: &str) -> Option<i64> {
 }
 
 fn valid_utc_timestamp(s: &str) -> bool {
+    if !s.is_ascii() || !s.ends_with('Z') {
+        return false;
+    }
     let b = s.as_bytes();
-    b.len() >= 20
-        && s.ends_with('Z')
-        && b.get(10) == Some(&b'T')
-        && b.get(13) == Some(&b':')
-        && b.get(16) == Some(&b':')
-        && b[11..13].iter().all(u8::is_ascii_digit)
-        && b[14..16].iter().all(u8::is_ascii_digit)
-        && b[17..19].iter().all(u8::is_ascii_digit)
-        && date_ordinal(&s[..10]).is_some()
+    if b.len() < 20
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || !b[11..13].iter().all(u8::is_ascii_digit)
+        || !b[14..16].iter().all(u8::is_ascii_digit)
+        || !b[17..19].iter().all(u8::is_ascii_digit)
+        || date_ordinal(&s[..10]).is_none()
+    {
+        return false;
+    }
+
+    let hour = s[11..13].parse::<u8>().unwrap_or(u8::MAX);
+    let minute = s[14..16].parse::<u8>().unwrap_or(u8::MAX);
+    let second = s[17..19].parse::<u8>().unwrap_or(u8::MAX);
+    if hour > 23 || minute > 59 || second > 59 {
+        return false;
+    }
+
+    // RFC3339 permits an optional fractional second: "." followed by one or more digits.
+    let fraction = &s[19..s.len() - 1];
+    fraction.is_empty()
+        || (fraction.starts_with('.')
+            && fraction.len() > 1
+            && fraction[1..].bytes().all(|b| b.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -294,6 +313,20 @@ mod tests {
             )
             .unwrap();
         assert_eq!(rows[0].series_key, "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y");
+    }
+
+    #[test]
+    fn validates_strict_utc_timestamp_grammar_and_ranges() {
+        assert!(valid_utc_timestamp("2026-12-20T08:00:00Z"));
+        assert!(valid_utc_timestamp("2026-12-20T08:00:00.123456Z"));
+        assert!(!valid_utc_timestamp("2026-12-20T24:00:00Z"));
+        assert!(!valid_utc_timestamp("2026-12-20T08:60:00Z"));
+        assert!(!valid_utc_timestamp("2026-12-20T08:00:60Z"));
+        assert!(!valid_utc_timestamp("2026-12-20T99:99:99junkZ"));
+        assert!(!valid_utc_timestamp("2026-12-20T08:00:00.junkZ"));
+        assert!(!valid_utc_timestamp("2026-12-20T08:00:00.123junkZ"));
+        assert!(!valid_utc_timestamp("2026-12-20T08:00:00éZ"));
+        assert!(!valid_utc_timestamp("2026-02-31T08:00:00Z"));
     }
 
     #[test]
