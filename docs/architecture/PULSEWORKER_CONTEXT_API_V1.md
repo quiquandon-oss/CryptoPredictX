@@ -81,17 +81,45 @@ Expected error statuses: 400 invalid request, 401 missing/invalid consumer token
 
 ## 6. CryptoPredict X client boundary
 
-The Rust client in `crates/cpx-ingest/src/context.rs` supports health, source catalogue, FRED observations and V1-only CoinGecko retrieval. It preserves the raw observations, provenance, provider timestamp semantics and a SHA-256 hash of canonical observation JSON. It also records the client-side response-received timestamp.
+The Rust client in `crates/cpx-ingest/src/context.rs` supports health, source catalogue, FRED observations and V1-only CoinGecko global, markets and market-chart retrieval. For every response it:
+
+- accepts only `schema_version == "context-api-v1"`;
+- requires `worker` to match the configured endpoint (V1 or V2);
+- requires `provider`/`dataset` to match the request (for example `FRED`/`DGS10`, `CoinGecko`/`markets`);
+- reports an error envelope by its error code (for example `unauthorized`, `forbidden`), never as an identity mismatch;
+- preserves the raw observations, provenance and provider timestamp semantics;
+- records `observations_sha256`, the SHA-256 of the compact `serde_json` serialisation of `observations` with keys sorted, plus its own response-received time.
+
+It validates the series, date (400-day) and coin allowlists before any network call.
 
 The client remains isolated: it is not wired into scheduled ingestion, candle collection, feature generation, forecasting, outcome resolution or the public forecast ledger. No source context is activated as a model feature by this contract.
 
-## 7. Deployment and verification status
+## 7. Contract tests (cross-implementation)
 
-As checked on 20 December 2026:
-- PulseWorker PR #13: open, draft; latest implementation branch `cpx/raw-context-api-v1`.
-- PulseWorkerV2 PR #272: open, draft; latest implementation branch `cpx/raw-context-api-v1`.
-- CryptoPredictX PR #21: merged; client code exists but remains isolated.
+`crates/cpx-ingest/tests/fixtures/context_api/*.json` are produced by `scripts/gen_context_api_fixtures.mjs`. The script runs the **real Worker handlers** with mocked upstreams, a fake token and a fake FRED key, and no network:
 
-The Worker PRs explicitly exclude consumer-secret provisioning and Worker deployment. The exact authoritative deployed base URLs, deployed code revisions, secret presence and live endpoint responses have not been independently verified. Therefore **live source recovery remains BLOCKED / NOT VERIFIED** until a separately authorized read-only end-to-end test succeeds for each Worker.
+- PulseWorker #13 at `010d978`;
+- PulseWorkerV2 #272 at `bb699b7`.
 
-No merge, production secret provisioning, Worker deployment, production invocation, schedule change, public ledger write or model activation is authorized by this document.
+The Rust tests feed every fixture through the client: all success routes of both Workers, and the 401, 400 and 403 error envelopes. They also check rejection of a wrong worker, a wrong dataset and an unknown schema version. No fixture contains the FRED key.
+
+Worker-side suites (`vitest run cpx-context-api.test.js`): 17/17 pass on each branch (Claude, 20 Dec 2026).
+
+## 8. Deployment and verification status (20 Dec 2026, ~06:15 UTC)
+
+| Item | V1 (PulseWorker) | V2 (PulseWorkerV2) |
+|---|---|---|
+| API code | PR #13, open/draft, `010d978` | PR #272, open/draft, `bb699b7` |
+| Deployed? | **BLOCKED / not evidenced.** No non-production V1 host is known; production must not be invoked. | **Not deployed on staging.** `GET https://pulseworker-v2-staging.quiquandon.workers.dev/v1/context/health` returned V2's generic `404 not_found`. A deployed handler checks auth before routing, so it would answer 401 or 503, never 404. Production: **BLOCKED / not evidenced.** |
+| Consumer secret present? | **BLOCKED.** The Cloudflare API token available to Claude has no Workers-read permission (empty script list), so secret names cannot be listed. | **BLOCKED**, same reason. |
+| Live E2E retrieval | **BLOCKED** until deployed and authorised | **BLOCKED** until deployed and authorised |
+
+**Prerequisites for live verification** (each an owner-authorised operational step, not part of this contract):
+1. Merge and deploy #13 and #272.
+2. Set `CPX_READ_TOKEN_V1` and `CPX_READ_TOKEN_V2` (32+ random characters, separate values) as Worker secrets, and the same values as CryptoPredictX GitHub secrets.
+3. Configure a platform-level rate limit.
+4. Run one read-only call per route from CryptoPredictX and record a redacted result.
+
+**Known divergence (non-blocking):** the two Workers carry separate copies of `cpx-context-api.js` whose source catalogues differ. For example, Fear & Greed is `excluded` in V1's copy but `metadata_only` in V2's copy; sentiment is excluded project-wide, so V2 should say `excluded`. The routes, envelope and auth logic are identical.
+
+No merge, production secret provisioning, Worker deployment, production invocation, schedule change, public ledger write or model activation is authorised by this document.
