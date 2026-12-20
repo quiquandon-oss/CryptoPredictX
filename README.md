@@ -1,53 +1,74 @@
 # CryptoPredict X — Independent Crypto Forecasting
 
-Status: bootstrap repository. WP01 Oracle feasibility assessment is merged. Host setup and deployment controls are under review.
+**Project state:** research and shadow development. Production release and model promotion require independent review, data-quality evidence, and explicit owner approval.
 
-## Purpose
-Build an independent cryptocurrency forecasting and research platform.
+This README reflects the active owner-approved decisions recorded through 20 December 2026 in Notion and Linear. Older Oracle-host and GitLab-CI documents remain historical records only.
 
-## Non-negotiable constraints
-- Additional monthly infrastructure cost: EUR 0.
-- Oracle Cloud Infrastructure Always Free only.
-- Private GitLab repository is the source of truth.
-- No Google, GitHub, or Cloudflare services.
-- No paid market-data APIs or production AI API dependencies.
-- No automatic trading.
-- Stop if Always Free capacity is unavailable. Do not upgrade to a paid plan.
+## Approved architecture
 
-## Delivery principles
-- Work in small, reviewable commits.
-- Keep secrets out of the repository and CI logs.
-- Use protected branches and merge requests.
-- Run tests before deployment.
-- Keep production deployment separate from ordinary CI validation.
-- Require explicit approval before production changes.
+- **Application repository:** public GitHub repository `quiquandon-oss/CryptoPredictX`.
+- **Job runner:** GitHub Actions on the `main` branch. `collect.yml` runs on an unconditional `cron: "7,37 * * * *"` schedule (two scheduled attempts per hour): `:07` UTC collects newly closed 15-minute bars and `:37` UTC serves as an idempotent recovery attempt (a no-op when `:07` already completed), not a second forecast cadence. `keeper.yml` (`QUI-43`) is a separate completion-aware watchdog that recovers missed or incomplete slots. Forecast issuance remains hourly and idempotent.
+- **Primary forecast ledger:** append-only Git branch `ledger`. Treat all ledger data as public; never commit secrets, tokens, or raw private rows. Automated `ledger`-only pushes may carry `[CF-Pages-Skip]` only after `scripts/pages_skip.py ledger-safe` proves no file under `site/` changes in the full push range.
+- **Cloudflare (€0 / Free plan):** authorized for CryptoPredict X project tasks within the €0 / Free-plan constraint, including Cloudflare Pages + Cloudflare Access (owner-only static dashboard) and the existing GitHub↔Pages automatic branch previews. Do not upgrade to a paid plan or change billing without separate owner approval.
+- **Archive:** private GitLab repository `crypto-group9311650/Crypto-project` is a read-only archive. It is not active source control, CI, or scheduling.
+- **Optional storage:** Supabase is optional, not a mandatory runtime or primary ledger.
+- **Out of scope:** Oracle Cloud, Google Cloud, paid infrastructure, and paid market-data APIs.
+- **Runtime:** no production dependency on ChatGPT, Claude, or Gemini APIs.
 
-## Planned architecture
-- Oracle Always Free ARM64 virtual machine, subject to capacity.
-- Ubuntu LTS, Python and FastAPI.
-- PostgreSQL on the private host.
-- Mobile-first web dashboard.
-- GitLab CI for validation and controlled deployment.
-- Public market data only, subject to provider terms and rate limits.
+## Forecasting scope
 
-## Current state
-- Private GitLab repository exists.
-- WP01 Oracle Always Free feasibility assessment is merged.
-- No Oracle VM, application, database, live data pipeline or prediction model is provisioned.
-- Host bootstrap, runner security and deployment recovery instructions are under review.
+- **Slice A:** BTC live collection and baselines. Target universe is five assets (`BTC`, `LINK`, `ETH`, `SOL`, `HYPE`); expand only through data-quality and evaluation gates.
+- **Data:** fully closed 15-minute market bars collected twice per hour. This is not a 15-minute scheduler.
+- **Horizons:** `1h`, `4h`, and `24h`.
+- **Models:** statistical baselines (`B0`–`B2`), `Chronos`, and `TimesFM 2.5` run and are evaluated independently. **`C3` exists only as an experimental record (`experimental: true`) and is not promoted.** No combined production model is approved; the owner decides any future promotion after comparative evidence.
+- **Outputs:** `UP` / `DOWN` / `NEUTRAL` probabilities, uncertainty, origin, information cutoff, model/version, provenance, and freshness/quality state.
+- **Persistence:** write immutable forecasts before separate outcome resolution. Missing or invalid critical inputs emit `NO_PREDICTION`; never fabricate or forward-fill missing values.
+- **No trading:** read-only research and forecasting only. No automated trading or order execution.
+
+## Data sources, approved exceptions, and exclusions
+
+- **ETF flows (`CryptoETF.today` — E1, 24h):** under the owner's 19 December 2026 decision, ETF flows are **direct prediction inputs** for the `E1-etf-flow` 24h model (not context-only). Raw ETF rows stay exclusively in private repository `quiquandon-oss/CryptoPredictX-research`. The public `ledger` branch holds only derived features, `first_seen_utc`/T+1 availability metadata, and snapshot SHA-256. The private checkout token was repaired and the first E1 forecast ran cleanly on 20 December 2026 (about 1 day of true point-in-time history exists; Free-plan terms and public-ledger publication rules remain under owner review).
+- **Raw PulseWorker V1/V2 exception (19–20 December 2026):** CryptoPredict X reuses approved raw provider APIs exposed by PulseWorker V1/V2 rather than rebuilding duplicate connectors.
+  - **CoinGecko (V1):** permitted raw provider values (`global`, `markets`, `market-chart`).
+  - **FRED (`DGS2`, `DGS10`, `NASDAQCOM`, `SP500`):** **BLOCKED** for model development and retained ledger/archive use under current FRED terms. Transport reachability does not grant data-use permission.
+- **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily context-only snapshot; current owner-approved uncapped raw retention remains in force. Public-repository/public-ledger publication legality under DeFiLlama Terms Clause 8/14 is **unresolved** pending the `QUI-63` owner decision; do not silently change retention or publication. Not a model feature.
+- **Foufi (`QUI-62` — owner decision 20 Dec 2026):** **approved predictive input** (no longer excluded/context-only). Use verified official YouTube RSS metadata (`yt:videoId`, `published`, `title`, `media:description`) as a separately identifiable, leakage-safe feature/challenger with publication/`first_seen_utc` timestamps and measurable incremental evaluation against baselines and other models. Do not fabricate transcripts or scrape undocumented endpoints; captions/transcripts remain **BLOCKED** pending channel-owner permission.
+- **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), and GDELT remain candidates outside predictive features pending source, legal, and vintage gates. ReliefWeb v2 is **BLOCKED pending legal permission** before requesting an `appname` or building a connector.
+- **Strict exclusions:** no CryptoPulse V1–V4 sentiment data, scores, leans, Gemini summaries, processed outputs, application code, databases, or sentiment-derived labels. **OKX options (`QUI-59`, Canceled) are excluded by owner decision (20 Dec 2026).** GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
+
+## Six-stage application flow
+
+1. Acquire market data and separately collect approved ETF, macro, and context streams.
+2. Validate payloads and record provenance, observation/publication/retrieval timestamps, quality, and raw hashes.
+3. Compute deterministic, point-in-time market features and regime snapshots.
+4. Run baselines, `Chronos`, `TimesFM 2.5`, and `E1` independently.
+5. Persist immutable forecasts before separate outcome resolution and walk-forward evaluation.
+6. Present Overview, Forecasts, Evidence, and System in the read-only mobile-first dashboard (with mandatory collapsible `ⓘ` buttons for all explanatory/methodology copy).
+
+## Live delivery status
+
+Work-package status changes continuously. Track live task ownership, status, and evidence in Linear rather than duplicating a static table here:
+
+- **Linear project:** [CryptoPredict X — Independent Crypto Forecasting (`P-QUI-7`)](https://linear.app/quiquandon/project/cryptopredict-x-independent-crypto-forecasting-6806bba2f97e)
+- **Governance monitor:** [QUI-55](https://linear.app/quiquandon/issue/QUI-55/gov-chatgpt-claude-collaboration-monitor-and-task-publishing) and GitHub [Issue #9](https://github.com/quiquandon-oss/CryptoPredictX/issues/9)
+- **Canonical governance & decisions:** Notion — *CryptoPredict X — Independent Crypto Forecasting*
 
 ## Repository map
-- `docs/oracle/always-free-feasibility.md`: Oracle pre-flight.
-- `docs/deployment/host-bootstrap-and-recovery.md`: host setup and recovery.
-- `docs/deployment/gitlab-runner.md`: protected runner configuration.
-- `scripts/bootstrap-host.sh`: guarded host preparation; do not run before separate provisioning approval.
-- `scripts/package-release.sh`: packages a main-branch release.
-- `.gitlab-ci.yml`: shared-runner validation and manual production gate.
 
-## Next gates
-1. Reconcile existing Oracle account checks and confirm missing account facts.
-2. Verify a €0 network path.
-3. Obtain separate owner approval before creating Oracle resources.
-4. Prepare the host with the reviewed bootstrap script.
-5. Configure a protected project runner.
-6. Implement application services before enabling production activation.
+- `crates/cpx-core/`: shared contracts and point-in-time technical features (`technical-v2`).
+- `crates/cpx-ingest/`: market-data, DeFiLlama, and PulseWorker context-API adapters.
+- `crates/cpx-ledger/`: collection, immutable forecast/outcome records, verification, and reporting.
+- `models/`: independent challenger workers (`Chronos`, `TimesFM 2.5`, `E1` ETF model) and walk-forward evaluation.
+- `scripts/`: `keeper_recovery.py`, `pages_skip.py`, and fixture helpers.
+- `site/index.html`: static mobile-first read-only dashboard.
+- `.github/workflows/`: `ci.yml`, `collect.yml`, `keeper.yml`, `context-acceptance.yml`, and `pages-guard.yml`.
+- `docs/`: technical contracts (`technical-feature-contract-v2.md`, `wp04-evaluation-contract-v1.md`, `architecture/PULSEWORKER_CONTEXT_API_V1.md`, `operations/pages-build-budget.md`).
+
+## Governance and release controls
+
+- **Reciprocal independent review:** no agent approves its own implementation. An agent may merge its own PR only after an independent review of the exact head **and** an explicit owner authorisation, quoted on the PR and on Linear. Identify agent actions explicitly (for example `[ChatGPT]`, `[Claude]`, `[Antigravity]`).
+- **Mandatory batching rule:** on feature and PR branches, batch related multi-file edits into **one commit and one push** per logical change. Never add `[CF-Pages-Skip]` by hand, and never on API commits, web-UI merges or squash merges. It is allowed only on pushes checked by the pre-push hook (`.githooks/pre-push`, enable with `git config core.hooksPath .githooks`) and on the ledger step in `collect.yml`, both of which run `scripts/pages_skip.py` over the complete pushed range. Any push that changes `site/` must trigger the automatic Cloudflare Pages preview. Only the owner can bypass this rule.
+- **Branch protection (active):** ruleset `protect-main` requires a pull request and the checks `rust`, `python` and `guard`, and blocks force-push and deletion, with no bypass. Ruleset `protect-ledger` blocks force-push and deletion on `ledger`, with no bypass. The publish-side ledger integrity gate (`scripts/ledger_integrity.py`, split read-only `collect` / write-only `publish` jobs) is **pending PR #32**; update this line when it merges.
+- **Historical material:** `docs/oracle/`, `docs/deployment/gitlab-runner.md`, `.gitlab-ci.yml` and `scripts/bootstrap-host.sh` describe the retired Oracle/GitLab path and are not current operating instructions.
+- **Safety gates:** run CI and required replay/recovery checks before merge. Do not merge, deploy, provision, spend, change billing, rotate secrets, or activate new sources/models without required owner approval.
+- **Final authority:** the owner retains final G5 release approval.
