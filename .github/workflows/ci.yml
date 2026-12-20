@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Contract and challenger tests (standard library only)
-        run: python -m unittest tests.test_challengers tests.test_model_worker_contract tests.test_site_contract tests.test_walk_forward tests.test_wp04_evaluate -v
+        run: python -m unittest tests.test_challengers tests.test_model_worker_contract tests.test_site_contract tests.test_walk_forward tests.test_wp04_evaluate tests.test_keeper_recovery tests.test_pages_skip -v
       # The pytest-style tests (ETF features, E1, keeper) never ran in CI
       # before: run the whole suite. pytest and PyYAML are test-only tools.
       - name: Full test suite (pytest)

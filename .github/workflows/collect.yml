@@ -100,6 +100,11 @@ jobs:
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       - run: ./target/release/cpx-report ledger BTC
 
+      # The [CF-Pages-Skip] prefix stops the Cloudflare Pages Git integration from
+      # building the data-only ledger branch on every hourly push (see
+      # docs/operations/pages-build-budget.md). The dashboard reads the ledger
+      # through raw.githubusercontent.com, so no build is needed. This applies to
+      # this automated ledger push only.
       - name: Commit and push new data
         run: |
           cd ledger
@@ -108,5 +113,17 @@ jobs:
             echo "Nothing new."
             exit 0
           fi
-          git commit -q -m "collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          subject="collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          # The skip marker is only correct if NOTHING in the whole range about to be pushed
+          # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
+          # staged paths) touches site/. If the remote base cannot be resolved, is not an
+          # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
+          # Pages builds it; the ledger data is never held back.
+          if git fetch -q --depth 1 origin ledger \
+             && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
+            subject="[CF-Pages-Skip] $subject"
+          else
+            echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
+          fi
+          git commit -q -m "$subject"
           git push origin ledger
