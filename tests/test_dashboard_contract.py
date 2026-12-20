@@ -68,7 +68,7 @@ class DashboardContractTests(unittest.TestCase):
             "function element(id) { if (!elements.has(id)) elements.set(id, {innerHTML:'',textContent:'',classList:{toggle(){}},setAttribute(){}}); return elements.get(id); }",
             "const documentListeners = {}, windowListeners = {};",
             "let intervalCallback = null, fetchCalls = 0;",
-            "const sandbox = {Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}};",
+            "const sandbox = {assert:assert,Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}};",
             "const htmlScript = " + json.dumps(script) + ";",
             "const checks = " + json.dumps("\n".join(checks)) + ";",
             "vm.runInNewContext(htmlScript + String.fromCharCode(10) + checks, sandbox);",
