@@ -183,3 +183,69 @@ def test_stale_store_records_one_no_prediction_event(tmp_path, monkeypatch):
     assert len(events) == 1 and events[0]["type"] == "no_prediction" and events[0]["models"] == [mm.MODEL]
     assert not any(r["model"] == mm.MODEL for f in (root / "forecasts" / "BTC").glob("*.jsonl")
                    for r in map(json.loads, f.read_text().splitlines()))
+
+
+def test_late_snapshot_recovers_the_same_origin(tmp_path, monkeypatch):
+    monkeypatch.setenv("CPX_M1_ENABLED", "1")
+    origin = _recent_origin()
+    root, research = _setup(tmp_path, origin, snap("2020-01-01T00:00:00Z", n=3,
+                                                   end=_fresh_snapshot()["series"][0]["observations"][-1]["observation_date"]))
+    assert mm.main(["x", str(root), str(research)]) == 0
+    assert not list((root / "features").glob("**/*.jsonl")), "a failed evaluation stores no feature row"
+    events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert len(events) == 1 and "insufficient" in events[0]["reason"]
+    # enough history arrives later, within the same origin window
+    (research / "macro" / "raw" / "2026-12.jsonl").write_text(json.dumps(_fresh_snapshot()) + "\n")
+    assert mm.main(["x", str(root), str(research)]) == 0
+    rows = [json.loads(l) for f in (root / "forecasts" / "BTC").glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert sum(r["model"] == mm.MODEL for r in rows) == 1
+    assert len(list((root / "features" / "macro" / "BTC").glob("*.jsonl"))) == 1
+
+
+def test_no_prediction_event_is_per_asset_and_origin(tmp_path, monkeypatch):
+    monkeypatch.setenv("CPX_M1_ENABLED", "1")
+    origin = _recent_origin()
+    root, research = _setup(tmp_path, origin, snap("2020-01-01T00:00:00Z", end="2026-01-02"))
+    for asset in ("BTC", "ETH"):
+        (root / "forecasts" / asset).mkdir(parents=True, exist_ok=True)
+        src = next((root / "forecasts" / "BTC").glob("*.jsonl"))
+        (root / "forecasts" / asset / src.name).write_text(src.read_text())
+    for asset in ("BTC", "ETH", "BTC", "ETH"):
+        assert mm.main(["x", str(root), str(research), asset]) == 0
+    events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert sorted(e["asset"] for e in events) == ["BTC", "ETH"]
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda s: s.update(series="x"),
+    lambda s: s["series"].append("not-an-object"),
+    lambda s: s["series"].append({"source": "ECB"}),
+    lambda s: s["series"].append({"source": "ECB", "tenor": "2Y"}),
+    lambda s: s["series"].append({"source": "ECB", "tenor": "2Y", "observations": {}}),
+    lambda s: s["series"].append({"source": "ECB", "tenor": "2Y", "observations": ["x"]}),
+    lambda s: s["series"][0]["observations"].append(None),
+    lambda s: s["series"][0].update(raw_response_sha256=5),
+    lambda s: s["series"][0]["observations"][0].update(raw_response_sha256=[1]),
+    lambda s: s["series"][0]["observations"][0].pop("observation_date"),
+    lambda s: s["series"][0]["observations"][0].pop("value"),
+])
+def test_malformed_structure_returns_a_status_not_an_exception(mutate):
+    s = snap("2026-12-19T00:30:00Z")
+    mutate(s)
+    assert mf.features([s], ORIGIN)["status"] == "SNAPSHOT_INVALID"
+
+
+@pytest.mark.parametrize("doc", [None, [], "x", 5, {"schema": 1}])
+def test_non_object_documents_are_invalid(doc):
+    assert mf.features([doc], ORIGIN)["status"] == "SNAPSHOT_INVALID"
+
+
+def test_malformed_jsonl_lines_fail_closed(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    good = json.dumps(snap("2026-12-19T00:30:00Z"))
+    (raw / "a.jsonl").write_bytes((good + "\n{not json\n\xff\xfe\n[1,2]\n").encode("latin-1"))
+    docs = mf.read_snapshots(raw)
+    assert len(docs) == 4
+    assert mf.features(docs, ORIGIN)["status"] == "SNAPSHOT_INVALID"
+    assert mf.features(docs[:1], ORIGIN)["status"] == "OK"

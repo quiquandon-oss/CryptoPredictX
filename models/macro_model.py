@@ -89,13 +89,15 @@ def forecast_row(base: dict[str, Any], feat: dict[str, Any], asset: str,
     }
 
 
-def has_no_prediction(root: Path, origin: int) -> bool:
+def has_no_prediction(root: Path, asset: str, origin: int) -> bool:
+    """One event per model, asset and origin: another asset's event must not suppress this one."""
     return any(e.get("type") == "no_prediction" and MODEL in e.get("models", [])
-               and e.get("origin") == iso(origin) for e in read_jsonl(root / "events"))
+               and e.get("asset") == asset and e.get("origin") == iso(origin)
+               for e in read_jsonl(root / "events"))
 
 
 def record_no_prediction(root: Path, asset: str, origin: int, now: int, reason: str) -> None:
-    if has_no_prediction(root, origin):
+    if has_no_prediction(root, asset, origin):
         return
     append(root / "events" / f"{iso(now)[:7]}.jsonl", [{
         "at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
@@ -121,17 +123,22 @@ def main(argv: list[str]) -> int:
     month = iso(origin)[:7]
     stored = [r for r in read_jsonl(feat_dir) if r.get("origin_ms") == origin]
     if stored:
+        # A previous run stopped after writing an OK feature row: finish from that row and never
+        # recompute it (the private store may have changed since).
         feat, new_row = stored[-1], False
     else:
         feat, new_row = features(read_snapshots(research / "macro" / "raw"), origin), True
     reason = unavailable_reason(feat)
-    if new_row:
-        append(feat_dir / f"{month}.jsonl",
-               [{**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}])
     if reason:
+        # A failed evaluation is NOT stored as a feature row: a snapshot that arrives late (or
+        # a corrected one) must be able to recover this origin on the next run inside the
+        # 45-minute window. Only one no_prediction event per asset and origin is written.
         record_no_prediction(root, asset, origin, now, reason)
         print(f"{asset}: M1 NO_PREDICTION ({reason})")
         return 0
+    if new_row:
+        append(feat_dir / f"{month}.jsonl",
+               [{**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}])
     ref = f"features/macro/{asset}/{month}.jsonl#origin_ms={origin}"
     append(root / "forecasts" / asset / f"{month}.jsonl",
            [forecast_row(base, feat, asset, iso(now), ref)])

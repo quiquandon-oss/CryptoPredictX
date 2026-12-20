@@ -9,7 +9,14 @@ Point-in-time rules (a value enters a feature only if all hold at the forecast o
 - the snapshot that carries it was retrieved at or before the origin (``retrieved_at_utc`` is
   the collector's first sight; a later or back-filled snapshot is invisible);
 - the observation is past its availability time: Treasury date D at D 23:00 UTC; ECB date D at
-  the next weekday 13:00 UTC (conservative: a TARGET holiday only delays real publication);
+  the next weekday 13:00 UTC. These times are ASSUMPTIONS, kept as a second guard only: the real
+  guard is the retrieval-time rule above, because a snapshot cannot contain a value the source
+  has not yet published. Evidence for Treasury: across the 33 real feed entries dated within
+  100 h of their feed ``updated`` stamp (and 2,005 entries in 8 yearly feeds), the stamp is
+  never earlier than 19.8 h after 00:00 UTC of the observation date, so 23:00 UTC leaves about
+  3 h of margin; the stamp is feed metadata, not proof of first publication. For ECB the CSV
+  carries no publication time; 13:00 UTC on the next weekday is unverified and a TARGET holiday
+  only delays real publication. Tighten both from collector first-seen data once it exists;
 - for a date seen in several visible snapshots, the latest visible one wins (the vintage known
   at the origin); the count of changed values is recorded as ``revisions_seen``.
 Missing, stale, malformed or out-of-range data gives a status, never a guess or a fill.
@@ -45,11 +52,21 @@ def _ts(text: Any) -> datetime:
     return t
 
 
-def read_snapshots(raw_dir: Path) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
+MALFORMED = {"__malformed__": True}
+
+
+def read_snapshots(raw_dir: Path) -> list[Any]:
+    """One document per line. A line that is not valid UTF-8 JSON becomes a marker that makes
+    the whole input invalid (fail closed): a corrupt store is reported, never half-used."""
+    rows: list[Any] = []
     for path in sorted(raw_dir.glob("*.jsonl")):
-        with path.open(encoding="utf-8") as f:
-            rows.extend(json.loads(line) for line in f if line.strip())
+        for line in path.read_bytes().splitlines():
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line.decode("utf-8")))
+            except (ValueError, UnicodeDecodeError):
+                rows.append(dict(MALFORMED))
     return rows
 
 
@@ -84,12 +101,32 @@ def available_at(source: str, d: date) -> datetime:
     raise SnapshotInvalid("unknown source")
 
 
-def _check_snapshot(s: dict[str, Any]) -> None:
+def _opt_text(x: Any) -> None:
+    if x is not None and not isinstance(x, str):
+        raise SnapshotInvalid("malformed hash field")
+
+
+def _check_snapshot(s: Any) -> None:
+    """Validate the whole structure so later code can index it safely."""
     if not isinstance(s, dict) or s.get("schema") != SCHEMA:
         raise SnapshotInvalid("unexpected schema")
     _ts(s.get("retrieved_at_utc"))
-    if not isinstance(s.get("series"), list):
+    series = s.get("series")
+    if not isinstance(series, list):
         raise SnapshotInvalid("series missing")
+    for ser in series:
+        if not isinstance(ser, dict):
+            raise SnapshotInvalid("malformed series")
+        if not isinstance(ser.get("source"), str) or not isinstance(ser.get("tenor"), str):
+            raise SnapshotInvalid("malformed series identity")
+        _opt_text(ser.get("raw_response_sha256"))
+        obs = ser.get("observations")
+        if not isinstance(obs, list):
+            raise SnapshotInvalid("observations missing")
+        for ob in obs:
+            if not isinstance(ob, dict):
+                raise SnapshotInvalid("malformed observation")
+            _opt_text(ob.get("raw_response_sha256"))
 
 
 def _series(snapshot: dict[str, Any], source: str, tenor: str) -> list[dict[str, Any]]:
@@ -132,7 +169,7 @@ def _change(obs: list[tuple[date, Decimal, str]]) -> float:
     return round(float(obs[-1][1] - obs[-1 - LOOKBACK_OBS][1]), 4)
 
 
-def features(snapshots: Iterable[dict[str, Any]], origin_ms: int) -> dict[str, Any]:
+def features(snapshots: Iterable[Any], origin_ms: int) -> dict[str, Any]:
     """Derived features at an origin. Never raises on bad data: returns a status instead."""
     origin = datetime.fromtimestamp(origin_ms / 1000, tz=timezone.utc)
     base: dict[str, Any] = {
