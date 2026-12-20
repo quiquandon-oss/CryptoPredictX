@@ -7,7 +7,7 @@ This README reflects the active owner-approved decisions recorded through 20 Dec
 ## Approved architecture
 
 - **Application repository:** public GitHub repository `quiquandon-oss/CryptoPredictX`.
-- **Job runner:** GitHub Actions on the `main` branch. `collect.yml` collects newly closed 15-minute bars hourly (scheduled `:07` / `:37` UTC). `keeper.yml` (`QUI-43`) provides completion-aware recovery when GitHub drops or fails a scheduled run. Forecast issuance remains hourly and idempotent.
+- **Job runner:** GitHub Actions on the `main` branch. `collect.yml` collects newly closed 15-minute bars twice per hour (scheduled `:07` / `:37` UTC). `keeper.yml` (`QUI-43`) provides completion-aware recovery when GitHub drops or fails a scheduled run. Forecast issuance remains hourly and idempotent.
 - **Primary forecast ledger:** append-only Git branch `ledger`. Treat all ledger data as public; never commit secrets, tokens, or raw private rows. Automated `ledger`-only pushes may carry `[CF-Pages-Skip]` only after `scripts/pages_skip.py ledger-safe` proves no file under `site/` changes in the full push range.
 - **Cloudflare (€0 / Free plan):** authorized for CryptoPredict X project tasks within the €0 / Free-plan constraint, including Cloudflare Pages + Cloudflare Access (owner-only static dashboard) and the existing GitHub↔Pages automatic branch previews. Do not upgrade to a paid plan or change billing without separate owner approval.
 - **Archive:** private GitLab repository `crypto-group9311650/Crypto-project` is a read-only archive. It is not active source control, CI, or scheduling.
@@ -18,7 +18,7 @@ This README reflects the active owner-approved decisions recorded through 20 Dec
 ## Forecasting scope
 
 - **Slice A:** BTC live collection and baselines. Target universe is five assets (`BTC`, `LINK`, `ETH`, `SOL`, `HYPE`); expand only through data-quality and evaluation gates.
-- **Data:** fully closed 15-minute market bars collected hourly. This is not a 15-minute scheduler.
+- **Data:** fully closed 15-minute market bars collected twice per hour. This is not a 15-minute scheduler.
 - **Horizons:** `1h`, `4h`, and `24h`.
 - **Models:** statistical baselines (`B0`–`B2`), `Chronos`, and `TimesFM 2.5` run and are evaluated independently. **`C3` exists only as an experimental record (`experimental: true`) and is not promoted.** No combined production model is approved; the owner decides any future promotion after comparative evidence.
 - **Outputs:** `UP` / `DOWN` / `NEUTRAL` probabilities, uncertainty, origin, information cutoff, model/version, provenance, and freshness/quality state.
@@ -33,7 +33,7 @@ This README reflects the active owner-approved decisions recorded through 20 Dec
   - **FRED (`DGS2`, `DGS10`, `NASDAQCOM`, `SP500`):** **BLOCKED** for model development and retained ledger/archive use under current FRED terms. Transport reachability does not grant data-use permission.
 - **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily context-only snapshot; current owner-approved uncapped raw retention remains in force. Public-repository/public-ledger publication legality under DeFiLlama Terms Clause 8/14 is **unresolved** pending the `QUI-63` owner decision; do not silently change retention or publication. Not a model feature.
 - **Foufi (`QUI-62` — owner decision 20 Dec 2026):** **approved predictive input** (no longer excluded/context-only). Use verified official YouTube RSS metadata (`yt:videoId`, `published`, `title`, `media:description`) as a separately identifiable, leakage-safe feature/challenger with publication/`first_seen_utc` timestamps and measurable incremental evaluation against baselines and other models. Do not fabricate transcripts or scrape undocumented endpoints; captions/transcripts remain **BLOCKED** pending channel-owner permission.
-- **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), GDELT, and ReliefWeb v2 (needs approved `appname`) remain candidates outside predictive features pending source, legal, and vintage gates.
+- **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), and GDELT remain candidates outside predictive features pending source, legal, and vintage gates. ReliefWeb v2 is **BLOCKED pending legal permission** before requesting an `appname` or building a connector.
 - **Strict exclusions:** no CryptoPulse V1–V4 sentiment data, scores, leans, Gemini summaries, processed outputs, application code, databases, or sentiment-derived labels. **OKX options (`QUI-59`, Canceled) are excluded by owner decision (20 Dec 2026).** GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.
 
 ## Six-stage application flow
