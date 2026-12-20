@@ -49,6 +49,10 @@ jobs:
 
       - run: ./target/release/cpx-collect ledger BTC
       - run: ./target/release/cpx-forecast ledger BTC
+      # Daily DeFiLlama stablecoin context (QUI-56): one snapshot per UTC day,
+      # context only. A provider failure is a source_health event, never a block.
+      - run: ./target/release/cpx-context ledger
+        continue-on-error: true
 
       # Slice B challengers. A failure here never blocks the baselines.
       - uses: actions/setup-python@v5
