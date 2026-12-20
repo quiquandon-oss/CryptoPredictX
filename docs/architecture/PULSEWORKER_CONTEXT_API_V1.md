@@ -42,7 +42,7 @@ A successful source response uses the following common envelope:
 }
 ```
 
-The example is illustrative, not a live response. FRED observations preserve provider `date` and `value`, including the literal `"." ` missing marker. FRED dates are date-only; do not fabricate an intraday timestamp. CoinGecko market-chart arrays preserve provider millisecond timestamps. `retrieved_at` is the Worker-side provider retrieval time. The CryptoPredict X client separately records its own response-received time as `consumer_retrieved_at_unix_ms`.
+The example is illustrative, not a live response. FRED observations preserve provider `date` and `value`, including the literal `"."` missing marker. FRED dates are date-only; do not fabricate an intraday timestamp. CoinGecko market-chart arrays preserve provider millisecond timestamps. `retrieved_at` is the Worker-side provider retrieval time. The CryptoPredict X client separately records its own response-received time as `consumer_retrieved_at_unix_ms`.
 
 ## 3. Source and data-transfer policy
 
