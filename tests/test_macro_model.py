@@ -291,3 +291,31 @@ def test_no_repository_consumer_reads_events_as_a_final_disposition():
         text = path.read_text(encoding="utf-8")
         assert "no_prediction" not in text, path.name
         assert '"events"' not in text and "events/" not in text, path.name
+
+
+GOLDEN = Path(__file__).resolve().parents[1] / "crates" / "cpx-ingest" / "tests" / "fixtures" / "macro_snapshot_v2_golden.json"
+
+
+def test_producer_golden_document_is_invisible_before_completion_and_visible_after():
+    """Cross-boundary contract: the serialised document the Rust producer emits (pinned by the Rust
+    test `producer_output_matches_the_golden_schema_2_document`, synthetic values only) is fed to
+    the feature builder. Fetch started 12:00:00Z; the producer stamped retrieved_at_utc 12:00:07Z."""
+    doc = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert doc["schema"] == mf.SCHEMA
+    assert doc["fetch_started_at_utc"] == "2026-12-19T12:00:00Z"
+    assert doc["retrieved_at_utc"] == "2026-12-19T12:00:07Z"
+    for origin in ("2026-12-19T12:00:00Z", "2026-12-19T12:00:06Z"):    # during the fetch / before completion
+        f = mf.features([doc], ms(origin))
+        assert f["status"] == "INSUFFICIENT_HISTORY" and f["n_obs"] == 0, origin
+    at = mf.features([doc], ms("2026-12-19T12:00:07Z"))                  # the instant it was stamped
+    assert at["status"] == "OK" and at["n_obs"] == 10
+    assert at["latest_obs_date"] == "2026-12-18" and at["age_days"] == 1
+    assert at["d10y_5d_pp"] == pytest.approx(0.10) and at["ecb_d10y_5d_pp"] == pytest.approx(0.05)
+    assert at["ust_10y_sha256"] and len(at["ust_10y_sha256"]) == 64
+
+
+def test_consumer_trusts_the_producer_stamp_so_the_rust_golden_test_must_pin_it():
+    doc = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    doc["retrieved_at_utc"] = doc["fetch_started_at_utc"]          # what schema 1 did
+    assert mf.features([doc], ms("2026-12-19T12:00:03Z"))["n_obs"] > 0   # would leak: the guard is the producer
+    assert doc["retrieved_at_utc"] < "2026-12-19T12:00:07Z"
