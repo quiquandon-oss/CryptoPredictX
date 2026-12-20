@@ -49,7 +49,9 @@ pub struct TreasuryYieldObservation {
     pub curve_type: &'static str,
     pub quote_basis: &'static str,
     pub methodology: &'static str,
-    pub entry_updated_at_utc: String,
+    /// Bulk Atom feed `<updated>` metadata, NOT an original publication or vintage timestamp.
+    /// Collectors must rely on `first_seen_utc` and `raw_response_sha256` for point-in-time safety.
+    pub feed_updated_at_utc: String,
     pub raw_response_sha256: String,
     pub retrieved_at_utc: String,
 }
@@ -152,7 +154,7 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
                     } else {
                         "quasi_cubic_hermite_spline"
                     },
-                    entry_updated_at_utc: entry.updated_at_utc,
+                    feed_updated_at_utc: entry.updated_at_utc,
                     raw_response_sha256: raw_response_sha256.clone(),
                     retrieved_at_utc: retrieved_at_utc.to_string(),
                 });
@@ -219,6 +221,9 @@ fn parse_entries(body: &[u8]) -> Result<Vec<RawEntry>, IngestError> {
     Ok(rows)
 }
 
+/// Defensive check for Atom `rel="next"` links (allowing optional whitespace around `=`).
+/// Note: the live U.S. Treasury XML feed paginates by numeric `page` query parameter and omits
+/// `rel="next"`; `TREASURY_PAGE_CAP` (300 rows) is the primary truncation guard.
 fn has_next_link(xml: &str) -> bool {
     let mut remaining = xml;
     while let Some(start) = find_opening_tag(remaining, "link") {
@@ -227,7 +232,8 @@ fn has_next_link(xml: &str) -> bool {
             break;
         };
         let attrs = &after[..end];
-        if attrs.contains("rel=\"next\"") || attrs.contains("rel='next'") {
+        let compact: String = attrs.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        if compact.contains("rel=\"next\"") || compact.contains("rel='next'") {
             return true;
         }
         remaining = &after[end + 1..];
@@ -366,7 +372,7 @@ mod tests {
         assert_eq!(rows[0].series_key, "BC_2YEAR");
         assert_eq!(rows[0].value_percent_per_annum, "4.81");
         assert_eq!(rows[0].methodology, "monotone_convex_spline");
-        assert_eq!(rows[0].entry_updated_at_utc, "2026-12-18T20:49:18Z");
+        assert_eq!(rows[0].feed_updated_at_utc, "2026-12-18T20:49:18Z");
         assert!(two.requests.borrow()[0].contains("field_tdr_date_value=2026"));
 
         let ten = fake(XML);
@@ -552,6 +558,20 @@ mod tests {
             "<link rel=\"next\" href=\"https://home.treasury.gov/next\" />\n        <updated>2026-12-18T20:49:18Z</updated>\n        <entry>",
         );
         let t = fake(&paged);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .is_err());
+
+        let spaced = XML.replace(
+            "<updated>2026-12-18T20:49:18Z</updated>\n        <entry>",
+            "<link rel = \"next\" href=\"https://home.treasury.gov/next\" />\n        <updated>2026-12-18T20:49:18Z</updated>\n        <entry>",
+        );
+        let t = fake(&spaced);
         assert!(TreasuryYieldClient::new(&t)
             .observations(
                 TreasuryTenor::TwoYear,

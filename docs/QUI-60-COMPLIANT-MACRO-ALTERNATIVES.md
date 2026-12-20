@@ -36,11 +36,11 @@ Third-party equity indices previously queried via FRED (`NASDAQCOM`, `SP500`) re
   - Observation date: `d:NEW_DATE` (date-only midnight check).
   - 2Y: `d:BC_2YEAR`.
   - 10Y: `d:BC_10YEAR`.
-  - Entry update timestamp: Atom `updated` (separate from observation date and retrieval time).
+  - Bulk feed update timestamp: Atom `updated` stored as `feed_updated_at_utc` (bulk feed re-stamp metadata, **not** an original publication or vintage timestamp; verified across 2025 where all 250 entries share one `<updated>` value).
 - Hardening & provenance:
   - Exact XML tag-name boundary matching (`>`, `/`, or ASCII whitespace) so prefix collisions like `d:BC_2YEARDISPLAY` / `d:BC_30YEARDISPLAY` cannot interfere.
   - Handles explicit OData null / self-closing tenor tags (`<d:BC_2YEAR m:null="true" />`, `<d:BC_10YEAR m:null="true"/>`) as missing values (skipped without failing the whole year and never forward-filled).
-  - Fails closed if `<link rel="next">` is present or if a response hits the documented **300-row** page cap (preventing silent truncation).
+  - Fails closed if a response hits the documented **300-row** page cap (**primary truncation guard** — the live Treasury feed paginates by numeric `page` param and omits `rel="next"`). Also checks defensively for `<link rel="next">` including optional whitespace around `=`.
   - Rejects duplicate `observation_date` entries and sorts chronologically.
   - Labels observations on/after **6 Dec 2021** as `monotone_convex_spline` and earlier observations as `quasi_cubic_hermite_spline`.
   - Records `raw_response_sha256` of the raw XML body bytes.
@@ -82,14 +82,15 @@ All probes were unauthenticated, read-only HTTPS GETs. No observations were pers
 ## Point-in-time contract for future collector integration
 Before any macro series enters a feature pipeline or ledger:
 - Store `first_seen_utc` (set by the collector, never the adapter) and `raw_response_sha256` (plus HTTP `last-modified` header when archived).
-- Do not expose an observation before its conservative `available_at` timestamp (ECB YC: next TARGET business day at 12:00 CET; Treasury: 18:00 ET on the observation date, or `first_seen_utc` if later).
-- Treat `entry/updated` (Treasury) and `last-modified` (ECB) as metadata signals, not original-vintage guarantees.
+- Do not expose an observation before its fixed conservative UTC `available_at` timestamp (until summer DST release-time evidence exists): **ECB YC = next TARGET business day at `13:00 UTC`** (winter observed `11:00 UTC`); **U.S. Treasury = same observation date at `23:00 UTC`** (observed `20:50 UTC` EST); or `first_seen_utc` if later.
+- Treat `feed_updated_at_utc` (Treasury Atom `updated`) and `last-modified` (ECB) as bulk metadata signals only, not original-vintage guarantees.
 
 ## Remaining open gates before model/ledger activation
 - Independent exact-head review of PR #31 (reciprocal review rule; Antigravity does not self-approve/merge).
 - Formal source-terms/legal sign-off on derived model features & public-ledger retention for both ECB (unmodified-statistics clause) and U.S. Treasury.
 - Prior-vintage revision demonstration (neither ECB `includeHistory=true` nor Treasury XML has yet demonstrated recovering an older value for a known revised date).
 - Operational rate-limit policy (no numeric limit published in the reviewed ECB API docs; keep polling bounded to once per business day after release).
+- **Value-semantics gate before model use:** define an allowed `OBS_STATUS` list (e.g., `A`), explicit missing-vs-unpublished handling (currently `M` empty rows are dropped silently and `E` estimated rows pass through), and numeric range checks (preventing implausible outliers such as `99999`).
 - Separate owner governance decision to enable macro features and define exact feature contracts (keep macro features disabled until then).
 - Reconcile architecture README documentation in PR #18 (removed from PR #31 to avoid conflict and stale Cloudflare wording).
 
