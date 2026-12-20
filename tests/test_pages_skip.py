@@ -174,6 +174,34 @@ class EnsureTests(Repo):
         self.assertEqual(self.subject(), "work")
 
 
+class WorkflowTests(unittest.TestCase):
+    """The guard workflow's command line must be accepted by the real parser
+    (a live run once failed on option order)."""
+
+    def test_guard_command_parses(self):
+        import shlex
+        import yaml
+        wf = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows",
+                                              "pages-guard.yml")))
+        cmds = [s["run"] for s in wf["jobs"]["guard"]["steps"] if "run" in s]
+        self.assertEqual(len(cmds), 1)
+        line = cmds[0].replace('"$BASE"', "0" * 40).replace('"$HEAD_SHA"', "abc")
+        argv = shlex.split(line)
+        self.assertEqual(argv[:2], ["python3", "scripts/pages_skip.py"])
+        args = ps.build_parser().parse_args(argv[2:])
+        self.assertEqual(args.cmd, "check")
+        self.assertTrue(args.strict)
+        self.assertEqual(args.main_ref, "origin/main")
+        self.assertEqual(args.base, "0" * 40)
+
+    def test_guard_has_read_only_permissions_and_ignores_ledger(self):
+        import yaml
+        wf = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows",
+                                              "pages-guard.yml")))
+        self.assertEqual(wf["permissions"], {"contents": "read"})
+        self.assertEqual(wf[True]["push"]["branches-ignore"], ["ledger"])
+
+
 class PrefixTests(unittest.TestCase):
     def test_api_commit_prefix(self):
         self.assertEqual(ps.paths_prefix(["models/a.py"]), M + " ")

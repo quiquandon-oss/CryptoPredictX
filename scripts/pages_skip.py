@@ -175,7 +175,7 @@ def cmd_paths(a: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--cwd", default=None)
     p.add_argument("--main-ref", default="origin/main")
@@ -192,7 +192,11 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("paths-prefix")
     q.add_argument("paths", nargs="*")
     q.set_defaults(fn=cmd_paths)
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
     return a.fn(a)
 
 
