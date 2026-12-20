@@ -78,11 +78,15 @@ const age=iso=>{const d=Date.parse(iso);if(!Number.isFinite(d))return"Unavailabl
 const pct=v=>finite(v)?(v*100).toFixed(1)+"%":"—";
 const currency=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n):"—";};
 const band=v=>finite(v)?"±"+(v*100).toFixed(2)+"%":"Uncertainty unavailable";
+function validProbabilities(probs){
+ return Array.isArray(probs)&&probs.length===3&&probs.every(v=>finite(v)&&v>=0&&v<=1)&&
+  Math.abs(probs.reduce((a,b)=>a+b,0)-1)<=0.00001;
+}
 function eligibleForecast(f,nowMs=Date.now()){
  return MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&
   (f.model!=="E1-etf-flow"||f.horizon==="24h")&&
   typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&
-  Date.parse(f.target_utc)>nowMs&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(finite);
+  Date.parse(f.target_utc)>nowMs&&validProbabilities(f.probs);
 }
 function eligible(s,nowMs=Date.now()){return(s.latest||[]).filter(f=>eligibleForecast(f,nowMs));}
 function eligibleMetrics(s){return(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon)&&(r.model!=="E1-etf-flow"||r.horizon==="24h"));}
@@ -93,8 +97,10 @@ function modelRow(f){
 }
 function horizonCard(s,h){
  const rows=eligible(s).filter(f=>f.horizon===h).sort((a,b)=>MODEL_ORDER.indexOf(a.model)-MODEL_ORDER.indexOf(b.model));
- const header=rows.length?rows.length+" eligible models":"No eligible forecast";
- return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+esc(header)+'</span></div>'+(rows.map(modelRow).filter(Boolean).join('')||'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>')+'</article>';
+ const header=rows.length?rows.length+" eligible model"+(rows.length===1?"":"s"):"No eligible forecast";
+ const expired=(s.latest||[]).some(f=>f.horizon===h&&typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&Date.parse(f.target_utc)<=Date.now());
+ const empty=expired?'<div class="empty">NO_PREDICTION · Forecast targets have elapsed. Reload this page to fetch the latest public ledger summary.</div>':'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>';
+ return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+esc(header)+'</span></div>'+(rows.map(modelRow).join('')||empty)+'</article>';
 }
 function metricTables(s){
  const rows=eligibleMetrics(s);
@@ -104,6 +110,7 @@ function metricTables(s){
   return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="small">'+data.length+' models with resolved outcomes</span></div>'+table+'</article>';
  }).join('');
 }
+function setHtmlIfChanged(id,html){const el=$(id);if(el.innerHTML!==html)el.innerHTML=html;}
 function metric(label,value){return '<div class="metric"><div class="metric-label">'+label+'</div><div class="metric-value">'+esc(value)+'</div></div>';}
 function showError(message){
  $("market-status").innerHTML='<span class="status-pill warn">DATA UNAVAILABLE</span><span>'+esc(message)+'</span>';
@@ -120,10 +127,10 @@ function render(s){
  $("market-status").innerHTML=last?'<span class="dot '+(stale?"warn":"")+'"></span><span>'+(stale?"STALE MARKET DATA":"MARKET DATA FRESH")+'</span><span>Last closed bar '+esc(localTime(barTime))+' · '+esc(age(barTime))+'</span>':'<span class="status-pill warn">NO MARKET DATA</span>';
  $("market-card").classList.toggle("warning-card",stale);
  const usable=stale?[]:eligible(s),viewData={...s,latest:usable};
- const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available.</div></div>':"";
+ const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available. Reload this page to fetch the latest public ledger summary.</div></div>':"";
  $("overview-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
  $("all-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
- $("accuracy-tables").innerHTML=metricTables(s);
+ setHtmlIfChanged("accuracy-tables",metricTables(s));
  $("ledger-counts").innerHTML=metric("Forecasts",s.counts?.forecasts??"—")+metric("Resolved",s.counts?.resolved??"—")+metric("Pending",s.counts?.pending??"—");
  const system=[["Last closed bar",last?localTime(barTime):"Unavailable"],["Data age",last?age(barTime):"Unavailable"],["Last summary",s.generated_at?localTime(s.generated_at):"Unavailable"],["Summary age",s.generated_at?age(s.generated_at):"Unavailable"],["Forecast records",s.counts?.forecasts??"Unavailable"],["Resolved outcomes",s.counts?.resolved??"Unavailable"],["Market state",stale?"STALE / NO_PREDICTION":"FRESH"],["Data source","Hyperliquid"]];
  $("system-grid").innerHTML=system.map(([a,b])=>'<div class="system-item"><div class="metric-label">'+esc(a)+'</div><div class="metric-value">'+esc(b)+'</div></div>').join('');
