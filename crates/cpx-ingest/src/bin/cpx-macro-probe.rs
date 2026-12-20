@@ -11,8 +11,9 @@ use cpx_ingest::macro_snapshot::{
 };
 use cpx_ingest::transport::HttpTransport;
 use cpx_ingest::IngestError;
+use std::cell::Cell;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn kind(e: &IngestError) -> String {
     match e {
@@ -32,16 +33,23 @@ fn main() -> ExitCode {
         eprintln!("source must be ecb, treasury or all");
         return ExitCode::from(2);
     };
-    // Read from the clock again after the last response: build_snapshot calls it twice.
+    // build_snapshot reads the wall clock before the first request and again after the last
+    // response, and asks for the MONOTONIC time elapsed since the first read, so a wall-clock
+    // step during the fetch cannot make the retrieval time earlier than the last response.
+    let anchor: Cell<Option<Instant>> = Cell::new(None);
     let clock = || {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        if anchor.get().is_none() {
+            anchor.set(Some(Instant::now()));
+        }
         iso_utc_from_unix(secs)
     };
+    let elapsed = || anchor.get().map_or(0.0, |i| i.elapsed().as_secs_f64());
     let transport = HttpTransport::default();
-    let snapshot = match build_snapshot(&transport, selection, &a[2], &a[3], &clock) {
+    let snapshot = match build_snapshot(&transport, selection, &a[2], &a[3], &clock, &elapsed) {
         Ok(s) => s,
         Err(e) => {
             println!("macro-probe FAIL {}", kind(&e));

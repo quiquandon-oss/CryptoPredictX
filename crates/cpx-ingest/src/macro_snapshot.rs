@@ -65,12 +65,45 @@ pub fn iso_utc_from_unix(secs: u64) -> String {
     )
 }
 
+/// Parse `YYYY-MM-DDTHH:MM:SSZ` into Unix seconds (inverse of [`iso_utc_from_unix`]).
+pub fn unix_from_iso_utc(s: &str) -> Option<u64> {
+    if !valid_utc_timestamp(s) {
+        return None;
+    }
+    let y: i64 = s[0..4].parse().ok()?;
+    let m: i64 = s[5..7].parse().ok()?;
+    let d: i64 = s[8..10].parse().ok()?;
+    let (hh, mm, ss): (u64, u64, u64) = (
+        s[11..13].parse().ok()?,
+        s[14..16].parse().ok()?,
+        s[17..19].parse().ok()?,
+    );
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days)
+        .ok()?
+        .checked_mul(86_400)?
+        .checked_add(hh * 3_600 + mm * 60 + ss)
+}
+
+/// Build the snapshot. `clock` is read once before the first request. `elapsed_secs` must be a
+/// MONOTONIC measurement (for example `Instant::elapsed`) of the time since that read; it is
+/// read once after the last response. `retrieved_at_utc` is the later of the wall clock read
+/// after the fetch and `start + ceil(elapsed) + 1 s`, so it is not earlier than the moment the
+/// last response was received even if the wall clock stepped backwards during the fetch (the
+/// extra second covers the start time having been truncated to whole seconds).
 pub fn build_snapshot<T: Transport>(
     transport: &T,
     selection: Selection,
     start: &str,
     end: &str,
     clock: &dyn Fn() -> String,
+    elapsed_secs: &dyn Fn() -> f64,
 ) -> Result<Value, IngestError> {
     let fetch_started_at_utc = clock();
     if !valid_utc_timestamp(&fetch_started_at_utc) {
@@ -129,15 +162,25 @@ pub fn build_snapshot<T: Transport>(
         }
     }
     // Stamped only now: after every response has been received and parsed.
-    let mut retrieved_at_utc = clock();
-    if !valid_utc_timestamp(&retrieved_at_utc) {
+    let wall_after = clock();
+    if !valid_utc_timestamp(&wall_after) {
         return Err(IngestError::Mapping(
             "clock returned an invalid UTC timestamp".into(),
         ));
     }
-    if retrieved_at_utc < fetch_started_at_utc {
-        retrieved_at_utc = fetch_started_at_utc.clone(); // never earlier than the fetch start
+    let start_unix = unix_from_iso_utc(&fetch_started_at_utc)
+        .ok_or_else(|| IngestError::Mapping("invalid fetch start timestamp".into()))?;
+    let elapsed = elapsed_secs();
+    if !elapsed.is_finite() || elapsed < 0.0 {
+        return Err(IngestError::Mapping("invalid elapsed time".into()));
     }
+    let monotonic_floor = iso_utc_from_unix(start_unix + elapsed.ceil() as u64 + 1);
+    // Both strings are fixed-width UTC, so string order is time order.
+    let retrieved_at_utc = if wall_after > monotonic_floor {
+        wall_after
+    } else {
+        monotonic_floor
+    };
     Ok(json!({
         "schema": SCHEMA,
         "fetch_started_at_utc": fetch_started_at_utc,
@@ -286,9 +329,18 @@ mod tests {
     #[test]
     fn builds_all_four_series_with_strings_untouched() {
         let t = fake(false);
-        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap();
+        let s = build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+        )
+        .unwrap();
         assert_eq!(s["schema"], SCHEMA);
-        assert_eq!(s["retrieved_at_utc"], NOW);
+        assert_eq!(s["fetch_started_at_utc"], NOW);
+        assert_eq!(s["retrieved_at_utc"], "2026-12-20T18:00:01Z"); // start + ceil(0) + 1 s
         let series = s["series"].as_array().unwrap();
         assert_eq!(series.len(), 4);
         assert_eq!(series[0]["observations"][1]["value"], "2.20");
@@ -301,26 +353,52 @@ mod tests {
     }
 
     #[test]
+    fn iso_round_trips() {
+        for t in [
+            0u64,
+            951_782_400 + 86_399,
+            1_797_000_000,
+            1_798_000_000,
+            4_102_444_799,
+        ] {
+            assert_eq!(unix_from_iso_utc(&iso_utc_from_unix(t)), Some(t));
+        }
+        assert_eq!(unix_from_iso_utc("2026-13-01T00:00:00Z"), None);
+    }
+
+    #[test]
     fn retrieved_at_is_read_after_the_last_response() {
         const BASE: u64 = 1_797_000_000;
         let t = fake(false);
         let clock = || iso_utc_from_unix(BASE + t.requests.borrow().len() as u64);
-        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &clock).unwrap();
+        let elapsed = || t.requests.borrow().len() as f64;
+        let s = build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &clock,
+            &elapsed,
+        )
+        .unwrap();
         let requests = t.requests.borrow().len() as u64;
         assert!(requests >= 4);
         assert_eq!(s["fetch_started_at_utc"], iso_utc_from_unix(BASE));
         // A clock read before the requests would give BASE, which is earlier than the data.
-        assert_eq!(s["retrieved_at_utc"], iso_utc_from_unix(BASE + requests));
+        assert!(
+            s["retrieved_at_utc"].as_str().unwrap() >= iso_utc_from_unix(BASE + requests).as_str()
+        );
         assert!(s["retrieved_at_utc"].as_str() > s["fetch_started_at_utc"].as_str());
     }
 
     #[test]
-    fn retrieved_at_is_never_earlier_than_the_fetch_start() {
+    fn a_backwards_wall_clock_step_during_the_fetch_cannot_make_it_early() {
         let t = fake(false);
         let calls = std::cell::Cell::new(0u32);
+        // Fetch starts 18:00:10; the wall clock then steps back to 18:00:00 while the real
+        // (monotonic) elapsed time is 5.2 s, so the last response arrived at about 18:00:15.2.
         let clock = || {
             calls.set(calls.get() + 1);
-            // second read goes backwards (clock step): the start time must win
             if calls.get() == 1 {
                 "2026-12-20T18:00:10Z"
             } else {
@@ -328,16 +406,75 @@ mod tests {
             }
             .to_string()
         };
-        let s =
-            build_snapshot(&t, Selection::Treasury, "2026-12-01", "2026-12-19", &clock).unwrap();
-        assert_eq!(s["retrieved_at_utc"], "2026-12-20T18:00:10Z");
+        let s = build_snapshot(
+            &t,
+            Selection::Treasury,
+            "2026-12-01",
+            "2026-12-19",
+            &clock,
+            &|| 5.2,
+        )
+        .unwrap();
+        let got = s["retrieved_at_utc"].as_str().unwrap();
+        assert!(
+            got >= "2026-12-20T18:00:16Z",
+            "completion was ~18:00:15.2, got {got}"
+        );
+    }
+
+    #[test]
+    fn a_forward_wall_clock_step_is_kept_because_it_is_later() {
+        let t = fake(false);
+        let calls = std::cell::Cell::new(0u32);
+        let clock = || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                "2026-12-20T18:00:00Z"
+            } else {
+                "2026-12-20T18:05:00Z"
+            }
+            .to_string()
+        };
+        let s = build_snapshot(
+            &t,
+            Selection::Treasury,
+            "2026-12-01",
+            "2026-12-19",
+            &clock,
+            &|| 1.0,
+        )
+        .unwrap();
+        assert_eq!(s["retrieved_at_utc"], "2026-12-20T18:05:00Z");
+    }
+
+    #[test]
+    fn invalid_elapsed_time_is_rejected() {
+        let t = fake(false);
+        for bad in [f64::NAN, -1.0, f64::INFINITY] {
+            assert!(build_snapshot(
+                &t,
+                Selection::Treasury,
+                "2026-12-01",
+                "2026-12-19",
+                &fixed(),
+                &|| bad
+            )
+            .is_err());
+        }
     }
 
     #[test]
     fn any_adapter_error_fails_the_whole_snapshot() {
         let t = fake(true);
-        let e =
-            build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap_err();
+        let e = build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+        )
+        .unwrap_err();
         assert!(matches!(e, IngestError::Http { status: 503 }));
     }
 
@@ -350,6 +487,7 @@ mod tests {
             "2026-12-01",
             "2026-12-19",
             &fixed(),
+            &|| 0.0,
         )
         .unwrap();
         assert_eq!(s["series"].as_array().unwrap().len(), 2);
@@ -359,12 +497,24 @@ mod tests {
     #[test]
     fn rejects_bad_inputs_before_any_request() {
         let t = fake(false);
-        assert!(build_snapshot(&t, Selection::All, "2026-12-19", "2026-12-01", &fixed()).is_err());
-        assert!(
-            build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &|| "now"
-                .to_string())
-            .is_err()
-        );
+        assert!(build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-19",
+            "2026-12-01",
+            &fixed(),
+            &|| 0.0
+        )
+        .is_err());
+        assert!(build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &|| "now".to_string(),
+            &|| 0.0
+        )
+        .is_err());
         assert!(t.requests.borrow().is_empty());
     }
 
@@ -421,7 +571,15 @@ mod tests {
     #[test]
     fn redacted_summary_contains_no_values() {
         let t = fake(false);
-        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", &fixed()).unwrap();
+        let s = build_snapshot(
+            &t,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+        )
+        .unwrap();
         let lines = redacted_summary(&s).join("\n");
         assert!(lines.contains("ECB 2Y count=2 last=2026-12-18"));
         for secret in ["2.20", "2.80", "4.98", "4.01"] {
