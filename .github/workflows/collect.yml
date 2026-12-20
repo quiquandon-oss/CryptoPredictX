@@ -4,13 +4,25 @@ name: collect
 # GitHub drops some scheduled runs; a re-run is idempotent (no new records).
 # Fetch closed BTC 15-minute bars, resolve due forecasts and issue
 # the baseline forecasts, all appended to the `ledger` branch. Scheduled runs only start once this file is on `main`.
+#
+# Credential isolation (QUI-64):
+# - Default workflow permissions are read-only (`contents: read`).
+# - The `collect` job (Rust build, pip install, Hugging Face models, private ETF read)
+#   runs with a read-only GITHUB_TOKEN only.
+# - Only the minimal `publish` job receives `contents: write`, runs no model or
+#   dependency installation, verifies the uploaded ledger bundle against the remote
+#   `ledger` branch, validates bundle integrity with trusted `scripts/ledger_integrity.py`
+#   (fail closed, no push on violation), re-runs the full-range `ledger-safe` check,
+#   masks the base64 credential with `::add-mask::`, and pushes once.
+# - An aborted publish (stale remote or failed validation) discards that hour's
+#   bundle; the completion-aware `keeper` workflow absorbs missed runs.
 on:
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: collect
@@ -20,11 +32,25 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      has_changes: ${{ steps.stage.outputs.has_changes }}
+      is_orphan: ${{ steps.stage.outputs.is_orphan }}
+      base_sha: ${{ steps.stage.outputs.base_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify checkout has no persisted GitHub credential
+        run: |
+          if git config --get-regexp 'http.*extraheader' >/dev/null 2>&1; then
+            echo "::error::GitHub checkout credentials must not persist into model execution."
+            exit 1
+          fi
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -34,6 +60,7 @@ jobs:
       - run: cargo build --release --locked -p cpx-ledger
 
       - name: Check out the ledger branch (create it on first run)
+        id: ledger_checkout
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -41,10 +68,14 @@ jobs:
             git fetch --depth 1 origin ledger
             git worktree add ledger FETCH_HEAD
             git -C ledger switch -c ledger
+            echo "base_sha=$(git -C ledger rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "is_orphan=false" >> "$GITHUB_OUTPUT"
           else
             git worktree add --detach ledger
             git -C ledger switch --orphan ledger
             printf '# CryptoPredict X ledger\n\nAppend-only data written by the collect workflow. Do not edit by hand.\n' > ledger/README.md
+            echo "base_sha=" >> "$GITHUB_OUTPUT"
+            echo "is_orphan=true" >> "$GITHUB_OUTPUT"
           fi
 
       - run: ./target/release/cpx-collect ledger BTC
@@ -55,13 +86,13 @@ jobs:
         continue-on-error: true
 
       # Slice B challengers. A failure here never blocks the baselines.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         continue-on-error: true
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: models/worker/requirements.lock.linux-amd64
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.cache/huggingface
@@ -81,7 +112,7 @@ jobs:
       - name: Check out the private ETF store
         id: research
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: quiquandon-oss/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
@@ -100,30 +131,150 @@ jobs:
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       - run: ./target/release/cpx-report ledger BTC
 
+      - name: Package ledger changes for publish job
+        id: stage
+        env:
+          LEDGER_IS_ORPHAN: ${{ steps.ledger_checkout.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ steps.ledger_checkout.outputs.base_sha }}
+        run: |
+          cd ledger
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing new."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            git commit -q -m "collect: initial ledger $(date -u +%Y-%m-%dT%H:%MZ)"
+            git bundle create "$GITHUB_WORKSPACE/ledger-update.bundle" HEAD
+            echo "is_orphan=true" >> "$GITHUB_OUTPUT"
+            echo "base_sha=" >> "$GITHUB_OUTPUT"
+          else
+            git commit -q -m "collect: proposed ledger update $(date -u +%Y-%m-%dT%H:%MZ)"
+            git bundle create "$GITHUB_WORKSPACE/ledger-update.bundle" "${LEDGER_BASE_SHA}..HEAD"
+            echo "is_orphan=false" >> "$GITHUB_OUTPUT"
+            echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload ledger bundle
+        if: steps.stage.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ledger-update
+          path: ledger-update.bundle
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: collect
+    if: needs.collect.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Verify publish checkout has no persisted GitHub credential
+        run: |
+          if git config --get-regexp 'http.*extraheader' >/dev/null 2>&1; then
+            echo "::error::GitHub checkout credentials must not persist before the push step."
+            exit 1
+          fi
+      - name: Download ledger bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ledger-update
+          path: .
+      - name: Prepare ledger worktree from bundle
+        env:
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ needs.collect.outputs.base_sha }}
+          TARGET_REPO: ${{ github.repository }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            if git ls-remote --exit-code --heads origin ledger >/dev/null; then
+              echo "::error::Remote ledger branch appeared after orphan collect; aborting to avoid overwrite."
+              exit 1
+            fi
+            git clone ledger-update.bundle ledger
+            git -C ledger checkout -B ledger
+            git -C ledger remote set-url origin "https://github.com/${TARGET_REPO}.git"
+          else
+            git fetch --depth 1 origin ledger
+            remote_sha="$(git rev-parse FETCH_HEAD)"
+            if [ "$remote_sha" != "$LEDGER_BASE_SHA" ]; then
+              echo "::error::Remote ledger moved from ${LEDGER_BASE_SHA} to ${remote_sha}; aborting stale publish."
+              exit 1
+            fi
+            git worktree add ledger FETCH_HEAD
+            git -C ledger switch -c ledger
+            git -C ledger bundle verify ../ledger-update.bundle
+            git -C ledger fetch -q ../ledger-update.bundle HEAD:proposed
+            if ! git -C ledger merge-base --is-ancestor HEAD proposed; then
+              echo "::error::Proposed ledger bundle does not descend from remote ledger HEAD."
+              exit 1
+            fi
+            git -C ledger merge --squash --ff proposed
+            git -C ledger branch -D proposed
+          fi
+
+      - name: Validate ledger integrity (fail closed)
+        env:
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ needs.collect.outputs.base_sha }}
+        run: |
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            python3 scripts/ledger_integrity.py --cwd ledger --orphan
+          else
+            python3 scripts/ledger_integrity.py --cwd ledger --base "$LEDGER_BASE_SHA"
+          fi
+
       # The [CF-Pages-Skip] prefix stops the Cloudflare Pages Git integration from
       # building the data-only ledger branch on every hourly push (see
       # docs/operations/pages-build-budget.md). The dashboard reads the ledger
       # through raw.githubusercontent.com, so no build is needed. This applies to
       # this automated ledger push only.
       - name: Commit and push new data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
         run: |
           cd ledger
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Nothing new."
-            exit 0
-          fi
           subject="collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
-          # The skip marker is only correct if NOTHING in the whole range about to be pushed
-          # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
-          # staged paths) touches site/. If the remote base cannot be resolved, is not an
-          # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
-          # Pages builds it; the ledger data is never held back.
-          if git fetch -q --depth 1 origin ledger \
-             && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
-            subject="[CF-Pages-Skip] $subject"
+          commit_args=(-q -m "$subject")
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            commit_args=(--amend -q -m "$subject")
           else
-            echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "Nothing new."
+              exit 0
+            fi
+            # The skip marker is only correct if NOTHING in the whole range about to be pushed
+            # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
+            # staged paths) touches site/. If the remote base cannot be resolved, is not an
+            # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
+            # Pages builds it; the ledger data is never held back.
+            if git fetch -q --depth 1 origin ledger \
+               && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
+              subject="[CF-Pages-Skip] $subject"
+            else
+              echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
+            fi
+            commit_args=(-q -m "$subject")
           fi
-          git commit -q -m "$subject"
+          git commit "${commit_args[@]}"
+          test -n "$GH_TOKEN"
+          b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          auth_header="AUTHORIZATION: basic $b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="$auth_header"
           git push origin ledger

@@ -299,8 +299,8 @@ class CollectWorkflowTests(unittest.TestCase):
         self.assertEqual(step.count("[CF-Pages-Skip]"), 1)
         self.assertLess(step.index("git add -A"), step.index("ledger-safe"))
         self.assertLess(step.index("ledger-safe"), step.index('subject="[CF-Pages-Skip] $subject"'))
-        self.assertLess(step.index('subject="[CF-Pages-Skip] $subject"'), step.index('git commit -q -m "$subject"'))
-        self.assertIn("else", step[step.index("ledger-safe"):step.index("git commit")])
+        self.assertLess(step.index('subject="[CF-Pages-Skip] $subject"'), step.index('git commit "${commit_args[@]}"'))
+        self.assertIn("else", step[step.index("ledger-safe"):step.index('git commit "${commit_args[@]}"')])
         self.assertIn("::warning::", step)
         self.assertNotIn("staged-clean", step)
 
@@ -349,7 +349,7 @@ class CollectWorkflowTests(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(led, p)) or led, exist_ok=True)
                 with open(os.path.join(led, p), "w") as f:
                     f.write(text)
-            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+            env = {**os.environ, "GH_TOKEN": "test-token", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
                    "GIT_COMMITTER_EMAIL": "t@x"}
             return subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
 
@@ -405,11 +405,44 @@ class CollectWorkflowTests(unittest.TestCase):
             run(led, "checkout", "-q", "-b", "ledger")
             with open(os.path.join(led, "a.jsonl"), "w") as f:
                 f.write("{}")
-            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+            env = {**os.environ, "GH_TOKEN": "test-token", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
                    "GIT_COMMITTER_EMAIL": "t@x"}
             r = subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn(M, self.subject(r))
+
+    def test_collect_is_read_only_and_publish_masks_auth_header(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "collect.yml")) as f:
+            text = f.read()
+        collect_section = text[text.index("\n  collect:\n"):text.index("\n  publish:\n")]
+        publish_section = text[text.index("\n  publish:\n"):]
+        self.assertIn("contents: read", collect_section)
+        self.assertNotIn("contents: write", collect_section)
+        self.assertIn("contents: write", publish_section)
+        self.assertIn('echo "::add-mask::$b64"', publish_section)
+        self.assertLess(
+            publish_section.index('echo "::add-mask::$b64"'),
+            publish_section.index('auth_header="AUTHORIZATION: basic $b64"'),
+        )
+        self.assertLess(
+            publish_section.index('auth_header="AUTHORIZATION: basic $b64"'),
+            publish_section.index('export GIT_CONFIG_VALUE_0="$auth_header"'),
+        )
+        self.assertLess(
+            publish_section.index("scripts/ledger_integrity.py"),
+            publish_section.index("Commit and push new data"),
+        )
+        in_run = False
+        for line in publish_section.splitlines():
+            if line.strip() == "run: |":
+                in_run = True
+                continue
+            if in_run:
+                if line and not line.startswith("          "):
+                    in_run = False
+                    continue
+                if "${{" in line:
+                    self.fail(f"unexpected expression interpolation inside publish run script: {line}")
 
 
 class StrictCheckTests(Repo):
