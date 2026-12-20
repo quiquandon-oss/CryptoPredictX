@@ -273,7 +273,14 @@ class CollectPublishWorkflowEndToEndTests(unittest.TestCase):
         return subprocess.run(
             ["bash", "-e", "-c", script],
             cwd=cwd,
-            env={**os.environ, **env},
+            env={
+                **os.environ,
+                "GIT_AUTHOR_NAME": "test",
+                "GIT_AUTHOR_EMAIL": "t@example.com",
+                "GIT_COMMITTER_NAME": "test",
+                "GIT_COMMITTER_EMAIL": "t@example.com",
+                **env,
+            },
             capture_output=True,
             text=True,
         )
