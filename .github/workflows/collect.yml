@@ -100,6 +100,10 @@ jobs:
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       - run: ./target/release/cpx-report ledger BTC
 
+      # [CF-Pages-Skip] stops the Cloudflare Pages Git integration from building
+      # the ledger branch on every hourly push (QUI-34 build budget; see
+      # docs/operations/pages-build-budget.md). The dashboard reads the ledger
+      # through raw.githubusercontent.com, so no build is needed.
       - name: Commit and push new data
         run: |
           cd ledger
@@ -108,5 +112,5 @@ jobs:
             echo "Nothing new."
             exit 0
           fi
-          git commit -q -m "collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          git commit -q -m "collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ) [CF-Pages-Skip]"
           git push origin ledger
