@@ -59,8 +59,8 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
     ) -> Result<Vec<EcbYieldObservation>, IngestError> {
         let start_day = date_ordinal(start)
             .ok_or_else(|| IngestError::Mapping("invalid ECB start date".into()))?;
-        let end_day = date_ordinal(end)
-            .ok_or_else(|| IngestError::Mapping("invalid ECB end date".into()))?;
+        let end_day =
+            date_ordinal(end).ok_or_else(|| IngestError::Mapping("invalid ECB end date".into()))?;
         if end_day < start_day || end_day - start_day > 400 {
             return Err(IngestError::Mapping(
                 "ECB date range is reversed or exceeds 400 days".into(),
@@ -182,7 +182,8 @@ fn date_ordinal(s: &str) -> Option<i64> {
     if b.len() != 10
         || b[4] != b'-'
         || b[7] != b'-'
-        || !b.iter()
+        || !b
+            .iter()
             .enumerate()
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
     {
@@ -277,10 +278,7 @@ mod tests {
             .unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].value_percent_per_annum, "2.345678");
-        assert_eq!(
-            rows[0].methodology,
-            "Svensson_model_continuous_compounding"
-        );
+        assert_eq!(rows[0].methodology, "Svensson_model_continuous_compounding");
         assert!(t.requests.borrow()[0].contains(EcbTenor::TwoYear.series_key()));
     }
 
@@ -295,10 +293,7 @@ mod tests {
                 "2026-12-20T08:00:00Z",
             )
             .unwrap();
-        assert_eq!(
-            rows[0].series_key,
-            "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y"
-        );
+        assert_eq!(rows[0].series_key, "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y");
     }
 
     #[test]
@@ -322,12 +317,7 @@ mod tests {
             )
             .is_err());
         assert!(c
-            .observations(
-                EcbTenor::TwoYear,
-                "2026-12-18",
-                "2026-12-19",
-                "bad"
-            )
+            .observations(EcbTenor::TwoYear, "2026-12-18", "2026-12-19", "bad")
             .is_err());
         assert!(t.requests.borrow().is_empty());
     }
