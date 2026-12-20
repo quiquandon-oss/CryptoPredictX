@@ -15,8 +15,10 @@ pub mod defillama;
 pub mod error;
 pub mod hyperliquid;
 pub mod kraken;
+pub mod macro_data;
 pub mod source;
 pub mod transport;
+pub mod treasury;
 pub mod universe;
 
 pub use error::IngestError;
