@@ -1,14 +1,12 @@
 name: keeper
 
-# GitHub drops most scheduled runs of `collect` (19 Dec 2026: 2 of ~24 slots
-# fired). This job stays alive for up to ~5h50m and, once a minute, starts
-# `collect` if no collect run has started since the current hour's :07 slot
-# (3 minutes' grace for the scheduler first). Re-runs of collect are
-# idempotent, so a late duplicate writes nothing new.
+# Completion-aware watchdog for the hourly collect workflow.
+# It waits for active runs, accepts only a successful completed run, and
+# retries failed/cancelled/incomplete runs at most twice per hourly slot.
+# A successful collect job includes the ledger commit/push step.
 #
-# It needs no secret: GITHUB_TOKEN may start workflow_dispatch runs. Public
-# repository, so the runner minutes are free. The chain restarts itself at the
-# end of each run, and the schedule below restarts it if the chain breaks.
+# GITHUB_TOKEN only (actions:write, contents:read); no extra secret or paid API.
+# The keeper restarts itself; this schedule restarts the chain if it breaks.
 on:
   schedule:
     - cron: "23 */3 * * *"
@@ -30,22 +28,86 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Start collect when the scheduler misses its slot
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Recover missed or incomplete collect runs
         run: |
           end=$(( $(date +%s) + 345 * 60 ))
+          tracked_slot=""
+          last_seen_attempts=0
+          local_dispatches=0
+          last_dispatch_at=0
+          local_budget_reported=0
           while [ "$(date +%s)" -lt "$end" ]; do
             now=$(date -u +%s)
             hour=$(( now - now % 3600 ))
             min=$(( (now % 3600) / 60 ))
             if [ "$min" -ge 10 ]; then slot=$(( hour + 7 * 60 )); else slot=$(( hour - 3600 + 7 * 60 )); fi
-            last=$(gh api "repos/$REPO/actions/workflows/collect.yml/runs?per_page=1" \
-                     --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"' || echo error)
-            if [ "$last" != error ] && [ "$(date -u -d "$last" +%s)" -lt "$slot" ]; then
-              if gh workflow run collect.yml --repo "$REPO" --ref main; then
-                echo "$(date -u +%H:%M) started collect for slot $(date -u -d "@$slot" +%H:%M)"
-                sleep 120
-              fi
+
+            if [ "$slot" != "$tracked_slot" ]; then
+              tracked_slot="$slot"
+              last_seen_attempts=0
+              local_dispatches=0
+              last_dispatch_at=0
+              local_budget_reported=0
             fi
+
+            if ! runs=$(gh api "repos/$REPO/actions/workflows/collect.yml/runs?per_page=50"); then
+              echo "::warning::Could not read collect workflow runs; no dispatch decision made."
+              sleep 60
+              continue
+            fi
+            if ! result=$(python scripts/keeper_recovery.py --slot-epoch "$slot" --max-attempts 2 <<< "$runs"); then
+              echo "::warning::Could not evaluate collect recovery state; no dispatch decision made."
+              sleep 60
+              continue
+            fi
+            IFS=$'\t' read -r decision attempts <<< "$result"
+
+            if [ "$attempts" -gt "$last_seen_attempts" ]; then
+              local_dispatches=0
+              last_dispatch_at=0
+              last_seen_attempts="$attempts"
+            fi
+
+            case "$decision" in
+              complete)
+                echo "$(date -u +%H:%M) collect slot $(date -u -d "@$slot" +%H:%M) has a successful completed run."
+                ;;
+              wait)
+                echo "$(date -u +%H:%M) collect work is queued or running; no duplicate dispatch."
+                ;;
+              dispatch)
+                if [ "$last_dispatch_at" -gt 0 ] && [ $((now - last_dispatch_at)) -lt 180 ]; then
+                  echo "Waiting for the previous dispatch to appear in the workflow-run list."
+                elif [ $((attempts + local_dispatches)) -ge 2 ]; then
+                  if [ "$local_budget_reported" -eq 0 ]; then
+                    echo "::error::Collect dispatch was not visible after the bounded retry budget for slot $(date -u -d "@$slot" +%H:%M)."
+                    local_budget_reported=1
+                  fi
+                else
+                  if gh workflow run collect.yml --repo "$REPO" --ref main; then
+                    echo "$(date -u +%H:%M) dispatched collect for slot $(date -u -d "@$slot" +%H:%M); observed attempts=$attempts."
+                  else
+                    echo "::warning::Collect dispatch command failed for slot $(date -u -d "@$slot" +%H:%M)."
+                  fi
+                  local_dispatches=$((local_dispatches + 1))
+                  last_dispatch_at="$now"
+                  sleep 120
+                fi
+                ;;
+              exhausted)
+                echo "::error::Collect failed or was cancelled $attempts times for slot $(date -u -d "@$slot" +%H:%M); bounded retry budget exhausted."
+                ;;
+              *)
+                echo "::warning::Unknown recovery decision '$decision'; no dispatch."
+                ;;
+            esac
             sleep 60
           done
       - name: Restart the chain
