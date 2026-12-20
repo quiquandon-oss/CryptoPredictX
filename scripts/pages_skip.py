@@ -64,10 +64,11 @@ def paths_prefix(paths: list[str]) -> str:
 
 
 def _files(sha: str, cwd: str | None) -> list[str]:
-    # -m --first-parent: a merge commit is diffed against its first parent, so
-    # a site change brought in or resolved by a merge is not missed.
-    out = git(["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m",
-               "--first-parent", "-z", sha], cwd)
+    # -m: a merge commit is diffed against EVERY parent, so a site change
+    # brought in or resolved by a merge is never missed. This is deliberately
+    # conservative: merging a branch that already differs under site/ counts as
+    # touching site/ (no marker, the preview is kept).
+    out = git(["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-m", "-z", sha], cwd)
     return [p for p in out.split("\0") if p]
 
 

@@ -38,7 +38,7 @@ Automatic previews stay enabled for all non-production branches. The rule below 
 **provable** that the push cannot change the site, and it never relies on the last commit's message alone.
 
 **The rule:** a push may start its head commit with `[CF-Pages-Skip]` only if **no commit in the whole pushed range
-changes a file under `site/`** (checked commit by commit, merges against their first parent, plus the net diff).
+changes a file under `site/`** (checked commit by commit, merge commits against every parent, plus the net diff; when in doubt the answer is "touches").
 Cloudflare reads only the head commit of the push, so a marked head commit on a push that also carries a site change
 would silently drop that preview.
 
