@@ -208,20 +208,116 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("contents: write", t)
 
 
-class PrefixTests(unittest.TestCase):
-    def test_api_commit_prefix(self):
-        self.assertEqual(ps.paths_prefix(["models/a.py"]), M + " ")
-        self.assertEqual(ps.paths_prefix(["docs/x.md", "tests/t.py"]), M + " ")
-        self.assertEqual(ps.paths_prefix(["site/index.html"]), "")
-        self.assertEqual(ps.paths_prefix(["models/a.py", "site/index.html"]), "")
-        self.assertEqual(ps.paths_prefix([]), "")
-        self.assertEqual(ps.paths_prefix(["sitemap.xml", "website/x"]), M + " ")
-
+class MarkerHelperTests(unittest.TestCase):
     def test_marker_helpers(self):
         self.assertEqual(ps.with_marker("x"), f"{M} x")
         self.assertEqual(ps.with_marker(f"{M} x"), f"{M} x")
         self.assertEqual(ps.without_marker(f"{M} x"), "x")
         self.assertEqual(ps.without_marker("x"), "x")
+
+    def test_touches_site(self):
+        self.assertTrue(ps.touches_site(["site/index.html"]))
+        self.assertTrue(ps.touches_site(["models/a.py", "site/x.css"]))
+        self.assertFalse(ps.touches_site(["sitemap.xml", "website/x", "docs/site/x"]))
+
+
+class StrictCheckTests(Repo):
+    def check(self, *extra):
+        return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                               "--cwd", self.d, "check", "--strict", *extra], capture_output=True, text=True)
+
+    def test_marked_site_push_fails(self):
+        self.commit("site/index.html", "v2", f"{M} ui")
+        self.assertEqual(self.check("--base", "origin/main").returncode, 1)
+
+    def test_marked_push_that_cannot_be_inspected_fails(self):
+        self.commit("models/a.py", "1", f"{M} work")
+        r = ps.analyse(ps.ZERO_SHA, "HEAD", self.d, main_ref="refs/remotes/origin/nope")
+        self.assertIsNotNone(r["error"])
+        self.assertTrue(r["unverified_marker"])
+        out = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                              "--cwd", self.d, "--main-ref", "refs/remotes/origin/nope", "check", "--strict",
+                              "--base", ps.ZERO_SHA], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("could not be inspected", out.stdout)
+
+    def test_unmarked_uninspectable_push_does_not_fail(self):
+        self.commit("models/a.py", "1", "work")
+        r = ps.analyse(ps.ZERO_SHA, "HEAD", self.d, main_ref="refs/remotes/origin/nope")
+        self.assertIsNotNone(r["error"])
+        self.assertFalse(r["unverified_marker"])
+
+
+class PrePushHookTests(Repo):
+    """The hook must refuse BEFORE the push reaches the remote, and it must be the
+    real git mechanism (a real `git push` against a local bare remote)."""
+
+    def setUp(self):
+        super().setUp()
+        self.remote = os.path.join(self.d, "remote.git")
+        run(self.d, "init", "-q", "--bare", self.remote)
+        run(self.d, "remote", "add", "origin", self.remote)
+        run(self.d, "push", "-q", "origin", "main")
+        run(self.d, "fetch", "-q", "origin")
+        hooks = os.path.join(self.d, ".githooks")
+        os.makedirs(hooks)
+        hook = os.path.join(hooks, "pre-push")
+        script = os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py")
+        with open(hook, "w") as f:
+            f.write(f'#!/bin/sh\nexec {sys.executable} "{os.path.abspath(script)}" pre-push "$@"\n')
+        os.chmod(hook, 0o755)
+        run(self.d, "config", "core.hooksPath", ".githooks")
+
+    def push(self, *refs):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@x"}
+        return subprocess.run(["git", "push", "origin", *(refs or ["feat"])], cwd=self.d, env=env,
+                              capture_output=True, text=True)
+
+    def remote_has(self, branch):
+        return subprocess.run(["git", "--git-dir", self.remote, "rev-parse", "--verify", "--quiet", branch],
+                              capture_output=True, text=True).returncode == 0
+
+    def test_marked_push_with_an_earlier_site_change_is_refused_and_nothing_is_pushed(self):
+        self.commit("site/index.html", "v2", "ui")
+        self.commit("models/a.py", "1", f"{M} work")
+        r = self.push()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("REFUSED", r.stderr)
+        self.assertFalse(self.remote_has("feat"))
+
+    def test_marked_non_site_push_is_allowed(self):
+        self.commit("models/a.py", "1", f"{M} work")
+        self.assertEqual(self.push().returncode, 0)
+        self.assertTrue(self.remote_has("feat"))
+
+    def test_unmarked_site_push_is_allowed(self):
+        self.commit("site/index.html", "v2", "ui")
+        self.assertEqual(self.push().returncode, 0)
+        self.assertTrue(self.remote_has("feat"))
+
+    def test_second_push_only_inspects_the_new_commits(self):
+        self.commit("site/index.html", "v2", "ui, pushed earlier")
+        self.assertEqual(self.push().returncode, 0)
+        run(self.d, "fetch", "-q", "origin")
+        self.commit("models/a.py", "1", f"{M} work")
+        self.assertEqual(self.push().returncode, 0)
+
+    def test_branch_deletion_is_not_inspected(self):
+        self.commit("models/a.py", "1", "work")
+        self.assertEqual(self.push().returncode, 0)
+        r = self.push(":feat")
+        self.assertEqual(r.returncode, 0)
+
+    def test_fixing_the_message_lets_the_push_through(self):
+        self.commit("site/index.html", "v2", f"{M} ui")
+        self.assertNotEqual(self.push().returncode, 0)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=self.d, GIT_CONFIG_NOSYSTEM="1")
+        subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                        "--cwd", self.d, "ensure", "--apply"], env=env, check=True, capture_output=True)
+        self.assertEqual(self.subject(), "ui")
+        self.assertEqual(self.push().returncode, 0)
 
 
 if __name__ == "__main__":

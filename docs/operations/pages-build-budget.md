@@ -33,35 +33,38 @@ Actions CI is not affected by the marker.
 - It does not tag, and must not be read as permission to tag, arbitrary pushes. Cloudflare reads the head commit of a
   push, so tagging the last commit of a multi-commit push could hide a needed preview of an earlier `site/` change.
 
-## Repository-side rules for the remaining builds (QUI-67)
-Automatic previews stay enabled for all non-production branches. The rule below only skips a build when it is
-**provable** that the push cannot change the site, and it never relies on the last commit's message alone.
+## Where the skip marker is allowed (QUI-67, enforced paths only)
+Automatic previews stay enabled for all non-production branches. Cloudflare evaluates the head commit message at push
+time, so a wrongly marked push loses its preview before anything in this repository can react: **prevention has to
+happen before the push, and anything that cannot be checked before the push must stay unmarked.**
 
-**The rule:** a push may start its head commit with `[CF-Pages-Skip]` only if **no commit in the whole pushed range
-changes a file under `site/`** (checked commit by commit, merge commits against every parent, plus the net diff; when in doubt the answer is "touches").
-Cloudflare reads only the head commit of the push, so a marked head commit on a push that also carries a site change
-would silently drop that preview.
+| Path | Marker | Why |
+|---|---|---|
+| Automated ledger push in `collect.yml` | always | the `ledger` branch holds data only, no `site/` |
+| `git push` with the repository pre-push hook enabled | allowed | the hook **refuses the push** if the head commit starts with the marker while **any commit in the pushed range** changes `site/` (merges against every parent, plus the net diff; a range that cannot be inspected counts as a violation) |
+| API commits (one file per call), web-UI merges and squash merges, pushes without the hook | **not allowed** | nothing checks the range first; their previews are built |
 
-Tools (all in this repository; rollback = delete them, the marker is otherwise harmless):
-- `python3 scripts/pages_skip.py ensure [--apply]` before `git push`: compares the commits you are about to push with
-  the remote branch (or the merge-base with `origin/main` for a new branch), adds the marker to the head commit when
-  safe, and strips it when the range touches `site/`. Without `--apply` it only reports. It refuses to amend with
-  staged changes.
-- `python3 scripts/pages_skip.py paths-prefix <paths...>` for **API commits that write files** (one commit per call):
-  prints `[CF-Pages-Skip] ` when none of the paths is under `site/`, else nothing. Prefer one batched commit over many
-  one-file commits: every pushed head commit is a separate build.
-- Squash merges: use `paths-prefix` on the files of the PR (`gh api repos/<owner>/<repo>/pulls/<n>/files`) and put the
-  marker at the start of the squash title only when none is under `site/`.
-- `pages-guard.yml` runs on every push except to `ledger`. It fails when the head commit starts with the marker but
-  the pushed range changes `site/` (a skipped preview that was needed: re-push the head without the marker), and
-  prints a notice for non-site pushes that could have carried it. It builds nothing and has read-only permissions.
+Enable the hook once per clone: `git config core.hooksPath .githooks`. Helper for pushes made with the hook:
+`python3 scripts/pages_skip.py ensure [--apply]` adds the marker to the head commit when no commit in the range changes
+`site/`, and strips it when one does (without `--apply` it only reports).
 
-## What 20 Dec 2026 showed (QUI-67 measurement)
-About 23 hours: 179 builds (135 branch previews, 28 ledger, 16 `main`). Only 7 builds were for a commit that touched
-`site/`. One branch alone produced 49 builds, mostly one-file-per-commit API writes seconds apart. If every push with
-no `site/` change in its whole range were skipped, about 7 builds per day would remain. This estimate rests on GitHub
-check runs (the Cloudflare token cannot read Pages deployments), so it can undercount; the dashboard remains the
-authority.
+`pages-guard.yml` (read-only, builds nothing, ignores `ledger`) is a **detector only**: if it fails, the preview was
+already skipped and the guard cannot restore it. Fix by re-pushing the head commit without the marker
+(`python3 scripts/pages_skip.py ensure --apply --base <the push's "before" sha>`, then `git push --force-with-lease`
+on your own branch).
+
+## What this does and does not save (20 Dec 2026)
+About 23 hours: 179 builds (GitHub check runs, not a dashboard export): 135 branch previews, 28 ledger, 16 `main`; only
+7 touched `site/`. By branch prefix, `chatgpt/*` branches had 63 builds, `claude/*` 18, other branches 54 (author not
+recorded), `main` merges 16. One branch alone produced 49 builds, mostly one-file-per-commit API writes seconds
+apart.
+- **Saved by the enforced paths:** the ledger share (28) plus pushes made with the hook. Pushes through the API or the
+  web UI keep building, so the reduction from marking is **limited**; it does not by itself reach the 450 per month
+  target.
+- **Not a suppression and therefore not restricted:** fewer, larger pushes. Writing many files in one commit and
+  pushing once per logical change turns N builds into 1 without hiding any preview. This is the largest remaining
+  lever for the API-commit bursts.
+- Any further reduction that needs a preview-policy or dashboard change is for the owner to decide separately.
 
 ## Still not decided here
 Any change to preview policy or to Cloudflare dashboard settings (branch control, build watch paths). Not proposed by
