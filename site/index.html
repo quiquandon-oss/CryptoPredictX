@@ -42,13 +42,13 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
 <div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
 <div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
-<div class="info-panel" id="overview-help">Each horizon shows the independently recorded baseline, Chronos and TimesFM outputs. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
+<div class="info-panel" id="overview-help">Each horizon shows independently recorded baseline, Chronos and TimesFM outputs; the separate ETF-flow E1 challenger is shown at 24h when available. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
 <div id="overview-forecasts"></div>
 </section>
 <section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
 <div class="view-title" id="forecasts-title">Forecasts</div>
 <div class="info-row section-head"><h2>Probability and uncertainty</h2><button class="info-btn" data-info="forecast-help" aria-expanded="false" aria-controls="forecast-help" aria-label="About probabilities and uncertainty">i</button></div>
-<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
+<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. ETF-flow E1 is a separate 24h challenger, not an ensemble. Forecasts are hidden after their target time. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
 <div id="all-forecasts"></div></section>
 <section class="view" id="view-evidence" aria-labelledby="evidence-title">
 <div class="view-title" id="evidence-title">Evidence</div>
@@ -68,8 +68,8 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <script>
 "use strict";
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
-const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5"};
-const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5"];
+const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1"};
+const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow"];
 const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -78,24 +78,39 @@ const age=iso=>{const d=Date.parse(iso);if(!Number.isFinite(d))return"Unavailabl
 const pct=v=>finite(v)?(v*100).toFixed(1)+"%":"—";
 const currency=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n):"—";};
 const band=v=>finite(v)?"±"+(v*100).toFixed(2)+"%":"Uncertainty unavailable";
-function eligible(s){return(s.latest||[]).filter(f=>MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(finite));}
+function validProbabilities(probs){
+ return Array.isArray(probs)&&probs.length===3&&probs.every(v=>finite(v)&&v>=0&&v<=1)&&
+  Math.abs(probs.reduce((a,b)=>a+b,0)-1)<=0.00001;
+}
+function eligibleForecast(f,nowMs=Date.now()){
+ return MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&
+  (f.model!=="E1-etf-flow"||f.horizon==="24h")&&
+  typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&
+  Date.parse(f.target_utc)>nowMs&&validProbabilities(f.probs);
+}
+function eligible(s,nowMs=Date.now()){return(s.latest||[]).filter(f=>eligibleForecast(f,nowMs));}
+function eligibleMetrics(s){return(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon)&&(r.model!=="E1-etf-flow"||r.horizon==="24h"));}
 function modelRow(f){
  const p=f.probs.map(Number),sum=p.reduce((a,b)=>a+b,0);if(Math.abs(sum-1)>.00001)return"";
  const call=CLASSES[p.indexOf(Math.max(...p))];
  return '<div class="model-row"><div class="model-top"><span class="model-name">'+esc(MODEL_NAMES[f.model]||f.model)+'</span><span class="model-call '+call+'">'+call+' · '+pct(Math.max(...p))+'</span></div><div class="probbar" role="img" aria-label="UP '+pct(p[0])+', DOWN '+pct(p[1])+', NEUTRAL '+pct(p[2])+'">'+p.map(v=>'<span style="width:'+(v*100).toFixed(2)+'%"></span>').join('')+'</div><div class="prob-labels"><span>UP '+pct(p[0])+'</span><span>DOWN '+pct(p[1])+'</span><span>NEUTRAL '+pct(p[2])+'</span></div><div class="model-foot"><span>'+esc(band(f.band))+'</span><span>Target '+esc(localTime(f.target_utc))+'</span></div></div>';
 }
 function horizonCard(s,h){
- const rows=eligible(s).filter(f=>f.horizon===h).sort((a,b)=>MODEL_ORDER.indexOf(a.model)-MODEL_ORDER.indexOf(b.model)),target=rows[0]?.target_utc;
- return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+(target?esc(localTime(target)):"No eligible forecast")+'</span></div>'+(rows.map(modelRow).filter(Boolean).join('')||'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>')+'</article>';
+ const rows=eligible(s).filter(f=>f.horizon===h).sort((a,b)=>MODEL_ORDER.indexOf(a.model)-MODEL_ORDER.indexOf(b.model));
+ const header=rows.length?rows.length+" eligible model"+(rows.length===1?"":"s"):"No eligible forecast";
+ const expired=(s.latest||[]).some(f=>f.horizon===h&&typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&Date.parse(f.target_utc)<=Date.now());
+ const empty=expired?'<div class="empty">NO_PREDICTION · Forecast targets have elapsed. Reload this page to fetch the latest public ledger summary.</div>':'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>';
+ return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+esc(header)+'</span></div>'+(rows.map(modelRow).join('')||empty)+'</article>';
 }
 function metricTables(s){
- const rows=(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon));
+ const rows=eligibleMetrics(s);
  return HORIZONS.map(h=>{
   const data=rows.filter(r=>r.horizon===h&&r.all&&Number(r.all.n)>0);
   const table=data.length?'<div class="table-wrap"><table><thead><tr><th>Model</th><th>n</th><th>Accuracy</th><th>Log loss</th><th>Brier</th></tr></thead><tbody>'+data.map(r=>'<tr><td>'+esc(MODEL_NAMES[r.model]||r.model)+'</td><td>'+esc(r.all.n)+'</td><td>'+pct(r.all.accuracy)+'</td><td>'+(finite(r.all.log_loss)?r.all.log_loss.toFixed(3):"—")+'</td><td>'+(finite(r.all.brier)?r.all.brier.toFixed(3):"—")+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">No resolved outcomes yet for this horizon.</div>';
   return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="small">'+data.length+' models with resolved outcomes</span></div>'+table+'</article>';
  }).join('');
 }
+function setHtmlIfChanged(id,html){const el=$(id);if(el.innerHTML!==html)el.innerHTML=html;}
 function metric(label,value){return '<div class="metric"><div class="metric-label">'+label+'</div><div class="metric-value">'+esc(value)+'</div></div>';}
 function showError(message){
  $("market-status").innerHTML='<span class="status-pill warn">DATA UNAVAILABLE</span><span>'+esc(message)+'</span>';
@@ -103,17 +118,19 @@ function showError(message){
  $("all-forecasts").innerHTML='<div class="empty">NO_PREDICTION · Forecast data unavailable.</div>';
  $("accuracy-tables").innerHTML='<div class="empty">Historical metrics unavailable.</div>';
 }
+let lastSummary=null;
 function render(s){
+ lastSummary=s;
  const last=s.last_bar,barTime=last?.end_utc,barMs=Date.parse(barTime||""),stale=!Number.isFinite(barMs)||(Date.now()-barMs)>7200000;
  $("asset-chip").textContent=(s.asset||"BTC")+" · SLICE A";$("generated-at").textContent="Updated "+age(s.generated_at);
  $("last-price").textContent=last?currency(last.close):"—";
  $("market-status").innerHTML=last?'<span class="dot '+(stale?"warn":"")+'"></span><span>'+(stale?"STALE MARKET DATA":"MARKET DATA FRESH")+'</span><span>Last closed bar '+esc(localTime(barTime))+' · '+esc(age(barTime))+'</span>':'<span class="status-pill warn">NO MARKET DATA</span>';
  $("market-card").classList.toggle("warning-card",stale);
- const usable=stale?[]:eligible(s),viewData={...s,latest:usable};
- const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available.</div></div>':"";
+ const viewData=stale?{...s,latest:[]}:s;
+ const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available. Reload this page to fetch the latest public ledger summary.</div></div>':"";
  $("overview-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
  $("all-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
- $("accuracy-tables").innerHTML=metricTables(s);
+ setHtmlIfChanged("accuracy-tables",metricTables(s));
  $("ledger-counts").innerHTML=metric("Forecasts",s.counts?.forecasts??"—")+metric("Resolved",s.counts?.resolved??"—")+metric("Pending",s.counts?.pending??"—");
  const system=[["Last closed bar",last?localTime(barTime):"Unavailable"],["Data age",last?age(barTime):"Unavailable"],["Last summary",s.generated_at?localTime(s.generated_at):"Unavailable"],["Summary age",s.generated_at?age(s.generated_at):"Unavailable"],["Forecast records",s.counts?.forecasts??"Unavailable"],["Resolved outcomes",s.counts?.resolved??"Unavailable"],["Market state",stale?"STALE / NO_PREDICTION":"FRESH"],["Data source","Hyperliquid"]];
  $("system-grid").innerHTML=system.map(([a,b])=>'<div class="system-item"><div class="metric-label">'+esc(a)+'</div><div class="metric-value">'+esc(b)+'</div></div>').join('');
@@ -123,5 +140,9 @@ document.addEventListener("click",event=>{
  const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);return;}
  const info=event.target.closest("[data-info]");if(info){const panel=$(info.dataset.info);if(!panel)return;const open=!panel.classList.contains("open");panel.classList.toggle("open",open);info.setAttribute("aria-expanded",String(open));}
 });
+function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")revalidateRenderedSummary();});
+window.addEventListener("focus",revalidateRenderedSummary);
+setInterval(revalidateRenderedSummary,60000);
 fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).catch(e=>showError(e.message||"Unable to read public ledger"));
 </script></body></html>
