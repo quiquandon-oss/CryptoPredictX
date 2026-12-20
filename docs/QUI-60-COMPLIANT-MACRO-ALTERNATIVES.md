@@ -47,3 +47,16 @@ The ECB Data Portal's official series pages confirm both exact keys and definiti
 - 10Y: `YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` — AAA yield curve 10-year spot rate, daily businessweek, percent per annum, end-of-period.
 
 Official series pages: https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y and https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y.
+
+
+## Treasury live feed verification — 20 Dec 2026
+
+A live read-only fetch of the official 2026 Treasury XML feed succeeded. The response includes daily records through 18 December 2026. Treasury's official table labels the 2-year and 10-year par-yield columns explicitly; the official documentation states daily par-yield data is available from 1990. Treasury's data is based on indicative bid-side quotations (not actual transactions) from the most recently auctioned nominal Treasury securities, and the curve is estimated using a monotone-convex spline since 6 December 2021. Older pre-change observations remain official under the previous method.
+
+Official evidence:
+- Feed structure, parameters, pagination and history start year: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- Current daily table and 2Y/10Y maturity columns: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
+- Yield-curve construction and bid-side source: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
+- XML schema change notice (including added maturity field and warning against assumptions about static schema): https://home.treasury.gov/developer-notice-xml-changes
+
+**Implementation remains pending:** the live XML fetcher did not expose element names in its extracted body. Do not map values by position. Confirm the exact OData property names for the 2Y and 10Y values from the official XML schema/metadata before implementing the Treasury parser. Also verify the source-specific reuse terms and historical revision/vintage semantics. The feed's live availability is verified; exact field mapping and production-use permission are not yet accepted.
