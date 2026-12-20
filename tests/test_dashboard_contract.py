@@ -23,3 +23,48 @@ class DashboardContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_e1_is_restricted_to_24h_for_forecasts_and_metrics(self):
+        self.assertIn('(f.model!=="E1-etf-flow"||f.horizon==="24h")', self.html)
+        self.assertIn('(r.model!=="E1-etf-flow"||r.horizon==="24h")', self.html)
+        self.assertIn("function eligibleMetrics(s)", self.html)
+
+    def test_dashboard_revalidates_cached_summary_without_refetching(self):
+        self.assertIn("setInterval(revalidateRenderedSummary,60000)", self.html)
+        self.assertIn('document.addEventListener("visibilitychange"', self.html)
+        self.assertIn('window.addEventListener("focus",revalidateRenderedSummary)', self.html)
+        self.assertIn("function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}", self.html)
+
+    def test_javascript_forecast_and_refresh_behaviour(self):
+        import json
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is unavailable; static contract checks still run")
+        script = self.html.split("<script>", 1)[1].split("</script>", 1)[0]
+        checks = [
+            "const base = Date.now();",
+            "const forecast = (id, model, horizon, target) => ({id, model, horizon, target_utc: new Date(target).toISOString(), probs: [0.5, 0.3, 0.2]});",
+            "const sample = [forecast('e1-1h','E1-etf-flow','1h',base+30000),forecast('e1-4h','E1-etf-flow','4h',base+30000),forecast('e1-24h','E1-etf-flow','24h',base+30000),forecast('base-1h','B0-always-neutral','1h',base+30000),forecast('expired','C1-chronos3-tiny','1h',base-1000)];",
+            "assert.equal(eligible({latest:sample},base).map(f=>f.id).join(','),'e1-24h,base-1h');",
+            "const metrics=[{model:'E1-etf-flow',horizon:'1h'},{model:'E1-etf-flow',horizon:'24h'},{model:'C2-timesfm2.5',horizon:'4h'},{model:'C3-chronos+timesfm-equal',horizon:'24h'}];",
+            "assert.equal(eligibleMetrics({metrics}).map(r=>r.model+':'+r.horizon).join(','),'E1-etf-flow:24h,C2-timesfm2.5:4h');",
+            "const summary={asset:'BTC',generated_at:new Date(base).toISOString(),last_bar:{end_utc:new Date(base-60000).toISOString(),close:100},latest:[forecast('near-expiry','B0-always-neutral','1h',base+30000),forecast('e1','E1-etf-flow','24h',base+30000)],metrics:[],counts:{forecasts:2,resolved:0,pending:2}};",
+            "render(summary);",
+            "assert.ok(elements.get('overview-forecasts').innerHTML.includes('eligible models'));",
+            "assert.equal(fetchCalls,1);",
+            "now+=60000;intervalCallback();",
+            "assert.ok(elements.get('overview-forecasts').innerHTML.includes('No eligible forecast'));",
+            "assert.equal(fetchCalls,1);",
+            "now+=7200000;documentListeners.visibilitychange();",
+            "assert.ok(elements.get('market-status').innerHTML.includes('STALE MARKET DATA'));",
+            "assert.ok(elements.get('overview-forecasts').innerHTML.includes('NO_PREDICTION'));",
+            "assert.equal(fetchCalls,1);",
+            "windowListeners.focus();assert.equal(fetchCalls,1);"
+        ];
+        const source = `const vm=require('node:vm'); const assert=require('node:assert/strict'); let now=Date.parse('2026-01-01T00:00:00Z'); class TestDate extends Date {static now(){return now;}} const elements=new Map(); function element(id){if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',classList:{toggle(){}},setAttribute(){}});return elements.get(id);} const documentListeners={},windowListeners={}; let intervalCallback=null,fetchCalls=0; const sandbox={Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}}; const htmlScript=${JSON.stringify(script)}; vm.runInNewContext(htmlScript+'\\n'+${JSON.stringify(checks.join("\n"))},sandbox);`;
+        completed = subprocess.run([node, "-e", source], capture_output=True, text=True, timeout=10)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
