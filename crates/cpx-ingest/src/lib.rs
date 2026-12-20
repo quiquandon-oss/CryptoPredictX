@@ -10,6 +10,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod context;
+pub mod defillama;
 pub mod error;
 pub mod hyperliquid;
 pub mod kraken;

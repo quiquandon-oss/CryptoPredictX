@@ -1,0 +1,26 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "schema_version": "context-api-v1",
+  "worker": "pulseworker-v1",
+  "provider": "CoinGecko",
+  "dataset": "global",
+  "request_id": "fixture-request-id",
+  "retrieved_at": "2026-12-20T06:00:00.000Z",
+  "provider_time_semantics": "last_updated",
+  "observations": {
+   "active_cryptocurrencies": 1,
+   "market_cap_percentage": {
+    "btc": 57.1
+   },
+   "updated_at": 1797746400
+  },
+  "provenance": {
+   "provider_url": "https://api.coingecko.com/api/v3/global",
+   "raw": true,
+   "attribution_notice": "Data provided by CoinGecko",
+   "attribution_url": "https://www.coingecko.com/en/api"
+  }
+ }
+}

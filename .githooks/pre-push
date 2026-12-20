@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuses a push whose head commit starts with [CF-Pages-Skip] while any commit in the
+# pushed range changes site/ (QUI-67). Enable once per clone:
+#   git config core.hooksPath .githooks
+exec python3 "$(git rev-parse --show-toplevel)/scripts/pages_skip.py" pre-push "$@"

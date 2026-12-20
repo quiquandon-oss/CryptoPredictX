@@ -1,0 +1,35 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "schema_version": "context-api-v1",
+  "worker": "pulseworker-v2",
+  "provider": "FRED",
+  "dataset": "DGS2",
+  "request_id": "fixture-request-id",
+  "retrieved_at": "2026-12-20T06:00:00.000Z",
+  "provider_time_semantics": "date_only",
+  "observations": [
+   {
+    "realtime_start": "2026-12-20",
+    "realtime_end": "2026-12-20",
+    "date": "2026-12-18",
+    "value": "4.17"
+   },
+   {
+    "realtime_start": "2026-12-20",
+    "realtime_end": "2026-12-20",
+    "date": "2026-12-19",
+    "value": "."
+   }
+  ],
+  "provenance": {
+   "provider_url": "https://api.stlouisfed.org/fred/series/observations",
+   "series_id": "DGS2",
+   "units": "percent",
+   "raw": true,
+   "attribution_notice": "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.",
+   "terms_url": "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
+  }
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "schema_version": "context-api-v1",
+  "worker": "pulseworker-v1",
+  "provider": "CoinGecko",
+  "dataset": "market_chart",
+  "request_id": "fixture-request-id",
+  "retrieved_at": "2026-12-20T06:00:00.000Z",
+  "provider_time_semantics": "provider_millisecond_timestamps",
+  "observations": {
+   "prices": [
+    [
+     1797742800000,
+     101000.1
+    ]
+   ],
+   "market_caps": [
+    [
+     1797742800000,
+     2000000000000
+    ]
+   ],
+   "total_volumes": [
+    [
+     1797742800000,
+     31000000000
+    ]
+   ]
+  },
+  "provenance": {
+   "provider_url": "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart",
+   "coin_id": "bitcoin",
+   "days": 1,
+   "vs_currency": "usd",
+   "raw": true,
+   "attribution_notice": "Data provided by CoinGecko",
+   "attribution_url": "https://www.coingecko.com/en/api"
+  }
+ }
+}

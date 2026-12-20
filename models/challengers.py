@@ -124,23 +124,37 @@ def context(bars: dict[int, float], origin: int) -> list[dict[str, Any]]:
     return out[::-1]
 
 
-def plan(root: Path, asset: str) -> tuple[int, dict[str, dict[str, Any]]] | None:
-    """Latest origin with baseline forecasts and no challenger forecasts yet.
-    Returns (origin, {horizon: baseline record}) or None."""
+def plan(root: Path, asset: str) -> tuple[int, dict[str, dict[str, Any]], set[tuple[str, str]]] | None:
+    """Latest baseline origin with at least one missing independent challenger.
+
+    Returns (origin, baseline_by_horizon, existing_component_pairs). C1/C2
+    completion is tracked per horizon; experimental C3 never blocks either.
+    """
     fc = read_jsonl(root / "forecasts" / asset)
     if not fc:
         return None
     origin = max(f["origin_ms"] for f in fc)
     at_origin = [f for f in fc if f["origin_ms"] == origin]
-    if any(f["model"] in MODELS.values() for f in at_origin):
-        return None
     base = {f["horizon"]: f for f in at_origin if f["model"] == "B0-always-neutral"}
-    return (origin, base) if base else None
+    if not base:
+        return None
+    required = {
+        (horizon, model)
+        for horizon in base
+        for model in (MODELS["chronos"], MODELS["timesfm"])
+    }
+    existing = {
+        (f["horizon"], f["model"])
+        for f in at_origin
+        if f.get("model") in MODELS.values()
+    }
+    return (origin, base, existing) if required - existing else None
 
 
 def records(origin: int, base: dict[str, dict[str, Any]], result: dict[str, Any],
-            asset: str, now_iso: str) -> list[dict[str, Any]]:
+            asset: str, now_iso: str, existing: set[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
     rows = []
+    existing = existing or set()
     for o in result["outputs"]:
         b = base.get(o["horizon"])
         if b is None:
@@ -151,15 +165,28 @@ def records(origin: int, base: dict[str, dict[str, Any]], result: dict[str, Any]
             made.append(("chronos", class_probs(qc, b["band"]), {"quantiles": qc}))
         if qt is not None:
             made.append(("timesfm", class_probs(qt, b["band"]), {"quantiles": qt}))
-        if qc is not None and qt is not None:
-            combined = [(x + y) / 2 for x, y in zip(made[0][1], made[1][1])]
+        if (
+            qc is not None
+            and qt is not None
+            and (o["horizon"], MODELS["combined"]) not in existing
+            and (
+                (o["horizon"], MODELS["chronos"]) not in existing
+                or (o["horizon"], MODELS["timesfm"]) not in existing
+            )
+        ):
+            combined = [(x + y) / 2 for x, y in zip(
+                class_probs(qc, b["band"]), class_probs(qt, b["band"])
+            )]
             made.append(("combined", combined, {"experimental": True}))
         for key, probs, extra in made:
+            model_id = MODELS[key]
+            if (o["horizon"], model_id) in existing:
+                continue
             rows.append({
                 "origin_ms": origin, "origin_utc": iso(origin), "data_cutoff_utc": iso(origin),
                 "created_at": now_iso, "asset": asset, "source": SOURCE,
                 "horizon": o["horizon"], "n_bars": b["n_bars"], "target_utc": b["target_utc"],
-                "model": MODELS[key], "classes": CLASSES, "probs": probs,
+                "model": model_id, "classes": CLASSES, "probs": probs,
                 "k": b["k"], "sigma": b["sigma"], "band": b["band"], "n_train": b["n_train"],
                 "protocol": PROTOCOL, "quantile_levels": LEVELS,
                 "model_versions": result["model_versions"], **extra,
@@ -176,7 +203,7 @@ def main(argv: list[str]) -> int:
     if p is None:
         print(f"{asset}: nothing to do (no new baseline origin)")
         return 0
-    origin, base = p
+    origin, base, existing = p
     if now - origin > 45 * 60_000:
         print(f"{asset}: origin {iso(origin)} is older than 45 min; skipped")
         return 0
@@ -201,7 +228,7 @@ def main(argv: list[str]) -> int:
         print(f"{asset}: NO_PREDICTION {type(exc).__name__}: {exc}")
         return 0
     append(events_path, failure_events(result, no_prediction))
-    rows = records(origin, base, result, asset, iso(now))
+    rows = records(origin, base, result, asset, iso(now), existing)
     append(root / "forecasts" / asset / f"{iso(origin)[:7]}.jsonl", rows)
     d = result["diagnostics"]
     print(f"{asset}: origin={iso(origin)} status={result['status']} challenger_forecasts={len(rows)} "
