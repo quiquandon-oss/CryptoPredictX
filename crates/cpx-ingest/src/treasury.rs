@@ -8,7 +8,8 @@ use crate::{
     transport::Transport,
 };
 
-const BASE: &str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml";
+const BASE: &str =
+    "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml";
 const MC_METHOD_START: &str = "2021-12-06";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,14 +96,12 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
         let end_year = end[0..4]
             .parse::<i32>()
             .map_err(|_| IngestError::Mapping("invalid Treasury end year".into()))?;
-        let mc_start = date_ordinal(MC_METHOD_START)
-            .expect("constant Treasury methodology date is valid");
+        let mc_start =
+            date_ordinal(MC_METHOD_START).expect("constant Treasury methodology date is valid");
 
         let mut out = Vec::new();
         for year in start_year..=end_year {
-            let url = format!(
-                "{BASE}?data=daily_treasury_yield_curve&field_tdr_date_value={year}"
-            );
+            let url = format!("{BASE}?data=daily_treasury_yield_curve&field_tdr_date_value={year}");
             let body = self
                 .transport
                 .get_with_headers(&url, &[("Accept", "application/atom+xml")])?;
@@ -233,11 +232,7 @@ mod tests {
     }
 
     impl Transport for Fake {
-        fn post_json(
-            &self,
-            _: &str,
-            _: &serde_json::Value,
-        ) -> Result<Vec<u8>, IngestError> {
+        fn post_json(&self, _: &str, _: &serde_json::Value) -> Result<Vec<u8>, IngestError> {
             unreachable!()
         }
 
@@ -358,12 +353,7 @@ mod tests {
 
         let t = fake(XML);
         assert!(TreasuryYieldClient::new(&t)
-            .observations(
-                TreasuryTenor::TwoYear,
-                "2026-12-18",
-                "2026-12-18",
-                "bad",
-            )
+            .observations(TreasuryTenor::TwoYear, "2026-12-18", "2026-12-18", "bad",)
             .is_err());
     }
 
