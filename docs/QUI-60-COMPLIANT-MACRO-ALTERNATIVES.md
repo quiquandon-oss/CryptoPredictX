@@ -105,3 +105,7 @@ Before any macro series enters a feature pipeline or ledger:
 - U.S. Treasury XML changes notice: https://home.treasury.gov/developer-notice-xml-changes
 - U.S. Treasury site policies & notices: https://home.treasury.gov/subfooter/site-policies-and-notices
 - FRED API Terms of Use (blocked): https://fred.stlouisfed.org/docs/api/terms_of_use.html
+
+## Stage 1 probe (candidate only, not run by any workflow)
+
+`cpx-macro-probe <ecb|treasury|all> <start> <end> --out <file>` fetches the selected series through the merged adapters and writes one `cpx-macro-snapshot/1` JSON document to the named file (it refuses to overwrite). Stdout carries only a redacted line per series (count, last date, hash prefix), never a value or raw body. All-or-nothing per selection: any adapter error fails the run, so a failed series is never mistaken for "no data". Values stay decimal strings as published; `retrieved_at_utc` is the fetch time, not a vintage time. No ledger, model or workflow uses it. Raw snapshots must not go to the public repository or logs; storage location is an open owner/legal gate.

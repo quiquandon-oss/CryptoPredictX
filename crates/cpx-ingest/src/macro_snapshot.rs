@@ -1,0 +1,278 @@
+//! QUI-60 stage 1: read-only macro snapshot builder for the ECB and U.S. Treasury candidates.
+//!
+//! Builds one normalised JSON document from the two merged adapters. It never persists, never
+//! logs values and never touches a ledger or a model. The caller (the `cpx-macro-probe` binary)
+//! writes the document to a file the caller names; stdout only ever carries a redacted summary.
+//!
+//! Rules: values stay decimal strings exactly as the source published them; the snapshot is
+//! all-or-nothing for the selected sources (any adapter error fails the whole build, so a
+//! consumer can never mistake a failed series for "no data"); provider observation dates and
+//! `retrieved_at_utc` are kept separate. `retrieved_at_utc` is when this process fetched, not a
+//! publication or vintage time: point-in-time safety is the collector's `first_seen_utc`.
+use crate::{
+    error::IngestError,
+    macro_data::{EcbTenor, EcbYieldClient},
+    transport::Transport,
+    treasury::{TreasuryTenor, TreasuryYieldClient},
+};
+use serde_json::{json, Value};
+
+pub const SCHEMA: &str = "cpx-macro-snapshot/1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    Ecb,
+    Treasury,
+    All,
+}
+
+impl Selection {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "ecb" => Some(Self::Ecb),
+            "treasury" => Some(Self::Treasury),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
+/// Format Unix seconds as `YYYY-MM-DDTHH:MM:SSZ` (proleptic Gregorian, UTC).
+pub fn iso_utc_from_unix(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3_600,
+        rem % 3_600 / 60,
+        rem % 60
+    )
+}
+
+pub fn build_snapshot<T: Transport>(
+    transport: &T,
+    selection: Selection,
+    start: &str,
+    end: &str,
+    retrieved_at_utc: &str,
+) -> Result<Value, IngestError> {
+    let mut series: Vec<Value> = Vec::new();
+    if matches!(selection, Selection::Ecb | Selection::All) {
+        let client = EcbYieldClient::new(transport);
+        for tenor in [EcbTenor::TwoYear, EcbTenor::TenYear] {
+            let obs = client.observations(tenor, start, end, retrieved_at_utc)?;
+            let sha = obs
+                .first()
+                .map(|o| o.raw_response_sha256.clone())
+                .unwrap_or_default();
+            series.push(json!({
+                "source": "ECB",
+                "dataset": "YC",
+                "series_key": tenor.series_key(),
+                "tenor": tenor.label(),
+                "unit": "percent_per_annum",
+                "frequency": "daily_businessweek",
+                "methodology": "Svensson_model_continuous_compounding",
+                "raw_response_sha256": sha,
+                "observations": obs.iter().map(|o| json!({
+                    "observation_date": o.observation_date,
+                    "value": o.value_percent_per_annum,
+                    "obs_status": o.obs_status,
+                    "obs_conf": o.obs_conf,
+                })).collect::<Vec<_>>(),
+            }));
+        }
+    }
+    if matches!(selection, Selection::Treasury | Selection::All) {
+        let client = TreasuryYieldClient::new(transport);
+        for tenor in [TreasuryTenor::TwoYear, TreasuryTenor::TenYear] {
+            let obs = client.observations(tenor, start, end, retrieved_at_utc)?;
+            series.push(json!({
+                "source": "U.S. Treasury",
+                "dataset": "daily_treasury_yield_curve",
+                "series_key": tenor.property_key(),
+                "tenor": tenor.label(),
+                "unit": "percent_per_annum",
+                "frequency": "daily_businessday",
+                "curve_type": "nominal_par_yield_curve",
+                "observations": obs.iter().map(|o| json!({
+                    "observation_date": o.observation_date,
+                    "value": o.value_percent_per_annum,
+                    "methodology": o.methodology,
+                    "feed_updated_at_utc": o.feed_updated_at_utc,
+                    "raw_response_sha256": o.raw_response_sha256,
+                })).collect::<Vec<_>>(),
+            }));
+        }
+    }
+    Ok(json!({
+        "schema": SCHEMA,
+        "retrieved_at_utc": retrieved_at_utc,
+        "range": { "start": start, "end": end },
+        "series": series,
+    }))
+}
+
+/// One redacted line per series: counts, last observation date and hash prefix. No values.
+pub fn redacted_summary(snapshot: &Value) -> Vec<String> {
+    snapshot["series"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|s| {
+                    let obs = s["observations"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+                    let last = obs
+                        .last()
+                        .and_then(|o| o["observation_date"].as_str())
+                        .unwrap_or("none");
+                    let sha = s["raw_response_sha256"]
+                        .as_str()
+                        .or_else(|| obs.last().and_then(|o| o["raw_response_sha256"].as_str()))
+                        .unwrap_or("");
+                    format!(
+                        "{} {} count={} last={} sha256={}",
+                        s["source"].as_str().unwrap_or("?"),
+                        s["tenor"].as_str().unwrap_or("?"),
+                        obs.len(),
+                        last,
+                        &sha[..12.min(sha.len())]
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    const TREASURY_XML: &str = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+        xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+        xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+        <updated>2026-12-18T20:49:18Z</updated>
+        <entry>
+            <updated>2026-12-18T20:49:18Z</updated>
+            <content type="application/xml"><m:properties>
+                <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                <d:BC_2YEAR m:type="Edm.Double">4.01</d:BC_2YEAR>
+                <d:BC_10YEAR m:type="Edm.Double">4.98</d:BC_10YEAR>
+            </m:properties></content>
+        </entry>
+    </feed>"#;
+
+    struct Fake {
+        fail_ecb_10y: bool,
+        requests: RefCell<Vec<String>>,
+    }
+
+    impl Transport for Fake {
+        fn post_json(&self, _: &str, _: &serde_json::Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, url: &str, _: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            self.requests.borrow_mut().push(url.to_string());
+            if url.contains("SR_2Y") {
+                Ok(b"KEY,TIME_PERIOD,OBS_VALUE\nK,2026-12-17,2.10\nK,2026-12-18,2.20\n".to_vec())
+            } else if url.contains("SR_10Y") {
+                if self.fail_ecb_10y {
+                    Err(IngestError::Http { status: 503 })
+                } else {
+                    Ok(b"KEY,TIME_PERIOD,OBS_VALUE\nK,2026-12-18,2.80\n".to_vec())
+                }
+            } else if url.contains("field_tdr_date_value=2026") {
+                Ok(TREASURY_XML.as_bytes().to_vec())
+            } else {
+                panic!("unexpected url {url}");
+            }
+        }
+    }
+
+    fn fake(fail: bool) -> Fake {
+        Fake {
+            fail_ecb_10y: fail,
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+
+    const NOW: &str = "2026-12-20T18:00:00Z";
+
+    #[test]
+    fn iso_formatting_matches_known_instants() {
+        assert_eq!(iso_utc_from_unix(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_utc_from_unix(1_782_000_000), "2026-06-21T00:00:00Z");
+        assert_eq!(
+            iso_utc_from_unix(951_782_400 + 86_399),
+            "2000-02-29T23:59:59Z"
+        );
+        assert_eq!(iso_utc_from_unix(1_798_000_000), "2026-12-23T04:26:40Z");
+    }
+
+    #[test]
+    fn builds_all_four_series_with_strings_untouched() {
+        let t = fake(false);
+        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap();
+        assert_eq!(s["schema"], SCHEMA);
+        assert_eq!(s["retrieved_at_utc"], NOW);
+        let series = s["series"].as_array().unwrap();
+        assert_eq!(series.len(), 4);
+        assert_eq!(series[0]["observations"][1]["value"], "2.20");
+        assert_eq!(series[3]["observations"][0]["value"], "4.98");
+        assert_eq!(
+            series[3]["observations"][0]["feed_updated_at_utc"],
+            "2026-12-18T20:49:18Z"
+        );
+        assert!(series[0]["raw_response_sha256"].as_str().unwrap().len() == 64);
+    }
+
+    #[test]
+    fn any_adapter_error_fails_the_whole_snapshot() {
+        let t = fake(true);
+        let e = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap_err();
+        assert!(matches!(e, IngestError::Http { status: 503 }));
+    }
+
+    #[test]
+    fn selection_limits_requests() {
+        let t = fake(true); // ECB 10Y would fail, but Treasury-only never asks for it
+        let s = build_snapshot(&t, Selection::Treasury, "2026-12-01", "2026-12-19", NOW).unwrap();
+        assert_eq!(s["series"].as_array().unwrap().len(), 2);
+        assert!(t.requests.borrow().iter().all(|u| u.contains("treasury")));
+    }
+
+    #[test]
+    fn rejects_bad_inputs_before_any_request() {
+        let t = fake(false);
+        assert!(build_snapshot(&t, Selection::All, "2026-12-19", "2026-12-01", NOW).is_err());
+        assert!(build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", "now").is_err());
+        assert!(t.requests.borrow().is_empty());
+    }
+
+    #[test]
+    fn redacted_summary_contains_no_values() {
+        let t = fake(false);
+        let s = build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", NOW).unwrap();
+        let lines = redacted_summary(&s).join("\n");
+        assert!(lines.contains("ECB 2Y count=2 last=2026-12-18"));
+        for secret in ["2.20", "2.80", "4.98", "4.01"] {
+            assert!(!lines.contains(secret), "value {secret} leaked");
+        }
+    }
+}
