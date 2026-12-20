@@ -58,8 +58,8 @@ pub struct TreasuryYieldObservation {
 
 struct RawEntry {
     observation_date: String,
-    two_year: String,
-    ten_year: String,
+    two_year: Option<String>,
+    ten_year: Option<String>,
     updated_at_utc: String,
 }
 
@@ -113,7 +113,19 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
                 .transport
                 .get_with_headers(&url, &[("Accept", "application/atom+xml")])?;
             let raw_response_sha256 = sha256_hex(&body);
-            for entry in parse_entries(&body)? {
+            let entries = parse_entries(&body)?;
+            if !entries.is_empty()
+                && !entries.iter().any(|entry| match tenor {
+                    TreasuryTenor::TwoYear => entry.two_year.is_some(),
+                    TreasuryTenor::TenYear => entry.ten_year.is_some(),
+                })
+            {
+                return Err(IngestError::Parse(format!(
+                    "Treasury XML response omitted requested {} property in every entry",
+                    tenor.property_key()
+                )));
+            }
+            for entry in entries {
                 let day = date_ordinal(&entry.observation_date).ok_or_else(|| {
                     IngestError::Parse("Treasury XML contains an invalid observation date".into())
                 })?;
@@ -126,9 +138,11 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
                     continue;
                 }
 
-                let value = match tenor {
+                let Some(value) = (match tenor {
                     TreasuryTenor::TwoYear => entry.two_year,
                     TreasuryTenor::TenYear => entry.ten_year,
+                }) else {
+                    continue;
                 };
                 if value.is_empty() || value == "." {
                     continue;
@@ -207,8 +221,8 @@ fn parse_entries(body: &[u8]) -> Result<Vec<RawEntry>, IngestError> {
 
         rows.push(RawEntry {
             observation_date: date.to_string(),
-            two_year: tag_value(entry, "d:BC_2YEAR", true)?,
-            ten_year: tag_value(entry, "d:BC_10YEAR", true)?,
+            two_year: optional_tag_value(entry, "d:BC_2YEAR")?,
+            ten_year: optional_tag_value(entry, "d:BC_10YEAR")?,
             updated_at_utc,
         });
         remaining = &after_start[end + "</entry>".len()..];
@@ -261,16 +275,21 @@ fn is_odata_null_attr(attrs: &str) -> bool {
     attrs.contains("m:null=\"true\"") || attrs.contains("m:null='true'")
 }
 
+/// Return `Ok(None)` when an optional property element is completely absent from an entry,
+/// and `Ok(Some(value))` whenever the element is present (including `m:null="true"`,
+/// self-closing, or empty content). The live U.S. Treasury XML feed omits unavailable optional
+/// tenor elements rather than emitting `m:null="true"`
+/// (https://home.treasury.gov/developer-notice-xml-changes).
+fn optional_tag_value(xml: &str, tag: &str) -> Result<Option<String>, IngestError> {
+    if find_opening_tag(xml, tag).is_none() {
+        return Ok(None);
+    }
+    tag_value(xml, tag, true).map(Some)
+}
+
 fn tag_value(xml: &str, tag: &str, allow_null: bool) -> Result<String, IngestError> {
-    let Some(start) = find_opening_tag(xml, tag) else {
-        // The live U.S. Treasury XML feed omits unavailable optional tenor elements rather
-        // than emitting m:null="true" (https://home.treasury.gov/developer-notice-xml-changes).
-        return if allow_null {
-            Ok(String::new())
-        } else {
-            Err(IngestError::Parse(format!("Treasury XML missing {tag}")))
-        };
-    };
+    let start = find_opening_tag(xml, tag)
+        .ok_or_else(|| IngestError::Parse(format!("Treasury XML missing {tag}")))?;
     let after_opening = &xml[start..];
     let open_end = after_opening
         .find('>')
@@ -687,16 +706,122 @@ mod tests {
                 TreasuryTenor::TwoYear,
                 "2026-12-16",
                 "2026-12-16",
-                "2026-12-20T15:55:00Z",
+                "2026-12-20T16:05:00Z",
             )
-            .unwrap()
-            .is_empty());
+            .is_err());
         assert!(TreasuryYieldClient::new(&t_both)
             .observations(
                 TreasuryTenor::TenYear,
                 "2026-12-16",
                 "2026-12-16",
-                "2026-12-20T15:55:00Z",
+                "2026-12-20T16:05:00Z",
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn fails_closed_when_requested_tenor_absent_from_all_entries() {
+        let renamed_two_year = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+            xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+            xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+            <entry>
+                <updated>2026-12-17T20:43:13Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-17T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR_RENAMED m:type="Edm.Double">4.79</d:BC_2YEAR_RENAMED>
+                        <d:BC_10YEAR m:type="Edm.Double">4.95</d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+            <entry>
+                <updated>2026-12-18T20:49:18Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR_RENAMED m:type="Edm.Double">4.81</d:BC_2YEAR_RENAMED>
+                        <d:BC_10YEAR m:type="Edm.Double">4.98</d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+        </feed>"#;
+        let t = fake(renamed_two_year);
+        let err = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T16:05:00Z",
+            )
+            .unwrap_err();
+        assert!(format!("{err}").contains("BC_2YEAR"));
+
+        // The unaffected tenor still parses normally.
+        let ten = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TenYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T16:05:00Z",
+            )
+            .unwrap();
+        assert_eq!(ten.len(), 2);
+
+        // A genuinely empty feed (0 entries) stays Ok(vec![]).
+        let empty = fake(r#"<feed xmlns="http://www.w3.org/2005/Atom"></feed>"#);
+        assert!(TreasuryYieldClient::new(&empty)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T16:05:00Z",
+            )
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn allows_all_entries_present_but_null_or_empty_without_failing() {
+        let all_null_or_empty = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+            xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+            xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+            <entry>
+                <updated>2026-12-17T20:43:13Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-17T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR m:null="true" />
+                        <d:BC_10YEAR></d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+            <entry>
+                <updated>2026-12-18T20:49:18Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR/>
+                        <d:BC_10YEAR m:type="Edm.Double">.</d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+        </feed>"#;
+        let t = fake(all_null_or_empty);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T16:05:00Z",
+            )
+            .unwrap()
+            .is_empty());
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TenYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T16:05:00Z",
             )
             .unwrap()
             .is_empty());
