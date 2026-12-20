@@ -16,6 +16,9 @@ name: collect
 #   masks the base64 credential with `::add-mask::`, and pushes once.
 # - An aborted publish (stale remote or failed validation) discards that hour's
 #   bundle; the completion-aware `keeper` workflow absorbs missed runs.
+# - After a successful `publish` push, the read-only `verify` job (`contents: read`,
+#   no write credential) checks out `ledger` at the exact pushed SHA and runs
+#   `cpx-verify` as a detective control (QUI-68).
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -173,6 +176,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      pushed_sha: ${{ steps.push.outputs.pushed_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,6 +246,7 @@ jobs:
       # through raw.githubusercontent.com, so no build is needed. This applies to
       # this automated ledger push only.
       - name: Commit and push new data
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
           LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
@@ -278,3 +284,50 @@ jobs:
           export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
           export GIT_CONFIG_VALUE_0="$auth_header"
           git push origin ledger
+          echo "pushed_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: publish
+    if: needs.publish.outputs.pushed_sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify post-publish checkout has no persisted GitHub credential
+        run: |
+          if git config --get-regexp 'http.*extraheader' >/dev/null 2>&1; then
+            echo "::error::GitHub checkout credentials must not persist into post-publish verification."
+            exit 1
+          fi
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: collect-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Build cpx-verify
+        run: cargo build --release --locked -p cpx-ledger --bin cpx-verify
+      - name: Check out ledger at pushed SHA (read-only)
+        env:
+          PUSHED_SHA: ${{ needs.publish.outputs.pushed_sha }}
+        run: |
+          if ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid pushed SHA format."
+            exit 1
+          fi
+          git fetch --depth 1 origin "$PUSHED_SHA"
+          actual_sha="$(git rev-parse FETCH_HEAD)"
+          if [ "$actual_sha" != "$PUSHED_SHA" ]; then
+            echo "::error::Fetched ledger SHA ${actual_sha} does not match pushed SHA ${PUSHED_SHA}."
+            exit 1
+          fi
+          git worktree add --detach ledger "$actual_sha"
+      - name: Run post-publish cpx-verify
+        run: ./target/release/cpx-verify ledger BTC

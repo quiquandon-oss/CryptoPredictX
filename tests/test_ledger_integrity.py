@@ -416,11 +416,13 @@ class CollectPublishWorkflowEndToEndTests(unittest.TestCase):
             'git -C ledger remote set-url origin "https://github.com/${TARGET_REPO}.git"',
             'git -C ledger remote set-url origin "$(git remote get-url origin)"',
         )
+        publish_out = os.path.join(publish_ws, "publish_output.txt")
         env = {
             "LEDGER_IS_ORPHAN": outputs["is_orphan"],
             "LEDGER_BASE_SHA": outputs["base_sha"],
             "TARGET_REPO": "local/test",
             "GH_TOKEN": "secret-token-value",
+            "GITHUB_OUTPUT": publish_out,
         }
         r_prep = self._run_bash(prepare_script, publish_ws, env)
         if r_prep.returncode != 0:
@@ -560,6 +562,72 @@ class CollectPublishWorkflowEndToEndTests(unittest.TestCase):
             self.assertNotEqual(r_val.returncode, 0)
             self.assertIn("exactly 1 commit", r_val.stderr)
             self.assertEqual(_git(remote, "for-each-ref").strip(), "")
+        finally:
+            tmp.cleanup()
+
+
+class PostPublishVerifyJobTests(unittest.TestCase):
+    """Regression tests for the QUI-68 read-only post-publish verify job."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        with open(WORKFLOW_PATH, encoding="utf-8") as f:
+            text = f.read()
+        cls.verify_section = text[text.index("\n  verify:\n") :]
+        cls.checkout_script = _extract_step_script("Check out ledger at pushed SHA (read-only)")
+
+    def test_verify_job_pins_all_actions_and_has_no_write_credentials(self) -> None:
+        self.assertIn("needs: publish", self.verify_section)
+        self.assertIn("contents: read", self.verify_section)
+        self.assertNotIn("contents: write", self.verify_section)
+        self.assertNotIn("GH_TOKEN", self.verify_section)
+        self.assertNotIn("RESEARCH_READ_TOKEN", self.verify_section)
+        uses_lines = [line.strip() for line in self.verify_section.splitlines() if line.strip().startswith("- uses:")]
+        self.assertGreaterEqual(len(uses_lines), 2)
+        for line in uses_lines:
+            self.assertRegex(line, r"@[0-9a-f]{40}\b", f"unpinned action in verify job: {line}")
+
+    def test_checkout_script_rejects_invalid_sha_and_checks_out_exact_sha(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            remote = os.path.join(tmp.name, "remote.git")
+            seed = os.path.join(tmp.name, "seed")
+            ws = os.path.join(tmp.name, "ws")
+            _git(tmp.name, "init", "-q", "--bare", "-b", "ledger", remote)
+            os.makedirs(seed)
+            _git(seed, "init", "-q", "-b", "ledger")
+            _write_file(seed, "README.md", "# test\n")
+            _git(seed, "add", "-A")
+            _git(seed, "commit", "-q", "-m", "initial")
+            _git(seed, "remote", "add", "origin", f"file://{remote}")
+            _git(seed, "push", "-q", "origin", "ledger")
+            sha = _git(seed, "rev-parse", "HEAD").strip()
+
+            os.makedirs(ws)
+            _git(ws, "init", "-q")
+            _git(ws, "remote", "add", "origin", f"file://{remote}")
+
+            for bad_sha in ("", "main", "deadbeef", sha[:-1] + "Z"):
+                with self.subTest(bad_sha=bad_sha):
+                    r = subprocess.run(
+                        ["bash", "-euo", "pipefail", "-c", self.checkout_script],
+                        cwd=ws,
+                        env={**os.environ, "PUSHED_SHA": bad_sha},
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn("Invalid pushed SHA format", r.stdout + r.stderr)
+
+            r_ok = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", self.checkout_script],
+                cwd=ws,
+                env={**os.environ, "PUSHED_SHA": sha},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+            self.assertEqual(_git(os.path.join(ws, "ledger"), "rev-parse", "HEAD").strip(), sha)
         finally:
             tmp.cleanup()
 
