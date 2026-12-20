@@ -11,8 +11,11 @@ name: collect
 #   runs with a read-only GITHUB_TOKEN only.
 # - Only the minimal `publish` job receives `contents: write`, runs no model or
 #   dependency installation, verifies the uploaded ledger bundle against the remote
-#   `ledger` branch, re-runs the full-range `ledger-safe` check, masks the ephemeral
-#   auth header with `::add-mask::`, and pushes once.
+#   `ledger` branch, validates bundle integrity with trusted `scripts/ledger_integrity.py`
+#   (fail closed, no push on violation), re-runs the full-range `ledger-safe` check,
+#   masks the base64 credential with `::add-mask::`, and pushes once.
+# - An aborted publish (stale remote or failed validation) discards that hour's
+#   bundle; the completion-aware `keeper` workflow absorbs missed runs.
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -130,6 +133,9 @@ jobs:
 
       - name: Package ledger changes for publish job
         id: stage
+        env:
+          LEDGER_IS_ORPHAN: ${{ steps.ledger_checkout.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ steps.ledger_checkout.outputs.base_sha }}
         run: |
           cd ledger
           git add -A
@@ -138,16 +144,16 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "${{ steps.ledger_checkout.outputs.is_orphan }}" = "true" ]; then
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
             git commit -q -m "collect: initial ledger $(date -u +%Y-%m-%dT%H:%MZ)"
             git bundle create "$GITHUB_WORKSPACE/ledger-update.bundle" HEAD
             echo "is_orphan=true" >> "$GITHUB_OUTPUT"
             echo "base_sha=" >> "$GITHUB_OUTPUT"
           else
             git commit -q -m "collect: proposed ledger update $(date -u +%Y-%m-%dT%H:%MZ)"
-            git bundle create "$GITHUB_WORKSPACE/ledger-update.bundle" "${{ steps.ledger_checkout.outputs.base_sha }}..HEAD"
+            git bundle create "$GITHUB_WORKSPACE/ledger-update.bundle" "${LEDGER_BASE_SHA}..HEAD"
             echo "is_orphan=false" >> "$GITHUB_OUTPUT"
-            echo "base_sha=${{ steps.ledger_checkout.outputs.base_sha }}" >> "$GITHUB_OUTPUT"
+            echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
           fi
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
@@ -184,23 +190,26 @@ jobs:
           name: ledger-update
           path: .
       - name: Prepare ledger worktree from bundle
+        env:
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ needs.collect.outputs.base_sha }}
+          TARGET_REPO: ${{ github.repository }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "${{ needs.collect.outputs.is_orphan }}" = "true" ]; then
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
             if git ls-remote --exit-code --heads origin ledger >/dev/null; then
               echo "::error::Remote ledger branch appeared after orphan collect; aborting to avoid overwrite."
               exit 1
             fi
             git clone ledger-update.bundle ledger
-            git -C ledger switch -c ledger
-            git -C ledger remote set-url origin "https://github.com/${{ github.repository }}.git"
-            git -C ledger reset --mixed "$(git -C ledger rev-list --max-parents=0 HEAD)"
+            git -C ledger checkout -B ledger
+            git -C ledger remote set-url origin "https://github.com/${TARGET_REPO}.git"
           else
             git fetch --depth 1 origin ledger
             remote_sha="$(git rev-parse FETCH_HEAD)"
-            if [ "$remote_sha" != "${{ needs.collect.outputs.base_sha }}" ]; then
-              echo "::error::Remote ledger moved from ${{ needs.collect.outputs.base_sha }} to $remote_sha; aborting stale publish."
+            if [ "$remote_sha" != "$LEDGER_BASE_SHA" ]; then
+              echo "::error::Remote ledger moved from ${LEDGER_BASE_SHA} to ${remote_sha}; aborting stale publish."
               exit 1
             fi
             git worktree add ledger FETCH_HEAD
@@ -215,6 +224,17 @@ jobs:
             git -C ledger branch -D proposed
           fi
 
+      - name: Validate ledger integrity (fail closed)
+        env:
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ needs.collect.outputs.base_sha }}
+        run: |
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            python3 scripts/ledger_integrity.py --cwd ledger --orphan
+          else
+            python3 scripts/ledger_integrity.py --cwd ledger --base "$LEDGER_BASE_SHA"
+          fi
+
       # The [CF-Pages-Skip] prefix stops the Cloudflare Pages Git integration from
       # building the data-only ledger branch on every hourly push (see
       # docs/operations/pages-build-budget.md). The dashboard reads the ledger
@@ -223,29 +243,37 @@ jobs:
       - name: Commit and push new data
         env:
           GH_TOKEN: ${{ github.token }}
+          LEDGER_IS_ORPHAN: ${{ needs.collect.outputs.is_orphan }}
         run: |
           cd ledger
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Nothing new."
-            exit 0
-          fi
           subject="collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
-          # The skip marker is only correct if NOTHING in the whole range about to be pushed
-          # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
-          # staged paths) touches site/. If the remote base cannot be resolved, is not an
-          # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
-          # Pages builds it; the ledger data is never held back.
-          if git fetch -q --depth 1 origin ledger \
-             && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
-            subject="[CF-Pages-Skip] $subject"
+          commit_args=(-q -m "$subject")
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            commit_args=(--amend -q -m "$subject")
           else
-            echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "Nothing new."
+              exit 0
+            fi
+            # The skip marker is only correct if NOTHING in the whole range about to be pushed
+            # (the actual remote ledger SHA .. HEAD, every commit and the net diff, plus the
+            # staged paths) touches site/. If the remote base cannot be resolved, is not an
+            # ancestor, or any check fails, the data is still committed WITHOUT the marker, so
+            # Pages builds it; the ledger data is never held back.
+            if git fetch -q --depth 1 origin ledger \
+               && python3 ../scripts/pages_skip.py --cwd . ledger-safe --base "$(git rev-parse FETCH_HEAD)"; then
+              subject="[CF-Pages-Skip] $subject"
+            else
+              echo "::warning::ledger range includes site/ or could not be verified; committing without the Pages skip marker"
+            fi
+            commit_args=(-q -m "$subject")
           fi
-          git commit -q -m "$subject"
+          git commit "${commit_args[@]}"
           test -n "$GH_TOKEN"
-          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::$auth_header"
+          b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          auth_header="AUTHORIZATION: basic $b64"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
           export GIT_CONFIG_VALUE_0="$auth_header"

@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""Trusted publish-side ledger bundle integrity validator (QUI-64).
+
+Standard library only. Executed from the trusted `scripts/` checkout in the
+`publish` job of `.github/workflows/collect.yml` BEFORE any commit or push.
+Never executes code from the ledger tree or artifact bundle.
+
+Rules (calibrated against `origin/ledger` history and `cpx-ledger`):
+  1. Strict path allowlist: only `summary.json`, `README.md` (add-only on the
+     orphan first run), and paths under `candles/`, `context/`, `events/`,
+     `features/`, `forecasts/`, `outcomes/`. Rejects `.github/`,
+     `.gitattributes`, `.gitmodules`, `site/`, dotfiles, traversal (`..`),
+     absolute paths, backslashes, non-ASCII, and case lookalikes.
+  2. No deletions, no renames, no type changes (status `A` or `M` only;
+     evaluated with `--no-renames`).
+  3. Regular files only: mode must be `100644` (rejects symlinks `120000`,
+     executables `100755`, submodules `160000`).
+  4. Append-only semantics:
+     - Existing `*.jsonl` files must keep the prior bytes as an exact prefix.
+       Every appended line (and every line of a newly added `*.jsonl`) must
+       end with `\\n` and parse as a JSON object.
+     - Existing `candles/**/*.csv` files must keep the prior bytes as an exact
+       prefix. Every appended line must end with `\\n`, be valid single-line
+       UTF-8 without control characters, and match the header column count.
+     - `summary.json` may be added or replaced if it parses as a JSON object.
+     - `README.md` may only be added on the orphan first run.
+     - Files under `context/**/raw/` are add-only, must be named
+       `<sha256>.json.gz`, must decompress cleanly within size bounds as valid
+       JSON, and `<sha256>` must match the SHA-256 of the **decompressed**
+       bytes (matching `crates/cpx-ledger/src/context_main.rs`).
+  5. Conservative size caps (tunable via CLI flags):
+     - `--max-file-bytes`: default 25 MiB per file.
+     - `--max-push-bytes`: default 2 MiB total added/replaced payload per push.
+     - `--max-raw-decompressed-bytes`: default 25 MiB per gzip archive.
+  6. Clean working tree: rejects any unstaged or untracked file so nothing
+     outside the validated tree can be staged later.
+
+Any violation prints a `::error::` line and exits non-zero (fail closed).
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import re
+import subprocess
+import sys
+import zlib
+
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+ALLOWED_ROOT_FILES = frozenset({"summary.json", "README.md"})
+ALLOWED_TOP_DIRS = frozenset({
+    "candles",
+    "context",
+    "events",
+    "features",
+    "forecasts",
+    "outcomes",
+})
+ALLOWED_MODE = "100644"
+DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024
+DEFAULT_MAX_PUSH_BYTES = 2 * 1024 * 1024
+DEFAULT_MAX_RAW_DECOMPRESSED_BYTES = 25 * 1024 * 1024
+
+SAFE_PATH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class IntegrityError(RuntimeError):
+    """Raised when a proposed ledger update violates integrity rules."""
+
+
+def _git_bytes(args: list[str], cwd: str | None) -> bytes:
+    try:
+        out = subprocess.run(
+            ["git", "-c", "core.quotepath=off", *args],
+            cwd=cwd,
+            capture_output=True,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise IntegrityError(f"git command failed: git {' '.join(args)}") from exc
+    return out.stdout
+
+
+def validate_path(path: str) -> list[str]:
+    if not path:
+        raise IntegrityError("empty path rejected")
+    if path.startswith("/") or path.endswith("/") or "//" in path:
+        raise IntegrityError(f"malformed path rejected: {path!r}")
+    if not SAFE_PATH_RE.match(path):
+        raise IntegrityError(f"path contains disallowed characters: {path!r}")
+    parts = path.split("/")
+    for part in parts:
+        if part in ("", ".", "..") or part.startswith("."):
+            raise IntegrityError(f"disallowed path segment in {path!r}")
+    if len(parts) == 1:
+        if parts[0] not in ALLOWED_ROOT_FILES:
+            raise IntegrityError(f"root file not in allowlist: {path!r}")
+        return parts
+    if parts[0] not in ALLOWED_TOP_DIRS:
+        raise IntegrityError(f"top-level directory not in allowlist: {path!r}")
+    return parts
+
+
+def is_context_raw_path(parts: list[str]) -> bool:
+    return len(parts) >= 3 and parts[0] == "context" and "raw" in parts[1:-1]
+
+
+def _check_json_object(data: bytes, label: str) -> None:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise IntegrityError(f"{label}: invalid UTF-8") from exc
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise IntegrityError(f"{label}: invalid JSON ({exc.msg})") from exc
+    if not isinstance(obj, dict):
+        raise IntegrityError(f"{label}: expected a JSON object")
+
+
+def _check_jsonl_appended(added: bytes, label: str) -> None:
+    if not added:
+        return
+    if not added.endswith(b"\n"):
+        raise IntegrityError(f"{label}: appended JSONL bytes must end with newline")
+    try:
+        text = added.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise IntegrityError(f"{label}: appended JSONL is not valid UTF-8") from exc
+    for idx, line in enumerate(text.split("\n")[:-1], 1):
+        if not line:
+            raise IntegrityError(f"{label}: empty line at appended line {idx}")
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise IntegrityError(
+                f"{label}: invalid JSON at appended line {idx} ({exc.msg})"
+            ) from exc
+        if not isinstance(obj, dict):
+            raise IntegrityError(
+                f"{label}: appended line {idx} must be a JSON object"
+            )
+
+
+def _check_csv_appended(
+    full_blob: bytes, added: bytes, is_add: bool, label: str
+) -> None:
+    if not added:
+        return
+    if not added.endswith(b"\n"):
+        raise IntegrityError(f"{label}: appended CSV bytes must end with newline")
+    try:
+        full_text = full_blob.decode("utf-8")
+        added_text = added.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise IntegrityError(f"{label}: CSV is not valid UTF-8") from exc
+    if "\x00" in added_text or "\r" in added_text:
+        raise IntegrityError(f"{label}: CSV contains disallowed control characters")
+    header_line = full_text.split("\n", 1)[0]
+    header_cols = header_line.split(",")
+    if not header_line or len(header_cols) < 2:
+        raise IntegrityError(f"{label}: missing or malformed CSV header")
+    expected_cols = len(header_cols)
+    if is_add and header_cols[0] != "open_time_utc":
+        raise IntegrityError(f"{label}: unexpected candle CSV header {header_line!r}")
+    for idx, line in enumerate(added_text.split("\n")[:-1], 1):
+        if not line:
+            raise IntegrityError(f"{label}: empty line at appended CSV line {idx}")
+        if len(line.split(",")) != expected_cols:
+            raise IntegrityError(
+                f"{label}: column count mismatch at appended CSV line {idx}"
+            )
+
+
+def _decompress_bounded_gzip(data: bytes, max_bytes: int, label: str) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as gz:
+            while True:
+                chunk = gz.read(min(65536, max_bytes - total + 1))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise IntegrityError(
+                        f"{label}: decompressed raw archive exceeds {max_bytes} bytes"
+                    )
+                chunks.append(chunk)
+    except IntegrityError:
+        raise
+    except (gzip.BadGzipFile, EOFError, OSError, zlib.error) as exc:
+        raise IntegrityError(f"{label}: invalid gzip archive") from exc
+    return b"".join(chunks)
+
+
+def _check_clean_worktree(cwd: str | None, orphan: bool) -> None:
+    raw = _git_bytes(["status", "--porcelain=v1", "-z", "-uall"], cwd)
+    if not raw:
+        return
+    entries = [e for e in raw.split(b"\0") if e]
+    if orphan:
+        raise IntegrityError("orphan ledger working tree must be clean before publish")
+    i = 0
+    while i < len(entries):
+        entry = entries[i]
+        i += 1
+        if len(entry) < 3:
+            raise IntegrityError("unexpected git status output")
+        xy = entry[:2].decode("ascii", errors="replace")
+        path = entry[3:].decode("utf-8", errors="replace")
+        if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
+            if i < len(entries):
+                i += 1
+            if xy[1] != " ":
+                raise IntegrityError(f"unstaged change rejected ({xy}): {path!r}")
+            continue
+        if xy == "??":
+            raise IntegrityError(f"untracked file rejected: {path!r}")
+        if xy[1] != " ":
+            raise IntegrityError(f"unstaged change rejected ({xy}): {path!r}")
+        if "U" in xy or xy in ("DD", "AA"):
+            raise IntegrityError(f"unmerged conflict rejected ({xy}): {path!r}")
+
+
+def _parse_diff_raw_z(data: bytes) -> list[tuple[str, str, str, str, str, str]]:
+    """Parse `git diff --raw --no-renames -z` output."""
+    if not data:
+        return []
+    tokens = data.split(b"\0")
+    records: list[tuple[str, str, str, str, str, str]] = []
+    i = 0
+    while i < len(tokens):
+        header_b = tokens[i]
+        i += 1
+        if not header_b:
+            continue
+        header = header_b.decode("ascii", errors="replace")
+        if not header.startswith(":"):
+            raise IntegrityError(f"unexpected diff header: {header!r}")
+        fields = header[1:].split()
+        if len(fields) != 5:
+            raise IntegrityError(f"malformed diff header: {header!r}")
+        old_mode, new_mode, old_sha, new_sha, status = fields
+        if i >= len(tokens):
+            raise IntegrityError("truncated diff path output")
+        path_b = tokens[i]
+        i += 1
+        try:
+            path = path_b.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise IntegrityError(f"non-UTF-8 path rejected: {path_b!r}") from exc
+        records.append((old_mode, new_mode, old_sha, new_sha, status, path))
+    return records
+
+
+def validate_changes(
+    cwd: str | None,
+    base: str | None,
+    orphan: bool,
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    max_push_bytes: int = DEFAULT_MAX_PUSH_BYTES,
+    max_raw_decompressed_bytes: int = DEFAULT_MAX_RAW_DECOMPRESSED_BYTES,
+) -> dict[str, int]:
+    """Validate staged/orphan ledger changes and fail closed on any violation."""
+    if orphan and base:
+        raise IntegrityError("cannot specify both --orphan and --base")
+    if not orphan and not base:
+        raise IntegrityError("either --base or --orphan is required")
+
+    _check_clean_worktree(cwd, orphan=orphan)
+
+    if orphan:
+        diff_raw = _git_bytes(
+            ["diff-tree", "-r", "--raw", "--no-renames", "-z", EMPTY_TREE, "HEAD"],
+            cwd,
+        )
+    else:
+        assert base is not None
+        diff_raw = _git_bytes(
+            ["diff", "--cached", "--raw", "--no-renames", "-z", base],
+            cwd,
+        )
+
+    records = _parse_diff_raw_z(diff_raw)
+    if not records:
+        return {"files_checked": 0, "push_bytes": 0}
+
+    push_bytes = 0
+    for old_mode, new_mode, old_sha, new_sha, status, path in records:
+        parts = validate_path(path)
+
+        if status not in ("A", "M"):
+            raise IntegrityError(
+                f"disallowed git status {status!r} for {path!r} (deletions, renames, and type changes are forbidden)"
+            )
+        if new_mode != ALLOWED_MODE:
+            raise IntegrityError(
+                f"disallowed file mode {new_mode} for {path!r} (only {ALLOWED_MODE} regular files allowed)"
+            )
+        if status == "M" and old_mode != ALLOWED_MODE:
+            raise IntegrityError(
+                f"type/mode change from {old_mode} to {new_mode} rejected for {path!r}"
+            )
+
+        new_blob = _git_bytes(["cat-file", "-p", new_sha], cwd)
+        if len(new_blob) > max_file_bytes:
+            raise IntegrityError(
+                f"{path}: file size {len(new_blob)} exceeds max {max_file_bytes} bytes"
+            )
+
+        if path == "README.md":
+            if not (orphan and status == "A"):
+                raise IntegrityError(
+                    "README.md may only be added on the orphan first run"
+                )
+            push_bytes += len(new_blob)
+        elif path == "summary.json":
+            _check_json_object(new_blob, path)
+            push_bytes += len(new_blob)
+        elif is_context_raw_path(parts):
+            if status != "A":
+                raise IntegrityError(f"{path}: files under context/**/raw/ are add-only")
+            filename = parts[-1]
+            if not filename.endswith(".json.gz"):
+                raise IntegrityError(
+                    f"{path}: raw context archive must end with .json.gz"
+                )
+            expected_sha = filename[: -len(".json.gz")]
+            if not SHA256_RE.match(expected_sha):
+                raise IntegrityError(
+                    f"{path}: raw archive filename must be a 64-char lowercase SHA-256 hex digest"
+                )
+            decompressed = _decompress_bounded_gzip(
+                new_blob, max_raw_decompressed_bytes, path
+            )
+            actual_sha = hashlib.sha256(decompressed).hexdigest()
+            if actual_sha != expected_sha:
+                raise IntegrityError(
+                    f"{path}: decompressed SHA-256 {actual_sha} does not match filename {expected_sha}"
+                )
+            try:
+                json.loads(decompressed.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise IntegrityError(
+                    f"{path}: decompressed raw archive is not valid UTF-8 JSON"
+                ) from exc
+            push_bytes += len(new_blob)
+        elif path.endswith(".jsonl"):
+            if status == "A":
+                added = new_blob
+            else:
+                old_blob = _git_bytes(["cat-file", "-p", old_sha], cwd)
+                if not new_blob.startswith(old_blob):
+                    raise IntegrityError(
+                        f"{path}: append-only violation (existing bytes were modified or removed)"
+                    )
+                added = new_blob[len(old_blob) :]
+            _check_jsonl_appended(added, path)
+            push_bytes += len(added)
+        elif parts[0] == "candles" and path.endswith(".csv"):
+            if status == "A":
+                added = new_blob
+            else:
+                old_blob = _git_bytes(["cat-file", "-p", old_sha], cwd)
+                if not new_blob.startswith(old_blob):
+                    raise IntegrityError(
+                        f"{path}: append-only violation (existing candle bytes were modified or removed)"
+                    )
+                added = new_blob[len(old_blob) :]
+            _check_csv_appended(new_blob, added, is_add=(status == "A"), label=path)
+            push_bytes += len(added)
+        else:
+            raise IntegrityError(
+                f"{path}: unexpected file type under allowlisted directory"
+            )
+
+        if push_bytes > max_push_bytes:
+            raise IntegrityError(
+                f"push payload growth {push_bytes} bytes exceeds max {max_push_bytes} bytes"
+            )
+
+    return {"files_checked": len(records), "push_bytes": push_bytes}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate ledger publish bundle")
+    parser.add_argument("--cwd", default=None, help="Path to ledger git worktree")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--base", help="Expected remote base commit SHA")
+    group.add_argument(
+        "--orphan",
+        action="store_true",
+        help="Validate initial orphan HEAD commit against the empty tree",
+    )
+    parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
+    parser.add_argument("--max-push-bytes", type=int, default=DEFAULT_MAX_PUSH_BYTES)
+    parser.add_argument(
+        "--max-raw-decompressed-bytes",
+        type=int,
+        default=DEFAULT_MAX_RAW_DECOMPRESSED_BYTES,
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        stats = validate_changes(
+            cwd=args.cwd,
+            base=args.base,
+            orphan=args.orphan,
+            max_file_bytes=args.max_file_bytes,
+            max_push_bytes=args.max_push_bytes,
+            max_raw_decompressed_bytes=args.max_raw_decompressed_bytes,
+        )
+    except IntegrityError as exc:
+        print(f"::error::Ledger integrity check failed: {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"Ledger integrity OK: {stats['files_checked']} file(s), "
+        f"{stats['push_bytes']} payload byte(s)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
