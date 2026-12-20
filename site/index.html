@@ -126,7 +126,7 @@ function render(s){
  $("last-price").textContent=last?currency(last.close):"—";
  $("market-status").innerHTML=last?'<span class="dot '+(stale?"warn":"")+'"></span><span>'+(stale?"STALE MARKET DATA":"MARKET DATA FRESH")+'</span><span>Last closed bar '+esc(localTime(barTime))+' · '+esc(age(barTime))+'</span>':'<span class="status-pill warn">NO MARKET DATA</span>';
  $("market-card").classList.toggle("warning-card",stale);
- const usable=stale?[]:eligible(s),viewData={...s,latest:usable};
+ const viewData=stale?{...s,latest:[]}:s;
  const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available. Reload this page to fetch the latest public ledger summary.</div></div>':"";
  $("overview-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
  $("all-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
