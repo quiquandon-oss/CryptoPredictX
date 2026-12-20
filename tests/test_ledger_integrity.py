@@ -258,6 +258,22 @@ class LedgerIntegrityRuleTests(unittest.TestCase):
         with self.assertRaisesRegex(li.IntegrityError, "exceeds max"):
             self._validate(max_file_bytes=exact, max_push_bytes=exact - 1)
 
+    def test_rejects_values_cpx_verify_cannot_read(self) -> None:
+        bad = {
+            "overflow_pos": '{"x":1e999}',
+            "overflow_neg": '{"x":-1e999}',
+            "lone_surrogate": '{"x":"\\ud800"}',
+            "deep_nesting": "[" * 200 + "]" * 200,
+            "huge_int": '{"x":' + "9" * 400 + "}",
+        }
+        for name, payload in bad.items():
+            with self.subTest(case=name):
+                with self.assertRaises(li.IntegrityError):
+                    li._strict_json_loads(payload, name)
+        for ok in ('{"x":1.5e3}', '{"x":18446744073709551615}', '{"x":"\\u00e9"}'):
+            with self.subTest(ok=ok):
+                li._strict_json_loads(ok, "ok")
+
     def test_rejects_non_standard_json_constants(self) -> None:
         jsonl_prefix = json.dumps({"id": "f1"}) + "\n" + json.dumps({"id": "f2"}) + "\n"
         for const in ("NaN", "Infinity", "-Infinity"):

@@ -114,14 +114,59 @@ def is_context_raw_path(parts: list[str]) -> bool:
     return len(parts) >= 3 and parts[0] == "context" and "raw" in parts[1:-1]
 
 
+MAX_JSON_DEPTH = 64
+
+
 def _reject_json_constant(token: str) -> None:
     raise ValueError(f"non-standard JSON constant {token!r}")
 
 
+def _parse_float_finite(token: str) -> float:
+    value = float(token)
+    if value in (float("inf"), float("-inf")) or value != value:
+        raise ValueError(f"number out of range {token[:32]!r}")
+    return value
+
+
+def _parse_int_finite(token: str) -> int:
+    value = int(token)
+    try:
+        float(value)  # serde_json (no arbitrary_precision) reads big ints as f64
+    except OverflowError as exc:
+        raise ValueError("integer out of range") from exc
+    return value
+
+
+def _check_value_shape(obj: object) -> None:
+    """Iteratively cap depth and require every string/key to be UTF-8 encodable."""
+    stack: list[tuple[object, int]] = [(obj, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_JSON_DEPTH:
+            raise ValueError(f"nesting deeper than {MAX_JSON_DEPTH}")
+        if isinstance(node, str):
+            node.encode("utf-8")  # lone surrogate -> UnicodeEncodeError
+        elif isinstance(node, dict):
+            for key, value in node.items():
+                key.encode("utf-8")
+                stack.append((value, depth + 1))
+        elif isinstance(node, list):
+            stack.extend((value, depth + 1) for value in node)
+
+
 def _strict_json_loads(text: str, label: str) -> object:
     try:
-        return json.loads(text, parse_constant=_reject_json_constant)
-    except (json.JSONDecodeError, ValueError) as exc:
+        obj = json.loads(
+            text,
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_float_finite,
+            parse_int=_parse_int_finite,
+        )
+        _check_value_shape(obj)
+        return obj
+    except RecursionError as exc:
+        raise IntegrityError(f"{label}: invalid JSON (nesting too deep)") from exc
+    except (json.JSONDecodeError, ValueError, UnicodeEncodeError) as exc:
         detail = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
         raise IntegrityError(f"{label}: invalid JSON ({detail})") from exc
 
