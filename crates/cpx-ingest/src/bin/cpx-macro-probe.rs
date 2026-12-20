@@ -6,10 +6,11 @@
 //! only a redacted summary line per series: source, tenor, count, last date, hash prefix.
 //! It never prints a value or a raw body, never writes into a ledger, and is not run by any
 //! workflow. Exit 0 only when every selected series was fetched and parsed.
-use cpx_ingest::macro_snapshot::{build_snapshot, iso_utc_from_unix, redacted_summary, Selection};
+use cpx_ingest::macro_snapshot::{
+    build_snapshot, iso_utc_from_unix, redacted_summary, write_snapshot_file, Selection,
+};
 use cpx_ingest::transport::HttpTransport;
 use cpx_ingest::IngestError;
-use std::io::Write;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -44,24 +45,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&a[5]);
-    let mut file = match file {
-        Ok(f) => f,
-        Err(e) => {
-            println!("macro-probe FAIL cannot create output file ({})", e.kind());
-            return ExitCode::FAILURE;
-        }
-    };
-    let body = serde_json::to_vec_pretty(&snapshot).expect("snapshot is valid JSON");
-    if file
-        .write_all(&body)
-        .and_then(|_| file.write_all(b"\n"))
-        .is_err()
-    {
-        println!("macro-probe FAIL write error");
+    if let Err(e) = write_snapshot_file(std::path::Path::new(&a[5]), &snapshot) {
+        println!("macro-probe FAIL {e}");
         return ExitCode::FAILURE;
     }
     println!("macro-probe OK retrieved_at_utc={now}");

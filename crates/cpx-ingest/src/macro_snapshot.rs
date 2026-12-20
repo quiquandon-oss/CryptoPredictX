@@ -123,6 +123,36 @@ pub fn build_snapshot<T: Transport>(
     }))
 }
 
+/// Write the snapshot to `dest` without ever leaving a partial file there.
+///
+/// The document goes to a unique temporary file next to `dest` (created with `create_new`),
+/// is flushed and synced, and is then hard-linked to `dest`, which fails if `dest` already
+/// exists, so an existing file is never overwritten. The temporary file is always removed.
+/// A failed write therefore leaves nothing at `dest`, and a retry at the same path works.
+pub fn write_snapshot_file(dest: &std::path::Path, snapshot: &Value) -> Result<(), String> {
+    use std::io::Write;
+    let mut tmp_name = dest.as_os_str().to_os_string();
+    tmp_name.push(format!(".tmp.{}", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp_name);
+    let result = (|| {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| format!("cannot create temporary file ({})", e.kind()))?;
+        let mut body =
+            serde_json::to_vec_pretty(snapshot).map_err(|_| "serialise error".to_string())?;
+        body.push(b'\n');
+        f.write_all(&body)
+            .and_then(|_| f.sync_all())
+            .map_err(|e| format!("write error ({})", e.kind()))?;
+        std::fs::hard_link(&tmp, dest)
+            .map_err(|e| format!("cannot create output file ({})", e.kind()))
+    })();
+    let _ = std::fs::remove_file(&tmp);
+    result
+}
+
 /// One redacted line per series: counts, last observation date and hash prefix. No values.
 pub fn redacted_summary(snapshot: &Value) -> Vec<String> {
     snapshot["series"]
@@ -263,6 +293,56 @@ mod tests {
         assert!(build_snapshot(&t, Selection::All, "2026-12-19", "2026-12-01", NOW).is_err());
         assert!(build_snapshot(&t, Selection::All, "2026-12-01", "2026-12-19", "now").is_err());
         assert!(t.requests.borrow().is_empty());
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("cpx-macro-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn write_creates_only_the_destination_and_never_overwrites() {
+        let d = scratch("ok");
+        let dest = d.join("snap.json");
+        let doc = json!({"schema": SCHEMA, "series": []});
+        write_snapshot_file(&dest, &doc).unwrap();
+        let first = std::fs::read(&dest).unwrap();
+        assert_eq!(
+            std::fs::read_dir(&d).unwrap().count(),
+            1,
+            "no temporary file left"
+        );
+        let again = write_snapshot_file(&dest, &json!({"other": 1}));
+        assert!(again.is_err());
+        assert_eq!(
+            std::fs::read(&dest).unwrap(),
+            first,
+            "existing file untouched"
+        );
+        assert_eq!(
+            std::fs::read_dir(&d).unwrap().count(),
+            1,
+            "no temporary file left"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn failed_write_leaves_nothing_and_a_retry_works() {
+        let d = scratch("fail");
+        let dest = d.join("missing-dir").join("snap.json");
+        assert!(write_snapshot_file(&dest, &json!({})).is_err());
+        assert!(!dest.exists());
+        let ok = d.join("snap.json");
+        write_snapshot_file(&ok, &json!({})).unwrap();
+        // A stale partial file from an older crashed run must not block the destination.
+        let stale = d.join("snap2.json.tmp.1");
+        std::fs::write(&stale, b"partial").unwrap();
+        write_snapshot_file(&d.join("snap2.json"), &json!({})).unwrap();
+        assert!(d.join("snap2.json").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
