@@ -23,6 +23,10 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # Explicit bash adds -o pipefail: without it `probe | tee` hides a failing probe.
+        shell: bash
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
