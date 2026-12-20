@@ -42,13 +42,13 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
 <div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
 <div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
-<div class="info-panel" id="overview-help">Each horizon shows the independently recorded baseline, Chronos and TimesFM outputs. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
+<div class="info-panel" id="overview-help">Each horizon shows independently recorded baseline, Chronos and TimesFM outputs; the separate ETF-flow E1 challenger is shown at 24h when available. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
 <div id="overview-forecasts"></div>
 </section>
 <section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
 <div class="view-title" id="forecasts-title">Forecasts</div>
 <div class="info-row section-head"><h2>Probability and uncertainty</h2><button class="info-btn" data-info="forecast-help" aria-expanded="false" aria-controls="forecast-help" aria-label="About probabilities and uncertainty">i</button></div>
-<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
+<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. ETF-flow E1 is a separate 24h challenger, not an ensemble. Forecasts are hidden after their target time. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
 <div id="all-forecasts"></div></section>
 <section class="view" id="view-evidence" aria-labelledby="evidence-title">
 <div class="view-title" id="evidence-title">Evidence</div>
@@ -68,8 +68,8 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <script>
 "use strict";
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
-const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5"};
-const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5"];
+const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1"};
+const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow"];
 const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -78,7 +78,7 @@ const age=iso=>{const d=Date.parse(iso);if(!Number.isFinite(d))return"Unavailabl
 const pct=v=>finite(v)?(v*100).toFixed(1)+"%":"—";
 const currency=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n):"—";};
 const band=v=>finite(v)?"±"+(v*100).toFixed(2)+"%":"Uncertainty unavailable";
-function eligible(s){return(s.latest||[]).filter(f=>MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(finite));}
+function eligible(s){return(s.latest||[]).filter(f=>MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&Date.parse(f.target_utc)>Date.now()&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(finite));}
 function modelRow(f){
  const p=f.probs.map(Number),sum=p.reduce((a,b)=>a+b,0);if(Math.abs(sum-1)>.00001)return"";
  const call=CLASSES[p.indexOf(Math.max(...p))];
