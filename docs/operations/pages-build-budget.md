@@ -34,10 +34,8 @@ Actions CI is not affected by the marker.
   push, so tagging the last commit of a multi-commit push could hide a needed preview of an earlier `site/` change.
 
 ## Open owner decision (separate from this PR)
-Whether and how to reduce the remaining preview builds is a policy question for the owner, for example: a rule that
-a push is tagged only when no commit in it touches `site/`; or Pages build watch paths limited to `site/*` (a
-dashboard change that would need a test that a site-changing PR still gets its preview). Nothing in this note
-applies either option.
+Whether and how to reduce the remaining preview builds is a policy question for the owner and is **not** decided or
+proposed by this PR. Any such change needs a separate owner decision and its own review.
 
 ## Monitoring
 Count `Cloudflare Pages` checks on recent commits, or read the project's deployment list in the dashboard, and
