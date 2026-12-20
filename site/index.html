@@ -125,3 +125,4 @@ document.addEventListener("click",event=>{
 });
 fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).catch(e=>showError(e.message||"Unable to read public ledger"));
 </script></body></html><!-- qui-67 positive control 1797770803 -->
+<!-- qui-67 dangerous-case X 1797771164 -->
