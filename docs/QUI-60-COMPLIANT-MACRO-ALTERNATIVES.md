@@ -16,18 +16,28 @@ The adapter uses the existing `cpx_ingest::Transport`, makes bounded read-only r
 ## Non-equivalence
 ECB AAA euro-area spot zero-coupon rates are not US Treasury par yields and are not FRED DGS2/DGS10 equivalents. They represent a euro-area rates signal. Preserve geography, issuer-quality scope, methodology, tenor, unit and observation date in any future feature contract. No direct replacement mapping is asserted.
 
-## U.S. Treasury candidate
-Treasury publishes daily par yield curve rates based on indicative closing market bid quotations on the most recently auctioned Treasury securities. Official XML feed:
-`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=all`
-Treasury Fiscal Data API is open, free and documents unrestricted use, but the exact dataset endpoint and fields for daily par-yield observations still require verification. Treasury par yields are methodologically distinct from ECB Svensson spot yields. Keep Treasury as CANDIDATE until schema/history evidence is captured.
+## Implemented candidate: U.S. Treasury daily par yield curve
+Treasury publishes daily nominal par-yield curve rates based on indicative closing market bid quotations on the most recently auctioned Treasury securities. Official XML feed:
+`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={year}`
+
+The read-only Rust adapter is in `crates/cpx-ingest/src/treasury.rs`. It uses the existing `cpx_ingest::Transport`, requests bounded calendar years, filters the caller's maximum 400-day date range, and maps exact named XML properties only:
+- Observation date: `d:NEW_DATE` (date-only, midnight in the source XML).
+- 2Y: `d:BC_2YEAR`.
+- 10Y: `d:BC_10YEAR`.
+- Entry update timestamp: Atom `updated` (kept separate from observation date and local retrieval timestamp).
+
+The adapter records the nominal par-yield curve type, percent-per-annum unit, indicative bid-side quote basis and methodology label. It labels observations on/after 6 December 2021 as monotone-convex spline and earlier observations as quasi-cubic Hermite spline. Empty and dot missing markers are skipped; values are never forward-filled. No persistence, cache, archive or model side effects are introduced.
+
+**Disposition remains CANDIDATE pending final source-terms and revision/vintage review.** This is a closer U.S. rates comparison than ECB AAA spot yields, but do not claim exact equivalence to FRED DGS2/DGS10 without a definition-level comparison. Treasury's public feed and data fields are live-verified; this adapter still needs CI and a direct read-only runtime acceptance test.
 
 ## Known gaps before production/model use
 - GitHub Actions Rust fmt, Clippy and tests must pass.
-- A controlled read-only live ECB probe for both tenors is still required.
+- Correct live ECB 2Y and 10Y CSV requests have returned observations; preserve the response and retrieval evidence in the source register.
 - Exact ECB key dimensions and project-level terms disposition require independent source-register confirmation.
 - ECB historical-vintage/revision retrieval is not yet demonstrated; API-level `includeHistory` support alone is insufficient.
 - ECB quotas/rate limits have not been quantified.
-- Verify Treasury's current XML/API schema, 2Y/10Y fields, history and usage terms before implementing a second adapter.
+- Treasury's exact XML property names and daily history from 1990 are live-verified; source-specific reuse terms and revision/vintage semantics still require confirmation.
+- The Treasury adapter must pass CI and a direct read-only runtime test before source acceptance.
 - Keep macro features disabled until a separate governance decision approves definitions and point-in-time treatment.
 
 ## Official sources
@@ -60,3 +70,10 @@ Official evidence:
 - XML schema change notice (including added maturity field and warning against assumptions about static schema): https://home.treasury.gov/developer-notice-xml-changes
 
 **Implementation remains pending:** the live XML fetcher did not expose element names in its extracted body. Do not map values by position. Confirm the exact OData property names for the 2Y and 10Y values from the official XML schema/metadata before implementing the Treasury parser. Also verify the source-specific reuse terms and historical revision/vintage semantics. The feed's live availability is verified; exact field mapping and production-use permission are not yet accepted.
+
+
+## Treasury named-field live verification — 20 Dec 2026
+
+A read-only browser inspection of the official Treasury XML item confirmed the exact namespaced fields and example values: `d:NEW_DATE` (2026-12-18), `d:BC_2YEAR` (4.81), `d:BC_10YEAR` (4.98), and entry-level Atom `updated` (2026-12-18T20:49:18Z). The adapter maps these named fields and does not use element order. The official feed's data page reports daily nominal par-yield observations from 1990 and documents the 6 December 2021 methodology break.
+
+The live inspection proves field mapping and feed availability, not a licence opinion or permission to retain/use observations as model features. Keep the Treasury source CANDIDATE until reuse terms and historical revisions are resolved.

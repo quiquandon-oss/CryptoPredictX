@@ -163,7 +163,7 @@ fn csv_line(line: &str) -> Result<Vec<String>, IngestError> {
     Ok(fields.into_iter().map(|x| x.trim().to_string()).collect())
 }
 
-fn valid_decimal(s: &str) -> bool {
+pub(crate) fn valid_decimal(s: &str) -> bool {
     if s.is_empty() || s.trim() != s {
         return false;
     }
@@ -177,7 +177,7 @@ fn valid_decimal(s: &str) -> bool {
         && p.next().is_none()
 }
 
-fn date_ordinal(s: &str) -> Option<i64> {
+pub(crate) fn date_ordinal(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() != 10
         || b[4] != b'-'
@@ -213,7 +213,7 @@ fn date_ordinal(s: &str) -> Option<i64> {
     Some(era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy)
 }
 
-fn valid_utc_timestamp(s: &str) -> bool {
+pub(crate) fn valid_utc_timestamp(s: &str) -> bool {
     if !s.is_ascii() || !s.ends_with('Z') {
         return false;
     }
