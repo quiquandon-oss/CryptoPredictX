@@ -39,7 +39,7 @@ Third-party equity indices previously queried via FRED (`NASDAQCOM`, `SP500`) re
   - Bulk feed update timestamp: Atom `updated` stored as `feed_updated_at_utc` (bulk feed re-stamp metadata, **not** an original publication or vintage timestamp; verified across 2025 where all 250 entries share one `<updated>` value).
 - Hardening & provenance:
   - Exact XML tag-name boundary matching (`>`, `/`, or ASCII whitespace) so prefix collisions like `d:BC_2YEARDISPLAY` / `d:BC_30YEARDISPLAY` cannot interfere.
-  - Handles explicit OData null / self-closing tenor tags (`<d:BC_2YEAR m:null="true" />`, `<d:BC_10YEAR m:null="true"/>`) as missing values (skipped without failing the whole year and never forward-filled).
+  - Handles omitted optional tenor elements (per the official Treasury XML changes notice) as well as explicit OData null / self-closing tenor tags (`<d:BC_2YEAR m:null="true" />`, `<d:BC_10YEAR m:null="true"/>`) as missing values (skipped without failing the whole year and never forward-filled or zero-filled). Required `d:NEW_DATE` and `updated` tags remain fail-closed.
   - Fails closed if a response hits the documented **300-row** page cap (**primary truncation guard** — the live Treasury feed paginates by numeric `page` param and omits `rel="next"`). Also checks defensively for `<link rel="next">` including optional whitespace around `=`.
   - Rejects duplicate `observation_date` entries and sorts chronologically.
   - Labels observations on/after **6 Dec 2021** as `monotone_convex_spline` and earlier observations as `quasi_cubic_hermite_spline`.

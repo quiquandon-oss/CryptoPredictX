@@ -262,8 +262,15 @@ fn is_odata_null_attr(attrs: &str) -> bool {
 }
 
 fn tag_value(xml: &str, tag: &str, allow_null: bool) -> Result<String, IngestError> {
-    let start = find_opening_tag(xml, tag)
-        .ok_or_else(|| IngestError::Parse(format!("Treasury XML missing {tag}")))?;
+    let Some(start) = find_opening_tag(xml, tag) else {
+        // The live U.S. Treasury XML feed omits unavailable optional tenor elements rather
+        // than emitting m:null="true" (https://home.treasury.gov/developer-notice-xml-changes).
+        return if allow_null {
+            Ok(String::new())
+        } else {
+            Err(IngestError::Parse(format!("Treasury XML missing {tag}")))
+        };
+    };
     let after_opening = &xml[start..];
     let open_end = after_opening
         .find('>')
@@ -601,6 +608,149 @@ mod tests {
                 "2026-12-18",
                 "2026-12-18",
                 "2026-12-20T13:14:06Z",
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn treats_omitted_optional_tenors_as_missing_without_failing_feed() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+            xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+            xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+            <entry>
+                <updated>2026-12-16T20:40:00Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-16T00:00:00</d:NEW_DATE>
+                    </m:properties>
+                </content>
+            </entry>
+            <entry>
+                <updated>2026-12-17T20:43:13Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-17T00:00:00</d:NEW_DATE>
+                        <d:BC_10YEAR m:type="Edm.Double">4.95</d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+            <entry>
+                <updated>2026-12-18T20:49:18Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR m:type="Edm.Double">4.81</d:BC_2YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+        </feed>"#;
+        let t = fake(xml);
+        let two = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-16",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
+            )
+            .unwrap();
+        assert_eq!(two.len(), 1);
+        assert_eq!(two[0].observation_date, "2026-12-18");
+        assert_eq!(two[0].value_percent_per_annum, "4.81");
+
+        let ten = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TenYear,
+                "2026-12-16",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
+            )
+            .unwrap();
+        assert_eq!(ten.len(), 1);
+        assert_eq!(ten[0].observation_date, "2026-12-17");
+        assert_eq!(ten[0].value_percent_per_annum, "4.95");
+
+        let both_omitted = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+            xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+            xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+            <entry>
+                <updated>2026-12-16T20:40:00Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-16T00:00:00</d:NEW_DATE>
+                    </m:properties>
+                </content>
+            </entry>
+        </feed>"#;
+        let t_both = fake(both_omitted);
+        assert!(TreasuryYieldClient::new(&t_both)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-16",
+                "2026-12-16",
+                "2026-12-20T15:55:00Z",
+            )
+            .unwrap()
+            .is_empty());
+        assert!(TreasuryYieldClient::new(&t_both)
+            .observations(
+                TreasuryTenor::TenYear,
+                "2026-12-16",
+                "2026-12-16",
+                "2026-12-20T15:55:00Z",
+            )
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn rejects_missing_or_malformed_required_entry_fields() {
+        let missing_new_date = XML.replace(
+            "<d:NEW_DATE m:type=\"Edm.DateTime\">2026-12-18T00:00:00</d:NEW_DATE>",
+            "",
+        );
+        let t = fake(&missing_new_date);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
+            )
+            .is_err());
+
+        let missing_updated = XML.replace("<updated>2026-12-18T20:49:18Z</updated>", "");
+        let t = fake(&missing_updated);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
+            )
+            .is_err());
+
+        let malformed_new_date = XML.replace("2026-12-18T00:00:00", "2026-12-18T12:34:56");
+        let t = fake(&malformed_new_date);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
+            )
+            .is_err());
+
+        let malformed_updated = XML.replace(
+            "<updated>2026-12-18T20:49:18Z</updated>",
+            "<updated>not-a-timestamp</updated>",
+        );
+        let t = fake(&malformed_updated);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T15:55:00Z",
             )
             .is_err());
     }
