@@ -109,6 +109,8 @@ jobs:
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Commit and push new data
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd ledger
           git add -A
@@ -117,4 +119,7 @@ jobs:
             exit 0
           fi
           git commit -q -m "collect: BTC bars, baselines and outcomes $(date -u +%Y-%m-%dT%H:%MZ)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git push origin ledger
