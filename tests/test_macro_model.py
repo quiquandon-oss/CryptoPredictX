@@ -1,5 +1,6 @@
 import json
 import time
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -255,3 +256,38 @@ def test_schema_1_with_the_early_timestamp_is_rejected():
     s = snap("2026-12-19T00:30:00Z")
     s["schema"] = "cpx-macro-snapshot/1"
     assert mf.features([s], ORIGIN)["status"] == "SNAPSHOT_INVALID"
+
+
+def test_no_prediction_events_are_marked_as_attempt_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("CPX_M1_ENABLED", "1")
+    root, research = _setup(tmp_path, _recent_origin(), snap("2020-01-01T00:00:00Z", end="2026-01-02"))
+    assert mm.main(["x", str(root), str(research)]) == 0
+    events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert [e["semantics"] for e in events] == ["attempt_history"]
+
+
+def test_recovered_origin_keeps_the_attempt_event_and_ends_with_one_forecast(tmp_path, monkeypatch):
+    monkeypatch.setenv("CPX_M1_ENABLED", "1")
+    origin = _recent_origin()
+    root, research = _setup(tmp_path, origin, snap("2020-01-01T00:00:00Z", end="2026-01-02"))
+    assert mm.main(["x", str(root), str(research)]) == 0
+    (research / "macro" / "raw" / "2026-12.jsonl").write_text(json.dumps(_fresh_snapshot()) + "\n")
+    assert mm.main(["x", str(root), str(research)]) == 0
+    events = [json.loads(l) for f in (root / "events").glob("*.jsonl") for l in f.read_text().splitlines()]
+    forecasts = [json.loads(l) for f in (root / "forecasts" / "BTC").glob("*.jsonl")
+                 for l in f.read_text().splitlines() if mm.MODEL in l]
+    assert len(events) == 1 and events[0]["semantics"] == "attempt_history"
+    assert len(forecasts) == 1
+
+
+def test_no_repository_consumer_reads_events_as_a_final_disposition():
+    """Consumers (report, verifier, dashboard) must not read events to decide an origin's outcome;
+    if one starts to, it has to treat no_prediction as attempt history and this test must change."""
+    root = Path(__file__).resolve().parents[1]
+    consumers = [root / "site" / "index.html", root / "crates" / "cpx-ledger" / "src" / "report.rs",
+                 root / "crates" / "cpx-ledger" / "src" / "report_main.rs",
+                 root / "crates" / "cpx-ledger" / "src" / "verify_main.rs"]
+    for path in consumers:
+        text = path.read_text(encoding="utf-8")
+        assert "no_prediction" not in text, path.name
+        assert '"events"' not in text and "events/" not in text, path.name

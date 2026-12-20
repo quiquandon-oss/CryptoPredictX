@@ -10,7 +10,9 @@ fall moves it from DOWN to UP:
 
 Spread and ECB changes are recorded as evidence only; they do not enter the tilt. The model is
 scored like every other model and is not promoted without evidence and an owner decision.
-Missing, stale or invalid data gives a ``no_prediction`` event, never a guess.
+Missing, stale or invalid data gives a ``no_prediction`` event, never a guess. The event is an
+immutable ATTEMPT-HISTORY record (``semantics: attempt_history``): if a later run inside the same
+45-minute window succeeds, the forecast is the outcome for the origin and the earlier event stays.
 
 Usage: python -m models.macro_model <ledger-root> <research-root> [asset]
 It refuses to run unless ``CPX_M1_ENABLED=1``: activation needs the ECB/Treasury terms, vintage
@@ -101,7 +103,7 @@ def record_no_prediction(root: Path, asset: str, origin: int, now: int, reason: 
         return
     append(root / "events" / f"{iso(now)[:7]}.jsonl", [{
         "at": iso(now), "type": "no_prediction", "asset": asset, "origin": iso(origin),
-        "models": [MODEL], "reason": reason}])
+        "models": [MODEL], "reason": reason, "semantics": "attempt_history"}])
 
 
 def main(argv: list[str]) -> int:
