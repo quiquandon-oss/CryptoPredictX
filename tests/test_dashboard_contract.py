@@ -1,4 +1,7 @@
 from pathlib import Path
+import json
+import shutil
+import subprocess
 import unittest
 
 
@@ -18,12 +21,7 @@ class DashboardContractTests(unittest.TestCase):
     def test_expired_or_missing_target_time_is_not_eligible(self):
         self.assertIn('typeof f.target_utc==="string"', self.html)
         self.assertIn('Number.isFinite(Date.parse(f.target_utc))', self.html)
-        self.assertIn('Date.parse(f.target_utc)>Date.now()', self.html)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
+        self.assertIn('Date.parse(f.target_utc)>nowMs', self.html)
 
     def test_e1_is_restricted_to_24h_for_forecasts_and_metrics(self):
         self.assertIn('(f.model!=="E1-etf-flow"||f.horizon==="24h")', self.html)
@@ -37,10 +35,6 @@ if __name__ == "__main__":
         self.assertIn("function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}", self.html)
 
     def test_javascript_forecast_and_refresh_behaviour(self):
-        import json
-        import shutil
-        import subprocess
-
         node = shutil.which("node")
         if not node:
             self.skipTest("Node.js is unavailable; static contract checks still run")
@@ -63,8 +57,25 @@ if __name__ == "__main__":
             "assert.ok(elements.get('market-status').innerHTML.includes('STALE MARKET DATA'));",
             "assert.ok(elements.get('overview-forecasts').innerHTML.includes('NO_PREDICTION'));",
             "assert.equal(fetchCalls,1);",
-            "windowListeners.focus();assert.equal(fetchCalls,1);"
-        ];
-        const source = `const vm=require('node:vm'); const assert=require('node:assert/strict'); let now=Date.parse('2026-01-01T00:00:00Z'); class TestDate extends Date {static now(){return now;}} const elements=new Map(); function element(id){if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',classList:{toggle(){}},setAttribute(){}});return elements.get(id);} const documentListeners={},windowListeners={}; let intervalCallback=null,fetchCalls=0; const sandbox={Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}}; const htmlScript=${JSON.stringify(script)}; vm.runInNewContext(htmlScript+'\\n'+${JSON.stringify(checks.join("\n"))},sandbox);`;
-        completed = subprocess.run([node, "-e", source], capture_output=True, text=True, timeout=10)
+            "windowListeners.focus();assert.equal(fetchCalls,1);",
+        ]
+        node_source = "\\n".join([
+            "const vm = require('node:vm');",
+            "const assert = require('node:assert/strict');",
+            "let now = Date.parse('2026-01-01T00:00:00Z');",
+            "class TestDate extends Date { static now() { return now; } }",
+            "const elements = new Map();",
+            "function element(id) { if (!elements.has(id)) elements.set(id, {innerHTML:'',textContent:'',classList:{toggle(){}},setAttribute(){}}); return elements.get(id); }",
+            "const documentListeners = {}, windowListeners = {};",
+            "let intervalCallback = null, fetchCalls = 0;",
+            "const sandbox = {Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}};",
+            "const htmlScript = " + json.dumps(script) + ";",
+            "const checks = " + json.dumps("\\n".join(checks)) + ";",
+            "vm.runInNewContext(htmlScript + '\\\\n' + checks, sandbox);",
+        ])
+        completed = subprocess.run([node, "-e", node_source], capture_output=True, text=True, timeout=10)
         self.assertEqual(completed.returncode, 0, completed.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
