@@ -1,79 +1,106 @@
-# QUI-60 — Compliant macro-source replacement
+# QUI-60 — Compliant macro-source replacement (WP01.3)
 
-## FRED restriction
-FRED is disabled for CryptoPredict X model development and retained ledger/archive use. A PulseWorker relay or successful HTTP response is transport evidence only and does not grant data-use permission. Do not fetch FRED observations for features, training, evaluation, caching, or ledger/archive retention.
+*Updated by **Antigravity** on 20 Dec 2026 (~13:15 UTC) with direct live read-only CSV/XML probes, adapter hardening, and official schedule/policy evidence.*
 
-## Implemented candidate: ECB AAA euro-area spot yield curve
-Dataset: ECB YC. Series keys:
-- 2Y: `B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y`
-- 10Y: `B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y`
+## FRED restriction (BLOCKED)
+FRED is **BLOCKED** for CryptoPredict X model development and retained ledger/archive use under current FRED legal/API terms (which restrict AI/ML development/training and storing/caching/archiving API content). A PulseWorker relay or successful HTTP response is transport evidence only and does not grant data-use permission. Do not fetch FRED observations for features, training, evaluation, caching, or ledger/archive retention.
 
-API: `https://data-api.ecb.europa.eu/service/data/YC/{series-key}?startPeriod=YYYY-MM-DD&endPeriod=YYYY-MM-DD`
-Representation: CSV via `Accept: text/csv`. Frequency: daily businessweek. Unit: percent per annum. Collection indicator: end of period. Method: ECB Svensson-modelled spot zero-coupon yield curve, continuous compounding. ECB methodology says daily data availability from 6 September 2004.
+Third-party equity indices previously queried via FRED (`NASDAQCOM`, `SP500`) remain **BLOCKED** pending independent source rights and compliance clearance.
 
-The adapter uses the existing `cpx_ingest::Transport`, makes bounded read-only requests (maximum 400-day range), records observation date separately from caller-supplied UTC retrieval time, skips the ECB dot missing-value marker, rejects malformed dates/values, and has no persistence/cache/archive/model side effects.
+## Canonical macro source & API matrix
 
-## Non-equivalence
-ECB AAA euro-area spot zero-coupon rates are not US Treasury par yields and are not FRED DGS2/DGS10 equivalents. They represent a euro-area rates signal. Preserve geography, issuer-quality scope, methodology, tenor, unit and observation date in any future feature contract. No direct replacement mapping is asserted.
+| Source / Series | Status | Endpoint / Key | Publication schedule (official) | Reuse terms (summary) | Non-equivalence / caveats |
+| --- | --- | --- | --- | --- | --- |
+| **FRED** `DGS2`, `DGS10` (via PulseWorker V1/V2) | **BLOCKED** | `/v1/context/fred/series/{series}/observations` | Daily (H.15) | Prohibited for AI/ML dev & API archiving without written license | Transport only; do not ingest or retain |
+| **FRED** `NASDAQCOM`, `SP500` | **BLOCKED** | PulseWorker V1 | Daily close | Third-party rights + FRED terms block model/archive use | Separate licensed source required |
+| **ECB YC** AAA euro-area spot yields `SR_2Y`, `SR_10Y` | **CANDIDATE (live CSV verified)** | `https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.{SR_2Y,SR_10Y}?startPeriod=...&endPeriod=...` | Every TARGET business day at **12:00 CET** (11:00 UTC winter / 10:00 UTC CEST); daily history from **6 Sep 2004** | Free reuse (commercial & non-commercial) with attribution (`"Source: ECB statistics."`) and **unmodified** statistics/metadata; third-party excluded; revisions possible | Euro-area AAA Svensson zero-coupon spot curve — **not** U.S. Treasury par yields or FRED `DGS2`/`DGS10`. Prior-vintage recovery not yet demonstrated on a revised observation. No published numeric rate limit found. |
+| **ECB EST** €STR (`EST.B.EU000A2X2A25.WT`) | **VERIFIED (read-only candidate)** | `https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT` | 08:00 CET on TARGET2 business days (refers to previous business day) | Same ESCB public statistics reuse policy (`CONF_STATUS=F`) | Overnight short rate, **not** a 2Y/10Y yield-curve substitute |
+| **U.S. Treasury** daily nominal par yield curve `BC_2YEAR`, `BC_10YEAR` | **CANDIDATE (live XML verified)** | `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={year}` | Usually by **6:00 PM Eastern Time** each trading day; daily history from **1990** | Official U.S. federal publication; no API key; formal legal clearance for redistribution/derived model features left open for owner review | Closer U.S. rates benchmark than ECB, but **not** asserted identical to FRED `DGS2`/`DGS10` (indicative bid-side quotes; monotone-convex spline since **6 Dec 2021**). `entry/updated` can reflect later feed updates, not original publication time. |
 
-## Implemented candidate: U.S. Treasury daily par yield curve
-Treasury publishes daily nominal par-yield curve rates based on indicative closing market bid quotations on the most recently auctioned Treasury securities. Official XML feed:
-`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={year}`
+## Implemented adapter 1: ECB AAA euro-area spot yield curve (`crates/cpx-ingest/src/macro_data.rs`)
+- Dataset: ECB `YC`; series keys:
+  - 2Y: `B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y`
+  - 10Y: `B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y`
+- Representation: SDMX CSV via `Accept: text/csv`. Unit: `PCPA` (percent per annum). Frequency: daily businessweek (`B`). Collection indicator: end of period (`E`). Methodology: Svensson model, continuous compounding.
+- Hardening & provenance:
+  - Uses existing `cpx_ingest::Transport`; bounded 400-day range; strict RFC3339 UTC timestamp validation.
+  - Treats **zero-byte**, whitespace-only, and header-only HTTP 200 CSV responses as `Ok(vec![])` (matching live ECB behavior for empty weekend/holiday windows). Malformed non-empty CSV remains an error.
+  - Skips explicit ECB missing markers (`.` or empty) without forward filling; rejects non-numeric values.
+  - Rejects duplicate `TIME_PERIOD` rows and sorts output chronologically by `observation_date`.
+  - Preserves `obs_status` (`OBS_STATUS`), `obs_conf` (`OBS_CONF`), `raw_response_sha256` (lowercase hex SHA-256 of raw response bytes), and caller-supplied `retrieved_at_utc`.
+  - Read-only; no persistence, cache, archive writes, or model activation.
 
-The read-only Rust adapter is in `crates/cpx-ingest/src/treasury.rs`. It uses the existing `cpx_ingest::Transport`, requests bounded calendar years, filters the caller's maximum 400-day date range, and maps exact named XML properties only:
-- Observation date: `d:NEW_DATE` (date-only, midnight in the source XML).
-- 2Y: `d:BC_2YEAR`.
-- 10Y: `d:BC_10YEAR`.
-- Entry update timestamp: Atom `updated` (kept separate from observation date and local retrieval timestamp).
+## Implemented adapter 2: U.S. Treasury daily par yield curve (`crates/cpx-ingest/src/treasury.rs`)
+- Official Atom/OData XML feed (`daily_treasury_yield_curve`), queried per bounded calendar year (`field_tdr_date_value={year}`).
+- Maps exact named XML properties only (never positional):
+  - Observation date: `d:NEW_DATE` (date-only midnight check).
+  - 2Y: `d:BC_2YEAR`.
+  - 10Y: `d:BC_10YEAR`.
+  - Entry update timestamp: Atom `updated` (separate from observation date and retrieval time).
+- Hardening & provenance:
+  - Exact XML tag-name boundary matching (`>`, `/`, or ASCII whitespace) so prefix collisions like `d:BC_2YEARDISPLAY` / `d:BC_30YEARDISPLAY` cannot interfere.
+  - Handles explicit OData null / self-closing tenor tags (`<d:BC_2YEAR m:null="true" />`, `<d:BC_10YEAR m:null="true"/>`) as missing values (skipped without failing the whole year and never forward-filled).
+  - Fails closed if `<link rel="next">` is present or if a response hits the documented **300-row** page cap (preventing silent truncation).
+  - Rejects duplicate `observation_date` entries and sorts chronologically.
+  - Labels observations on/after **6 Dec 2021** as `monotone_convex_spline` and earlier observations as `quasi_cubic_hermite_spline`.
+  - Records `raw_response_sha256` of the raw XML body bytes.
+  - Read-only; no persistence, cache, archive writes, or model activation.
 
-The adapter records the nominal par-yield curve type, percent-per-annum unit, indicative bid-side quote basis and methodology label. It labels observations on/after 6 December 2021 as monotone-convex spline and earlier observations as quasi-cubic Hermite spline. Empty and dot missing markers are skipped; values are never forward-filled. No persistence, cache, archive or model side effects are introduced.
+## Reproducible live probe evidence — Antigravity, 20 Dec 2026 (~13:14 UTC)
 
-**Disposition remains CANDIDATE pending final source-terms and revision/vintage review.** This is a closer U.S. rates comparison than ECB AAA spot yields, but do not claim exact equivalence to FRED DGS2/DGS10 without a definition-level comparison. Treasury's public feed and data fields are live-verified; this adapter still needs CI and a direct read-only runtime acceptance test.
+All probes were unauthenticated, read-only HTTPS GETs. No observations were persisted or activated.
 
-## Known gaps before production/model use
-- GitHub Actions Rust fmt, Clippy and tests must pass.
-- Correct live ECB 2Y and 10Y CSV requests have returned observations; preserve the response and retrieval evidence in the source register.
-- Exact ECB key dimensions and project-level terms disposition require independent source-register confirmation.
-- ECB historical-vintage/revision retrieval is not yet demonstrated; API-level `includeHistory` support alone is insufficient.
-- ECB quotas/rate limits have not been quantified.
-- Treasury's exact XML property names and daily history from 1990 are live-verified; source-specific reuse terms and revision/vintage semantics still require confirmation.
-- The Treasury adapter must pass CI and a direct read-only runtime test before source acceptance.
-- Keep macro features disabled until a separate governance decision approves definitions and point-in-time treatment.
+### ECB YC SDMX CSV (`data-api.ecb.europa.eu`)
+1. **2Y (`SR_2Y`, `startPeriod=2026-12-01&endPeriod=2026-12-20`, `format=csvdata`)**
+   - HTTP/2 `200`, `content-type: text/csv`, `7622` bytes, `14` lines (1 header + 13 obs: `2026-12-01`..`2026-12-17`).
+   - `last-modified: Fri, 18 Dec 2026 11:00:00 GMT` (matches official 12:00 CET TARGET business-day schedule).
+   - Latest row: `2026-12-17`, `OBS_VALUE=2.9694385018`, `OBS_STATUS=A`, `OBS_CONF=F`, `COLLECTION=E`, `TIME_FORMAT=P1D`, `UNIT=PCPA`, `DECIMALS=6`.
+   - Response SHA-256: `d2da17d2be9cde38f6de78f32becbeb2e43016ead9b4bce9972a61d419b25240`.
+2. **10Y (`SR_10Y`, `startPeriod=2026-12-01&endPeriod=2026-12-20`, `format=csvdata`)**
+   - HTTP/2 `200`, `content-type: text/csv`, `7676` bytes, `14` lines (1 header + 13 obs: `2026-12-01`..`2026-12-17`).
+   - `last-modified: Fri, 18 Dec 2026 11:00:00 GMT`.
+   - Latest row: `2026-12-17`, `OBS_VALUE=3.2139250102`, `OBS_STATUS=A`, `OBS_CONF=F`, `UNIT=PCPA`.
+   - Response SHA-256: `0351653c17fdaa71c02e661927abd3acde3bf8a6dca80990812544eeac4e2f5e`.
+3. **Empty weekend window (`SR_2Y`, `startPeriod=2026-12-19&endPeriod=2026-12-20`, `format=csvdata`)**
+   - HTTP/2 `200`, `content-type: text/csv`, **`0` bytes** (`last-modified: Fri, 18 Dec 2026 11:00:00 GMT`). Confirms the empty-200 fix in `macro_data.rs`.
+4. **Delta (`updatedAfter=2026-12-18T00:00:00Z`, `Accept: text/csv`)**
+   - HTTP `200`, `1015` bytes, `2` lines (header with `ACTION` column + 1 row: `2026-12-17`, `ACTION=Replace`).
+5. **History (`includeHistory=true`, `2026-12-15`..`2026-12-17`, `Accept: text/csv`)**
+   - HTTP `200`, `2104` bytes, `4` lines (header + 3 rows); parameter accepted, but no older revisions exposed in this sample.
 
-## Official sources
+### U.S. Treasury XML (`home.treasury.gov`)
+1. **Single-year feed (`data=daily_treasury_yield_curve&field_tdr_date_value=2026`)**
+   - HTTP/2 `200`, `content-type: application/xml`, `374545` bytes, **`242` entries** (`2026-01-02`..`2026-12-18`), no `<link rel="next">`.
+   - `last-modified: Fri, 18 Dec 2026 20:50:54 GMT` (~15:50 EST; consistent with the official "usually by 6:00 PM ET" guideline).
+   - Latest entry (`2026-12-18`): `d:BC_2YEAR=4.81`, `d:BC_10YEAR=4.98`, `updated=2026-12-18T20:49:18Z`.
+   - Observed schema note: `d:BC_30YEARDISPLAY` is present alongside `d:BC_30YEAR` in the live feed (confirming the need for exact tag-boundary matching). Zero null values in `BC_2YEAR`/`BC_10YEAR` in 2026.
+   - Vintage caveat: the `2026-01-02` entry carries `<updated>2026-11-24T08:56:12Z</updated>` (18 distinct `updated` timestamps across 242 entries), proving `entry/updated` is **not** guaranteed to be original publication time.
+   - Response SHA-256: `e692aa69426056df5da118399b958d220917710cbd813c26e2a6dbbcb54cf8cd`.
+2. **Pagination check (`data=daily_treasury_yield_curve&field_tdr_date_value=all&page=0`)**
+   - HTTP `200`, `385575` bytes, **`300` entries** (`1990-01-02`..`1991-03-14`), **`rel="next"` absent**. Confirms official zero-based numeric pagination docs and justifies failing closed at `>= 300` rows.
+
+## Point-in-time contract for future collector integration
+Before any macro series enters a feature pipeline or ledger:
+- Store `first_seen_utc` (set by the collector, never the adapter) and `raw_response_sha256` (plus HTTP `last-modified` header when archived).
+- Do not expose an observation before its conservative `available_at` timestamp (ECB YC: next TARGET business day at 12:00 CET; Treasury: 18:00 ET on the observation date, or `first_seen_utc` if later).
+- Treat `entry/updated` (Treasury) and `last-modified` (ECB) as metadata signals, not original-vintage guarantees.
+
+## Remaining open gates before model/ledger activation
+- Independent exact-head review of PR #31 (reciprocal review rule; Antigravity does not self-approve/merge).
+- Formal source-terms/legal sign-off on derived model features & public-ledger retention for both ECB (unmodified-statistics clause) and U.S. Treasury.
+- Prior-vintage revision demonstration (neither ECB `includeHistory=true` nor Treasury XML has yet demonstrated recovering an older value for a known revised date).
+- Operational rate-limit policy (no numeric limit published in the reviewed ECB API docs; keep polling bounded to once per business day after release).
+- Separate owner governance decision to enable macro features and define exact feature contracts (keep macro features disabled until then).
+- Reconcile architecture README documentation in PR #18 (removed from PR #31 to avoid conflict and stale Cloudflare wording).
+
+## Official references
+- ECB yield curves & publication time (12:00 CET): https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_area_yield_curves/html/index.en.html
 - ECB yield curve methodology: https://data.ecb.europa.eu/methodology/yield-curves
-- ECB YC metadata: https://data.ecb.europa.eu/data/datasets/YC/data-information
-- ECB API data retrieval: https://data.ecb.europa.eu/help/api/data
-- ECB content negotiation: https://data.ecb.europa.eu/help/api/content-negotiation
-- U.S. Treasury interest-rate statistics: https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics
-- U.S. Treasury XML feed: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
-- U.S. Treasury Fiscal Data API: https://fiscaldata.treasury.gov/api-documentation/
-
-
-## Official series-key confirmation — 20 Dec 2026
-
-The ECB Data Portal's official series pages confirm both exact keys and definitions:
-- 2Y: `YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y` — AAA yield curve 2-year spot rate, daily businessweek, percent per annum, end-of-period.
-- 10Y: `YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y` — AAA yield curve 10-year spot rate, daily businessweek, percent per annum, end-of-period.
-
-Official series pages: https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y and https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y.
-
-
-## Treasury live feed verification — 20 Dec 2026
-
-A live read-only fetch of the official 2026 Treasury XML feed succeeded. The response includes daily records through 18 December 2026. Treasury's official table labels the 2-year and 10-year par-yield columns explicitly; the official documentation states daily par-yield data is available from 1990. Treasury's data is based on indicative bid-side quotations (not actual transactions) from the most recently auctioned nominal Treasury securities, and the curve is estimated using a monotone-convex spline since 6 December 2021. Older pre-change observations remain official under the previous method.
-
-Official evidence:
-- Feed structure, parameters, pagination and history start year: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
-- Current daily table and 2Y/10Y maturity columns: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
-- Yield-curve construction and bid-side source: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
-- XML schema change notice (including added maturity field and warning against assumptions about static schema): https://home.treasury.gov/developer-notice-xml-changes
-
-**Implementation remains pending:** the live XML fetcher did not expose element names in its extracted body. Do not map values by position. Confirm the exact OData property names for the 2Y and 10Y values from the official XML schema/metadata before implementing the Treasury parser. Also verify the source-specific reuse terms and historical revision/vintage semantics. The feed's live availability is verified; exact field mapping and production-use permission are not yet accepted.
-
-
-## Treasury named-field live verification — 20 Dec 2026
-
-A read-only browser inspection of the official Treasury XML item confirmed the exact namespaced fields and example values: `d:NEW_DATE` (2026-12-18), `d:BC_2YEAR` (4.81), `d:BC_10YEAR` (4.98), and entry-level Atom `updated` (2026-12-18T20:49:18Z). The adapter maps these named fields and does not use element order. The official feed's data page reports daily nominal par-yield observations from 1990 and documents the 6 December 2021 methodology break.
-
-The live inspection proves field mapping and feed availability, not a licence opinion or permission to retain/use observations as model features. Keep the Treasury source CANDIDATE until reuse terms and historical revisions are resolved.
+- ECB ESCB statistics reuse policy: https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html
+- ECB YC series pages: https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y and https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y
+- ECB API help: https://data.ecb.europa.eu/help/api/data and https://data.ecb.europa.eu/help/api/content-negotiation
+- U.S. Treasury yield curve methodology (6:00 PM ET / monotone-convex spline): https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology
+- U.S. Treasury XML feed documentation (0-based pagination, 300-row cap): https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- U.S. Treasury XML changes notice: https://home.treasury.gov/developer-notice-xml-changes
+- U.S. Treasury site policies & notices: https://home.treasury.gov/subfooter/site-policies-and-notices
+- FRED API Terms of Use (blocked): https://fred.stlouisfed.org/docs/api/terms_of_use.html

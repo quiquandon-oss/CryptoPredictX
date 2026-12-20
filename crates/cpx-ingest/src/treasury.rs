@@ -4,13 +4,16 @@
 //! BC_10YEAR. It never relies on field position and does not persist data.
 use crate::{
     error::IngestError,
-    macro_data::{date_ordinal, valid_decimal, valid_utc_timestamp},
+    macro_data::{date_ordinal, sha256_hex, valid_decimal, valid_utc_timestamp},
     transport::Transport,
 };
+use std::collections::HashSet;
 
 const BASE: &str =
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml";
 const MC_METHOD_START: &str = "2021-12-06";
+/// Official Treasury XML feed caps unpaginated / `all` pages at 300 rows without rel="next".
+const TREASURY_PAGE_CAP: usize = 300;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TreasuryTenor {
@@ -47,6 +50,7 @@ pub struct TreasuryYieldObservation {
     pub quote_basis: &'static str,
     pub methodology: &'static str,
     pub entry_updated_at_utc: String,
+    pub raw_response_sha256: String,
     pub retrieved_at_utc: String,
 }
 
@@ -99,16 +103,23 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
         let mc_start =
             date_ordinal(MC_METHOD_START).expect("constant Treasury methodology date is valid");
 
+        let mut seen_dates = HashSet::new();
         let mut out = Vec::new();
         for year in start_year..=end_year {
             let url = format!("{BASE}?data=daily_treasury_yield_curve&field_tdr_date_value={year}");
             let body = self
                 .transport
                 .get_with_headers(&url, &[("Accept", "application/atom+xml")])?;
+            let raw_response_sha256 = sha256_hex(&body);
             for entry in parse_entries(&body)? {
                 let day = date_ordinal(&entry.observation_date).ok_or_else(|| {
                     IngestError::Parse("Treasury XML contains an invalid observation date".into())
                 })?;
+                if !seen_dates.insert(entry.observation_date.clone()) {
+                    return Err(IngestError::Parse(
+                        "Treasury XML contains duplicate observation date".into(),
+                    ));
+                }
                 if day < start_day || day > end_day {
                     continue;
                 }
@@ -142,6 +153,7 @@ impl<'a, T: Transport> TreasuryYieldClient<'a, T> {
                         "quasi_cubic_hermite_spline"
                     },
                     entry_updated_at_utc: entry.updated_at_utc,
+                    raw_response_sha256: raw_response_sha256.clone(),
                     retrieved_at_utc: retrieved_at_utc.to_string(),
                 });
             }
@@ -159,17 +171,22 @@ fn parse_entries(body: &[u8]) -> Result<Vec<RawEntry>, IngestError> {
             "Treasury response is not an Atom feed".into(),
         ));
     }
+    if has_next_link(xml) {
+        return Err(IngestError::Parse(
+            "Treasury XML response contains pagination link rel=next".into(),
+        ));
+    }
 
     let mut remaining = xml;
     let mut rows = Vec::new();
-    while let Some(start) = remaining.find("<entry") {
+    while let Some(start) = find_opening_tag(remaining, "entry") {
         let after_start = &remaining[start..];
         let end = after_start
             .find("</entry>")
             .ok_or_else(|| IngestError::Parse("Treasury XML has an unterminated entry".into()))?;
         let entry = &after_start[..end + "</entry>".len()];
 
-        let raw_date = tag_value(entry, "d:NEW_DATE")?;
+        let raw_date = tag_value(entry, "d:NEW_DATE", false)?;
         let (date, time) = raw_date
             .split_once('T')
             .ok_or_else(|| IngestError::Parse("Treasury NEW_DATE is not a date-time".into()))?;
@@ -179,7 +196,7 @@ fn parse_entries(body: &[u8]) -> Result<Vec<RawEntry>, IngestError> {
             ));
         }
 
-        let updated_at_utc = tag_value(entry, "updated")?;
+        let updated_at_utc = tag_value(entry, "updated", false)?;
         if !valid_utc_timestamp(&updated_at_utc) {
             return Err(IngestError::Parse(
                 "Treasury entry updated timestamp is invalid".into(),
@@ -188,24 +205,77 @@ fn parse_entries(body: &[u8]) -> Result<Vec<RawEntry>, IngestError> {
 
         rows.push(RawEntry {
             observation_date: date.to_string(),
-            two_year: tag_value(entry, "d:BC_2YEAR")?,
-            ten_year: tag_value(entry, "d:BC_10YEAR")?,
+            two_year: tag_value(entry, "d:BC_2YEAR", true)?,
+            ten_year: tag_value(entry, "d:BC_10YEAR", true)?,
             updated_at_utc,
         });
         remaining = &after_start[end + "</entry>".len()..];
     }
+    if rows.len() >= TREASURY_PAGE_CAP {
+        return Err(IngestError::Parse(
+            "Treasury XML response hit the 300-row page cap and may be truncated".into(),
+        ));
+    }
     Ok(rows)
 }
 
-fn tag_value(xml: &str, tag: &str) -> Result<String, IngestError> {
-    let opening = format!("<{tag}");
-    let start = xml
-        .find(&opening)
+fn has_next_link(xml: &str) -> bool {
+    let mut remaining = xml;
+    while let Some(start) = find_opening_tag(remaining, "link") {
+        let after = &remaining[start..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let attrs = &after[..end];
+        if attrs.contains("rel=\"next\"") || attrs.contains("rel='next'") {
+            return true;
+        }
+        remaining = &after[end + 1..];
+    }
+    false
+}
+
+/// Find `<{tag}` only when followed by XML tag-name boundary (`>`, `/`, or ASCII whitespace),
+/// preventing prefix collisions such as `d:BC_2YEAR` matching `d:BC_2YEARDISPLAY`.
+fn find_opening_tag(xml: &str, tag: &str) -> Option<usize> {
+    let needle = format!("<{tag}");
+    let mut offset = 0;
+    while let Some(rel) = xml[offset..].find(&needle) {
+        let pos = offset + rel;
+        let next_byte = xml.as_bytes().get(pos + needle.len()).copied();
+        if matches!(next_byte, Some(b'>' | b'/' | b' ' | b'\t' | b'\r' | b'\n')) {
+            return Some(pos);
+        }
+        offset = pos + needle.len();
+    }
+    None
+}
+
+fn is_odata_null_attr(attrs: &str) -> bool {
+    attrs.contains("m:null=\"true\"") || attrs.contains("m:null='true'")
+}
+
+fn tag_value(xml: &str, tag: &str, allow_null: bool) -> Result<String, IngestError> {
+    let start = find_opening_tag(xml, tag)
         .ok_or_else(|| IngestError::Parse(format!("Treasury XML missing {tag}")))?;
     let after_opening = &xml[start..];
     let open_end = after_opening
         .find('>')
         .ok_or_else(|| IngestError::Parse("Treasury XML has an invalid opening tag".into()))?;
+    let opening_tag = &after_opening[..open_end];
+    let attrs = opening_tag.strip_prefix(&format!("<{tag}")).unwrap_or("");
+    let self_closing = opening_tag.trim_end().ends_with('/');
+    let is_null = is_odata_null_attr(attrs);
+
+    if self_closing {
+        if allow_null && (is_null || attrs.trim().trim_end_matches('/').is_empty()) {
+            return Ok(String::new());
+        }
+        return Err(IngestError::Parse(format!(
+            "Treasury XML {tag} is unexpectedly self-closing"
+        )));
+    }
+
     let content_start = start + open_end + 1;
     let closing = format!("</{tag}>");
     let end = xml[content_start..]
@@ -217,6 +287,13 @@ fn tag_value(xml: &str, tag: &str) -> Result<String, IngestError> {
         return Err(IngestError::Parse(
             "Treasury XML field contains nested markup".into(),
         ));
+    }
+    if is_null && value.is_empty() {
+        return if allow_null {
+            Ok(String::new())
+        } else {
+            Err(IngestError::Parse(format!("Treasury XML {tag} is null")))
+        };
     }
     Ok(value.to_string())
 }
@@ -396,5 +473,115 @@ mod tests {
             )
             .unwrap();
         assert_eq!(rows[0].methodology, "quasi_cubic_hermite_spline");
+    }
+
+    #[test]
+    fn matches_exact_tag_name_not_display_prefix_collision() {
+        let xml = XML.replace(
+            "<d:BC_2YEAR m:type=\"Edm.Double\">4.81</d:BC_2YEAR>",
+            "<d:BC_2YEARDISPLAY m:type=\"Edm.Double\">9.99</d:BC_2YEARDISPLAY>\n                    <d:BC_2YEAR m:type=\"Edm.Double\">4.81</d:BC_2YEAR>",
+        );
+        let t = fake(&xml);
+        let rows = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].value_percent_per_annum, "4.81");
+        assert_eq!(rows[0].raw_response_sha256, sha256_hex(xml.as_bytes()));
+    }
+
+    #[test]
+    fn treats_odata_null_tenor_as_missing_without_failing_feed() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"
+            xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+            xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+            <entry>
+                <updated>2026-12-17T20:43:13Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-17T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR m:null="true" />
+                        <d:BC_10YEAR m:type="Edm.Double">4.95</d:BC_10YEAR>
+                    </m:properties>
+                </content>
+            </entry>
+            <entry>
+                <updated>2026-12-18T20:49:18Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                        <d:BC_2YEAR m:type="Edm.Double">4.81</d:BC_2YEAR>
+                        <d:BC_10YEAR m:null="true"/>
+                    </m:properties>
+                </content>
+            </entry>
+        </feed>"#;
+        let t = fake(xml);
+        let two = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .unwrap();
+        assert_eq!(two.len(), 1);
+        assert_eq!(two[0].observation_date, "2026-12-18");
+
+        let ten = TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TenYear,
+                "2026-12-17",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .unwrap();
+        assert_eq!(ten.len(), 1);
+        assert_eq!(ten[0].observation_date, "2026-12-17");
+    }
+
+    #[test]
+    fn rejects_paginated_feed_and_duplicate_dates() {
+        let paged = XML.replace(
+            "<updated>2026-12-18T20:49:18Z</updated>\n        <entry>",
+            "<link rel=\"next\" href=\"https://home.treasury.gov/next\" />\n        <updated>2026-12-18T20:49:18Z</updated>\n        <entry>",
+        );
+        let t = fake(&paged);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .is_err());
+
+        let dup = XML.replace(
+            "</feed>",
+            r#"<entry>
+                <updated>2026-12-18T20:49:18Z</updated>
+                <content type="application/xml">
+                    <m:properties>
+                        <d:NEW_DATE m:type="Edm.DateTime">2026-12-18T00:00:00</d:NEW_DATE>
+                        <d:BC_10YEAR m:type="Edm.Double">4.99</d:BC_10YEAR>
+                        <d:BC_2YEAR m:type="Edm.Double">4.82</d:BC_2YEAR>
+                    </m:properties>
+                </content>
+            </entry></feed>"#,
+        );
+        let t = fake(&dup);
+        assert!(TreasuryYieldClient::new(&t)
+            .observations(
+                TreasuryTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T13:14:06Z",
+            )
+            .is_err());
     }
 }

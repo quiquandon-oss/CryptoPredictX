@@ -1,6 +1,8 @@
 //! Read-only ECB macro adapter. ECB AAA spot yields are Svensson-modelled zero-coupon rates,
 //! not US Treasury par yields and not FRED DGS2/DGS10 equivalents.
 use crate::{error::IngestError, transport::Transport};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 
 const BASE: &str = "https://data-api.ecb.europa.eu/service/data/YC";
 
@@ -34,10 +36,20 @@ pub struct EcbYieldObservation {
     pub tenor: &'static str,
     pub observation_date: String,
     pub value_percent_per_annum: String,
+    pub obs_status: Option<String>,
+    pub obs_conf: Option<String>,
     pub frequency: &'static str,
     pub collection_indicator: &'static str,
     pub methodology: &'static str,
+    pub raw_response_sha256: String,
     pub retrieved_at_utc: String,
+}
+
+struct RawCsvRow {
+    day: String,
+    value: String,
+    obs_status: Option<String>,
+    obs_conf: Option<String>,
 }
 
 pub struct EcbYieldClient<'a, T: Transport> {
@@ -81,16 +93,24 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
         let body = self
             .transport
             .get_with_headers(&url, &[("Accept", "text/csv")])?;
+        let raw_response_sha256 = sha256_hex(&body);
         let rows = parse_csv(&body)?;
+        let mut seen_dates = HashSet::new();
         let mut out = Vec::new();
-        for (day, value) in rows {
-            let ordinal = date_ordinal(&day).ok_or_else(|| {
+        for row in rows {
+            let ordinal = date_ordinal(&row.day).ok_or_else(|| {
                 IngestError::Parse("ECB CSV contains invalid observation date".into())
             })?;
-            if ordinal < start_day || ordinal > end_day || value.is_empty() || value == "." {
+            if !seen_dates.insert(row.day.clone()) {
+                return Err(IngestError::Parse(
+                    "ECB CSV contains duplicate observation date".into(),
+                ));
+            }
+            if ordinal < start_day || ordinal > end_day || row.value.is_empty() || row.value == "."
+            {
                 continue;
             }
-            if !valid_decimal(&value) {
+            if !valid_decimal(&row.value) {
                 return Err(IngestError::Parse(
                     "ECB CSV contains a non-numeric observation".into(),
                 ));
@@ -100,27 +120,43 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
                 dataset: "YC",
                 series_key: tenor.series_key(),
                 tenor: tenor.label(),
-                observation_date: day,
-                value_percent_per_annum: value,
+                observation_date: row.day,
+                value_percent_per_annum: row.value,
+                obs_status: row.obs_status,
+                obs_conf: row.obs_conf,
                 frequency: "daily_businessweek",
                 collection_indicator: "end_of_period",
                 methodology: "Svensson_model_continuous_compounding",
+                raw_response_sha256: raw_response_sha256.clone(),
                 retrieved_at_utc: retrieved_at_utc.to_string(),
             });
         }
+        out.sort_by(|a, b| a.observation_date.cmp(&b.observation_date));
         Ok(out)
     }
 }
 
-fn parse_csv(body: &[u8]) -> Result<Vec<(String, String)>, IngestError> {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn parse_csv(body: &[u8]) -> Result<Vec<RawCsvRow>, IngestError> {
     let text = std::str::from_utf8(body)
         .map_err(|_| IngestError::Parse("ECB response is not UTF-8 CSV".into()))?;
+    // Live ECB SDMX CSV returns HTTP 200 with a zero-byte body when a valid
+    // window contains no observations (e.g. weekends/holidays).
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
     let mut lines = text.lines();
-    let header = csv_line(
-        lines
-            .next()
-            .ok_or_else(|| IngestError::Parse("ECB CSV is empty".into()))?,
-    )?;
+    let first_line = match lines.next() {
+        Some(line) => line,
+        None => return Ok(Vec::new()),
+    };
+    let header = csv_line(first_line)?;
     let date_idx = header
         .iter()
         .position(|x| x == "TIME_PERIOD")
@@ -129,13 +165,23 @@ fn parse_csv(body: &[u8]) -> Result<Vec<(String, String)>, IngestError> {
         .iter()
         .position(|x| x == "OBS_VALUE")
         .ok_or_else(|| IngestError::Parse("ECB CSV missing OBS_VALUE".into()))?;
+    let status_idx = header.iter().position(|x| x == "OBS_STATUS");
+    let conf_idx = header.iter().position(|x| x == "OBS_CONF");
     let mut rows = Vec::new();
     for line in lines.filter(|x| !x.trim().is_empty()) {
         let row = csv_line(line)?;
         if row.len() != header.len() {
             return Err(IngestError::Parse("ECB CSV row width mismatch".into()));
         }
-        rows.push((row[date_idx].clone(), row[value_idx].clone()));
+        let obs_status =
+            status_idx.and_then(|idx| (!row[idx].is_empty()).then(|| row[idx].clone()));
+        let obs_conf = conf_idx.and_then(|idx| (!row[idx].is_empty()).then(|| row[idx].clone()));
+        rows.push(RawCsvRow {
+            day: row[date_idx].clone(),
+            value: row[value_idx].clone(),
+            obs_status,
+            obs_conf,
+        });
     }
     Ok(rows)
 }
@@ -375,5 +421,80 @@ mod tests {
                 "2026-12-20T08:00:00Z"
             )
             .is_err());
+    }
+
+    #[test]
+    fn allows_empty_whitespace_and_header_only_200_responses() {
+        for body in ["", "   \n\t\r\n", "TIME_PERIOD,OBS_VALUE\n"] {
+            let t = fake(body);
+            let rows = EcbYieldClient::new(&t)
+                .observations(
+                    EcbTenor::TwoYear,
+                    "2026-12-19",
+                    "2026-12-20",
+                    "2026-12-20T13:14:31Z",
+                )
+                .unwrap();
+            assert!(rows.is_empty());
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_non_empty_csv() {
+        let t = fake("NOT_SDMX_CSV\nfoo\n");
+        assert!(EcbYieldClient::new(&t)
+            .observations(
+                EcbTenor::TwoYear,
+                "2026-12-18",
+                "2026-12-18",
+                "2026-12-20T13:14:31Z",
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_dates_and_sorts_out_of_order_rows() {
+        let dup = fake("TIME_PERIOD,OBS_VALUE\n2026-12-17,2.96\n2026-12-17,2.97\n");
+        assert!(EcbYieldClient::new(&dup)
+            .observations(
+                EcbTenor::TwoYear,
+                "2026-12-16",
+                "2026-12-18",
+                "2026-12-20T13:14:31Z",
+            )
+            .is_err());
+
+        let unordered = fake("TIME_PERIOD,OBS_VALUE\n2026-12-17,2.96\n2026-12-16,2.86\n");
+        let rows = EcbYieldClient::new(&unordered)
+            .observations(
+                EcbTenor::TwoYear,
+                "2026-12-16",
+                "2026-12-18",
+                "2026-12-20T13:14:31Z",
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].observation_date, "2026-12-16");
+        assert_eq!(rows[1].observation_date, "2026-12-17");
+    }
+
+    #[test]
+    fn preserves_obs_status_obs_conf_and_raw_sha256() {
+        let body = "KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF\n\
+                    YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y,2026-12-17,2.9694385018,A,F\n";
+        let t = fake(body);
+        let rows = EcbYieldClient::new(&t)
+            .observations(
+                EcbTenor::TwoYear,
+                "2026-12-17",
+                "2026-12-17",
+                "2026-12-20T13:14:12Z",
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].obs_status.as_deref(), Some("A"));
+        assert_eq!(rows[0].obs_conf.as_deref(), Some("F"));
+        assert_eq!(rows[0].raw_response_sha256.len(), 64);
+        assert_eq!(rows[0].raw_response_sha256, sha256_hex(body.as_bytes()));
     }
 }
