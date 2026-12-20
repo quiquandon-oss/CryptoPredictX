@@ -33,9 +33,39 @@ Actions CI is not affected by the marker.
 - It does not tag, and must not be read as permission to tag, arbitrary pushes. Cloudflare reads the head commit of a
   push, so tagging the last commit of a multi-commit push could hide a needed preview of an earlier `site/` change.
 
-## Open owner decision (separate from this PR)
-Whether and how to reduce the remaining preview builds is a policy question for the owner and is **not** decided or
-proposed by this PR. Any such change needs a separate owner decision and its own review.
+## Repository-side rules for the remaining builds (QUI-67)
+Automatic previews stay enabled for all non-production branches. The rule below only skips a build when it is
+**provable** that the push cannot change the site, and it never relies on the last commit's message alone.
+
+**The rule:** a push may start its head commit with `[CF-Pages-Skip]` only if **no commit in the whole pushed range
+changes a file under `site/`** (checked commit by commit, merges against their first parent, plus the net diff).
+Cloudflare reads only the head commit of the push, so a marked head commit on a push that also carries a site change
+would silently drop that preview.
+
+Tools (all in this repository; rollback = delete them, the marker is otherwise harmless):
+- `python3 scripts/pages_skip.py ensure [--apply]` before `git push`: compares the commits you are about to push with
+  the remote branch (or the merge-base with `origin/main` for a new branch), adds the marker to the head commit when
+  safe, and strips it when the range touches `site/`. Without `--apply` it only reports. It refuses to amend with
+  staged changes.
+- `python3 scripts/pages_skip.py paths-prefix <paths...>` for **API commits that write files** (one commit per call):
+  prints `[CF-Pages-Skip] ` when none of the paths is under `site/`, else nothing. Prefer one batched commit over many
+  one-file commits: every pushed head commit is a separate build.
+- Squash merges: use `paths-prefix` on the files of the PR (`gh api repos/<owner>/<repo>/pulls/<n>/files`) and put the
+  marker at the start of the squash title only when none is under `site/`.
+- `pages-guard.yml` runs on every push except to `ledger`. It fails when the head commit starts with the marker but
+  the pushed range changes `site/` (a skipped preview that was needed: re-push the head without the marker), and
+  prints a notice for non-site pushes that could have carried it. It builds nothing and has read-only permissions.
+
+## What 20 Dec 2026 showed (QUI-67 measurement)
+About 23 hours: 179 builds (135 branch previews, 28 ledger, 16 `main`). Only 7 builds were for a commit that touched
+`site/`. One branch alone produced 49 builds, mostly one-file-per-commit API writes seconds apart. If every push with
+no `site/` change in its whole range were skipped, about 7 builds per day would remain. This estimate rests on GitHub
+check runs (the Cloudflare token cannot read Pages deployments), so it can undercount; the dashboard remains the
+authority.
+
+## Still not decided here
+Any change to preview policy or to Cloudflare dashboard settings (branch control, build watch paths). Not proposed by
+this note; it needs a separate owner decision and review.
 
 ## Monitoring
 Count `Cloudflare Pages` checks on recent commits, or read the project's deployment list in the dashboard, and

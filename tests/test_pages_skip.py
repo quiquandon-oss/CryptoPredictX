@@ -1,0 +1,194 @@
+"""Tests for scripts/pages_skip.py: the Pages skip marker may only be used when
+no commit in the whole pushed range changes site/ (QUI-67)."""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+import pages_skip as ps  # noqa: E402
+
+M = ps.MARKER
+
+
+def run(cwd, *args, **kw):
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@x"}
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True, **kw).stdout
+
+
+class Repo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        run(self.d, "init", "-q", "-b", "main")
+        self.write("site/index.html", "v1")
+        self.write("README.md", "r1")
+        run(self.d, "add", "-A")
+        run(self.d, "commit", "-q", "-m", "init")
+        # a fake remote-tracking ref for main
+        run(self.d, "update-ref", "refs/remotes/origin/main", "HEAD")
+        run(self.d, "checkout", "-q", "-b", "feat")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, path, text):
+        full = os.path.join(self.d, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(text)
+
+    def commit(self, path, text, msg):
+        self.write(path, text)
+        run(self.d, "add", "-A")
+        run(self.d, "commit", "-q", "-m", msg)
+        return run(self.d, "rev-parse", "HEAD").strip()
+
+    def subject(self):
+        return run(self.d, "log", "-1", "--format=%s").strip()
+
+
+class AnalyseTests(Repo):
+    def test_non_site_range_needs_marker(self):
+        self.commit("models/a.py", "1", "work")
+        r = ps.analyse(None, "HEAD", self.d)
+        self.assertFalse(r["touches_site"])
+        self.assertTrue(r["needs_marker"])
+        self.assertFalse(r["misuse"])
+
+    def test_site_change_in_the_middle_of_the_range_blocks_the_marker(self):
+        self.commit("models/a.py", "1", "first")
+        self.commit("site/index.html", "v2", "ui")
+        self.commit("models/b.py", "2", "last, no site change")
+        r = ps.analyse(None, "HEAD", self.d)
+        self.assertTrue(r["touches_site"])
+        self.assertFalse(r["needs_marker"])
+        self.assertEqual(len(r["site_commits"]), 1)
+
+    def test_marker_with_site_change_is_misuse(self):
+        self.commit("site/index.html", "v2", f"{M} ui")
+        r = ps.analyse(None, "HEAD", self.d)
+        self.assertTrue(r["misuse"])
+
+    def test_marker_without_site_change_is_fine(self):
+        self.commit("models/a.py", "1", f"{M} work")
+        r = ps.analyse(None, "HEAD", self.d)
+        self.assertFalse(r["misuse"])
+        self.assertFalse(r["needs_marker"])
+
+    def test_only_the_prefix_counts_as_a_marker(self):
+        self.commit("models/a.py", "1", f"work {M}")
+        r = ps.analyse(None, "HEAD", self.d)
+        self.assertFalse(r["has_marker"])
+        self.assertTrue(r["needs_marker"])
+
+    def test_explicit_base_uses_only_the_pushed_commits(self):
+        self.commit("site/index.html", "v2", "ui, already pushed")
+        pushed = run(self.d, "rev-parse", "HEAD").strip()
+        self.commit("models/a.py", "1", "new work")
+        r = ps.analyse(pushed, "HEAD", self.d)
+        self.assertFalse(r["touches_site"])
+        self.assertEqual(r["commits"], 1)
+
+    def test_zero_base_falls_back_to_merge_base_with_main(self):
+        self.commit("site/index.html", "v2", "ui")
+        r = ps.analyse(ps.ZERO_SHA, "HEAD", self.d)
+        self.assertTrue(r["touches_site"])
+
+    def test_unknown_base_falls_back_to_merge_base(self):
+        self.commit("models/a.py", "1", "work")
+        r = ps.analyse("1" * 40, "HEAD", self.d)
+        self.assertIsNone(r["error"])
+        self.assertFalse(r["touches_site"])
+
+    def test_merge_commit_bringing_a_site_change_blocks_the_marker(self):
+        self.commit("models/a.py", "1", "feature work")
+        run(self.d, "checkout", "-q", "main")
+        self.commit("site/index.html", "v2", "ui on main")
+        run(self.d, "checkout", "-q", "feat")
+        run(self.d, "merge", "-q", "--no-ff", "-m", "merge main", "main")
+        r = ps.analyse(None, "HEAD", self.d, main_ref="refs/remotes/origin/main")
+        self.assertTrue(r["touches_site"])
+        self.assertFalse(r["needs_marker"])
+
+    def test_tooling_error_is_safe_and_never_fails_a_push(self):
+        r = ps.analyse(None, "no-such-ref", self.d)
+        self.assertIsNotNone(r["error"])
+        self.assertTrue(r["touches_site"])
+        self.assertFalse(r["needs_marker"])
+        self.assertFalse(r["misuse"])
+
+    def test_empty_range_needs_nothing(self):
+        r = ps.analyse("HEAD", "HEAD", self.d)
+        self.assertEqual(r["commits"], 0)
+        self.assertFalse(r["needs_marker"])
+
+
+class EnsureTests(Repo):
+    def ensure(self, *extra):
+        return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(__file__), "..", "scripts", "pages_skip.py"),
+                               "--cwd", self.d, "ensure", *extra], capture_output=True, text=True)
+
+    def test_dry_run_changes_nothing(self):
+        self.commit("models/a.py", "1", "work")
+        before = run(self.d, "rev-parse", "HEAD")
+        r = self.ensure()
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("would add", r.stdout)
+        self.assertEqual(before, run(self.d, "rev-parse", "HEAD"))
+
+    def test_apply_adds_the_prefix_and_keeps_the_body(self):
+        self.write("models/a.py", "1")
+        run(self.d, "add", "-A")
+        run(self.d, "commit", "-q", "-m", "work", "-m", "body line")
+        self.assertEqual(self.ensure("--apply").returncode, 0)
+        self.assertEqual(self.subject(), f"{M} work")
+        self.assertIn("body line", run(self.d, "log", "-1", "--format=%b"))
+
+    def test_apply_is_idempotent(self):
+        self.commit("models/a.py", "1", "work")
+        self.ensure("--apply")
+        h = run(self.d, "rev-parse", "HEAD")
+        self.ensure("--apply")
+        self.assertEqual(h, run(self.d, "rev-parse", "HEAD"))
+
+    def test_apply_strips_the_marker_when_the_push_changes_site(self):
+        self.commit("site/index.html", "v2", f"{M} ui")
+        self.assertEqual(self.ensure("--apply").returncode, 0)
+        self.assertEqual(self.subject(), "ui")
+
+    def test_apply_never_marks_a_multi_commit_push_with_a_site_change(self):
+        self.commit("site/index.html", "v2", "ui")
+        self.commit("models/a.py", "1", "work")
+        self.ensure("--apply")
+        self.assertEqual(self.subject(), "work")
+
+    def test_apply_refuses_with_staged_changes(self):
+        self.commit("models/a.py", "1", "work")
+        self.write("models/b.py", "2")
+        run(self.d, "add", "-A")
+        r = self.ensure("--apply")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.subject(), "work")
+
+
+class PrefixTests(unittest.TestCase):
+    def test_api_commit_prefix(self):
+        self.assertEqual(ps.paths_prefix(["models/a.py"]), M + " ")
+        self.assertEqual(ps.paths_prefix(["docs/x.md", "tests/t.py"]), M + " ")
+        self.assertEqual(ps.paths_prefix(["site/index.html"]), "")
+        self.assertEqual(ps.paths_prefix(["models/a.py", "site/index.html"]), "")
+        self.assertEqual(ps.paths_prefix([]), "")
+        self.assertEqual(ps.paths_prefix(["sitemap.xml", "website/x"]), M + " ")
+
+    def test_marker_helpers(self):
+        self.assertEqual(ps.with_marker("x"), f"{M} x")
+        self.assertEqual(ps.with_marker(f"{M} x"), f"{M} x")
+        self.assertEqual(ps.without_marker(f"{M} x"), "x")
+        self.assertEqual(ps.without_marker("x"), "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

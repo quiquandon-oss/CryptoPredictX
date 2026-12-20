@@ -1,0 +1,33 @@
+name: pages-guard
+
+# QUI-67. Cloudflare Pages skips the build of a push whose head commit starts
+# with [CF-Pages-Skip]. That is only correct when NO commit in the whole push
+# changes site/. This job checks the pushed range commit by commit and fails
+# when the marker was used on a push that changes site/ (the preview was
+# skipped by mistake), and prints a notice for non-site pushes that could have
+# carried the marker. It builds nothing and changes no Cloudflare setting.
+on:
+  push:
+    branches-ignore: [ledger]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the pushed range
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python3 scripts/pages_skip.py check --strict --base "$BASE" --head "$HEAD_SHA" --main-ref origin/main
