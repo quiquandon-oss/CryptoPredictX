@@ -51,7 +51,7 @@ class DashboardContractTests(unittest.TestCase):
             "assert.equal(eligibleMetrics({metrics}).map(r=>r.model+':'+r.horizon).join(','),'E1-etf-flow:24h,C2-timesfm2.5:4h');",
             "const summary={asset:'BTC',generated_at:new Date(base).toISOString(),last_bar:{end_utc:new Date(base-60000).toISOString(),close:100},latest:[forecast('near-expiry','B0-always-neutral','1h',base+30000),forecast('e1','E1-etf-flow','24h',base+30000)],metrics:[],counts:{forecasts:2,resolved:0,pending:2}};",
             "render(summary);",
-            "assert.ok(elements.get('overview-forecasts').innerHTML.includes('eligible models'));",
+            "assert.ok(elements.get('overview-forecasts').innerHTML.includes('eligible model'));",
             "assert.equal(fetchCalls,1);",
             "now+=60000;intervalCallback();",
             "assert.ok(elements.get('overview-forecasts').innerHTML.includes('No eligible forecast'));",
