@@ -59,7 +59,7 @@ class DashboardContractTests(unittest.TestCase):
             "assert.equal(fetchCalls,1);",
             "windowListeners.focus();assert.equal(fetchCalls,1);",
         ]
-        node_source = "\\n".join([
+        node_source = "\n".join([
             "const vm = require('node:vm');",
             "const assert = require('node:assert/strict');",
             "let now = Date.parse('2026-01-01T00:00:00Z');",
@@ -70,8 +70,8 @@ class DashboardContractTests(unittest.TestCase):
             "let intervalCallback = null, fetchCalls = 0;",
             "const sandbox = {Date:TestDate,document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],addEventListener:(n,cb)=>{documentListeners[n]=cb;}},window:{addEventListener:(n,cb)=>{windowListeners[n]=cb;}},fetch:()=>{fetchCalls++;return new Promise(()=>{});},setInterval:cb=>{intervalCallback=cb;return 1;}};",
             "const htmlScript = " + json.dumps(script) + ";",
-            "const checks = " + json.dumps("\\n".join(checks)) + ";",
-            "vm.runInNewContext(htmlScript + '\\\\n' + checks, sandbox);",
+            "const checks = " + json.dumps("\n".join(checks)) + ";",
+            "vm.runInNewContext(htmlScript + String.fromCharCode(10) + checks, sandbox);",
         ])
         completed = subprocess.run([node, "-e", node_source], capture_output=True, text=True, timeout=10)
         self.assertEqual(completed.returncode, 0, completed.stderr)
