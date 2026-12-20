@@ -1,36 +1,44 @@
 # Cloudflare Pages build budget
 
-Cloudflare Free allows **500 builds per month**, one concurrent build and a 20-minute build timeout.
-Project rule: stay at least **10% under**, i.e. at most **450 builds per month (about 15 per day)**.
+The documented Cloudflare Free limit is **500 builds per month**, with one concurrent build and a 20-minute build
+timeout. This account's actual plan has **not** been verified (the agents' API token cannot read billing), so treat
+500 as the documented Free-plan figure, not a confirmed entitlement. Project target: stay at least 10% under it,
+i.e. at most 450 builds per month.
 
-## Why the budget was exceeded (measured 20 Dec 2026)
-The Pages Git integration starts a build for **every push to every branch**, production or preview.
-- 197 Pages deployment records in about 25.5 hours (about 5,600 per month at that pace).
-- The hourly `collect` job pushes to the `ledger` branch (about 32 pushes in 26 hours, about 900 per month). The
-  `ledger` branch holds data only (no `site/`), so each of those builds **fails** and is wasted. The dashboard does
-  not need them: `site/index.html` reads `ledger/summary.json` from `raw.githubusercontent.com`.
-- The rest comes from pushes to feature and PR branches (several agents pushing many commits), each of which builds a
-  preview. `site/` last changed on 19 Dec, so nearly all of these builds are unnecessary.
+## What was measured (20 Dec 2026)
+Pushes and deployment records are different things; the numbers below are kept apart on purpose.
+- **Deployment records** (Pages dashboard listing, read-only, 19 Dec 09:02Z to 20 Dec 10:34Z, about 25.5 hours):
+  197 records, of which 181 preview and 16 production. **26** were triggered by the `ledger` branch (about 1 per hour,
+  about 734 per month if sustained).
+- **Ledger pushes** (git history, a different 26-hour window): about 32 pushes. This is a push count, not a build
+  count.
+- Cause: the Pages Git integration builds pushes to branches. The hourly `collect` push goes to the data-only
+  `ledger` branch (no `site/`), so those builds are wasted. The dashboard does not need them: `site/index.html`
+  reads `ledger/summary.json` from `raw.githubusercontent.com`.
 
-## What is in the repository
-- `collect.yml` adds `[CF-Pages-Skip]` to the ledger commit message. Verified on 20 Dec 2026: a commit with the tag
-  produced no Pages build and no check, an identical commit without it produced one.
-- Rule for everyone (people and agents): add `[CF-Pages-Skip]` to the **last commit message of any push that does not
-  change `site/`**. It does not stop GitHub Actions CI. Squash merges: put it in the merge commit body when `site/` is
-  untouched.
+## What this change does
+`collect.yml` starts the ledger commit message with `[CF-Pages-Skip]`. This applies to the automated ledger push
+only. Cloudflare documents the marker as a prefix of the commit message, so the prefix form is used.
 
-## Owner settings in the Cloudflare dashboard (Workers & Pages, project `cryptopredictx`, Settings, Builds)
-These make the saving automatic and do not rely on commit messages. They need the owner (the API token the agents
-use has no Pages permission).
-1. **Branch control**: production branch `main`; preview deployments **None**, or a custom list limited to a single
-   `preview/*` pattern used on purpose.
-2. **Build watch paths**: include `site/*` only (exclude everything else), so a merge to `main` that does not touch
-   `site/` does not build.
-3. Do not disconnect the GitHub integration.
+Verified on a throwaway branch with empty commits (20 Dec 2026): an untagged commit built (Cloudflare Pages check
+`success`); a commit with the marker as a prefix produced no build; so did a marker at the end of the subject and one
+in the body only; a second untagged control run afterwards built again, so Pages was responding throughout. GitHub
+Actions CI is not affected by the marker.
 
-## Expected result
-Builds only when `site/` changes on `main` (a handful per month), far below 450.
+## What this change does not do
+- It removes the measured ledger share (26 of 197 records, about 13% in that window). The other 171 records in the
+  window come from branch and PR pushes and `main` merges and are **not** addressed here.
+- It changes **no** Cloudflare dashboard setting. **Automatic branch previews stay enabled for all non-production
+  branches.** No preview restriction and no build watch paths are proposed or applied by this PR.
+- It does not tag, and must not be read as permission to tag, arbitrary pushes. Cloudflare reads the head commit of a
+  push, so tagging the last commit of a multi-commit push could hide a needed preview of an earlier `site/` change.
+
+## Open owner decision (separate from this PR)
+Whether and how to reduce the remaining preview builds is a policy question for the owner, for example: a rule that
+a push is tagged only when no commit in it touches `site/`; or Pages build watch paths limited to `site/*` (a
+dashboard change that would need a test that a site-changing PR still gets its preview). Nothing in this note
+applies either option.
 
 ## Monitoring
-Count Pages checks on recent commits (GitHub shows a `Cloudflare Pages` check per build) or read the project's
-deployment list in the dashboard; investigate if more than 15 builds occur in a day.
+Count `Cloudflare Pages` checks on recent commits, or read the project's deployment list in the dashboard, and
+investigate if builds in a day approach the budget (450 per month is about 15 per day).
