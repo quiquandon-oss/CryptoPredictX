@@ -2,12 +2,14 @@
 
 Candidate only: nothing here is wired into a workflow, and the public ledger may hold the
 derived values below only after the owner/legal gates on ECB and Treasury reuse are cleared.
-Input is the ``cpx-macro-snapshot/1`` document written by ``cpx-macro-probe`` (one document
+Input is the ``cpx-macro-snapshot/2`` document written by ``cpx-macro-probe`` (one document
 per line in the private store). Raw snapshots stay private.
 
 Point-in-time rules (a value enters a feature only if all hold at the forecast origin):
 - the snapshot that carries it was retrieved at or before the origin (``retrieved_at_utc`` is
-  the collector's first sight; a later or back-filled snapshot is invisible);
+  read after the last response was received, so it is never earlier than the data it contains;
+  schema 1, which stamped it before the requests, is rejected; a later or back-filled snapshot
+  is invisible);
 - the observation is past its availability time: Treasury date D at D 23:00 UTC; ECB date D at
   the next weekday 13:00 UTC. These times are ASSUMPTIONS, kept as a second guard only: the real
   guard is the retrieval-time rule above, because a snapshot cannot contain a value the source
@@ -30,7 +32,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 FEATURE_SET = "macro-rates-v1"
-SCHEMA = "cpx-macro-snapshot/1"
+SCHEMA = "cpx-macro-snapshot/2"   # schema 1 stamped retrieved_at before the requests: rejected
 LOOKBACK_OBS = 5          # change over the last 5 published observations
 MIN_OBS = LOOKBACK_OBS + 1
 MIN_PCT, MAX_PCT = Decimal("-5"), Decimal("30")   # plausible percent-per-annum range

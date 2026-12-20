@@ -25,7 +25,7 @@ def snap(retrieved: str, end="2026-12-18", n=10, ust10=None, ust2=None, ecb10=No
     def obs(vals, extra=None):
         return [{"observation_date": d.isoformat(), "value": v, **(extra or {})}
                 for d, v in zip(days, vals)]
-    return {"schema": "cpx-macro-snapshot/1", "retrieved_at_utc": retrieved,
+    return {"schema": "cpx-macro-snapshot/2", "retrieved_at_utc": retrieved,
             "range": {"start": "x", "end": "y"},
             "series": [
                 {"source": "U.S. Treasury", "tenor": "10Y", "observations": obs(ust10, {"raw_response_sha256": sha})},
@@ -249,3 +249,9 @@ def test_malformed_jsonl_lines_fail_closed(tmp_path):
     assert len(docs) == 4
     assert mf.features(docs, ORIGIN)["status"] == "SNAPSHOT_INVALID"
     assert mf.features(docs[:1], ORIGIN)["status"] == "OK"
+
+
+def test_schema_1_with_the_early_timestamp_is_rejected():
+    s = snap("2026-12-19T00:30:00Z")
+    s["schema"] = "cpx-macro-snapshot/1"
+    assert mf.features([s], ORIGIN)["status"] == "SNAPSHOT_INVALID"
