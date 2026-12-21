@@ -347,3 +347,40 @@ jobs:
           git worktree add --detach ledger "$actual_sha"
       - name: Run post-publish cpx-verify
         run: ./target/release/cpx-verify ledger BTC
+
+  # Isolated private-repo publish job for Foufi text (QUI-75, Storage B).
+  # - Hard-disabled by default (vars.FOUFI_ENABLED != 'true').
+  # - Holds NO public `contents: write` permission (`contents: read` only).
+  # - Sole job permitted to reference `secrets.FOUFI_PRIVATE_REPO_TOKEN` (scoped to
+  #   `quiquandon-oss/CryptoPredictX-foufi-private`, owner-reported; never touches
+  #   `RESEARCH_READ_TOKEN` used by E1 in `collect`).
+  # - Single-writer concurrency lock prevents overlapping private-repo writes.
+  # - Live push remains intentionally unimplemented until owner runbook acceptance
+  #   and separate live-collection authorization.
+  foufi-publish:
+    if: ${{ vars.FOUFI_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    concurrency:
+      group: foufi-private-publish
+      cancel-in-progress: false
+    steps:
+      - name: Isolated Foufi private publish (disabled pending owner acceptance)
+        env:
+          FOUFI_ENABLED: ${{ vars.FOUFI_ENABLED || 'false' }}
+          FOUFI_PRIVATE_REPO_TOKEN: ${{ secrets.FOUFI_PRIVATE_REPO_TOKEN }}
+        run: |
+          if [ "$FOUFI_ENABLED" != "true" ]; then
+            echo "::notice::FOUFI_ENABLED != true; skipping isolated Foufi private publish."
+            exit 0
+          fi
+          if [ -z "$FOUFI_PRIVATE_REPO_TOKEN" ]; then
+            echo "::warning::FOUFI_PRIVATE_REPO_TOKEN is not set; skipping private publish with no write."
+            exit 0
+          fi
+          echo "::add-mask::$FOUFI_PRIVATE_REPO_TOKEN"
+          echo "::warning::Live Foufi private publish is not yet enabled; awaiting owner runbook acceptance and live-collection authorization (QUI-75). No data fetched or written."
+          exit 0
