@@ -350,10 +350,10 @@ jobs:
 
   # Isolated private-repo publish job for Foufi text (QUI-75, Storage B).
   # - Hard-disabled by default (vars.FOUFI_ENABLED != 'true').
-  # - Holds NO public `contents: write` permission (`contents: read` only).
+  # - Holds NO public ledger write permission (`contents: read` only).
   # - Sole job permitted to reference `secrets.FOUFI_PRIVATE_REPO_TOKEN` (scoped to
   #   `quiquandon-oss/CryptoPredictX-foufi-private`, owner-reported; never touches
-  #   `RESEARCH_READ_TOKEN` used by E1 in `collect`).
+  #   the ETF read token used by E1 in `collect`).
   # - Single-writer concurrency lock prevents overlapping private-repo writes.
   # - Live push remains intentionally unimplemented until owner runbook acceptance
   #   and separate live-collection authorization.
