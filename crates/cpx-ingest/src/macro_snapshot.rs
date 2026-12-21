@@ -15,15 +15,65 @@
 use crate::{
     error::IngestError,
     macro_data::{valid_utc_timestamp, EcbTenor, EcbYieldClient},
-    transport::Transport,
+    transport::{HttpTransport, Transport},
     treasury::{TreasuryTenor, TreasuryYieldClient},
 };
 use serde_json::{json, Value};
+use std::time::Duration;
 
 /// Schema 2: `retrieved_at_utc` is stamped AFTER the last response was received (schema 1 stamped
 /// it before the requests, which could make a snapshot visible at an origin earlier than the data
 /// it contains). Consumers must reject schema 1.
 pub const SCHEMA: &str = "cpx-macro-snapshot/2";
+
+/// Default ECB API request timeout (QUI-72). Live ECB calls took 10–50 s in QUI-70.
+pub const DEFAULT_ECB_TIMEOUT_SECS: u64 = 60;
+/// Minimum allowed ECB timeout override (seconds).
+pub const MIN_ECB_TIMEOUT_SECS: u64 = 1;
+/// Maximum allowed ECB timeout override (seconds).
+pub const MAX_ECB_TIMEOUT_SECS: u64 = 120;
+/// Maximum number of retries after an ECB timeout (3 total attempts).
+pub const DEFAULT_ECB_MAX_RETRIES: usize = 2;
+
+/// Validate an ECB timeout duration against [`MIN_ECB_TIMEOUT_SECS`]..=[`MAX_ECB_TIMEOUT_SECS`].
+pub fn validate_ecb_timeout(timeout: Duration) -> Result<Duration, IngestError> {
+    let min = Duration::from_secs(MIN_ECB_TIMEOUT_SECS);
+    let max = Duration::from_secs(MAX_ECB_TIMEOUT_SECS);
+    if timeout < min || timeout > max {
+        return Err(IngestError::Mapping(format!(
+            "ECB timeout must be between {MIN_ECB_TIMEOUT_SECS} and {MAX_ECB_TIMEOUT_SECS} seconds"
+        )));
+    }
+    Ok(timeout)
+}
+
+/// Parse and validate an ECB timeout override string (whole seconds, `1..=120`).
+pub fn parse_ecb_timeout_secs(raw: &str) -> Result<Duration, IngestError> {
+    let trimmed = raw.trim();
+    let secs: u64 = trimmed.parse().map_err(|_| {
+        IngestError::Mapping(format!(
+            "ECB timeout must be an integer between {MIN_ECB_TIMEOUT_SECS} and {MAX_ECB_TIMEOUT_SECS} seconds"
+        ))
+    })?;
+    validate_ecb_timeout(Duration::from_secs(secs))
+}
+
+/// Construct an [`HttpTransport`] configured with a validated ECB-specific timeout.
+pub fn ecb_transport(timeout: Duration) -> Result<HttpTransport, IngestError> {
+    let valid = validate_ecb_timeout(timeout)?;
+    Ok(HttpTransport::new(valid))
+}
+
+/// Return true when an error represents a transport-level timeout eligible for bounded retry.
+pub fn is_timeout_error(err: &IngestError) -> bool {
+    match err {
+        IngestError::Transport(kind) => {
+            let lower = kind.to_ascii_lowercase();
+            lower.contains("timeout") || lower.contains("timed out")
+        }
+        _ => false,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
@@ -91,7 +141,8 @@ pub fn unix_from_iso_utc(s: &str) -> Option<u64> {
         .checked_add(hh * 3_600 + mm * 60 + ss)
 }
 
-/// Build the snapshot. `clock` is read once before the first request. `elapsed_secs` must be a
+/// Build the snapshot using a single transport and default bounded ECB retries.
+/// `clock` is read once before the first request. `elapsed_secs` must be a
 /// MONOTONIC measurement (for example `Instant::elapsed`) of the time since that read; it is
 /// read once after the last response. `retrieved_at_utc` is the later of the wall clock read
 /// after the fetch and `start + ceil(elapsed) + 1 s`, so it is not earlier than the moment the
@@ -105,6 +156,35 @@ pub fn build_snapshot<T: Transport>(
     clock: &dyn Fn() -> String,
     elapsed_secs: &dyn Fn() -> f64,
 ) -> Result<Value, IngestError> {
+    build_snapshot_with_transports(
+        transport,
+        transport,
+        selection,
+        start,
+        end,
+        clock,
+        elapsed_secs,
+        DEFAULT_ECB_MAX_RETRIES,
+        &std::thread::sleep,
+    )
+}
+
+/// Build the snapshot with separate ECB and Treasury transports and injectable retry/sleep
+/// settings. Timeout errors on ECB fetches are retried up to `ecb_max_retries` times with
+/// exponential backoff (`1s`, `2s`, ...); any non-timeout error or exhausted timeout budget fails
+/// the entire snapshot with no partial write.
+#[allow(clippy::too_many_arguments)]
+pub fn build_snapshot_with_transports<E: Transport, T: Transport>(
+    ecb_transport: &E,
+    treasury_transport: &T,
+    selection: Selection,
+    start: &str,
+    end: &str,
+    clock: &dyn Fn() -> String,
+    elapsed_secs: &dyn Fn() -> f64,
+    ecb_max_retries: usize,
+    sleep: &dyn Fn(Duration),
+) -> Result<Value, IngestError> {
     let fetch_started_at_utc = clock();
     if !valid_utc_timestamp(&fetch_started_at_utc) {
         return Err(IngestError::Mapping(
@@ -114,9 +194,34 @@ pub fn build_snapshot<T: Transport>(
     let retrieved_at_utc: &str = &fetch_started_at_utc;
     let mut series: Vec<Value> = Vec::new();
     if matches!(selection, Selection::Ecb | Selection::All) {
-        let client = EcbYieldClient::new(transport);
+        let client = EcbYieldClient::new(ecb_transport);
         for tenor in [EcbTenor::TwoYear, EcbTenor::TenYear] {
-            let obs = client.observations(tenor, start, end, retrieved_at_utc)?;
+            let mut attempt = 0usize;
+            let obs = loop {
+                match client.observations(tenor, start, end, retrieved_at_utc) {
+                    Ok(o) => break o,
+                    Err(e) if is_timeout_error(&e) && attempt < ecb_max_retries => {
+                        let backoff_secs = 1u64 << attempt.min(6);
+                        attempt += 1;
+                        eprintln!(
+                            "macro-probe retry source=ECB tenor={} attempt={}/{} reason=timeout backoff_s={}",
+                            tenor.label(),
+                            attempt,
+                            ecb_max_retries + 1,
+                            backoff_secs
+                        );
+                        sleep(Duration::from_secs(backoff_secs));
+                    }
+                    Err(e) if is_timeout_error(&e) => {
+                        return Err(IngestError::Transport(format!(
+                            "ECB {} timed out after {} attempt(s)",
+                            tenor.label(),
+                            attempt + 1
+                        )));
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
             let sha = obs
                 .first()
                 .map(|o| o.raw_response_sha256.clone())
@@ -140,7 +245,7 @@ pub fn build_snapshot<T: Transport>(
         }
     }
     if matches!(selection, Selection::Treasury | Selection::All) {
-        let client = TreasuryYieldClient::new(transport);
+        let client = TreasuryYieldClient::new(treasury_transport);
         for tenor in [TreasuryTenor::TwoYear, TreasuryTenor::TenYear] {
             let obs = client.observations(tenor, start, end, retrieved_at_utc)?;
             series.push(json!({
@@ -671,5 +776,146 @@ mod tests {
         for secret in ["2.20", "2.80", "4.98", "4.01"] {
             assert!(!lines.contains(secret), "value {secret} leaked");
         }
+    }
+
+    struct FlakyEcbTransport {
+        fail_count: usize,
+        err_factory: fn() -> IngestError,
+        calls: std::cell::Cell<usize>,
+    }
+
+    impl Transport for FlakyEcbTransport {
+        fn post_json(&self, _url: &str, _body: &Value) -> Result<Vec<u8>, IngestError> {
+            unimplemented!()
+        }
+        fn get(&self, url: &str) -> Result<Vec<u8>, IngestError> {
+            let n = self.calls.get() + 1;
+            self.calls.set(n);
+            if n <= self.fail_count {
+                return Err((self.err_factory)());
+            }
+            fake(false).get_with_headers(url, &[])
+        }
+        fn get_with_headers(
+            &self,
+            url: &str,
+            _headers: &[(&str, &str)],
+        ) -> Result<Vec<u8>, IngestError> {
+            self.get(url)
+        }
+    }
+
+    #[test]
+    fn ecb_timeout_default_is_60s_and_override_is_bounded() {
+        assert_eq!(
+            ecb_transport(Duration::from_secs(DEFAULT_ECB_TIMEOUT_SECS))
+                .unwrap()
+                .timeout(),
+            Duration::from_secs(60)
+        );
+        assert_eq!(HttpTransport::default().timeout(), Duration::from_secs(20));
+        assert_eq!(parse_ecb_timeout_secs("1").unwrap(), Duration::from_secs(1));
+        assert_eq!(
+            parse_ecb_timeout_secs(" 60 ").unwrap(),
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            parse_ecb_timeout_secs("120").unwrap(),
+            Duration::from_secs(120)
+        );
+        for bad in ["", "0", "-5", "121", "abc", "60.5"] {
+            assert!(
+                parse_ecb_timeout_secs(bad).is_err(),
+                "expected err for {bad:?}"
+            );
+        }
+        assert!(ecb_transport(Duration::ZERO).is_err());
+        assert!(ecb_transport(Duration::from_secs(121)).is_err());
+    }
+
+    #[test]
+    fn ecb_timeout_retries_and_succeeds_without_partial_state() {
+        let t = FlakyEcbTransport {
+            fail_count: 1,
+            err_factory: || IngestError::Transport("Timeout".into()),
+            calls: std::cell::Cell::new(0),
+        };
+        let sleeps = RefCell::new(Vec::<Duration>::new());
+        let snap = build_snapshot_with_transports(
+            &t,
+            &t,
+            Selection::Ecb,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+            DEFAULT_ECB_MAX_RETRIES,
+            &|d| sleeps.borrow_mut().push(d),
+        )
+        .unwrap();
+        assert_eq!(snap["series"].as_array().unwrap().len(), 2);
+        // 1 failed attempt on 2Y, 1 success on 2Y, 1 success on 10Y = 3 total calls.
+        assert_eq!(t.calls.get(), 3);
+        assert_eq!(*sleeps.borrow(), vec![Duration::from_secs(1)]);
+    }
+
+    #[test]
+    fn ecb_repeated_timeouts_fail_after_max_retries_with_no_file() {
+        let t = FlakyEcbTransport {
+            fail_count: 10,
+            err_factory: || IngestError::Transport("Timeout".into()),
+            calls: std::cell::Cell::new(0),
+        };
+        let sleeps = RefCell::new(Vec::<Duration>::new());
+        let err = build_snapshot_with_transports(
+            &t,
+            &t,
+            Selection::Ecb,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+            DEFAULT_ECB_MAX_RETRIES,
+            &|d| sleeps.borrow_mut().push(d),
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("timed out after 3 attempt(s)"),
+            "{err:?}"
+        );
+        assert_eq!(t.calls.get(), 3);
+        assert_eq!(
+            *sleeps.borrow(),
+            vec![Duration::from_secs(1), Duration::from_secs(2)]
+        );
+        let d = scratch("timeout-no-file");
+        let dest = d.join("snap.json");
+        assert!(!dest.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ecb_non_timeout_error_does_not_retry() {
+        let t = FlakyEcbTransport {
+            fail_count: 10,
+            err_factory: || IngestError::Http { status: 500 },
+            calls: std::cell::Cell::new(0),
+        };
+        let sleeps = RefCell::new(Vec::<Duration>::new());
+        let err = build_snapshot_with_transports(
+            &t,
+            &t,
+            Selection::Ecb,
+            "2026-12-01",
+            "2026-12-19",
+            &fixed(),
+            &|| 0.0,
+            DEFAULT_ECB_MAX_RETRIES,
+            &|d| sleeps.borrow_mut().push(d),
+        )
+        .unwrap_err();
+        assert!(matches!(err, IngestError::Http { status: 500 }));
+        assert_eq!(t.calls.get(), 1);
+        assert!(sleeps.borrow().is_empty());
     }
 }
