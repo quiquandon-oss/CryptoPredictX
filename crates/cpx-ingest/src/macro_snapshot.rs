@@ -518,6 +518,92 @@ mod tests {
         assert!(t.requests.borrow().is_empty());
     }
 
+    /// Synthetic transport for the golden contract test: ten weekdays of invented values
+    /// (not provider data) for every series, so the snapshot is long enough for the M1 features.
+    struct Golden;
+
+    impl Transport for Golden {
+        fn post_json(&self, _: &str, _: &serde_json::Value) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get(&self, _: &str) -> Result<Vec<u8>, IngestError> {
+            unreachable!()
+        }
+        fn get_with_headers(&self, url: &str, _: &[(&str, &str)]) -> Result<Vec<u8>, IngestError> {
+            let days = [
+                "2026-12-07",
+                "2026-12-08",
+                "2026-12-09",
+                "2026-12-10",
+                "2026-12-11",
+                "2026-12-14",
+                "2026-12-15",
+                "2026-12-16",
+                "2026-12-17",
+                "2026-12-18",
+            ];
+            if url.contains("SR_2Y") || url.contains("SR_10Y") {
+                let base = if url.contains("SR_2Y") { 2.0 } else { 2.5 };
+                let mut csv = String::from("KEY,TIME_PERIOD,OBS_VALUE\n");
+                for (i, d) in days.iter().enumerate() {
+                    csv.push_str(&format!("K,{d},{:.2}\n", base + 0.01 * i as f64));
+                }
+                return Ok(csv.into_bytes());
+            }
+            let mut xml = String::from(
+                r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata"><updated>2026-12-18T20:49:18Z</updated>"#,
+            );
+            for (i, d) in days.iter().enumerate() {
+                xml.push_str(&format!(
+                    r#"<entry><updated>{d}T20:49:18Z</updated><content type="application/xml"><m:properties><d:NEW_DATE m:type="Edm.DateTime">{d}T00:00:00</d:NEW_DATE><d:BC_2YEAR m:type="Edm.Double">{:.2}</d:BC_2YEAR><d:BC_10YEAR m:type="Edm.Double">{:.2}</d:BC_10YEAR></m:properties></content></entry>"#,
+                    3.5 + 0.01 * i as f64,
+                    4.0 + 0.02 * i as f64
+                ));
+            }
+            xml.push_str("</feed>");
+            Ok(xml.into_bytes())
+        }
+    }
+
+    /// Producer-to-consumer contract: the Python feature builder (`tests/test_macro_model.py`)
+    /// reads this exact serialised document. Set `UPDATE_GOLDEN=1` to regenerate it.
+    #[test]
+    fn producer_output_matches_the_golden_schema_2_document() {
+        // Fetch starts 12:00:00Z; the fetch "takes" 5.2 s on the monotonic clock and the wall
+        // clock reads 12:00:05Z after it, so the stamp is start + ceil(5.2) + 1 s = 12:00:07Z.
+        let calls = std::cell::Cell::new(0u32);
+        let clock = || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                "2026-12-19T12:00:00Z"
+            } else {
+                "2026-12-19T12:00:05Z"
+            }
+            .to_string()
+        };
+        let snapshot = build_snapshot(
+            &Golden,
+            Selection::All,
+            "2026-12-01",
+            "2026-12-19",
+            &clock,
+            &|| 5.2,
+        )
+        .unwrap();
+        assert_eq!(snapshot["retrieved_at_utc"], "2026-12-19T12:00:07Z");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/macro_snapshot_v2_golden.json");
+        let text = serde_json::to_string_pretty(&snapshot).unwrap() + "\n";
+        if std::env::var("UPDATE_GOLDEN").as_deref() == Ok("1") {
+            std::fs::write(&path, &text).unwrap();
+        }
+        let golden = std::fs::read_to_string(&path).expect("golden fixture missing");
+        assert_eq!(
+            golden, text,
+            "producer output drifted from the golden contract fixture"
+        );
+    }
+
     fn scratch(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("cpx-macro-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
