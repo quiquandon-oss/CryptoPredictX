@@ -186,6 +186,11 @@ pub fn parse_foufi_feed(
     monotonic_elapsed_secs: f64,
     existing_versions: &ExistingVersions,
 ) -> Result<Vec<FoufiParsedEntry>, IngestError> {
+    if xml_bytes.len() > MAX_XML_BYTES {
+        return Err(IngestError::Parse(format!(
+            "Atom feed exceeds maximum size of {MAX_XML_BYTES} bytes"
+        )));
+    }
     let text = std::str::from_utf8(xml_bytes)
         .map_err(|_| IngestError::Parse("Atom feed is not valid UTF-8".into()))?;
     let first_seen_utc =
@@ -297,10 +302,33 @@ pub fn strip_french_boilerplate(description: &str) -> String {
     kept.join("\n")
 }
 
-/// Lowercase and fold common French diacritics/ligatures to ASCII equivalents for token matching.
+/// Returns true for Unicode combining diacritical mark blocks used in decomposed (NFD) Latin text.
+fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0300}'..='\u{036F}'
+            | '\u{1AB0}'..='\u{1AFF}'
+            | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{20D0}'..='\u{20FF}'
+            | '\u{FE20}'..='\u{FE2F}'
+    )
+}
+
+/// Remove Unicode combining marks while preserving base-character case so `word_tokens` does not
+/// split decomposed French words (e.g. `re\u{0301}cession` -> `recession`).
+/// Raw hashes (`title_sha256`, `description_sha256`, `content_sha256`) stay computed on raw text.
+fn strip_combining_marks(input: &str) -> String {
+    input.chars().filter(|c| !is_combining_mark(*c)).collect()
+}
+
+/// Lowercase, strip combining marks (making NFC and NFD forms identical), and fold common French
+/// diacritics/ligatures to ASCII equivalents for token matching.
 pub fn fold_french(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
+        if is_combining_mark(ch) {
+            continue;
+        }
         for lc in ch.to_lowercase() {
             match lc {
                 'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' => out.push('a'),
@@ -320,7 +348,7 @@ pub fn fold_french(input: &str) -> String {
     out
 }
 
-/// Split text into ASCII alphanumeric word tokens (preserves original case when `fold` is false).
+/// Split text into alphanumeric word tokens (preserves original case when input is unfolded).
 fn word_tokens(text: &str) -> Vec<&str> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|t| !t.is_empty())
@@ -350,9 +378,11 @@ fn contains_token_or_phrase(folded_text: &str, folded_tokens: &[&str], needle: &
 pub fn extract_features(title: &str, description: &str, cfg: &FoufiConfig) -> FoufiFeatures {
     let folded_title = fold_french(title);
     let title_tokens = word_tokens(&folded_title);
-    let raw_title_tokens = word_tokens(title);
+    let norm_title = strip_combining_marks(title);
+    let raw_title_tokens = word_tokens(&norm_title);
     let stripped_desc = strip_french_boilerplate(description);
-    let desc_tokens = word_tokens(&stripped_desc);
+    let norm_desc = strip_combining_marks(&stripped_desc);
+    let desc_tokens = word_tokens(&norm_desc);
 
     let is_live_stream = cfg
         .live_phrases
@@ -389,7 +419,10 @@ pub fn extract_features(title: &str, description: &str, cfg: &FoufiConfig) -> Fo
     }
 }
 
-/// Maximum element nesting depth accepted by the Atom XML parser.
+/// Maximum Atom XML input size accepted before UTF-8 validation or parsing (512 KiB).
+/// The live Foufi feed is ~23 KB for 15 entries; 512 KiB gives >22x headroom while bounding
+/// memory and parse cost for oversized feeds or single huge text nodes.
+pub const MAX_XML_BYTES: usize = 512 * 1024;
 /// Maximum element nesting depth accepted by the Atom XML parser.
 const MAX_XML_DEPTH: usize = 32;
 /// Maximum total XML nodes accepted by `roxmltree`.
@@ -896,5 +929,116 @@ mod tests {
             second.is_empty(),
             "atom:updated-only change must not create a new content version"
         );
+    }
+
+    #[test]
+    fn decomposed_and_precomposed_french_produce_identical_features() {
+        let cfg = FoufiConfig::default();
+        let cfg_hash_before = config_sha256(&cfg).unwrap();
+
+        // Direct folding parity across common French diacritics and ligatures.
+        assert_eq!(fold_french("récession"), fold_french("re\u{0301}cession"));
+        assert_eq!(fold_french("marchés"), fold_french("marche\u{0301}s"));
+        assert_eq!(fold_french("piratage"), fold_french("piratage"));
+        assert_eq!(
+            fold_french("à ç ù œ æ"),
+            fold_french("a\u{0300} c\u{0327} u\u{0300} œ æ")
+        );
+        assert_eq!(fold_french("RÉCESSION"), fold_french("RE\u{0301}CESSION"));
+
+        let composed_title = "Récession et marchés : alerte piratage";
+        let decomposed_title = "Re\u{0301}cession et marche\u{0301}s : alerte piratage";
+        let composed_desc =
+            "Analyse des marchés et de la récession.\nAvertissement : ceci n'est pas un conseil.";
+        let decomposed_desc =
+            "Analyse des marche\u{0301}s et de la re\u{0301}cession.\nAvertisseme\u{0301}nt : ceci n'est pas un conseil.";
+
+        let f_nfc = extract_features(composed_title, composed_desc, &cfg);
+        let f_nfd = extract_features(decomposed_title, decomposed_desc, &cfg);
+        assert_eq!(f_nfc, f_nfd);
+        assert!(f_nfd.cat_macro_rates);
+        assert!(f_nfd.cat_alert_security);
+        assert_eq!(config_sha256(&cfg).unwrap(), cfg_hash_before);
+
+        // Full feed parity: features match, raw title_sha256/description_sha256 stay on raw bytes.
+        let feed = |title: &str, desc: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+  <entry>
+    <yt:videoId>NFC0001</yt:videoId>
+    <published>2026-12-20T12:00:00+00:00</published>
+    <updated>2026-12-20T12:00:00+00:00</updated>
+    <title>{title}</title>
+    <media:group><media:description>{desc}</media:description></media:group>
+  </entry>
+</feed>"#
+            )
+        };
+        let nfc_entries = parse_foufi_feed(
+            feed(composed_title, composed_desc).as_bytes(),
+            &cfg,
+            "2026-12-20T12:00:00Z",
+            "2026-12-20T12:00:01Z",
+            0.0,
+            &ExistingVersions::new(),
+        )
+        .unwrap();
+        let nfd_entries = parse_foufi_feed(
+            feed(decomposed_title, decomposed_desc).as_bytes(),
+            &cfg,
+            "2026-12-20T12:00:00Z",
+            "2026-12-20T12:00:01Z",
+            0.0,
+            &ExistingVersions::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            nfc_entries[0].public.features,
+            nfd_entries[0].public.features
+        );
+        assert_ne!(
+            nfc_entries[0].public.title_sha256, nfd_entries[0].public.title_sha256,
+            "title_sha256 must remain computed on the raw text"
+        );
+        assert_ne!(
+            nfc_entries[0].public.description_sha256, nfd_entries[0].public.description_sha256,
+            "description_sha256 must remain computed on the raw text"
+        );
+    }
+
+    #[test]
+    fn xml_input_byte_limit_enforces_boundary() {
+        let cfg = FoufiConfig::default();
+        let empty = ExistingVersions::new();
+        let base = SYNTHETIC_FIXTURE.trim_end();
+        assert!(base.len() < MAX_XML_BYTES);
+        // Comment wrapper overhead is "<!---->" (7 bytes).
+        let comment_overhead = "<!---->".len();
+        let pad_len = MAX_XML_BYTES - base.len() - comment_overhead;
+        let at_limit = format!("{base}<!--{}-->", "a".repeat(pad_len));
+        assert_eq!(at_limit.len(), MAX_XML_BYTES);
+        parse_foufi_feed(
+            at_limit.as_bytes(),
+            &cfg,
+            "2026-12-20T12:00:00Z",
+            "2026-12-20T12:00:01Z",
+            0.0,
+            &empty,
+        )
+        .expect("feed at exact MAX_XML_BYTES must parse");
+
+        let over_limit = format!("{base}<!--{}-->", "a".repeat(pad_len + 1));
+        assert_eq!(over_limit.len(), MAX_XML_BYTES + 1);
+        let err = parse_foufi_feed(
+            over_limit.as_bytes(),
+            &cfg,
+            "2026-12-20T12:00:00Z",
+            "2026-12-20T12:00:01Z",
+            0.0,
+            &empty,
+        )
+        .expect_err("feed exceeding MAX_XML_BYTES must fail before parsing");
+        assert!(matches!(err, IngestError::Parse(_)));
     }
 }
