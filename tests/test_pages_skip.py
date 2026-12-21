@@ -292,7 +292,8 @@ class CollectWorkflowTests(unittest.TestCase):
     def step_text():
         with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "collect.yml")) as f:
             text = f.read()
-        return text[text.index("Commit and push new data"):]
+        end = text.index("\n  verify:\n") if "\n  verify:\n" in text else len(text)
+        return text[text.index("Commit and push new data"):end]
 
     def test_marker_text_appears_once_and_only_after_the_range_check(self):
         step = self.step_text()
@@ -349,7 +350,9 @@ class CollectWorkflowTests(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(led, p)) or led, exist_ok=True)
                 with open(os.path.join(led, p), "w") as f:
                     f.write(text)
-            env = {**os.environ, "GH_TOKEN": "test-token", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+            out_file = os.path.join(d, "github_output.txt")
+            env = {**os.environ, "GH_TOKEN": "test-token", "GITHUB_OUTPUT": out_file,
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
                    "GIT_COMMITTER_EMAIL": "t@x"}
             return subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
 
@@ -405,7 +408,8 @@ class CollectWorkflowTests(unittest.TestCase):
             run(led, "checkout", "-q", "-b", "ledger")
             with open(os.path.join(led, "a.jsonl"), "w") as f:
                 f.write("{}")
-            env = {**os.environ, "GH_TOKEN": "test-token", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+            env = {**os.environ, "GH_TOKEN": "test-token", "GITHUB_OUTPUT": os.path.join(d, "github_output.txt"),
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
                    "GIT_COMMITTER_EMAIL": "t@x"}
             r = subprocess.run(["bash", "-e", "-c", script], cwd=d, env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -415,10 +419,20 @@ class CollectWorkflowTests(unittest.TestCase):
         with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "collect.yml")) as f:
             text = f.read()
         collect_section = text[text.index("\n  collect:\n"):text.index("\n  publish:\n")]
-        publish_section = text[text.index("\n  publish:\n"):]
+        publish_section = text[text.index("\n  publish:\n"):text.index("\n  verify:\n")]
+        verify_section = text[text.index("\n  verify:\n"):]
         self.assertIn("contents: read", collect_section)
         self.assertNotIn("contents: write", collect_section)
         self.assertIn("contents: write", publish_section)
+        self.assertIn("needs: publish", verify_section)
+        self.assertIn("contents: read", verify_section)
+        self.assertNotIn("contents: write", verify_section)
+        self.assertIn("persist-credentials: false", verify_section)
+        self.assertNotIn("GH_TOKEN", verify_section)
+        self.assertNotIn("RESEARCH_READ_TOKEN", verify_section)
+        self.assertNotIn("actions/cache", verify_section)
+        self.assertNotIn("key: collect-", verify_section)
+        self.assertNotIn("git push", verify_section)
         self.assertIn('echo "::add-mask::$b64"', publish_section)
         self.assertLess(
             publish_section.index('echo "::add-mask::$b64"'),
@@ -432,17 +446,18 @@ class CollectWorkflowTests(unittest.TestCase):
             publish_section.index("scripts/ledger_integrity.py"),
             publish_section.index("Commit and push new data"),
         )
-        in_run = False
-        for line in publish_section.splitlines():
-            if line.strip() == "run: |":
-                in_run = True
-                continue
-            if in_run:
-                if line and not line.startswith("          "):
-                    in_run = False
+        for section_name, section_text in (("publish", publish_section), ("verify", verify_section)):
+            in_run = False
+            for line in section_text.splitlines():
+                if line.strip() == "run: |":
+                    in_run = True
                     continue
-                if "${{" in line:
-                    self.fail(f"unexpected expression interpolation inside publish run script: {line}")
+                if in_run:
+                    if line and not line.startswith("          "):
+                        in_run = False
+                        continue
+                    if "${{" in line:
+                        self.fail(f"unexpected expression interpolation inside {section_name} run script: {line}")
 
 
 class StrictCheckTests(Repo):
