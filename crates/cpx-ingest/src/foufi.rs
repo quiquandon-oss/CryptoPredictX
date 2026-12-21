@@ -5,6 +5,10 @@
 //! - [`FoufiPublicRecord`]: IDs, timestamps, monotonic-safe `first_seen_utc`, version, SHA-256
 //!   hashes, and derived feature flags only. Cannot carry title, description, or raw feed text.
 //! - [`FoufiPrivateRecord`]: title and media description text (intended for private storage only).
+//!
+//! Error-handling policy note: currently fails closed on the **whole feed** if any entry or tag
+//! is malformed. Per-entry rejection with a `source_health` event vs whole-feed failure remains
+//! an open design decision for `QUI-75`.
 
 use crate::macro_snapshot::{iso_utc_from_unix, unix_from_iso_utc};
 use crate::IngestError;
@@ -114,7 +118,7 @@ pub struct FoufiPublicRecord {
     pub features: FoufiFeatures,
 }
 
-/// Storage B private record (restricted to private `CryptoPredictX-research`).
+/// Storage B private record (restricted to private `CryptoPredictX-foufi-private`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoufiPrivateRecord {
     pub video_id: String,
@@ -385,96 +389,374 @@ pub fn extract_features(title: &str, description: &str, cfg: &FoufiConfig) -> Fo
     }
 }
 
-/// Minimal strict Atom XML parser extracting ONLY the approved Foufi fields.
-/// Unapproved tags (e.g. `media:statistics`, `media:starRating`, `author`) are ignored.
+/// Maximum element nesting depth accepted by the Atom XML parser.
+const MAX_XML_DEPTH: usize = 32;
+
+/// Strict, bounded, stack-validated Atom XML parser extracting ONLY the approved Foufi fields.
+///
+/// Validates:
+/// - optional single leading `<?xml ...?>` declaration;
+/// - balanced comments `<!-- ... -->` (rejects unclosed comments or `--` inside comments);
+/// - matching nested opening/closing tags and bounded depth (`MAX_XML_DEPTH`);
+/// - well-formed quoted attributes with no duplicates on an element;
+/// - single root element named `feed` with no stray non-whitespace text before or after it;
+/// - rejects bare `<`, CDATA/DOCTYPE (`<!` other than `<!--`), and unknown/malformed entities.
+///
+/// Unapproved tags (e.g. `media:statistics`, `media:starRating`, `author`) are validated for
+/// well-formedness and otherwise ignored.
 fn parse_atom_entries(xml: &str) -> Result<Vec<RawAtomEntry>, IngestError> {
-    let trimmed = xml.trim();
-    if !trimmed.contains("<feed") || !trimmed.contains("</feed>") {
+    let mut pos = 0usize;
+    skip_xml_ws(xml, &mut pos);
+
+    // Optional single XML declaration at the start of the document.
+    if xml[pos..].starts_with("<?xml") {
+        let after = xml.as_bytes().get(pos + 5).copied();
+        if matches!(after, Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
+            let end_rel = xml[pos + 5..]
+                .find("?>")
+                .ok_or_else(|| IngestError::Parse("unclosed XML declaration".into()))?;
+            pos = pos + 5 + end_rel + 2;
+        }
+    }
+
+    let mut stack: Vec<String> = Vec::new();
+    let mut saw_root = false;
+    let mut entries: Vec<RawAtomEntry> = Vec::new();
+    let mut current_entry: Option<EntryBuilder> = None;
+    let mut active_field: Option<(&'static str, usize, String)> = None;
+
+    while pos < xml.len() {
+        let rest = &xml[pos..];
+        if rest.starts_with("<!--") {
+            let body_start = pos + 4;
+            let end_rel = xml[body_start..]
+                .find("-->")
+                .ok_or_else(|| IngestError::Parse("unclosed XML comment".into()))?;
+            if xml[body_start..body_start + end_rel].contains("--") {
+                return Err(IngestError::Parse("invalid '--' inside XML comment".into()));
+            }
+            pos = body_start + end_rel + 3;
+            continue;
+        }
+        if rest.starts_with("<!") || rest.starts_with("<?") {
+            return Err(IngestError::Parse(
+                "unsupported XML construct (CDATA, DOCTYPE, or PI)".into(),
+            ));
+        }
+        if rest.starts_with("</") {
+            let close_start = pos + 2;
+            let gt_rel = xml[close_start..]
+                .find('>')
+                .ok_or_else(|| IngestError::Parse("unclosed closing tag".into()))?;
+            let raw_name = &xml[close_start..close_start + gt_rel];
+            let name = raw_name.trim_end_matches([' ', '\t', '\n', '\r']);
+            if !is_valid_xml_name(name) {
+                return Err(IngestError::Parse("invalid closing tag name".into()));
+            }
+            let expected = stack
+                .pop()
+                .ok_or_else(|| IngestError::Parse("unexpected closing tag".into()))?;
+            if expected != name {
+                return Err(IngestError::Parse("mismatched closing tag".into()));
+            }
+            let depth_after = stack.len();
+            if let Some((field, field_depth, text)) = active_field.as_ref() {
+                if depth_after < *field_depth {
+                    let val = text.clone();
+                    let field_name = *field;
+                    active_field = None;
+                    if let Some(ref mut eb) = current_entry {
+                        eb.set(field_name, val);
+                    }
+                }
+            }
+            if depth_after == 1 && name == "entry" {
+                let eb = current_entry
+                    .take()
+                    .ok_or_else(|| IngestError::Parse("internal entry state error".into()))?;
+                entries.push(eb.finish()?);
+            }
+            pos = close_start + gt_rel + 1;
+            continue;
+        }
+        if rest.starts_with('<') {
+            if stack.is_empty() && saw_root {
+                return Err(IngestError::Parse(
+                    "multiple root elements in Atom feed".into(),
+                ));
+            }
+            let (name, self_closing, next_pos) = parse_open_tag(xml, pos)?;
+            if stack.is_empty() {
+                if name != "feed" {
+                    return Err(IngestError::Parse(
+                        "Atom feed root element must be <feed>".into(),
+                    ));
+                }
+                saw_root = true;
+            }
+            if stack.len() + 1 > MAX_XML_DEPTH {
+                return Err(IngestError::Parse("XML nesting depth exceeded".into()));
+            }
+            let new_depth = stack.len() + 1;
+            if self_closing {
+                if new_depth == 2 && name == "entry" {
+                    return Err(IngestError::Parse("empty self-closing <entry/>".into()));
+                }
+                if let Some(ref mut eb) = current_entry {
+                    if let Some(field_name) = approved_entry_field(name) {
+                        eb.set(field_name, String::new());
+                    }
+                }
+            } else {
+                stack.push(name.to_string());
+                if new_depth == 2 && name == "entry" {
+                    current_entry = Some(EntryBuilder::default());
+                } else if current_entry.is_some() && active_field.is_none() {
+                    if let Some(field_name) = approved_entry_field(name) {
+                        active_field = Some((field_name, new_depth, String::new()));
+                    }
+                }
+            }
+            pos = next_pos;
+            continue;
+        }
+
+        // Character data until next '<'.
+        let next_lt = rest.find('<').map(|rel| pos + rel).unwrap_or(xml.len());
+        let raw_text = &xml[pos..next_lt];
+        if raw_text.contains('>') {
+            return Err(IngestError::Parse(
+                "unexpected '>' in character data".into(),
+            ));
+        }
+        if stack.is_empty() {
+            if !raw_text.chars().all(|c| c.is_ascii_whitespace()) {
+                return Err(IngestError::Parse(
+                    "stray text outside Atom <feed> root element".into(),
+                ));
+            }
+        } else {
+            let unescaped = xml_unescape_strict(raw_text)?;
+            if let Some((_, _, ref mut buf)) = active_field {
+                buf.push_str(&unescaped);
+            }
+        }
+        pos = next_lt;
+    }
+
+    if !saw_root {
         return Err(IngestError::Parse(
             "Atom feed missing <feed> root element".into(),
         ));
     }
-    let mut entries = Vec::new();
-    let mut cursor = 0usize;
-    while let Some(rel_start) = find_tag_open(&trimmed[cursor..], "entry") {
-        let start = cursor + rel_start;
-        let open_end = trimmed[start..]
-            .find('>')
-            .ok_or_else(|| IngestError::Parse("unclosed <entry> opening tag".into()))?
-            + start
-            + 1;
-        let rel_close = trimmed[open_end..]
-            .find("</entry>")
-            .ok_or_else(|| IngestError::Parse("unclosed <entry> element".into()))?;
-        let close = open_end + rel_close;
-        let body = &trimmed[open_end..close];
-        entries.push(parse_single_entry(body)?);
-        cursor = close + "</entry>".len();
+    if !stack.is_empty() {
+        return Err(IngestError::Parse(
+            "unclosed XML element in Atom feed".into(),
+        ));
     }
     Ok(entries)
 }
 
-fn parse_single_entry(body: &str) -> Result<RawAtomEntry, IngestError> {
-    let video_id = extract_tag_text(body, "yt:videoId")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| IngestError::Parse("Atom entry missing yt:videoId".into()))?;
-    let published_raw = extract_tag_text(body, "published")
-        .ok_or_else(|| IngestError::Parse("Atom entry missing published timestamp".into()))?;
-    let published_utc = normalize_rfc3339_to_utc(&published_raw)?;
-    let updated_raw = extract_tag_text(body, "updated")
-        .ok_or_else(|| IngestError::Parse("Atom entry missing updated timestamp".into()))?;
-    let updated_utc = normalize_rfc3339_to_utc(&updated_raw)?;
-    let title = extract_tag_text(body, "title")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| IngestError::Parse("Atom entry missing title".into()))?;
-    let description = extract_tag_text(body, "media:description")
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default();
-    Ok(RawAtomEntry {
-        video_id,
-        published_utc,
-        updated_utc,
-        title,
-        description,
-    })
+#[derive(Default)]
+struct EntryBuilder {
+    video_id: Option<String>,
+    published: Option<String>,
+    updated: Option<String>,
+    title: Option<String>,
+    description: Option<String>,
 }
 
-fn find_tag_open(xml: &str, tag: &str) -> Option<usize> {
-    let needle = format!("<{tag}");
-    let mut offset = 0usize;
-    while let Some(pos) = xml[offset..].find(&needle) {
-        let abs = offset + pos;
-        let after = xml.as_bytes().get(abs + needle.len()).copied();
-        if matches!(after, Some(b'>') | Some(b' ') | Some(b'\n') | Some(b'\t')) {
-            return Some(abs);
+impl EntryBuilder {
+    fn set(&mut self, field: &'static str, value: String) {
+        match field {
+            "yt:videoId" => self.video_id = Some(value),
+            "published" => self.published = Some(value),
+            "updated" => self.updated = Some(value),
+            "title" => self.title = Some(value),
+            "media:description" => self.description = Some(value),
+            _ => {}
         }
-        offset = abs + needle.len();
     }
-    None
+
+    fn finish(self) -> Result<RawAtomEntry, IngestError> {
+        let video_id = self
+            .video_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| IngestError::Parse("Atom entry missing yt:videoId".into()))?;
+        let published_raw = self
+            .published
+            .ok_or_else(|| IngestError::Parse("Atom entry missing published timestamp".into()))?;
+        let published_utc = normalize_rfc3339_to_utc(&published_raw)?;
+        let updated_raw = self
+            .updated
+            .ok_or_else(|| IngestError::Parse("Atom entry missing updated timestamp".into()))?;
+        let updated_utc = normalize_rfc3339_to_utc(&updated_raw)?;
+        let title = self
+            .title
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| IngestError::Parse("Atom entry missing title".into()))?;
+        let description = self
+            .description
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        Ok(RawAtomEntry {
+            video_id,
+            published_utc,
+            updated_utc,
+            title,
+            description,
+        })
+    }
 }
 
-fn extract_tag_text(xml: &str, tag: &str) -> Option<String> {
-    let start = find_tag_open(xml, tag)?;
-    let open_end = xml[start..].find('>')? + start + 1;
-    let close_tag = format!("</{tag}>");
-    let close = xml[open_end..].find(&close_tag)? + open_end;
-    Some(xml_unescape(&xml[open_end..close]))
+fn approved_entry_field(name: &str) -> Option<&'static str> {
+    match name {
+        "yt:videoId" => Some("yt:videoId"),
+        "published" => Some("published"),
+        "updated" => Some("updated"),
+        "title" => Some("title"),
+        "media:description" => Some("media:description"),
+        _ => None,
+    }
 }
 
-fn xml_unescape(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+fn skip_xml_ws(xml: &str, pos: &mut usize) {
+    let bytes = xml.as_bytes();
+    while *pos < bytes.len() && matches!(bytes[*pos], b' ' | b'\t' | b'\n' | b'\r') {
+        *pos += 1;
+    }
 }
 
-/// Normalize an RFC 3339 timestamp (`...Z`, `...+HH:MM`, `...-HH:MM`) to `YYYY-MM-DDTHH:MM:SSZ`.
+fn is_valid_xml_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
+}
+
+/// Parse an opening or self-closing tag starting at `<` (`xml[start..]` starts with `<`).
+fn parse_open_tag(xml: &str, start: usize) -> Result<(&str, bool, usize), IngestError> {
+    let bytes = xml.as_bytes();
+    let mut pos = start + 1;
+    let name_start = pos;
+    while pos < bytes.len() && !matches!(bytes[pos], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+        pos += 1;
+    }
+    let name = &xml[name_start..pos];
+    if !is_valid_xml_name(name) {
+        return Err(IngestError::Parse("invalid XML element name".into()));
+    }
+    let mut seen_attrs: Vec<&str> = Vec::new();
+    loop {
+        skip_xml_ws(xml, &mut pos);
+        if pos >= bytes.len() {
+            return Err(IngestError::Parse("unclosed XML opening tag".into()));
+        }
+        if bytes[pos] == b'>' {
+            return Ok((name, false, pos + 1));
+        }
+        if bytes[pos] == b'/' {
+            if bytes.get(pos + 1) == Some(&b'>') {
+                return Ok((name, true, pos + 2));
+            }
+            return Err(IngestError::Parse("malformed self-closing XML tag".into()));
+        }
+        let attr_start = pos;
+        while pos < bytes.len()
+            && !matches!(
+                bytes[pos],
+                b'=' | b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/'
+            )
+        {
+            pos += 1;
+        }
+        let attr_name = &xml[attr_start..pos];
+        if !is_valid_xml_name(attr_name) {
+            return Err(IngestError::Parse("invalid XML attribute name".into()));
+        }
+        if seen_attrs.contains(&attr_name) {
+            return Err(IngestError::Parse("duplicate XML attribute".into()));
+        }
+        seen_attrs.push(attr_name);
+        skip_xml_ws(xml, &mut pos);
+        if bytes.get(pos) != Some(&b'=') {
+            return Err(IngestError::Parse(
+                "expected '=' after XML attribute".into(),
+            ));
+        }
+        pos += 1;
+        skip_xml_ws(xml, &mut pos);
+        let quote = match bytes.get(pos).copied() {
+            Some(q @ (b'"' | b'\'')) => q,
+            _ => {
+                return Err(IngestError::Parse(
+                    "expected quoted XML attribute value".into(),
+                ))
+            }
+        };
+        pos += 1;
+        let val_start = pos;
+        while pos < bytes.len() && bytes[pos] != quote {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            return Err(IngestError::Parse("unclosed XML attribute quote".into()));
+        }
+        let val = &xml[val_start..pos];
+        if val.contains('<') {
+            return Err(IngestError::Parse("unescaped '<' in XML attribute".into()));
+        }
+        xml_unescape_strict(val)?;
+        pos += 1;
+    }
+}
+
+/// Unescape the 5 standard XML named entities and fail closed on unknown/malformed entities.
+fn xml_unescape_strict(s: &str) -> Result<String, IngestError> {
+    if !s.contains('&') {
+        return Ok(s.to_string());
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        let semi = after
+            .find(';')
+            .ok_or_else(|| IngestError::Parse("unterminated XML entity".into()))?;
+        let entity = &after[..semi];
+        match entity {
+            "lt" => out.push('<'),
+            "gt" => out.push('>'),
+            "quot" => out.push('"'),
+            "apos" => out.push('\''),
+            "amp" => out.push('&'),
+            _ => {
+                return Err(IngestError::Parse(
+                    "unsupported or unknown XML entity".into(),
+                ))
+            }
+        }
+        rest = &after[semi + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// Normalize a whole-second ASCII RFC 3339 timestamp (`...Z`, `...+HH:MM`, `...-HH:MM`) to
+/// `YYYY-MM-DDTHH:MM:SSZ`.
+///
+/// Contract: fractional seconds (e.g. `.123Z`) and non-ASCII bytes are explicitly rejected
+/// (fail-closed, never panics). The live Foufi Atom feed uses whole-second `+00:00` timestamps.
 fn normalize_rfc3339_to_utc(raw: &str) -> Result<String, IngestError> {
     let s = raw.trim();
-    if s.len() < 20 {
+    if !s.is_ascii() || s.len() < 20 {
         return Err(IngestError::Parse("invalid RFC3339 timestamp".into()));
     }
     let base = &s[..19];
@@ -507,7 +789,9 @@ fn normalize_rfc3339_to_utc(raw: &str) -> Result<String, IngestError> {
         .ok_or_else(|| IngestError::Parse("RFC3339 offset overflow".into()))?;
         return Ok(iso_utc_from_unix(utc_unix));
     }
-    Err(IngestError::Parse("unsupported RFC3339 suffix".into()))
+    Err(IngestError::Parse(
+        "unsupported RFC3339 suffix or fractional seconds".into(),
+    ))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -698,5 +982,124 @@ mod tests {
         assert_ne!(h1, h2);
         // Deterministic across calls.
         assert_eq!(h1, config_sha256(&base).unwrap());
+    }
+
+    #[test]
+    fn rfc3339_multibyte_and_fractional_seconds_fail_closed_without_panic() {
+        let cfg = FoufiConfig::default();
+        let empty = ExistingVersions::new();
+        let bad_timestamps = [
+            "2026-12-20T12:00:0é+00:00", // multi-byte char crossing byte index 19
+            "2026-12-20T12:00:é0+00:00", // multi-byte char at byte 18
+            "",
+            "2026-12-20",
+            "2026-12-20T12:00:00é",
+            "2026-12-20T12:00:00.123Z", // fractional seconds explicitly rejected
+            "2026-12-20T12:00:00.5+00:00", // fractional seconds explicitly rejected
+            "2026-12-20T12:00:00+00:0é",
+        ];
+        for ts in bad_timestamps {
+            let xml = format!(
+                "<feed><entry><yt:videoId>X</yt:videoId><published>{ts}</published><updated>2026-12-20T12:00:00Z</updated><title>T</title></entry></feed>"
+            );
+            let res = std::panic::catch_unwind(|| {
+                parse_foufi_feed(
+                    xml.as_bytes(),
+                    &cfg,
+                    "2026-12-20T12:00:00Z",
+                    "2026-12-20T12:00:01Z",
+                    0.0,
+                    &empty,
+                )
+            });
+            assert!(res.is_ok(), "parser panicked on timestamp {ts:?}");
+            assert!(res.unwrap().is_err(), "expected Err for timestamp {ts:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_nested_xml_and_invalid_roots_fail_closed() {
+        let cfg = FoufiConfig::default();
+        let empty = ExistingVersions::new();
+        let valid_entry = "<entry><yt:videoId>V1</yt:videoId><published>2026-12-20T12:00:00Z</published><updated>2026-12-20T12:00:00Z</updated><title>Titre</title></entry>";
+        let bad_feeds = [
+            // Mismatched nested tag inside media:group (Claude repro).
+            "<feed><entry><yt:videoId>V1</yt:videoId><published>2026-12-20T12:00:00Z</published><updated>2026-12-20T12:00:00Z</updated><title>T</title><media:group><media:description>d</media:title></media:group></entry></feed>".to_string(),
+            // Unclosed nested tag.
+            "<feed><entry><yt:videoId>V1</yt:videoId><published>2026-12-20T12:00:00Z</published><updated>2026-12-20T12:00:00Z</updated><title>T</title><media:group><media:description>d</entry></feed>".to_string(),
+            // Unclosed <entry>.
+            "<feed><entry><yt:videoId>V1</yt:videoId><published>2026-12-20T12:00:00Z</published><updated>2026-12-20T12:00:00Z</updated><title>T</title></feed>".to_string(),
+            // Valid entry followed by unclosed element.
+            format!("<feed>{valid_entry}<entry><yt:videoId>V2</yt:videoId></feed>"),
+            // Truncated feed.
+            format!("<feed>{valid_entry}"),
+            // Invalid root element.
+            "<rss><channel/></rss>".to_string(),
+            // Stray text after root element.
+            format!("<feed>{valid_entry}</feed>trailing"),
+            // Second root element.
+            "<feed></feed><feed></feed>".to_string(),
+            // Duplicate attribute on element.
+            "<feed a=\"1\" a=\"2\"></feed>".to_string(),
+            // Unclosed comment.
+            "<feed><!-- oops".to_string(),
+            // Unknown entity.
+            "<feed><entry><yt:videoId>V1</yt:videoId><published>2026-12-20T12:00:00Z</published><updated>2026-12-20T12:00:00Z</updated><title>T &#39;</title></entry></feed>".to_string(),
+        ];
+        for (i, xml) in bad_feeds.iter().enumerate() {
+            let res = std::panic::catch_unwind(|| {
+                parse_foufi_feed(
+                    xml.as_bytes(),
+                    &cfg,
+                    "2026-12-20T12:00:00Z",
+                    "2026-12-20T12:00:01Z",
+                    0.0,
+                    &empty,
+                )
+            });
+            assert!(res.is_ok(), "parser panicked on bad_feeds[{i}]");
+            assert!(
+                res.unwrap().is_err(),
+                "expected Err on bad_feeds[{i}]: {xml}"
+            );
+        }
+    }
+
+    #[test]
+    fn updated_only_change_creates_no_new_version() {
+        let cfg = FoufiConfig::default();
+        let first = parse_foufi_feed(
+            SYNTHETIC_FIXTURE.as_bytes(),
+            &cfg,
+            "2026-12-20T12:00:00Z",
+            "2026-12-20T12:00:01Z",
+            0.5,
+            &ExistingVersions::new(),
+        )
+        .unwrap();
+        let mut existing = ExistingVersions::new();
+        for e in &first {
+            existing.insert(
+                (e.public.video_id.clone(), e.public.content_sha256.clone()),
+                e.public.version,
+            );
+        }
+        // Only atom:updated changes on SYNTH000002; title, description, published_utc unchanged.
+        let updated_only_xml =
+            SYNTHETIC_FIXTURE.replace("2026-12-20T10:30:00+00:00", "2026-12-21T06:00:00+00:00");
+        assert_ne!(updated_only_xml, SYNTHETIC_FIXTURE);
+        let second = parse_foufi_feed(
+            updated_only_xml.as_bytes(),
+            &cfg,
+            "2026-12-21T06:05:00Z",
+            "2026-12-21T06:05:01Z",
+            0.5,
+            &existing,
+        )
+        .unwrap();
+        assert!(
+            second.is_empty(),
+            "atom:updated-only change must not create a new content version"
+        );
     }
 }
