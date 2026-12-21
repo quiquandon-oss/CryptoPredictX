@@ -25,10 +25,14 @@ pub trait Transport {
     }
 }
 
+/// Default request timeout for [`HttpTransport`].
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Blocking HTTPS transport: rustls with the operating-system trust store,
 /// and `HTTPS_PROXY` from the environment when it is set.
 pub struct HttpTransport {
     agent: ureq::Agent,
+    timeout: Duration,
 }
 
 impl HttpTransport {
@@ -38,7 +42,12 @@ impl HttpTransport {
             .timeout(timeout)
             .user_agent(concat!("cpx-ingest/", env!("CARGO_PKG_VERSION")))
             .build();
-        Self { agent }
+        Self { agent, timeout }
+    }
+
+    /// Configured total request timeout.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
     }
 
     fn read(resp: Result<ureq::Response, ureq::Error>) -> Result<Vec<u8>, IngestError> {
@@ -62,7 +71,7 @@ impl HttpTransport {
 
 impl Default for HttpTransport {
     fn default() -> Self {
-        Self::new(Duration::from_secs(20))
+        Self::new(DEFAULT_TIMEOUT)
     }
 }
 
@@ -85,5 +94,22 @@ impl Transport for HttpTransport {
             req = req.set(k, v);
         }
         Self::read(req.call())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_timeout_is_20_seconds() {
+        assert_eq!(DEFAULT_TIMEOUT, Duration::from_secs(20));
+        assert_eq!(HttpTransport::default().timeout(), Duration::from_secs(20));
+    }
+
+    #[test]
+    fn custom_timeout_is_preserved() {
+        let t = HttpTransport::new(Duration::from_secs(60));
+        assert_eq!(t.timeout(), Duration::from_secs(60));
     }
 }
