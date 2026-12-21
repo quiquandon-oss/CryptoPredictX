@@ -338,3 +338,25 @@ jobs:
           git worktree add --detach ledger "$actual_sha"
       - name: Run post-publish cpx-verify
         run: ./target/release/cpx-verify ledger BTC
+
+  # Isolated private-store write job for DeFiLlama raw/normalized data (QUI-63).
+  # - Hard-disabled by default (vars.DEFILLAMA_PRIVATE_ENABLED != 'true').
+  # - Holds NO public ledger write permission (`contents: read` only).
+  # - Separate repo-scoped write secret for CryptoPredictX-research is NOT yet wired
+  #   (Phase 2 owner gate); `collect` never receives write credentials and never
+  #   places raw DeFiLlama data in the public `ledger-update` artifact.
+  defillama-private-publish:
+    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    concurrency:
+      group: defillama-private-publish
+      cancel-in-progress: false
+    steps:
+      - name: Isolated DeFiLlama private publish (disabled pending Phase 2 gates)
+        run: |
+          echo "::warning::DEFILLAMA_PRIVATE_ENABLED=true is set, but the repo-scoped write token and Phase 2 activation are not yet authorized (QUI-63). Skipping with no write."
+          exit 0

@@ -392,6 +392,43 @@ def validate_changes(
         elif path == "summary.json":
             _check_json_object(new_blob, path)
             push_bytes += len(new_blob)
+        elif parts[0] == "context" and len(parts) >= 2 and parts[1] == "defillama-stablecoins":
+            if (
+                len(parts) != 4
+                or parts[2] != "metadata"
+                or not parts[3].endswith(".jsonl")
+            ):
+                raise IntegrityError(
+                    f"{path}: QUI-63 forbids DeFiLlama raw/full normalized data in public ledger bundles"
+                )
+            if status == "A":
+                added = new_blob
+            else:
+                old_blob = _git_bytes(["cat-file", "-p", old_sha], cwd)
+                if not new_blob.startswith(old_blob):
+                    raise IntegrityError(
+                        f"{path}: append-only violation (existing bytes were modified or removed)"
+                    )
+                added = new_blob[len(old_blob) :]
+            _check_jsonl_appended(added, path)
+            forbidden = {"assets", "chains", "raw", "peggedAssets", "chainCirculating"}
+
+            def _scan(obj: object) -> None:
+                if isinstance(obj, dict):
+                    for k, v in obj.items():
+                        if k in forbidden:
+                            raise IntegrityError(
+                                f"{path}: forbidden DeFiLlama raw/per-asset key {k!r} in public metadata"
+                            )
+                        _scan(v)
+                elif isinstance(obj, list):
+                    for item in obj:
+                        _scan(item)
+
+            for raw_line in added.decode("utf-8").splitlines():
+                if raw_line.strip():
+                    _scan(_strict_json_loads(raw_line, path))
+            push_bytes += len(added)
         elif is_context_raw_path(parts):
             if status != "A":
                 raise IntegrityError(f"{path}: files under context/**/raw/ are add-only")
