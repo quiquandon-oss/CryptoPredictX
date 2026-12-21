@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Synthetic golden fixture for QUI-74 / QUI-73a offline unit tests ONLY.
+  100% invented IDs, timestamps, and French text. Zero real third-party content.
+-->
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+      xmlns:media="http://search.yahoo.com/mrss/"
+      xmlns="http://www.w3.org/2005/Atom">
+  <title>Synthetic Test Channel</title>
+  <entry>
+    <yt:videoId>SYNTH000001</yt:videoId>
+    <title>🚨 Bitcoin face à la BCE et la SEC</title>
+    <published>2026-12-19T08:00:00+00:00</published>
+    <updated>2026-12-20T04:00:00+00:00</updated>
+    <media:group>
+      <media:description>Analyse synthétique du jour.
+Avertissement : ceci est un texte factice de test.
+Rejoignez Foufiverse VIP : https://example.invalid/vip
+#bitcoin #btc #crypto</media:description>
+      <media:community>
+        <media:starRating count="999" average="5.00"/>
+        <media:statistics views="123456"/>
+      </media:community>
+    </media:group>
+  </entry>
+  <!-- Exact duplicate of SYNTH000001 (must be deduplicated). -->
+  <entry>
+    <yt:videoId>SYNTH000001</yt:videoId>
+    <title>🚨 Bitcoin face à la BCE et la SEC</title>
+    <published>2026-12-19T08:00:00+00:00</published>
+    <updated>2026-12-20T04:00:00+00:00</updated>
+    <media:group>
+      <media:description>Analyse synthétique du jour.
+Avertissement : ceci est un texte factice de test.
+Rejoignez Foufiverse VIP : https://example.invalid/vip
+#bitcoin #btc #crypto</media:description>
+    </media:group>
+  </entry>
+  <entry>
+    <yt:videoId>SYNTH000002</yt:videoId>
+    <title>🔴 Live Crypto du soir</title>
+    <published>2026-12-20T09:00:00+00:00</published>
+    <updated>2026-12-20T10:30:00+00:00</updated>
+    <media:group>
+      <media:description>Avertissement : contenu factice.
+#crypto #live</media:description>
+    </media:group>
+  </entry>
+  <entry>
+    <yt:videoId>SYNTH000003</yt:videoId>
+    <title>Une methode olive sur le secteur sec en une seconde</title>
+    <published>2026-12-20T10:00:00+00:00</published>
+    <updated>2026-12-20T11:00:00+00:00</updated>
+    <media:group>
+      <media:description>Texte factice sans alerte.</media:description>
+    </media:group>
+  </entry>
+  <entry>
+    <yt:videoId>SYNTH000004</yt:videoId>
+    <title>Les marchés face à la récession et au piratage</title>
+    <published>2026-12-20T11:00:00+00:00</published>
+    <updated>2026-12-20T11:30:00+00:00</updated>
+    <media:group>
+      <media:description></media:description>
+    </media:group>
+  </entry>
+</feed>

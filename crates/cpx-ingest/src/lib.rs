@@ -13,6 +13,7 @@
 pub mod context;
 pub mod defillama;
 pub mod error;
+pub mod foufi;
 pub mod hyperliquid;
 pub mod kraken;
 pub mod macro_data;
