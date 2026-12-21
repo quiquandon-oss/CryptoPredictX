@@ -136,6 +136,19 @@ jobs:
         run: >-
           python -m models.etf_model --step-failed ledger BTC
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
+      # Foufi metadata shadow collector (QUI-75, Workflow 1 / Storage B).
+      # Hard-disabled by default (FOUFI_ENABLED != 'true'). Live collection requires
+      # separate owner-configured token/secret and runbook acceptance. Never holds
+      # write credentials and never blocks BTC collection, publish, or verify.
+      - name: Foufi metadata shadow collector (disabled by default)
+        id: foufi_shadow
+        if: ${{ vars.FOUFI_ENABLED == 'true' }}
+        continue-on-error: true
+        env:
+          FOUFI_ENABLED: ${{ vars.FOUFI_ENABLED || 'false' }}
+        run: |
+          echo "::warning::FOUFI_ENABLED=true is set, but live private-repo wiring awaits owner token/secret and runbook acceptance (QUI-75). Skipping with no write."
+          exit 0
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Package ledger changes for publish job
