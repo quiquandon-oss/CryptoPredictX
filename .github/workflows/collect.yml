@@ -89,7 +89,11 @@ jobs:
       - run: ./target/release/cpx-forecast ledger BTC
       # Daily DeFiLlama stablecoin context (QUI-56): one snapshot per UTC day,
       # context only. A provider failure is a source_health event, never a block.
+      # PAUSED (QUI-63): raw/full rows must not reach the public ledger. Runs only
+      # when the repo variable CPX_CONTEXT_ENABLED is 'true' (unset = off) until the
+      # private-store split ships.
       - run: ./target/release/cpx-context ledger
+        if: ${{ vars.CPX_CONTEXT_ENABLED == 'true' }}
         continue-on-error: true
 
       # Slice B challengers. A failure here never blocks the baselines.
