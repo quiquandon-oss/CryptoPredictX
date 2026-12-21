@@ -321,11 +321,12 @@ fn strip_combining_marks(input: &str) -> String {
     input.chars().filter(|c| !is_combining_mark(*c)).collect()
 }
 
-/// Lowercase, strip combining marks (making NFC and NFD forms identical), and fold common French
-/// diacritics/ligatures to ASCII equivalents for token matching.
+/// Normalize to Unicode NFC first, then lowercase, fold common French diacritics/ligatures to
+/// ASCII equivalents, and drop any leftover combining marks for token matching.
 pub fn fold_french(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
+    let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(input);
+    let mut out = String::with_capacity(nfc.len());
+    for ch in nfc.chars() {
         if is_combining_mark(ch) {
             continue;
         }
@@ -375,12 +376,18 @@ fn contains_token_or_phrase(folded_text: &str, folded_tokens: &[&str], needle: &
 }
 
 /// Extract deterministic metadata features from raw title and description using `cfg`.
+/// Normalizes title and description to Unicode NFC first; `title_sha256`, `description_sha256`,
+/// and `content_sha256` remain computed on the raw text in `parse_foufi_feed`.
 pub fn extract_features(title: &str, description: &str, cfg: &FoufiConfig) -> FoufiFeatures {
-    let folded_title = fold_french(title);
+    let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc();
+    let nfc_title = nfc.normalize(title);
+    let nfc_desc = nfc.normalize(description);
+
+    let folded_title = fold_french(&nfc_title);
     let title_tokens = word_tokens(&folded_title);
-    let norm_title = strip_combining_marks(title);
+    let norm_title = strip_combining_marks(&nfc_title);
     let raw_title_tokens = word_tokens(&norm_title);
-    let stripped_desc = strip_french_boilerplate(description);
+    let stripped_desc = strip_french_boilerplate(&nfc_desc);
     let norm_desc = strip_combining_marks(&stripped_desc);
     let desc_tokens = word_tokens(&norm_desc);
 
@@ -407,7 +414,7 @@ pub fn extract_features(title: &str, description: &str, cfg: &FoufiConfig) -> Fo
     let cat_urgency_emoji = cfg
         .urgency_emojis
         .iter()
-        .any(|e| title.contains(e.as_str()));
+        .any(|e| nfc_title.contains(e.as_str()));
 
     FoufiFeatures {
         is_live_stream,
@@ -1040,5 +1047,35 @@ mod tests {
         )
         .expect_err("feed exceeding MAX_XML_BYTES must fail before parsing");
         assert!(matches!(err, IngestError::Parse(_)));
+    }
+
+    #[test]
+    fn all_latin_extended_u00c0_to_u024f_nfc_nfd_parity() {
+        let cfg = FoufiConfig::default();
+        let nfd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd();
+        let mut tested = 0usize;
+        for cp in 0x00C0u32..=0x024Fu32 {
+            let Some(ch) = char::from_u32(cp) else {
+                continue;
+            };
+            let composed = ch.to_string();
+            let decomposed = nfd.normalize(&composed);
+            assert_eq!(
+                fold_french(&composed),
+                fold_french(&decomposed),
+                "fold_french mismatch for U+{cp:04X} ({ch})"
+            );
+            let t_nfc = format!("Récession {composed} alerte");
+            let t_nfd = format!("Re\u{0301}cession {decomposed} alerte");
+            let d_nfc = format!("marché {composed} analyse");
+            let d_nfd = format!("marche\u{0301} {decomposed} analyse");
+            assert_eq!(
+                extract_features(&t_nfc, &d_nfc, &cfg),
+                extract_features(&t_nfd, &d_nfd, &cfg),
+                "extract_features mismatch for U+{cp:04X} ({ch})"
+            );
+            tested += 1;
+        }
+        assert!(tested > 250);
     }
 }
