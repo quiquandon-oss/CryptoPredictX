@@ -430,6 +430,8 @@ class CollectWorkflowTests(unittest.TestCase):
         self.assertIn("persist-credentials: false", verify_section)
         self.assertNotIn("GH_TOKEN", verify_section)
         self.assertNotIn("RESEARCH_READ_TOKEN", verify_section)
+        self.assertNotIn("actions/cache", verify_section)
+        self.assertNotIn("key: collect-", verify_section)
         self.assertNotIn("git push", verify_section)
         self.assertIn('echo "::add-mask::$b64"', publish_section)
         self.assertLess(

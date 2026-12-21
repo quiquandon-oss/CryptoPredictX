@@ -582,8 +582,12 @@ class PostPublishVerifyJobTests(unittest.TestCase):
         self.assertNotIn("contents: write", self.verify_section)
         self.assertNotIn("GH_TOKEN", self.verify_section)
         self.assertNotIn("RESEARCH_READ_TOKEN", self.verify_section)
+        self.assertNotIn("actions/cache", self.verify_section)
+        self.assertNotIn("key: collect-", self.verify_section)
+        self.assertNotIn("restore-keys:", self.verify_section)
+        self.assertIn("keeper_recovery.py", self.verify_section)
         uses_lines = [line.strip() for line in self.verify_section.splitlines() if line.strip().startswith("- uses:")]
-        self.assertGreaterEqual(len(uses_lines), 2)
+        self.assertGreaterEqual(len(uses_lines), 1)
         for line in uses_lines:
             self.assertRegex(line, r"@[0-9a-f]{40}\b", f"unpinned action in verify job: {line}")
 

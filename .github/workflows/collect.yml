@@ -17,8 +17,12 @@ name: collect
 # - An aborted publish (stale remote or failed validation) discards that hour's
 #   bundle; the completion-aware `keeper` workflow absorbs missed runs.
 # - After a successful `publish` push, the read-only `verify` job (`contents: read`,
-#   no write credential) checks out `ledger` at the exact pushed SHA and runs
-#   `cpx-verify` as a detective control (QUI-68).
+#   no write credential, no shared cache with `collect`) checks out `ledger` at the
+#   exact pushed SHA, builds `cpx-verify` from source, and runs it as a detective
+#   control (QUI-68). Because `scripts/keeper_recovery.py` checks run-level
+#   `conclusion == "success"`, a `verify` failure turns the run red and triggers
+#   bounded `keeper` re-dispatches (up to `max_attempts`, default 2), including on
+#   transient runner or network failures; `collect` itself is idempotent.
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -294,6 +298,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Do not restore any cache shared with `collect`: a compromised `collect` job
+      # could poison `target/release/cpx-verify` and disable this detective control.
+      # A cold release build of `cpx-verify` takes ~36s.
+      # Note: because `scripts/keeper_recovery.py` checks run-level `conclusion == "success"`,
+      # a failure here (including transient runner/network errors) marks the run red and
+      # triggers bounded `keeper` re-dispatches up to `max_attempts` (default 2).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -305,13 +315,6 @@ jobs:
           fi
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: collect-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - name: Build cpx-verify
         run: cargo build --release --locked -p cpx-ledger --bin cpx-verify
       - name: Check out ledger at pushed SHA (read-only)
