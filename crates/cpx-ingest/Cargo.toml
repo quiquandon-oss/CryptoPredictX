@@ -13,6 +13,7 @@ serde.workspace = true
 serde_json.workspace = true
 ureq = { version = "2", default-features = false, features = ["tls", "json", "native-certs", "proxy-from-env"] }
 sha2 = "0.11.3"
+roxmltree = { version = "=0.21.3", default-features = false, features = ["positions"] }
 
 [[bin]]
 name = "cpx-context-probe"
