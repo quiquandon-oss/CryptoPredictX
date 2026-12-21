@@ -1,7 +1,8 @@
 //! Isolated raw-provider context client for the owner-approved PulseWorker exception.
 //!
 //! This module does not feed candles, features, forecasts, or the public forecast ledger.
-//! It only fetches original FRED/CoinGecko values and retains provenance + a canonical hash.
+//! It only fetches permitted CoinGecko context values and retains provenance + a canonical hash.
+//! Historical note (QUI-69): FRED is BLOCKED by owner policy and non-operational.
 use crate::{error::IngestError, transport::Transport};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -106,31 +107,18 @@ impl<'a, T: Transport> ContextClient<'a, T> {
         Ok(v)
     }
 
+    /// Historical stub only (QUI-69): FRED is BLOCKED by owner policy.
+    /// Always fails closed without sending any network request.
+    #[deprecated(note = "FRED is BLOCKED by owner policy (QUI-69); non-operational.")]
     pub fn fred_observations(
         &self,
-        series: &str,
-        start: &str,
-        end: &str,
+        _series: &str,
+        _start: &str,
+        _end: &str,
     ) -> Result<ContextRecord, IngestError> {
-        let allowed = match self.worker {
-            Worker::V1 => ["DGS10", "NASDAQCOM", "SP500"].as_slice(),
-            Worker::V2 => ["DGS2", "DGS10"].as_slice(),
-        };
-        if !allowed.contains(&series) || !valid_date(start) || !valid_date(end) {
-            return Err(IngestError::Mapping(
-                "FRED series or date is outside the worker allowlist".into(),
-            ));
-        }
-        // Client-side bound, in addition to the Worker's own 400-day limit.
-        if end < start || days_between(start, end).is_none_or(|d| d > 400) {
-            return Err(IngestError::Mapping(
-                "FRED date range exceeds the API bound".into(),
-            ));
-        }
-        let path = format!(
-            "/v1/context/fred/series/{series}/observations?observation_start={start}&observation_end={end}"
-        );
-        self.record(self.get_value(&path)?, "FRED", series)
+        Err(IngestError::Mapping(
+            "FRED is BLOCKED by owner policy and disabled (QUI-69)".into(),
+        ))
     }
 
     pub fn coingecko_global(&self) -> Result<ContextRecord, IngestError> {
@@ -274,54 +262,6 @@ fn validate_coin_ids(ids: &[&str]) -> Result<(), IngestError> {
     Ok(())
 }
 
-fn valid_date(s: &str) -> bool {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    if !b
-        .iter()
-        .enumerate()
-        .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-    {
-        return false;
-    }
-    let y: i32 = s[0..4].parse().unwrap_or(0);
-    let m: u32 = s[5..7].parse().unwrap_or(0);
-    let d: u32 = s[8..10].parse().unwrap_or(0);
-    if y == 0 || !(1..=12).contains(&m) {
-        return false;
-    }
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let max = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    (1..=max).contains(&d)
-}
-
-fn days_between(start: &str, end: &str) -> Option<i64> {
-    fn days(s: &str) -> i64 {
-        let y = s[0..4].parse::<i64>().unwrap();
-        let m = s[5..7].parse::<i64>().unwrap();
-        let d = s[8..10].parse::<i64>().unwrap();
-        let y = y - if m <= 2 { 1 } else { 0 };
-        let era = y.div_euclid(400);
-        let yoe = y - era * 400;
-        let mp = m + if m > 2 { -3 } else { 9 };
-        let doy = (153 * mp + 2) / 5 + d - 1;
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        era * 146097 + doe
-    }
-    if valid_date(start) && valid_date(end) {
-        Some(days(end) - days(start))
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -376,31 +316,25 @@ mod tests {
     }
 
     #[test]
-    fn preserves_fred_dot_marker_and_hashes_observations() {
-        let t = fake(
-            r#"{"ok":true,"schema_version":"context-api-v1","worker":"pulseworker-v1","provider":"FRED","dataset":"DGS10","request_id":"r1","retrieved_at":"2026-12-19T10:00:00.000Z","provider_time_semantics":"date_only","observations":[{"date":"2026-12-19","value":"."}],"provenance":{"raw":true}}"#,
-        );
-        let c = ContextClient::new(&t, Worker::V1, "https://worker.test/", TOKEN).unwrap();
-        let r = c
-            .fred_observations("DGS10", "2026-12-19", "2026-12-19")
-            .unwrap();
-        assert_eq!(r.observations[0]["value"], ".");
-        assert_eq!(r.provider_time_semantics, "date_only");
-        assert!(r.consumer_retrieved_at_unix_ms > 0);
-        assert_eq!(r.observations_sha256.len(), 64);
-        assert_eq!(t.seen.borrow()[0].1, format!("Bearer {TOKEN}"));
+    #[allow(deprecated)]
+    fn fred_observations_is_disabled_and_never_calls_transport() {
+        let t = fake("{}");
+        for worker in [Worker::V1, Worker::V2] {
+            let c = ContextClient::new(&t, worker, "https://worker.test/", TOKEN).unwrap();
+            let err = c
+                .fred_observations("DGS10", "2026-12-01", "2026-12-19")
+                .unwrap_err();
+            assert!(format!("{err:?}").contains("BLOCKED"), "{err:?}");
+        }
+        assert!(t.seen.borrow().is_empty());
     }
 
     #[test]
-    fn v2_can_read_dgs2_but_cannot_read_coingecko() {
-        let t = fake(
-            r#"{"ok":true,"schema_version":"context-api-v1","worker":"pulseworker-v2","provider":"FRED","dataset":"DGS2","request_id":"r2","retrieved_at":"2026-12-19T10:00:00.000Z","provider_time_semantics":"date_only","observations":[]}"#,
-        );
+    fn v2_cannot_read_coingecko() {
+        let t = fake("{}");
         let c = ContextClient::new(&t, Worker::V2, "https://worker.test", TOKEN).unwrap();
-        assert!(c
-            .fred_observations("DGS2", "2026-12-19", "2026-12-19")
-            .is_ok());
         assert!(c.coingecko_markets(&["bitcoin"]).is_err());
+        assert!(t.seen.borrow().is_empty());
     }
 
     /// Envelopes produced by the real Worker handlers (PulseWorker #13 at
@@ -415,20 +349,15 @@ mod tests {
     }
 
     #[test]
-    fn real_worker_envelopes_parse_on_every_route() {
+    fn real_worker_envelopes_parse_on_every_permitted_route() {
         let v1 = |name: &str| fake(&fixture(name).1);
-        let t = v1("v1_fred_dgs10");
-        let r = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN)
-            .unwrap()
-            .fred_observations("DGS10", "2026-12-01", "2026-12-19")
-            .unwrap();
-        assert_eq!((r.provider.as_str(), r.dataset.as_str()), ("FRED", "DGS10"));
-        assert_eq!(r.observations[1]["value"], ".", "FRED missing marker kept");
-        assert_eq!(r.retrieved_at, "2026-12-20T06:00:00.000Z");
-        assert_eq!(r.provenance["raw"], true);
         let t = v1("v1_coingecko_global");
         let c = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN).unwrap();
-        assert_eq!(c.coingecko_global().unwrap().dataset, "global");
+        let r = c.coingecko_global().unwrap();
+        assert_eq!(r.dataset, "global");
+        assert_eq!(r.observations_sha256.len(), 64);
+        assert!(r.consumer_retrieved_at_unix_ms > 0);
+        assert_eq!(t.seen.borrow()[0].1, format!("Bearer {TOKEN}"));
         let t = v1("v1_coingecko_markets");
         let c = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN).unwrap();
         assert_eq!(
@@ -444,14 +373,6 @@ mod tests {
             let c = ContextClient::new(&t, worker, "https://w.test", TOKEN).unwrap();
             assert!(c.health().is_ok(), "{name}");
         }
-        let t = fake(&fixture("v2_fred_dgs2").1);
-        let c = ContextClient::new(&t, Worker::V2, "https://w.test", TOKEN).unwrap();
-        assert_eq!(
-            c.fred_observations("DGS2", "2026-12-01", "2026-12-19")
-                .unwrap()
-                .dataset,
-            "DGS2"
-        );
     }
 
     #[test]
@@ -474,48 +395,29 @@ mod tests {
     #[test]
     fn wrong_worker_schema_or_dataset_is_rejected() {
         // V2 envelope sent to a client configured for V1.
-        let t = fake(&fixture("v2_fred_dgs2").1);
+        let t = fake(&fixture("v2_health").1);
         let c = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN).unwrap();
-        assert!(c
-            .fred_observations("DGS10", "2026-12-01", "2026-12-19")
-            .is_err());
+        assert!(c.coingecko_global().is_err());
         // Right worker, wrong dataset.
-        let t = fake(&fixture("v1_fred_dgs10").1);
+        let t = fake(&fixture("v1_coingecko_global").1);
         let c = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN).unwrap();
-        let e = format!(
-            "{:?}",
-            c.fred_observations("SP500", "2026-12-01", "2026-12-19")
-                .unwrap_err()
-        );
+        let e = format!("{:?}", c.coingecko_markets(&["bitcoin"]).unwrap_err());
         assert!(e.contains("different provider/dataset"), "{e}");
         // Unknown schema version.
-        let body = fixture("v1_fred_dgs10")
+        let body = fixture("v1_coingecko_global")
             .1
             .replace("context-api-v1", "context-api-v2");
         let t = fake(&body);
         let c = ContextClient::new(&t, Worker::V1, "https://w.test", TOKEN).unwrap();
-        let e = format!(
-            "{:?}",
-            c.fred_observations("DGS10", "2026-12-01", "2026-12-19")
-                .unwrap_err()
-        );
+        let e = format!("{:?}", c.coingecko_global().unwrap_err());
         assert!(e.contains("schema_version"), "{e}");
     }
 
     #[test]
-    fn validates_coin_and_date_allowlists_before_network() {
+    fn validates_coin_allowlists_before_network() {
         let t = fake("{}");
         let c = ContextClient::new(&t, Worker::V1, "https://worker.test", TOKEN).unwrap();
         assert!(c.coingecko_markets(&["bitcoin", "not-a-coin"]).is_err());
-        assert!(c
-            .fred_observations("DGS10", "2026-02-31", "2026-03-01")
-            .is_err());
-        assert!(c
-            .fred_observations("DGS10", "2025-01-01", "2026-12-19")
-            .is_err());
-        assert!(c
-            .fred_observations("DGS10", "2026-12-19", "2026-12-18")
-            .is_err());
         assert!(c.coingecko_markets(&["bitcoin", "bitcoin"]).is_err());
         assert!(t.seen.borrow().is_empty());
     }
