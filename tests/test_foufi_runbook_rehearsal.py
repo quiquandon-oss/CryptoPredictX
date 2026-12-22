@@ -47,7 +47,13 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         publish_block, after_publish = rest.split("\n  verify:\n", 1)
         marker = "\n  foufi-publish:\n"
         self.assertIn(marker, after_publish)
-        _, foufi_pub_block = after_publish.split(marker, 1)
+        verify_block, foufi_pub_block = after_publish.split(marker, 1)
+
+        # verify must not be skipped when foufi-publish is skipped (FOUFI_ENABLED unset).
+        self.assertIn(
+            "if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.pushed_sha != '' }}",
+            verify_block,
+        )
 
         # collect must not run Foufi or reference FOUFI_PRIVATE_REPO_TOKEN.
         self.assertNotIn("cpx-foufi-shadow", collect_block)
@@ -260,6 +266,93 @@ class TestFoufiOfflineWiring(unittest.TestCase):
             rehearsal._assert_no_sentinels({"log": f"leaked {rehearsal.TITLE_SENTINEL}"})
         with self.assertRaises(AssertionError):
             rehearsal._assert_no_sentinels({"summary": f"leaked {rehearsal.DESC_SENTINEL}"})
+
+    def test_private_push_gate_controls_has_public(self) -> None:
+        text = (ROOT / ".github" / "workflows" / "collect.yml").read_text(encoding="utf-8")
+        foufi_text = text.split("\n  foufi-publish:\n", 1)[1]
+        start_marker = "            if git diff --cached --quiet; then\n"
+        end_marker = "\n          else\n            echo \"has_public=false\""
+        self.assertIn(start_marker, foufi_text)
+        snippet = foufi_text.split(start_marker, 1)[1].split(end_marker, 1)[0]
+        script = "set -euo pipefail\n" + "\n".join(
+            line[12:] if line.startswith("            ") else line
+            for line in (start_marker + snippet).splitlines()
+        ) + "\n"
+
+        def _make_repo(tmp: pathlib.Path, reject_push: bool) -> tuple[pathlib.Path, pathlib.Path]:
+            bare = tmp / "remote.git"
+            work = tmp / "work"
+            subprocess.run(["git", "init", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(bare), str(work)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(work), "config", "user.email", "t@example.invalid"], check=True)
+            (work / "README.md").write_text("seed\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(work), "add", "README.md"], check=True)
+            subprocess.run(["git", "-C", str(work), "commit", "-q", "-m", "seed"], check=True)
+            subprocess.run(["git", "-C", str(work), "push", "-q", "origin", "main"], check=True)
+            if reject_push:
+                hook = bare / "hooks" / "pre-receive"
+                hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+                hook.chmod(0o755)
+            return bare, work
+
+        def _run_case(push_enabled: str, stage_new: bool, reject_push: bool) -> tuple[int, str, str, bool]:
+            with tempfile.TemporaryDirectory(prefix="qui75-gate-") as td:
+                tmp = pathlib.Path(td)
+                bare, work = _make_repo(tmp, reject_push=reject_push)
+                before_sha = subprocess.check_output(
+                    ["git", "-C", str(bare), "rev-parse", "main"], text=True
+                ).strip()
+                if stage_new:
+                    (work / "foufi").mkdir(exist_ok=True)
+                    (work / "foufi" / "2026-12.jsonl").write_text('{"video_id":"V1"}\n', encoding="utf-8")
+                    subprocess.run(["git", "-C", str(work), "add", "foufi"], check=True)
+                gh_out = tmp / "gh_out.txt"
+                gh_sum = tmp / "gh_sum.txt"
+                gh_out.write_text("", encoding="utf-8")
+                gh_sum.write_text("", encoding="utf-8")
+                env = {
+                    "PATH": subprocess.check_output(["sh", "-c", "printf %s \"$PATH\""], text=True),
+                    "HOME": str(tmp),
+                    "FOUFI_PRIVATE_PUSH_ENABLED": push_enabled,
+                    "GITHUB_OUTPUT": str(gh_out),
+                    "GITHUB_STEP_SUMMARY": str(gh_sum),
+                }
+                proc = subprocess.run(
+                    ["bash", "-c", script], cwd=str(work), env=env, text=True, capture_output=True
+                )
+                after_sha = subprocess.check_output(
+                    ["git", "-C", str(bare), "rev-parse", "main"], text=True
+                ).strip()
+                return proc.returncode, gh_out.read_text(encoding="utf-8"), gh_sum.read_text(encoding="utf-8"), after_sha != before_sha
+
+        # 1. FOUFI_PRIVATE_PUSH_ENABLED=false -> no push, has_public=false.
+        rc, out, _, pushed = _run_case("false", stage_new=True, reject_push=False)
+        self.assertEqual(rc, 0)
+        self.assertFalse(pushed)
+        self.assertIn("has_public=false", out)
+        self.assertNotIn("has_public=true", out)
+
+        # 2. Push enabled, remote rejects push -> non-zero exit, status=failed, has_public=false.
+        rc, out, summary, pushed = _run_case("true", stage_new=True, reject_push=True)
+        self.assertNotEqual(rc, 0)
+        self.assertFalse(pushed)
+        self.assertIn("has_public=false", out)
+        self.assertIn("status=failed", out)
+        self.assertIn("private_push_failed", summary)
+        self.assertNotIn("has_public=true", out)
+
+        # 3. Push enabled, remote accepts push -> exit 0, pushed=True, has_public=true.
+        rc, out, _, pushed = _run_case("true", stage_new=True, reject_push=False)
+        self.assertEqual(rc, 0)
+        self.assertTrue(pushed)
+        self.assertIn("has_public=true", out)
+
+        # 4. Already durably stored (clean staged diff) -> exit 0, has_public=true.
+        rc, out, _, pushed = _run_case("false", stage_new=False, reject_push=False)
+        self.assertEqual(rc, 0)
+        self.assertFalse(pushed)
+        self.assertIn("has_public=true", out)
 
 
 if __name__ == "__main__":

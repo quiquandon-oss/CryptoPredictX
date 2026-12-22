@@ -413,7 +413,7 @@ jobs:
 
   verify:
     needs: publish
-    if: needs.publish.outputs.pushed_sha != ''
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.pushed_sha != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -576,14 +576,23 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add foufi
             if git diff --cached --quiet; then
-              echo "foufi_publish: no new private records."
+              echo "foufi_publish: no new private records (already durably stored)."
+              echo "has_public=true" >> "$GITHUB_OUTPUT"
             elif [ "$FOUFI_PRIVATE_PUSH_ENABLED" != "true" ]; then
-              echo "::notice::FOUFI_PRIVATE_PUSH_ENABLED != true; staged locally only, no push performed."
+              echo "::notice::FOUFI_PRIVATE_PUSH_ENABLED != true; staged locally only, no push performed, no public metadata emitted."
+              echo "has_public=false" >> "$GITHUB_OUTPUT"
             else
               git commit -q -m "foufi: append private metadata $(date -u +%Y-%m-%dT%H:%MZ)"
-              git push origin main
+              if git push origin main; then
+                echo "has_public=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "status=failed" >> "$GITHUB_OUTPUT"
+                echo "has_public=false" >> "$GITHUB_OUTPUT"
+                echo "::warning::Foufi private push failed; no public metadata emitted."
+                echo "Foufi shadow: failed (reason=private_push_failed)" >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
             fi
-            echo "has_public=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_public=false" >> "$GITHUB_OUTPUT"
           fi
