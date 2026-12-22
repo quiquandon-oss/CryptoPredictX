@@ -66,6 +66,30 @@ apart.
   lever for the API-commit bursts.
 - Any further reduction that needs a preview-policy or dashboard change is for the owner to decide separately.
 
+## Re-measurement of 22 Dec 2026 (estimate, not a dashboard count)
+The agents cannot read Pages deployments (no token permission), and GitHub holds no deployment records for this
+repository. `scripts/pages_push_budget.py` therefore estimates builds from GitHub push events. Calibration: in the
+PR #33 window the events feed held about 112 pushes where the dashboard listed 197 deployments, so builds are about
+1.8 times feed pushes (`--factor`, range 1.6 to 2.0). Replace the factor with a real dashboard count when one exists.
+
+Non-ledger pushes in the feed (UTC): 19 Dec 81, 20 Dec 39, 21 Dec 4, 22 Dec to 10:37Z 5. The 171 non-ledger records
+of the PR #33 baseline came from the 19-20 Dec burst of stacked branches. The projection depends strongly on the
+window: from 21 Dec onward it is about 210 to 430 builds per 30 days; a rolling 48 hours that still contains part of
+the 20 Dec burst projects about 945. The risk is bursts, not the steady rate. One day like 19 Dec (about 145 builds)
+uses about 29% of the month.
+
+The 171 (PR #33 measurement) and 177 (owner estimate) counts are **not reconciled by agents**; a firm answer needs the
+dashboard deployment list for both windows (owner-read).
+
+Run it: `gh api -X GET "repos/OWNER/REPO/events?per_page=100&page=N"` for N = 1..3 into files, then
+`python3 scripts/pages_push_budget.py ev1.json ev2.json ev3.json`.
+
+Zero-cost levers that remain, in order: one logical change per push; the enforced skip paths above; deleting stale
+merged branches (owner action: agents cannot delete branches through the session proxy; the GitHub repository setting
+"Automatically delete head branches" prevents new ones). Dashboard-side options (build watch paths `site/*`, or
+deploying `site/` with GitHub Actions and Direct Upload) change Cloudflare or preview behaviour and stay owner
+decisions.
+
 ## Still not decided here
 Any change to preview policy or to Cloudflare dashboard settings (branch control, build watch paths). Not proposed by
 this note; it needs a separate owner decision and review.
