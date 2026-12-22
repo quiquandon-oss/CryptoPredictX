@@ -249,7 +249,9 @@ pub fn metadata_snapshot(
 }
 
 /// Canonicalize `path`, resolving symlinks and `..` even when `path` (or trailing
-/// components) does not yet exist on disk.
+/// components) does not yet exist on disk. Uses `symlink_metadata` so dangling
+/// symlinks, intermediate dangling symlinks, and symlink loops fail closed instead
+/// of being treated as ordinary missing path segments.
 fn canonicalize_for_isolation(path: &Path) -> Result<PathBuf, String> {
     let abs = if path.is_absolute() {
         path.to_path_buf()
@@ -260,17 +262,37 @@ fn canonicalize_for_isolation(path: &Path) -> Result<PathBuf, String> {
     };
     let mut existing = abs.as_path();
     let mut suffix: Vec<std::ffi::OsString> = Vec::new();
-    while !existing.exists() {
-        let name = existing
-            .file_name()
-            .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
-        suffix.push(name.to_os_string());
-        existing = existing
-            .parent()
-            .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
-    }
-    let mut out = std::fs::canonicalize(existing)
-        .map_err(|e| format!("{}: canonicalize failed: {e}", existing.display()))?;
+    let mut out = loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                break std::fs::canonicalize(existing).map_err(|e| {
+                    format!(
+                        "{}: refusing dangling or cyclic symlink: {e}",
+                        existing.display()
+                    )
+                })?;
+            }
+            Ok(_) => {
+                break std::fs::canonicalize(existing)
+                    .map_err(|e| format!("{}: canonicalize failed: {e}", existing.display()))?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let name = existing
+                    .file_name()
+                    .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
+                suffix.push(name.to_os_string());
+                existing = existing
+                    .parent()
+                    .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
+            }
+            Err(e) => {
+                return Err(format!(
+                    "{}: symlink_metadata failed: {e}",
+                    existing.display()
+                ));
+            }
+        }
+    };
     for part in suffix.into_iter().rev() {
         match part.to_str() {
             Some(".") => {}
@@ -963,5 +985,64 @@ mod tests {
         append_jsonl(&pub_bad.join(METADATA_DIR), now, &[bad_meta]).unwrap();
         let err = check_or_repair_existing_day(&pub_bad, &priv1, &today, now).unwrap_err();
         assert!(err.contains("does not match private snapshot"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_and_cyclic_symlinks_fail_closed_in_write_and_recovery() {
+        let base = temp_root("dangling");
+        let pub_root = base.join("public");
+        std::fs::create_dir_all(&pub_root).unwrap();
+        let target_in_pub = pub_root.join("future-private");
+        let dangling_leaf = base.join("dangling-leaf");
+        std::os::unix::fs::symlink(&target_in_pub, &dangling_leaf).unwrap();
+        let dangling_intermediate = dangling_leaf.join("nested/dir");
+
+        let loop_a = base.join("loop-a");
+        let loop_b = base.join("loop-b");
+        std::os::unix::fs::symlink(&loop_b, &loop_a).unwrap();
+        std::os::unix::fs::symlink(&loop_a, &loop_b).unwrap();
+
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+        let now = 1_797_703_200_000;
+        let today = day(now);
+
+        for (label, priv_path) in [
+            ("dangling_leaf", dangling_leaf.as_path()),
+            ("dangling_intermediate", dangling_intermediate.as_path()),
+            ("symlink_loop", loop_a.as_path()),
+        ] {
+            let err_w = write_split_snapshot(&pub_root, priv_path, now, ASSETS, CHAINS, &a, &c)
+                .unwrap_err();
+            assert!(
+                err_w.contains("dangling or cyclic symlink"),
+                "{label} write: {err_w}"
+            );
+            let err_r =
+                check_or_repair_existing_day(&pub_root, priv_path, &today, now).unwrap_err();
+            assert!(
+                err_r.contains("dangling or cyclic symlink"),
+                "{label} recovery: {err_r}"
+            );
+            assert!(!pub_root.join(RAW_DIR).exists(), "{label}: raw dir created");
+            assert!(
+                !pub_root.join(METADATA_DIR).exists(),
+                "{label}: metadata dir created"
+            );
+        }
+
+        // Target created after rejected validation must still be rejected as nested inside pub_root.
+        std::fs::create_dir_all(&target_in_pub).unwrap();
+        let err_after =
+            write_split_snapshot(&pub_root, &dangling_leaf, now, ASSETS, CHAINS, &a, &c)
+                .unwrap_err();
+        assert!(err_after.contains("must not be nested"), "{err_after}");
+        let err_after_r =
+            check_or_repair_existing_day(&pub_root, &dangling_leaf, &today, now).unwrap_err();
+        assert!(err_after_r.contains("must not be nested"), "{err_after_r}");
+        assert!(!target_in_pub.join(RAW_DIR).exists());
+        assert!(!pub_root.join(RAW_DIR).exists());
+        assert!(!pub_root.join(METADATA_DIR).exists());
     }
 }
