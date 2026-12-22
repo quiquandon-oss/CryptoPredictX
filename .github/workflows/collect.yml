@@ -175,7 +175,7 @@ jobs:
 
   publish:
     needs: [collect, foufi-publish]
-    if: ${{ !cancelled() && needs.collect.outputs.has_changes == 'true' }}
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_changes == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

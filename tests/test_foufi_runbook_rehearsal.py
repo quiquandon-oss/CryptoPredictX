@@ -56,7 +56,10 @@ class TestFoufiOfflineWiring(unittest.TestCase):
 
         # publish keeps BTC non-blocked and stages foufi-public before integrity check.
         self.assertIn("needs: [collect, foufi-publish]", publish_block)
-        self.assertIn("if: ${{ !cancelled() && needs.collect.outputs.has_changes == 'true' }}", publish_block)
+        self.assertIn(
+            "if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_changes == 'true' }}",
+            publish_block,
+        )
         self.assertIn("name: foufi-public", publish_block)
         self.assertIn("ledger", publish_block)
         self.assertIn("context", publish_block)
