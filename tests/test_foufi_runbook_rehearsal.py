@@ -54,12 +54,16 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         self.assertNotIn("FOUFI_PRIVATE_REPO_TOKEN", collect_block)
         self.assertIn("secrets.RESEARCH_READ_TOKEN", collect_block)
 
-        # publish keeps BTC non-blocked and stages foufi-public before integrity check.
+        # publish keeps BTC non-blocked, accepts BTC OR Foufi-only changes, and stages foufi-public before integrity check.
         self.assertIn("needs: [collect, foufi-publish]", publish_block)
         self.assertIn(
-            "if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_changes == 'true' }}",
+            "if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true')) }}",
             publish_block,
         )
+        self.assertIn("if: needs.collect.outputs.has_changes == 'true'", publish_block)
+        self.assertIn("id: prepare_ledger", publish_block)
+        self.assertIn("HAS_BTC_CHANGES: ${{ needs.collect.outputs.has_changes }}", publish_block)
+        self.assertIn("LEDGER_BASE_SHA: ${{ steps.prepare_ledger.outputs.base_sha }}", publish_block)
         self.assertIn("name: foufi-public", publish_block)
         self.assertIn("id: foufi_dl", publish_block)
         self.assertIn("id: foufi_stage", publish_block)
