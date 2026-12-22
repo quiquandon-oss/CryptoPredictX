@@ -411,23 +411,73 @@ def validate_changes(
                     )
                 added = new_blob[len(old_blob) :]
             _check_jsonl_appended(added, path)
-            forbidden = {"assets", "chains", "raw", "peggedAssets", "chainCirculating"}
+            max_meta_line_bytes = 1024
+            allowed_top = {
+                "schema_version",
+                "source",
+                "date",
+                "retrieved_at",
+                "endpoints",
+                "assets_raw_sha256",
+                "chains_raw_sha256",
+                "normalized_sha256",
+                "validation",
+                "rejected_count",
+            }
+            allowed_validation = {"status", "asset_count", "chain_count", "rejected_count"}
+            allowed_endpoints = [
+                "https://stablecoins.llama.fi/stablecoins?includePrices=true",
+                "https://stablecoins.llama.fi/stablecoinchains",
+            ]
 
-            def _scan(obj: object) -> None:
-                if isinstance(obj, dict):
-                    for k, v in obj.items():
-                        if k in forbidden:
-                            raise IntegrityError(
-                                f"{path}: forbidden DeFiLlama raw/per-asset key {k!r} in public metadata"
-                            )
-                        _scan(v)
-                elif isinstance(obj, list):
-                    for item in obj:
-                        _scan(item)
+            def _is_nonneg_int(val: object) -> bool:
+                return isinstance(val, int) and not isinstance(val, bool) and val >= 0
 
             for raw_line in added.decode("utf-8").splitlines():
-                if raw_line.strip():
-                    _scan(_strict_json_loads(raw_line, path))
+                if not raw_line.strip():
+                    continue
+                if len(raw_line.encode("utf-8")) > max_meta_line_bytes:
+                    raise IntegrityError(
+                        f"{path}: DeFiLlama metadata line exceeds max {max_meta_line_bytes} bytes"
+                    )
+                rec = _strict_json_loads(raw_line, path)
+                if not isinstance(rec, dict) or set(rec.keys()) != allowed_top:
+                    raise IntegrityError(
+                        f"{path}: DeFiLlama metadata record keys must match strict allowlist exactly"
+                    )
+                if rec["schema_version"] != 1 or isinstance(rec["schema_version"], bool):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama schema_version")
+                if rec["source"] != "defillama-stablecoins":
+                    raise IntegrityError(f"{path}: invalid DeFiLlama source")
+                if not (isinstance(rec["date"], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec["date"])):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama date")
+                if not (
+                    isinstance(rec["retrieved_at"], str)
+                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z", rec["retrieved_at"])
+                ):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama retrieved_at")
+                if rec["endpoints"] != allowed_endpoints:
+                    raise IntegrityError(f"{path}: invalid DeFiLlama endpoints list")
+                for sha_key in ("assets_raw_sha256", "chains_raw_sha256", "normalized_sha256"):
+                    val = rec[sha_key]
+                    if not (isinstance(val, str) and SHA256_RE.match(val)):
+                        raise IntegrityError(f"{path}: invalid DeFiLlama {sha_key}")
+                val_obj = rec["validation"]
+                if not isinstance(val_obj, dict) or set(val_obj.keys()) != allowed_validation:
+                    raise IntegrityError(
+                        f"{path}: DeFiLlama validation keys must match strict allowlist exactly"
+                    )
+                if val_obj["status"] not in ("OK", "PARTIAL"):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama validation.status")
+                for cnt_key in ("asset_count", "chain_count", "rejected_count"):
+                    if not _is_nonneg_int(val_obj[cnt_key]):
+                        raise IntegrityError(f"{path}: invalid DeFiLlama validation.{cnt_key}")
+                if not _is_nonneg_int(rec["rejected_count"]):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama rejected_count")
+                if rec["rejected_count"] != val_obj["rejected_count"]:
+                    raise IntegrityError(
+                        f"{path}: DeFiLlama rejected_count must match validation.rejected_count"
+                    )
             push_bytes += len(added)
         elif is_context_raw_path(parts):
             if status != "A":

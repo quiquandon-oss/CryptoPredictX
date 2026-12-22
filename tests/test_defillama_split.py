@@ -71,46 +71,66 @@ class TestDefillamaPublicPrivateSplit(unittest.TestCase):
             li.validate_changes(str(self.repo), base=self.base, orphan=False)
 
     def test_accepts_metadata_only_and_rejects_forbidden_keys(self) -> None:
-        good = json.dumps(
-            {
-                "source": "defillama-stablecoins",
-                "retrieved_at_utc": "2026-12-21T00:07:00Z",
-                "validation_status": "ok",
-                "raw_sha256": {"chains": "0" * 64, "assets": "1" * 64},
+        base_rec = {
+            "schema_version": 1,
+            "source": "defillama-stablecoins",
+            "date": "2026-12-21",
+            "retrieved_at": "2026-12-21T00:07:00Z",
+            "endpoints": [
+                "https://stablecoins.llama.fi/stablecoins?includePrices=true",
+                "https://stablecoins.llama.fi/stablecoinchains",
+            ],
+            "assets_raw_sha256": "1" * 64,
+            "chains_raw_sha256": "0" * 64,
+            "normalized_sha256": "2" * 64,
+            "validation": {
+                "status": "OK",
+                "asset_count": 3,
+                "chain_count": 3,
                 "rejected_count": 0,
-            }
-        )
-        # Note: top-level or nested key named "assets" is rejected; use explicit *_sha256 keys.
-        good_clean = json.dumps(
-            {
-                "source": "defillama-stablecoins",
-                "retrieved_at_utc": "2026-12-21T00:07:00Z",
-                "validation_status": "ok",
-                "chains_raw_sha256": "0" * 64,
-                "assets_raw_sha256": "1" * 64,
-                "normalized_sha256": "2" * 64,
-                "rejected_count": 0,
-            }
-        )
+            },
+            "rejected_count": 0,
+        }
         _write(
             self.repo,
             "context/defillama-stablecoins/metadata/2026-12.jsonl",
-            (good_clean + "\n").encode("utf-8"),
+            (json.dumps(base_rec) + "\n").encode("utf-8"),
         )
         _git(self.repo, "add", "-A")
         result = li.validate_changes(str(self.repo), base=self.base, orphan=False)
         self.assertEqual(result["files_checked"], 1)
         _git(self.repo, "reset", "-q", "--hard", self.base)
 
-        for bad_line in (good, '{"source":"defillama-stablecoins","peggedAssets":[]}', '{"source":"defillama-stablecoins","nested":{"raw":{}}}'):
-            with self.subTest(bad_line=bad_line):
+        def _mut(fn):
+            copy = json.loads(json.dumps(base_rec))
+            fn(copy)
+            return json.dumps(copy)
+
+        bad_cases = [
+            ("unknown_top_payload", _mut(lambda r: r.update({"payload": {"chain_circulating": {}}}))),
+            ("unknown_top_data", _mut(lambda r: r.update({"data": [{"id": "1"}]}))),
+            ("unknown_top_rows", _mut(lambda r: r.update({"rows": []}))),
+            ("unknown_top_note", _mut(lambda r: r.update({"note": "x" * 200}))),
+            ("unknown_nested_validation", _mut(lambda r: r["validation"].update({"assets": 3}))),
+            ("bad_endpoints", _mut(lambda r: r.update({"endpoints": ["https://evil.invalid/x"]}))),
+            ("bad_schema_bool", _mut(lambda r: r.update({"schema_version": True}))),
+            ("bad_sha_short", _mut(lambda r: r.update({"normalized_sha256": "abcd"}))),
+            ("bad_count_type", _mut(lambda r: r["validation"].update({"asset_count": "3"}))),
+            ("bad_count_bool", _mut(lambda r: r["validation"].update({"chain_count": True}))),
+            ("bad_status", _mut(lambda r: r["validation"].update({"status": "RAW"}))),
+            ("mismatched_rejected", _mut(lambda r: r.update({"rejected_count": 1}))),
+            ("missing_key", _mut(lambda r: r.pop("normalized_sha256"))),
+            ("oversized_line", _mut(lambda r: r.update({"note": "a" * 1200}))),
+        ]
+        for label, bad_line in bad_cases:
+            with self.subTest(case=label):
                 _write(
                     self.repo,
                     "context/defillama-stablecoins/metadata/2026-12.jsonl",
                     (bad_line + "\n").encode("utf-8"),
                 )
                 _git(self.repo, "add", "-A")
-                with self.assertRaisesRegex(li.IntegrityError, "forbidden DeFiLlama"):
+                with self.assertRaises(li.IntegrityError):
                     li.validate_changes(str(self.repo), base=self.base, orphan=False)
                 _git(self.repo, "reset", "-q", "--hard", self.base)
 
