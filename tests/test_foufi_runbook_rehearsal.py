@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -24,6 +25,14 @@ def _find_foufi_bin() -> pathlib.Path | None:
 
 
 class TestFoufiOfflineWiring(unittest.TestCase):
+    def _require_foufi_bin(self) -> pathlib.Path:
+        binary = _find_foufi_bin()
+        if binary is None:
+            if os.environ.get("CI"):
+                self.fail("cpx-foufi-shadow binary must be built in CI")
+            self.skipTest("cpx-foufi-shadow binary not built in this environment")
+        return binary
+
     def test_collect_workflow_keeps_schedule_and_disabled_foufi_gate(self) -> None:
         text = (ROOT / ".github" / "workflows" / "collect.yml").read_text(encoding="utf-8")
         # Schedule must remain unchanged (:07/:37).
@@ -106,9 +115,7 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         self.assertNotIn("RESEARCH_READ_TOKEN", foufi_pub_block)
 
     def test_cpx_foufi_shadow_cli_split_idempotency_versioning_and_staging(self) -> None:
-        binary = _find_foufi_bin()
-        if binary is None:
-            self.skipTest("cpx-foufi-shadow binary not built in this environment")
+        binary = self._require_foufi_bin()
         fixture = ROOT / "crates" / "cpx-ingest" / "tests" / "fixtures" / "foufi_atom_synthetic.xml"
         with tempfile.TemporaryDirectory(prefix="qui75-cli-") as tmp:
             root = pathlib.Path(tmp)
@@ -357,9 +364,7 @@ class TestFoufiOfflineWiring(unittest.TestCase):
     def test_recovery_after_public_staging_failure_regenerates_public_without_rewriting_private(
         self,
     ) -> None:
-        binary = _find_foufi_bin()
-        if binary is None:
-            self.skipTest("cpx-foufi-shadow binary not built in this environment")
+        binary = self._require_foufi_bin()
         fixture = ROOT / "crates" / "cpx-ingest" / "tests" / "fixtures" / "foufi_atom_synthetic.xml"
         forbidden = {"title", "description", "raw", "raw_xml", "content"}
 
