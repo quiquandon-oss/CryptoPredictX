@@ -41,45 +41,47 @@
 
 ## 3. Complete V1 Source Catalogue (`PulseWorker/cpx-context-api.js`)
 
-| ID | Provider | Family | Kind | Policy Disposition | Cadence | Timestamp Semantics | Notes |
-|---|---|---|---|---|---|---|---|
-| `global` | CoinGecko | market | raw | `raw_api_allowed` | provider update | `last_updated` | Live acceptance PASS (`50602843823`); not wired in `collect.yml` |
-| `coingecko_markets` | CoinGecko | market_prices | raw | `raw_api_allowed` | provider update | `last_updated` | Live acceptance PASS (`50602843823`); missing in V2 copy |
-| `coingecko_market_chart` | CoinGecko | market_history | raw | `raw_api_allowed` | ms timestamps | provider timestamp | Live acceptance PASS (`50602843823`); missing in V2 copy |
-| `yield10y` | FRED | macro | raw | `raw_api_allowed` *(in Worker)* → **BLOCKED** | daily | date-only | Excluded by owner policy (20 Dec 2026) |
-| `nasdaq` | FRED | macro_market | raw | `raw_api_allowed` *(in Worker)* → **BLOCKED** | daily | date-only | Excluded by owner policy (20 Dec 2026) |
-| `sp500` | FRED | macro_market | raw | `raw_api_allowed` *(in Worker)* → **BLOCKED** | daily | date-only | Excluded by owner policy (20 Dec 2026) |
-| `fng` | Alternative.me | market_sentiment | raw | `excluded` | daily | provider timestamp | Sentiment excluded by project policy |
-| `sosovalue` | SoSoValue | market_context | raw | `excluded` | unknown | unknown | Removed by project decision |
-| `etfflows` | CryptoETF.today | etf | raw | `private_only` | T+1 | provider date | Tracked separately in `QUI-61` |
-| `funding`, `longshort`, `hypefunding` | Hyperliquid | derivatives | raw | `metadata_only` | hourly | provider obs. time | No raw API transfer |
-| `oil`, `usd`, `gold` | Hyperliquid | macro_market | raw | `metadata_only` | hourly | provider obs. time | No raw API transfer |
-| `onchain` | mempool.space | onchain | raw | `metadata_only` | provider cadence | provider timestamp | No raw API transfer |
-| `ninemag`, `strc` | Yahoo Finance | equities | raw | `metadata_only` | provider cadence | provider timestamp | No raw API transfer |
-| `cryptonews`, `macrogeo`, `geopolitics`, `regulatory` | CoinTelegraph / Investing.com / BBC / CoinDesk+The Block | news | raw | `metadata_only` | feed cadence | `published_at` | No raw API transfer |
-| `foufi` | YouTube | video_information | raw | `metadata_only` | per publication | `published_at` | Tracked separately in `QUI-74`/`QUI-75` |
-| `hloi`, `riskregime`, `v1_composite`, `foufi_digest`, `source_weights` | PulseWorker V1 | derived | derived | `derived_excluded` | hourly/periodic | snapshot/calc time | Excluded from transfer |
+| ID | Provider | Family | Kind | Technical Availability | Policy / Legal Eligibility | Ingestion / Collection Status | Actual Prediction Use | Cadence / Timestamp |
+|---|---|---|---|---|---|---|---|---|
+| `global` | CoinGecko | market | raw | Route live; PASS (`50602843823`, `50609250820`) | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
+| `coingecko_markets` | CoinGecko | market_prices | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
+| `coingecko_market_chart` | CoinGecko | market_history | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | ms timestamps / provider ts |
+| `yield10y` | FRED | macro | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `nasdaq` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `sp500` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `fng` | Alternative.me | market_sentiment | raw | Catalogue only | `excluded` *(sentiment excluded)* | **none** | **no** | daily / provider ts |
+| `sosovalue` | SoSoValue | market_context | raw | Catalogue only | `excluded` *(removed)* | **none** | **no** | unknown / unknown |
+| `etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` *(raw private; rounded sums public per `QUI-61`)* | **none via Worker** *(collected directly via `cryptopredictx-org/CryptoPredictX-research`)* | **yes via `QUI-61` E1** *(not via Worker)* | T+1 / provider date |
+| `funding`, `longshort`, `hypefunding` | Hyperliquid | derivatives | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | hourly / provider obs. time |
+| `oil`, `usd`, `gold` | Hyperliquid | macro_market | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | hourly / provider obs. time |
+| `onchain` | mempool.space | onchain | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | provider cadence / provider ts |
+| `ninemag`, `strc` | Yahoo Finance | equities | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | provider cadence / provider ts |
+| `cryptonews`, `macrogeo`, `geopolitics`, `regulatory` | CoinTelegraph / Investing.com / BBC / CoinDesk+The Block | news | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | feed cadence / `published_at` |
+| `foufi` | YouTube | video_information | raw | Catalogue only *(tracked in `QUI-74`/`QUI-75`)* | `metadata_only` *(Storage B split required)* | **none** *(scaffolding disabled in PR #44)* | **no** | per publication / `published_at` |
+| `hloi`, `riskregime`, `v1_composite`, `foufi_digest`, `source_weights` | PulseWorker V1 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | hourly/periodic / calc time |
 
 ---
 
 ## 4. Complete V2 Source Catalogue (`PulseWorkerV2/cpx-context-api.js`)
 
-| ID | Provider | Family | Kind | Policy Disposition | Cadence | Timestamp Semantics | Notes |
-|---|---|---|---|---|---|---|---|
-| `fred_dgs2`, `fred_dgs10` | FRED | macro | raw | `raw_api_allowed` *(in Worker)* → **BLOCKED** | daily | date-only | Excluded by owner policy (`QUI-69`); returned 503 in `50609250820` |
-| `fred_release_calendar`, `macro_fred`, `fred_release_dates` | FRED | macro_calendar | raw | `metadata_only` *(FRED)* → **BLOCKED** | schedule/daily | date-only | Excluded by owner policy |
-| `fng` | Alternative.me | market_sentiment | raw | `excluded` | daily | provider timestamp | Sentiment excluded |
-| `coinmarketcap` | CoinMarketCap | market_context | raw | `excluded` | provider cadence | provider timestamp | Licence restricts redistribution |
-| `bitcoinmagazine` | Bitcoin Magazine | news | raw | `disabled` | feed cadence | `published_at` | Feed redirects to HTTP |
-| `binance_liquidation_sample` | Binance | derivatives | raw | `disabled` | bounded sample | event timestamp | Disabled unless explicitly enabled |
-| `gdelt_geo_shock` | GDELT | geopolitical_research | raw | `disabled` | offline archive | event pub. time | Research branch only |
-| `cryptoetf`, `v1_etfflows` | CryptoETF.today | etf | raw | `private_only` | T+1 | provider date | Private research repo only (`QUI-61`) |
-| `decrypt`, `cryptoslate`, `sec_press`, `cftc_press`, `fed_press`, `ecb_press` | publishers | news/regulatory | raw | `metadata_only` | publisher cadence | `published_at` | No raw API transfer |
-| `sec_edgar`, `mstr_8k` | SEC EDGAR | filings | raw | `metadata_only` | filing/12h | filing acceptance | Metadata only; no filing bodies |
-| `deribit_dvol`, `deribit_options`, `deribit_options_oi`, `okx_liquidations`, `hyperliquid_market` | Deribit / OKX / Hyperliquid | derivatives/market | raw | `metadata_only` | provider/stream | provider/event time | No raw API transfer |
-| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | `metadata_only` | provider cadence | provider timestamp | Separate connector tracked in `QUI-63` |
-| `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | `metadata_only` | various | various | Not re-collected by V2 |
-| `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | `derived_excluded` | various | calc time | Excluded from transfer |
+| ID | Provider | Family | Kind | Technical Availability | Policy / Legal Eligibility | Ingestion / Collection Status | Actual Prediction Use | Cadence / Timestamp |
+|---|---|---|---|---|---|---|---|---|
+| `fred_dgs2`, `fred_dgs10` | FRED | macro | raw | HTTP 503 in `50609250820` *(non-operational)* | **BLOCKED** *(owner policy `QUI-69`)* | **none** | **no** | daily / date-only |
+| `fred_release_calendar`, `macro_fred`, `fred_release_dates` | FRED | macro_calendar | raw | Catalogue only | **BLOCKED** *(owner policy `QUI-69`)* | **none** | **no** | schedule/daily / date-only |
+| `fng` | Alternative.me | market_sentiment | raw | Catalogue only | `excluded` *(sentiment excluded)* | **none** | **no** | daily / provider ts |
+| `coinmarketcap` | CoinMarketCap | market_context | raw | Catalogue only | `excluded` *(licence restricts redistribution)* | **none** | **no** | provider cadence / provider ts |
+| `bitcoinmagazine` | Bitcoin Magazine | news | raw | Disabled *(redirects to HTTP)* | `disabled` | **none** | **no** | feed cadence / `published_at` |
+| `binance_liquidation_sample` | Binance | derivatives | raw | Disabled | `disabled` | **none** | **no** | bounded sample / event ts |
+| `gdelt_geo_shock` | GDELT | geopolitical_research | raw | Disabled *(research branch only)* | `disabled` | **none** | **no** | offline archive / event pub. time |
+| `cryptoetf`, `v1_etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` | **none via Worker** *(direct private repo in `QUI-61`)* | **yes via `QUI-61` E1** *(not via Worker)* | T+1 / provider date |
+| `decrypt`, `cryptoslate`, `sec_press`, `cftc_press`, `fed_press`, `ecb_press` | publishers | news/regulatory | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | publisher cadence / `published_at` |
+| `sec_edgar`, `mstr_8k` | SEC EDGAR | filings | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no filing bodies)* | **none** | **no** | filing/12h / filing acceptance |
+| `deribit_dvol`, `deribit_options`, `deribit_options_oi`, `okx_liquidations`, `hyperliquid_market` | Deribit / OKX / Hyperliquid | derivatives/market | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | provider/stream / event time |
+| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | Catalogue only *(separate connector `QUI-63`)* | `metadata_only` *(split in progress: PR #46/#48)* | **paused** *(`CPX_CONTEXT_ENABLED` unset; PR #45)* | **no** | provider cadence / provider ts |
+| `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | Catalogue only *(not re-collected by V2)* | `metadata_only` | **none** | **no** | various / various |
+| `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | various / calc time |
+
+**Note on direction reconciliation:** The owner-direction quote referenced in review (*"all eligible V1/V2 sources are to be used for prediction, FRED descoped"*) is **not** currently linked on `QUI-66`. Until each source has recorded eligibility, ingestion, and prediction-use evidence, its status in this matrix is **`eligible, not yet integrated`**. Today, **none** of the V1 or V2 sources is collected into the ledger or consumed as a model feature through the PulseWorker APIs (only V1 CoinGecko routes have live transport acceptance).
 
 ---
 
@@ -92,6 +94,11 @@
   - Post-deploy V2 acceptance: `CryptoPredictX` run **`50609250820`** — V1 PASS, V2 `health`/`sources` PASS, V2 FRED `DGS2`/`DGS10` HTTP 503 (expected non-operational state).
 - **No tokens provisioned, no production endpoint called by this PR, no FRED retrieval, no Worker secrets changed, no deployment or public ledger write.**
 
-## 6. Decisions Needed From Owner
-1. **Should CoinGecko (V1 `global`, `markets`, `market-chart`) become a collected context source in `collect.yml`?** (Token and `CPX_RATE_LIMITER` are already provisioned and live-verified; only the collector wiring + owner go-ahead remain.)
-2. Confirm whether V2's stale `V1_CATALOG` and `CPX_CONTEXT_API.md` should be reconciled in a separate `PulseWorkerV2` PR (outside `CryptoPredictX`).
+---
+
+## 6. Owner Decisions Still Open
+
+1. **(a) CoinGecko collection:** Should V1 CoinGecko (`global`, `coingecko_markets`, `coingecko_market_chart`) become a collected context source in `collect.yml`? *(Token and `CPX_RATE_LIMITER` are already provisioned and live-verified; collector wiring is not yet approved.)*
+2. **(b) V2 scope:** Confirm the role of PulseWorker V2, given it has **zero** non-FRED operational data-plane routes (control-plane `health`/`sources` only).
+3. **(c) `ContextClient` / model feature wiring:** Approve (or defer) any wiring of `ContextClient` into `collect.yml` and downstream model features, and link the owner-direction quote on `QUI-66` if approved.
+4. **V2 catalogue drift:** Confirm whether V2's stale `V1_CATALOG` and `CPX_CONTEXT_API.md` should be reconciled in a separate `PulseWorkerV2` PR (outside `CryptoPredictX`).
