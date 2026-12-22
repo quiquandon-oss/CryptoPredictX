@@ -61,10 +61,20 @@ class TestFoufiOfflineWiring(unittest.TestCase):
             publish_block,
         )
         self.assertIn("name: foufi-public", publish_block)
+        self.assertIn("id: foufi_dl", publish_block)
+        self.assertIn("id: foufi_stage", publish_block)
+        self.assertIn("foufi_stage_status: ${{ steps.foufi_stage_status.outputs.status }}", publish_block)
+        self.assertIn("Record Foufi public staging status", publish_block)
+        self.assertIn("GITHUB_STEP_SUMMARY", publish_block)
+        self.assertIn("Foufi public staging: failed", publish_block)
         self.assertIn("ledger", publish_block)
         self.assertIn("context", publish_block)
         self.assertLess(
             publish_block.index("Stage Foufi public metadata into ledger"),
+            publish_block.index("Record Foufi public staging status"),
+        )
+        self.assertLess(
+            publish_block.index("Record Foufi public staging status"),
             publish_block.index("scripts/ledger_integrity.py"),
         )
         self.assertNotIn("FOUFI_PRIVATE_REPO_TOKEN", publish_block)

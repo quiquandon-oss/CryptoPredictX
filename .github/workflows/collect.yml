@@ -182,6 +182,7 @@ jobs:
       contents: write
     outputs:
       pushed_sha: ${{ steps.push.outputs.pushed_sha }}
+      foufi_stage_status: ${{ steps.foufi_stage_status.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,6 +235,7 @@ jobs:
           fi
 
       - name: Download Foufi public metadata
+        id: foufi_dl
         if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' }}
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -242,7 +244,8 @@ jobs:
           path: incoming-foufi-public
 
       - name: Stage Foufi public metadata into ledger
-        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' }}
+        id: foufi_stage
+        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' && steps.foufi_dl.outcome == 'success' }}
         continue-on-error: true
         run: |
           python3 - <<'PY'
@@ -291,6 +294,22 @@ jobs:
                   appended += len(new_lines)
           print(f"foufi_stage: appended={appended}")
           PY
+
+      - name: Record Foufi public staging status
+        id: foufi_stage_status
+        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' }}
+        env:
+          FOUFI_DL_OUTCOME: ${{ steps.foufi_dl.outcome }}
+          FOUFI_STAGE_OUTCOME: ${{ steps.foufi_stage.outcome }}
+        run: |
+          if [ "$FOUFI_DL_OUTCOME" != "success" ] || [ "$FOUFI_STAGE_OUTCOME" != "success" ]; then
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "::warning::Foufi public metadata staging failed (dl=${FOUFI_DL_OUTCOME}, stage=${FOUFI_STAGE_OUTCOME}); BTC publish continues."
+            echo "Foufi public staging: failed (dl=${FOUFI_DL_OUTCOME}, stage=${FOUFI_STAGE_OUTCOME})" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "status=ok" >> "$GITHUB_OUTPUT"
+            echo "Foufi public staging: ok" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Validate ledger integrity (fail closed)
         env:
