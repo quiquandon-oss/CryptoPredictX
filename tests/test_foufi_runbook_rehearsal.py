@@ -354,6 +354,105 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         self.assertFalse(pushed)
         self.assertIn("has_public=true", out)
 
+    def test_recovery_after_public_staging_failure_regenerates_public_without_rewriting_private(
+        self,
+    ) -> None:
+        binary = _find_foufi_bin()
+        if binary is None:
+            self.skipTest("cpx-foufi-shadow binary not built in this environment")
+        fixture = ROOT / "crates" / "cpx-ingest" / "tests" / "fixtures" / "foufi_atom_synthetic.xml"
+        forbidden = {"title", "description", "raw", "raw_xml", "content"}
+
+        def _assert_clean_obj(obj: object) -> None:
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    self.assertNotIn(k, forbidden, f"forbidden key {k!r} leaked into public output")
+                    _assert_clean_obj(v)
+            elif isinstance(obj, list):
+                for item in obj:
+                    _assert_clean_obj(item)
+
+        def _run_shadow(
+            pub_out: pathlib.Path,
+            priv_out: pathlib.Path,
+            existing_pub: pathlib.Path,
+            wall_start: str,
+            wall_after: str,
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [
+                    str(binary),
+                    "--input", str(fixture),
+                    "--public-out", str(pub_out),
+                    "--private-out", str(priv_out),
+                    "--existing-public", str(existing_pub),
+                    "--wall-start-utc", wall_start,
+                    "--wall-after-utc", wall_after,
+                    "--elapsed-secs", "0.5",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        with tempfile.TemporaryDirectory(prefix="qui75-recovery-") as td:
+            root = pathlib.Path(td)
+            priv_dir = root / "priv"
+            ledger_context = root / "ledger-ro" / "context"
+            ledger_context.mkdir(parents=True)
+            pub1 = root / "pub1"
+            pub2 = root / "pub2"
+            pub3 = root / "pub3"
+
+            # Run 1: fresh private store + empty public ledger -> 4 new entries written to both.
+            r1 = _run_shadow(pub1, priv_dir, ledger_context, "2026-12-22T01:00:00Z", "2026-12-22T01:00:01Z")
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn("foufi_shadow: status=ok entries_new=4", r1.stdout)
+            priv_files = sorted((priv_dir / "foufi").glob("*.jsonl"))
+            self.assertTrue(priv_files)
+            priv_snapshot_1 = {p.name: p.read_bytes() for p in priv_files}
+            priv_lines_1 = [
+                json.loads(line)
+                for p in priv_files
+                for line in p.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(priv_lines_1), 4)
+
+            # Simulate public artifact/staging failure: ledger_context remains empty.
+            # Run 2: same private store + still-empty public ledger -> regenerates all 4 public
+            # records with zero forbidden keys, leaving private files byte-for-byte unchanged.
+            r2 = _run_shadow(pub2, priv_dir, ledger_context, "2026-12-22T02:00:00Z", "2026-12-22T02:00:01Z")
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn("foufi_shadow: status=ok entries_new=4", r2.stdout)
+            for rec in priv_lines_1:
+                self.assertNotIn(rec["title"], r2.stdout + r2.stderr)
+            priv_files_2 = sorted((priv_dir / "foufi").glob("*.jsonl"))
+            self.assertEqual(priv_snapshot_1, {p.name: p.read_bytes() for p in priv_files_2})
+
+            pub2_files = sorted((pub2 / "foufi").glob("*.jsonl"))
+            self.assertTrue(pub2_files)
+            pub2_count = 0
+            for src in pub2_files:
+                dst = ledger_context / "foufi" / src.name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                content = src.read_text(encoding="utf-8")
+                for line in content.splitlines():
+                    if line.strip():
+                        _assert_clean_obj(json.loads(line))
+                        pub2_count += 1
+                dst.write_text(content, encoding="utf-8")
+            self.assertEqual(pub2_count, 4)
+
+            # Run 3: public ledger now contains the 4 records -> idempotent 0 new entries;
+            # private files remain byte-for-byte unchanged.
+            r3 = _run_shadow(pub3, priv_dir, ledger_context, "2026-12-22T03:00:00Z", "2026-12-22T03:00:01Z")
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertIn("foufi_shadow: status=ok entries_new=0", r3.stdout)
+            self.assertFalse(pub3.exists())
+            priv_files_3 = sorted((priv_dir / "foufi").glob("*.jsonl"))
+            self.assertEqual(priv_snapshot_1, {p.name: p.read_bytes() for p in priv_files_3})
+
 
 if __name__ == "__main__":
     unittest.main()
