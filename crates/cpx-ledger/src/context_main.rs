@@ -1,19 +1,21 @@
-//! `cpx-context <ledger-root>` | `cpx-context verify <ledger-root>`
+//! `cpx-context --private-out <private-root> <public-ledger-root>`
+//! `cpx-context verify <private-root>`
 //!
-//! Daily DeFiLlama stablecoin context snapshot (QUI-56, step 2). Context data
-//! only: nothing here feeds features, labels or forecasts.
+//! Daily DeFiLlama stablecoin context snapshot (QUI-56, step 2; QUI-63 split).
+//! Context data only: nothing here feeds features, labels or forecasts.
 //!
-//! At most one snapshot per UTC day is written to
-//! `context/defillama-stablecoins/<YYYY-MM>.jsonl`. It holds the parsed assets
-//! (supply in each asset's own peg unit, nullable price) and the per-chain
-//! totals, the full per-asset chain breakdown (`chain_circulating`), the
-//! retrieval time and the validation result.
+//! In split mode (`--private-out`), the full normalized snapshot
+//! (`context/defillama-stablecoins/<YYYY-MM>.jsonl`) and gzip-compressed,
+//! content-addressed raw bodies
+//! (`context/defillama-stablecoins/raw/<sha256>.json.gz`) are written
+//! **exclusively** under `<private-root>`. `<public-ledger-root>` receives
+//! **only** a metadata-only JSONL record at
+//! `context/defillama-stablecoins/metadata/<YYYY-MM>.jsonl` with zero raw,
+//! asset, chain, `peggedAssets`, or `chainCirculating` keys.
 //!
-//! Both raw responses are kept, gzip-compressed and content-addressed, at
-//! `context/defillama-stablecoins/raw/<sha256 of the raw bytes>.json.gz`; the
-//! snapshot names them and their SHA-256. `verify` decompresses each one,
-//! checks the hash and re-parses it against the stored counts. The raw file is
-//! written and checked before the snapshot that points to it.
+//! `verify` decompresses each raw file under `<private-root>`, checks the
+//! hash, and re-parses it against the stored counts. The raw file is written
+//! and checked before either JSONL record is appended.
 //!
 //! A provider failure or invalid response writes a `source_health` event and
 //! exits 0: this step must never block the forecasts.
@@ -33,6 +35,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const DIR: &str = "context/defillama-stablecoins";
 const RAW_DIR: &str = "context/defillama-stablecoins/raw";
+const METADATA_DIR: &str = "context/defillama-stablecoins/metadata";
 
 /// True for exactly 64 lowercase hex characters: the only hash form ever
 /// turned into a path.
@@ -206,6 +209,109 @@ fn content(assets: &AssetsParse, chains: &[ChainAggregate]) -> Value {
     })
 }
 
+/// Public metadata-only snapshot record. Must contain zero forbidden keys
+/// (`assets`, `chains`, `raw`, `peggedAssets`, `chainCirculating`) at any
+/// nesting depth so `scripts/ledger_integrity.py` accepts it.
+pub fn metadata_snapshot(
+    now: EpochMs,
+    assets_body: &[u8],
+    chains_body: &[u8],
+    full_snapshot: &Value,
+    assets: &AssetsParse,
+    chains: &[ChainAggregate],
+) -> Result<Value, String> {
+    let serialized = serde_json::to_vec(full_snapshot).map_err(|e| e.to_string())?;
+    let status = if assets.rejected.is_empty() {
+        "OK"
+    } else {
+        "PARTIAL"
+    };
+    Ok(json!({
+        "schema_version": defillama::SCHEMA_VERSION,
+        "source": defillama::SOURCE,
+        "date": day(now),
+        "retrieved_at": iso_utc(now),
+        "endpoints": [
+            format!("{}{}", defillama::API_BASE, defillama::ASSETS_PATH),
+            format!("{}{}", defillama::API_BASE, defillama::CHAINS_PATH),
+        ],
+        "assets_raw_sha256": sha256_hex(assets_body),
+        "chains_raw_sha256": sha256_hex(chains_body),
+        "normalized_sha256": sha256_hex(&serialized),
+        "validation": {
+            "status": status,
+            "asset_count": assets.assets.len(),
+            "chain_count": chains.len(),
+            "rejected_count": assets.rejected.len(),
+        },
+        "rejected_count": assets.rejected.len(),
+    }))
+}
+
+/// Write raw bodies + full normalized snapshot exclusively to `private_root`,
+/// verify them against the raw hashes and re-parse, and write only metadata to
+/// `public_root/context/defillama-stablecoins/metadata/<YYYY-MM>.jsonl`.
+pub fn write_split_snapshot(
+    public_root: &Path,
+    private_root: &Path,
+    now: EpochMs,
+    assets_body: &[u8],
+    chains_body: &[u8],
+    assets: &AssetsParse,
+    chains: &[ChainAggregate],
+) -> Result<Value, String> {
+    if public_root == private_root {
+        return Err("private output dir must differ from public ledger root".to_string());
+    }
+    store_raw(private_root, assets_body)?;
+    store_raw(private_root, chains_body)?;
+    let full = snapshot(now, assets_body, chains_body, assets, chains);
+    verify_snapshot(private_root, &full)?;
+    let meta = metadata_snapshot(now, assets_body, chains_body, &full, assets, chains)?;
+    let today = day(now);
+    let priv_dir = private_root.join(DIR);
+    if !read_jsonl(&priv_dir)?
+        .iter()
+        .any(|r| r["date"].as_str() == Some(today.as_str()))
+    {
+        append_jsonl(&priv_dir, now, &[full])?;
+    }
+    append_jsonl(
+        &public_root.join(METADATA_DIR),
+        now,
+        std::slice::from_ref(&meta),
+    )?;
+    Ok(meta)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Command {
+    Verify(PathBuf),
+    Collect {
+        private_root: PathBuf,
+        public_root: PathBuf,
+    },
+}
+
+const USAGE: &str =
+    "usage: cpx-context --private-out <private-root> <public-ledger-root> | cpx-context verify <private-root>";
+
+fn parse_args(args: &[String]) -> Result<Command, String> {
+    match args {
+        [cmd, root] if cmd == "verify" => Ok(Command::Verify(PathBuf::from(root))),
+        [flag, priv_root, pub_root] if flag == "--private-out" => {
+            if priv_root.is_empty() || pub_root.is_empty() {
+                return Err(USAGE.to_string());
+            }
+            Ok(Command::Collect {
+                private_root: PathBuf::from(priv_root),
+                public_root: PathBuf::from(pub_root),
+            })
+        }
+        _ => Err(USAGE.to_string()),
+    }
+}
+
 fn health(root: &Path, now: EpochMs, status: &str, error: &str) -> Result<(), String> {
     log_event(
         root,
@@ -217,34 +323,38 @@ fn health(root: &Path, now: EpochMs, status: &str, error: &str) -> Result<(), St
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("verify") {
-        let root = PathBuf::from(
-            args.get(1)
-                .ok_or("usage: cpx-context verify <ledger-root>")?,
-        );
-        let n = verify_all(&root)?;
-        println!("defillama: verified {n} snapshots against their raw bodies");
-        return Ok(());
+    let (private_root, public_root) = match parse_args(&args)? {
+        Command::Verify(root) => {
+            let n = verify_all(&root)?;
+            println!("defillama: verified {n} snapshots against their raw bodies");
+            return Ok(());
+        }
+        Command::Collect {
+            private_root,
+            public_root,
+        } => (private_root, public_root),
+    };
+    if public_root == private_root {
+        return Err("private output dir must differ from public ledger root".to_string());
     }
-    let root = PathBuf::from(args.first().ok_or("usage: cpx-context <ledger-root>")?);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as EpochMs;
-    let dir = root.join(DIR);
+    let meta_dir = public_root.join(METADATA_DIR);
     let today = day(now);
-    if read_jsonl(&dir)?
+    if read_jsonl(&meta_dir)?
         .iter()
         .any(|r| r["date"].as_str() == Some(today.as_str()))
     {
-        println!("defillama: snapshot for {today} already stored");
+        println!("defillama: metadata snapshot for {today} already stored");
         return Ok(());
     }
     let t = HttpTransport::default();
     let (assets_body, chains_body) = match defillama::fetch_raw(&t, Duration::from_secs(5)) {
         Ok(b) => b,
         Err(e) => {
-            health(&root, now, "unavailable", &e.to_string())?;
+            health(&public_root, now, "unavailable", &e.to_string())?;
             println!("defillama: unavailable ({e}); context left empty");
             return Ok(());
         }
@@ -254,26 +364,30 @@ fn run() -> Result<(), String> {
     let (assets, chains) = match parsed {
         Ok(p) => p,
         Err(e) => {
-            health(&root, now, "invalid_response", &e.to_string())?;
+            health(&public_root, now, "invalid_response", &e.to_string())?;
             println!("defillama: invalid response ({e}); context left empty");
             return Ok(());
         }
     };
     if !assets.rejected.is_empty() {
         health(
-            &root,
+            &public_root,
             now,
             "partial",
             &format!("{} assets rejected", assets.rejected.len()),
         )?;
     }
-    store_raw(&root, &assets_body)?;
-    store_raw(&root, &chains_body)?;
-    let record = snapshot(now, &assets_body, &chains_body, &assets, &chains);
-    verify_snapshot(&root, &record)?;
-    append_jsonl(&dir, now, &[record])?;
+    write_split_snapshot(
+        &public_root,
+        &private_root,
+        now,
+        &assets_body,
+        &chains_body,
+        &assets,
+        &chains,
+    )?;
     println!(
-        "defillama: {today} stored {} assets ({} rejected), {} chains",
+        "defillama: {today} stored {} assets ({} rejected), {} chains (raw/full private, metadata public)",
         assets.assets.len(),
         assets.rejected.len(),
         chains.len()
@@ -531,5 +645,98 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("negative"));
+    }
+
+    fn assert_no_forbidden_keys(v: &Value) {
+        const FORBIDDEN: &[&str] = &[
+            "assets",
+            "chains",
+            "raw",
+            "peggedAssets",
+            "chainCirculating",
+        ];
+        match v {
+            Value::Object(map) => {
+                for (k, val) in map {
+                    assert!(
+                        !FORBIDDEN.contains(&k.as_str()),
+                        "forbidden key {k:?} leaked into public metadata"
+                    );
+                    assert_no_forbidden_keys(val);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    assert_no_forbidden_keys(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn split_mode_writes_raw_private_only_and_metadata_only_public() {
+        let pub_root = temp_root("split-pub");
+        let priv_root = temp_root("split-priv");
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+        let now = 1_797_703_200_000;
+        let meta =
+            write_split_snapshot(&pub_root, &priv_root, now, ASSETS, CHAINS, &a, &c).unwrap();
+
+        assert_no_forbidden_keys(&meta);
+        assert_eq!(meta["validation"]["status"], "OK");
+        assert_eq!(meta["validation"]["asset_count"], 3);
+        assert_eq!(meta["validation"]["chain_count"], 3);
+        assert_eq!(meta["validation"]["rejected_count"], 0);
+        assert_eq!(meta["rejected_count"], 0);
+        assert_eq!(meta["assets_raw_sha256"], sha256_hex(ASSETS));
+        assert_eq!(meta["chains_raw_sha256"], sha256_hex(CHAINS));
+
+        // Private root holds raw archives and full normalized snapshot, and passes verify_all.
+        assert_eq!(verify_all(&priv_root).unwrap(), 1);
+        assert!(priv_root.join(raw_rel(&sha256_hex(ASSETS))).exists());
+        assert!(priv_root.join(raw_rel(&sha256_hex(CHAINS))).exists());
+        let priv_snaps = read_jsonl(&priv_root.join(DIR)).unwrap();
+        assert_eq!(priv_snaps.len(), 1);
+        assert_eq!(
+            meta["normalized_sha256"],
+            sha256_hex(&serde_json::to_vec(&priv_snaps[0]).unwrap())
+        );
+
+        // Public root holds ONLY metadata/2026-12.jsonl — no raw dir, no full snapshot JSONL.
+        assert!(!pub_root.join(RAW_DIR).exists());
+        assert!(!pub_root.join(DIR).join("2026-12.jsonl").exists());
+        let pub_meta = read_jsonl(&pub_root.join(METADATA_DIR)).unwrap();
+        assert_eq!(pub_meta.len(), 1);
+        assert_no_forbidden_keys(&pub_meta[0]);
+        assert_eq!(pub_meta[0], meta);
+    }
+
+    #[test]
+    fn legacy_single_arg_and_same_dir_are_rejected() {
+        assert!(parse_args(&["ledger".into()]).is_err());
+        assert!(parse_args(&["--private-out".into(), "".into(), "ledger".into()]).is_err());
+        assert!(parse_args(&["--private-out".into(), "priv".into()]).is_err());
+        assert_eq!(
+            parse_args(&["verify".into(), "priv".into()]).unwrap(),
+            Command::Verify(PathBuf::from("priv"))
+        );
+        assert_eq!(
+            parse_args(&["--private-out".into(), "priv".into(), "pub".into()]).unwrap(),
+            Command::Collect {
+                private_root: PathBuf::from("priv"),
+                public_root: PathBuf::from("pub"),
+            }
+        );
+
+        let same = temp_root("same-dir");
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+        let err = write_split_snapshot(&same, &same, 1_797_703_200_000, ASSETS, CHAINS, &a, &c)
+            .unwrap_err();
+        assert!(err.contains("must differ"), "{err}");
+        assert!(!same.join(RAW_DIR).exists());
+        assert!(!same.join(METADATA_DIR).exists());
     }
 }
