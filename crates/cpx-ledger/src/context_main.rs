@@ -248,6 +248,139 @@ pub fn metadata_snapshot(
     }))
 }
 
+/// Canonicalize `path`, resolving symlinks and `..` even when `path` (or trailing
+/// components) does not yet exist on disk.
+fn canonicalize_for_isolation(path: &Path) -> Result<PathBuf, String> {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| format!("current_dir failed: {e}"))?
+            .join(path)
+    };
+    let mut existing = abs.as_path();
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        let name = existing
+            .file_name()
+            .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
+        suffix.push(name.to_os_string());
+        existing = existing
+            .parent()
+            .ok_or_else(|| format!("{}: no existing ancestor", path.display()))?;
+    }
+    let mut out = std::fs::canonicalize(existing)
+        .map_err(|e| format!("{}: canonicalize failed: {e}", existing.display()))?;
+    for part in suffix.into_iter().rev() {
+        match part.to_str() {
+            Some(".") => {}
+            Some("..") => {
+                out.pop();
+            }
+            _ => out.push(part),
+        }
+    }
+    Ok(out)
+}
+
+/// Reject identical, symlink-equivalent, or parent/child-overlapping roots in
+/// either direction so private raw/full files can never land inside the public tree.
+fn ensure_isolated_roots(public_root: &Path, private_root: &Path) -> Result<(), String> {
+    let pub_c = canonicalize_for_isolation(public_root)?;
+    let priv_c = canonicalize_for_isolation(private_root)?;
+    if pub_c == priv_c {
+        return Err("private output dir must differ from public ledger root".to_string());
+    }
+    if priv_c.starts_with(&pub_c) {
+        return Err("private output dir must not be nested inside public ledger root".to_string());
+    }
+    if pub_c.starts_with(&priv_c) {
+        return Err("public ledger root must not be nested inside private output dir".to_string());
+    }
+    Ok(())
+}
+
+/// Build the strict allowlisted public metadata record from an already-verified
+/// full snapshot record (used for deterministic partial-write recovery).
+fn metadata_from_full(full_snapshot: &Value) -> Result<Value, String> {
+    let serialized = serde_json::to_vec(full_snapshot).map_err(|e| e.to_string())?;
+    let val = &full_snapshot["validation"];
+    let rejected_count = val["rejected"]
+        .as_u64()
+        .ok_or("full snapshot missing validation.rejected count")?;
+    let asset_count = val["assets"]
+        .as_u64()
+        .ok_or("full snapshot missing validation.assets count")?;
+    let chain_count = val["chains"]
+        .as_u64()
+        .ok_or("full snapshot missing validation.chains count")?;
+    let status = val["status"]
+        .as_str()
+        .ok_or("full snapshot missing validation.status")?;
+    Ok(json!({
+        "schema_version": full_snapshot["schema_version"],
+        "source": full_snapshot["source"],
+        "date": full_snapshot["date"],
+        "retrieved_at": full_snapshot["retrieved_at"],
+        "endpoints": full_snapshot["endpoints"],
+        "assets_raw_sha256": full_snapshot["assets_raw_sha256"],
+        "chains_raw_sha256": full_snapshot["chains_raw_sha256"],
+        "normalized_sha256": sha256_hex(&serialized),
+        "validation": {
+            "status": status,
+            "asset_count": asset_count,
+            "chain_count": chain_count,
+            "rejected_count": rejected_count,
+        },
+        "rejected_count": rejected_count,
+    }))
+}
+
+/// Verify both public metadata and private full/raw storage for `today`.
+/// - Neither exists -> `Ok(false)` (caller collects).
+/// - Both exist -> verifies private raw/re-parse and `normalized_sha256` match (`Ok(true)`).
+/// - Public exists, private missing -> fail closed (`Err`).
+/// - Private exists, public missing -> verify private, repair public deterministically (`Ok(true)`).
+pub fn check_or_repair_existing_day(
+    public_root: &Path,
+    private_root: &Path,
+    today: &str,
+    now: EpochMs,
+) -> Result<bool, String> {
+    ensure_isolated_roots(public_root, private_root)?;
+    let meta_dir = public_root.join(METADATA_DIR);
+    let priv_dir = private_root.join(DIR);
+    let pub_rec = read_jsonl(&meta_dir)?
+        .into_iter()
+        .find(|r| r["date"].as_str() == Some(today));
+    let priv_rec = read_jsonl(&priv_dir)?
+        .into_iter()
+        .find(|r| r["date"].as_str() == Some(today));
+
+    match (pub_rec, priv_rec) {
+        (None, None) => Ok(false),
+        (Some(_), None) => Err(format!(
+            "{today}: partial state — public metadata exists but private snapshot is missing"
+        )),
+        (None, Some(full)) => {
+            verify_snapshot(private_root, &full)?;
+            let meta = metadata_from_full(&full)?;
+            append_jsonl(&meta_dir, now, &[meta])?;
+            Ok(true)
+        }
+        (Some(meta), Some(full)) => {
+            verify_snapshot(private_root, &full)?;
+            let expected_norm = sha256_hex(&serde_json::to_vec(&full).map_err(|e| e.to_string())?);
+            if meta["normalized_sha256"].as_str() != Some(expected_norm.as_str()) {
+                return Err(format!(
+                    "{today}: public metadata normalized_sha256 does not match private snapshot"
+                ));
+            }
+            Ok(true)
+        }
+    }
+}
+
 /// Write raw bodies + full normalized snapshot exclusively to `private_root`,
 /// verify them against the raw hashes and re-parse, and write only metadata to
 /// `public_root/context/defillama-stablecoins/metadata/<YYYY-MM>.jsonl`.
@@ -260,9 +393,7 @@ pub fn write_split_snapshot(
     assets: &AssetsParse,
     chains: &[ChainAggregate],
 ) -> Result<Value, String> {
-    if public_root == private_root {
-        return Err("private output dir must differ from public ledger root".to_string());
-    }
+    ensure_isolated_roots(public_root, private_root)?;
     store_raw(private_root, assets_body)?;
     store_raw(private_root, chains_body)?;
     let full = snapshot(now, assets_body, chains_body, assets, chains);
@@ -334,20 +465,14 @@ fn run() -> Result<(), String> {
             public_root,
         } => (private_root, public_root),
     };
-    if public_root == private_root {
-        return Err("private output dir must differ from public ledger root".to_string());
-    }
+    ensure_isolated_roots(&public_root, &private_root)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as EpochMs;
-    let meta_dir = public_root.join(METADATA_DIR);
     let today = day(now);
-    if read_jsonl(&meta_dir)?
-        .iter()
-        .any(|r| r["date"].as_str() == Some(today.as_str()))
-    {
-        println!("defillama: metadata snapshot for {today} already stored");
+    if check_or_repair_existing_day(&public_root, &private_root, &today, now)? {
+        println!("defillama: snapshot pair for {today} verified (already stored)");
         return Ok(());
     }
     let t = HttpTransport::default();
@@ -738,5 +863,105 @@ mod tests {
         assert!(err.contains("must differ"), "{err}");
         assert!(!same.join(RAW_DIR).exists());
         assert!(!same.join(METADATA_DIR).exists());
+    }
+
+    #[test]
+    fn overlapping_symlink_and_nonexistent_nested_roots_are_rejected() {
+        let base = temp_root("overlap");
+        let pub_root = base.join("public");
+        std::fs::create_dir_all(&pub_root).unwrap();
+        let priv_inside_existing = pub_root.join("private");
+        std::fs::create_dir_all(&priv_inside_existing).unwrap();
+        let priv_inside_missing = pub_root.join("missing/nested/private");
+        let pub_dot = pub_root.join(".");
+        let pub_parent_of_priv = base.join("private_parent");
+        std::fs::create_dir_all(pub_parent_of_priv.join("public_child")).unwrap();
+        let pub_child = pub_parent_of_priv.join("public_child");
+
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+        let now = 1_797_703_200_000;
+
+        for (label, p, r) in [
+            ("dot", pub_root.as_path(), pub_dot.as_path()),
+            (
+                "priv_in_pub",
+                pub_root.as_path(),
+                priv_inside_existing.as_path(),
+            ),
+            (
+                "missing_priv_in_pub",
+                pub_root.as_path(),
+                priv_inside_missing.as_path(),
+            ),
+            (
+                "pub_in_priv",
+                pub_child.as_path(),
+                pub_parent_of_priv.as_path(),
+            ),
+        ] {
+            let err = write_split_snapshot(p, r, now, ASSETS, CHAINS, &a, &c).unwrap_err();
+            assert!(
+                err.contains("must differ") || err.contains("must not be nested"),
+                "{label}: unexpected err {err}"
+            );
+            assert!(
+                !p.join(RAW_DIR).exists(),
+                "{label}: raw dir leaked into public"
+            );
+        }
+
+        #[cfg(unix)]
+        {
+            let link = base.join("priv-symlink");
+            std::os::unix::fs::symlink(&pub_root, &link).unwrap();
+            let err =
+                write_split_snapshot(&pub_root, &link, now, ASSETS, CHAINS, &a, &c).unwrap_err();
+            assert!(err.contains("must differ"), "symlink: {err}");
+            assert!(!pub_root.join(RAW_DIR).exists());
+
+            let link_child = link.join("nonexistent-child");
+            let err2 = write_split_snapshot(&pub_root, &link_child, now, ASSETS, CHAINS, &a, &c)
+                .unwrap_err();
+            assert!(err2.contains("must not be nested"), "symlink child: {err2}");
+        }
+    }
+
+    #[test]
+    fn partial_write_detection_and_deterministic_recovery() {
+        let now = 1_797_703_200_000;
+        let today = day(now);
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+
+        // Case 1: neither exists -> Ok(false).
+        let pub1 = temp_root("pw-pub1");
+        let priv1 = temp_root("pw-priv1");
+        assert!(!check_or_repair_existing_day(&pub1, &priv1, &today, now).unwrap());
+
+        // Case 2: complete pair -> Ok(true).
+        let meta = write_split_snapshot(&pub1, &priv1, now, ASSETS, CHAINS, &a, &c).unwrap();
+        assert!(check_or_repair_existing_day(&pub1, &priv1, &today, now).unwrap());
+
+        // Case 3: public metadata exists, private missing -> fail closed.
+        let priv_empty = temp_root("pw-priv-empty");
+        let err = check_or_repair_existing_day(&pub1, &priv_empty, &today, now).unwrap_err();
+        assert!(err.contains("partial state"), "{err}");
+
+        // Case 4: private exists & verifies, public metadata missing -> repaired deterministically.
+        let pub_empty = temp_root("pw-pub-empty");
+        assert!(check_or_repair_existing_day(&pub_empty, &priv1, &today, now).unwrap());
+        let repaired = read_jsonl(&pub_empty.join(METADATA_DIR)).unwrap();
+        assert_eq!(repaired.len(), 1);
+        assert_eq!(repaired[0], meta);
+        assert_no_forbidden_keys(&repaired[0]);
+
+        // Case 5: both exist, public normalized_sha256 tampered -> fail closed.
+        let pub_bad = temp_root("pw-pub-bad");
+        let mut bad_meta = meta.clone();
+        bad_meta["normalized_sha256"] = json!("0".repeat(64));
+        append_jsonl(&pub_bad.join(METADATA_DIR), now, &[bad_meta]).unwrap();
+        let err = check_or_repair_existing_day(&pub_bad, &priv1, &today, now).unwrap_err();
+        assert!(err.contains("does not match private snapshot"), "{err}");
     }
 }
