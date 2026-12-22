@@ -121,6 +121,13 @@ class TestDefillamaPublicPrivateSplit(unittest.TestCase):
         self.assertIn("vars.DEFILLAMA_PRIVATE_ENABLED == 'true'", text)
         self.assertIn("defillama-private-publish:", text)
         self.assertIn("group: defillama-private-publish", text)
+        # Artifact exposure closure (QUI-63): integrity guard must run in collect
+        # after packaging and BEFORE uploading ledger-update.bundle.
+        stage_pos = text.index("- name: Package ledger changes for publish job")
+        pre_upload_pos = text.index("- name: Validate ledger bundle before upload (fail closed)")
+        upload_pos = text.index("- name: Upload ledger bundle")
+        self.assertLess(stage_pos, pre_upload_pos)
+        self.assertLess(pre_upload_pos, upload_pos)
 
 
 if __name__ == "__main__":
