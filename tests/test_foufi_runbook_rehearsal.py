@@ -28,37 +28,61 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "collect.yml").read_text(encoding="utf-8")
         # Schedule must remain unchanged (:07/:37).
         self.assertIn('cron: "7,37 * * * *"', text)
-        # Foufi step in collect invokes real QUI-74 CLI, is hard-disabled and non-fatal.
-        self.assertIn("vars.FOUFI_ENABLED == 'true'", text)
-        self.assertIn("Foufi metadata shadow collector (disabled by default)", text)
-        self.assertIn("cpx-foufi-shadow", text)
-        self.assertIn("GITHUB_STEP_SUMMARY", text)
-        self.assertIn("name: foufi-private", text)
-        # Only publish job may hold contents: write (ignore comment lines).
         non_comment = "\n".join(
             line for line in text.splitlines() if not line.lstrip().startswith("#")
         )
+        # Only publish job may hold contents: write.
         self.assertEqual(non_comment.count("contents: write"), 1)
-        # Secret isolation: FOUFI_PRIVATE_REPO_TOKEN must ONLY appear inside foufi-publish job.
-        self.assertNotIn("FOUFI_PRIVATE_TOKEN", text)
+        # No upload-artifact step anywhere may contain foufi-private (Claude BLOCK fix).
+        self.assertNotIn("name: foufi-private", non_comment)
+        self.assertNotIn("path: foufi-private", non_comment)
+        # No foufi-private reference may appear in any upload-artifact block.
+        parts = non_comment.split("actions/upload-artifact@")
+        for chunk in parts[1:]:
+            block = chunk.split("\n      - ", 1)[0]
+            self.assertNotIn("foufi-private", block)
+
+        # Split sections.
+        collect_block, rest = non_comment.split("\n  publish:\n", 1)
+        publish_block, after_publish = rest.split("\n  verify:\n", 1)
         marker = "\n  foufi-publish:\n"
-        self.assertIn(marker, non_comment)
-        before_foufi_pub, foufi_pub_block = non_comment.split(marker, 1)
-        self.assertNotIn("FOUFI_PRIVATE_REPO_TOKEN", before_foufi_pub)
-        self.assertIn("secrets.FOUFI_PRIVATE_REPO_TOKEN", foufi_pub_block)
+        self.assertIn(marker, after_publish)
+        _, foufi_pub_block = after_publish.split(marker, 1)
+
+        # collect must not run Foufi or reference FOUFI_PRIVATE_REPO_TOKEN.
+        self.assertNotIn("cpx-foufi-shadow", collect_block)
+        self.assertNotIn("FOUFI_PRIVATE_REPO_TOKEN", collect_block)
+        self.assertIn("secrets.RESEARCH_READ_TOKEN", collect_block)
+
+        # publish keeps BTC non-blocked and stages foufi-public before integrity check.
+        self.assertIn("needs: [collect, foufi-publish]", publish_block)
+        self.assertIn("if: ${{ !cancelled() && needs.collect.outputs.has_changes == 'true' }}", publish_block)
+        self.assertIn("name: foufi-public", publish_block)
+        self.assertIn("ledger", publish_block)
+        self.assertIn("context", publish_block)
+        self.assertLess(
+            publish_block.index("Stage Foufi public metadata into ledger"),
+            publish_block.index("scripts/ledger_integrity.py"),
+        )
+        self.assertNotIn("FOUFI_PRIVATE_REPO_TOKEN", publish_block)
+
+        # foufi-publish is isolated, read-only, gated, and references the token exactly once.
+        self.assertNotIn("FOUFI_PRIVATE_TOKEN", text)
+        self.assertEqual(foufi_pub_block.count("secrets.FOUFI_PRIVATE_REPO_TOKEN"), 1)
+        self.assertIn("vars.FOUFI_ENABLED == 'true'", foufi_pub_block)
         self.assertIn("FOUFI_PRIVATE_PUSH_ENABLED", foufi_pub_block)
         self.assertIn("CryptoPredictX-foufi-private.git", foufi_pub_block)
-        self.assertIn("if: ${{ vars.FOUFI_ENABLED == 'true' && needs.collect.outputs.foufi_has_private == 'true' }}", foufi_pub_block)
+        self.assertIn("cpx-foufi-shadow", foufi_pub_block)
+        self.assertIn("GITHUB_STEP_SUMMARY", foufi_pub_block)
+        self.assertIn("name: foufi-public", foufi_pub_block)
         self.assertIn("contents: read", foufi_pub_block)
         self.assertNotIn("contents: write", foufi_pub_block)
         self.assertIn("group: foufi-private-publish", foufi_pub_block)
         self.assertIn("cancel-in-progress: false", foufi_pub_block)
         self.assertIn("::add-mask::$FOUFI_PRIVATE_REPO_TOKEN", foufi_pub_block)
-        # Existing ETF token must remain untouched in collect and absent from foufi-publish.
-        self.assertIn("secrets.RESEARCH_READ_TOKEN", before_foufi_pub)
         self.assertNotIn("RESEARCH_READ_TOKEN", foufi_pub_block)
 
-    def test_cpx_foufi_shadow_cli_split_idempotency_and_failure_isolation(self) -> None:
+    def test_cpx_foufi_shadow_cli_split_idempotency_versioning_and_staging(self) -> None:
         binary = _find_foufi_bin()
         if binary is None:
             self.skipTest("cpx-foufi-shadow binary not built in this environment")
@@ -92,16 +116,16 @@ class TestFoufiOfflineWiring(unittest.TestCase):
             self.assertTrue(pub_files)
             self.assertTrue(priv_files)
 
-            pub_rec = json.loads(pub_files[0].read_text(encoding="utf-8").splitlines()[0])
+            first_pub_lines = pub_files[0].read_text(encoding="utf-8").splitlines()
+            pub_rec = json.loads(first_pub_lines[0])
             priv_rec = json.loads(priv_files[0].read_text(encoding="utf-8").splitlines()[0])
             self.assertNotIn("title", pub_rec)
             self.assertNotIn("description", pub_rec)
             self.assertIn("title", priv_rec)
             self.assertIn("description", priv_rec)
-            # No private title/description text may leak into stdout or stderr.
             self.assertNotIn(priv_rec["title"], ok_run.stdout + ok_run.stderr)
 
-            # 2. Re-run with --existing-public -> idempotent (0 new entries).
+            # 2. Identical re-run with --existing-public -> idempotent (0 new entries).
             dup_run = subprocess.run(
                 [
                     str(binary),
@@ -120,7 +144,61 @@ class TestFoufiOfflineWiring(unittest.TestCase):
             self.assertEqual(dup_run.returncode, 0, dup_run.stderr)
             self.assertIn("entries_new=0", dup_run.stdout)
 
-            # 3. Malformed XML with embedded sentinel -> non-zero exit, safe error code, zero writes.
+            # 3. Changed content -> old version retained, new version appended once.
+            changed_xml = root / "changed.xml"
+            orig_text = fixture.read_text(encoding="utf-8")
+            # Replace first entry's title text so content_sha256 changes for that video_id only.
+            entry_pos = orig_text.index("<entry>")
+            marker_open, marker_close = "<title>", "</title>"
+            t_start = orig_text.index(marker_open, entry_pos) + len(marker_open)
+            t_end = orig_text.index(marker_close, t_start)
+            old_title = orig_text[t_start:t_end]
+            changed_text = orig_text[:t_start] + old_title + " — mise a jour" + orig_text[t_end:]
+            changed_xml.write_text(changed_text, encoding="utf-8")
+            chg_run = subprocess.run(
+                [
+                    str(binary),
+                    "--input", str(changed_xml),
+                    "--public-out", str(pub_dir),
+                    "--private-out", str(priv_dir),
+                    "--existing-public", str(pub_dir),
+                    "--wall-start-utc", "2026-12-21T02:00:00Z",
+                    "--wall-after-utc", "2026-12-21T02:00:01Z",
+                    "--elapsed-secs", "0.5",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(chg_run.returncode, 0, chg_run.stderr)
+            self.assertIn("entries_new=1", chg_run.stdout)
+            after_lines = pub_files[0].read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(after_lines), len(first_pub_lines) + 1)
+            # Every previous record line must remain verbatim (append-only).
+            self.assertEqual(after_lines[: len(first_pub_lines)], first_pub_lines)
+            new_rec = json.loads(after_lines[-1])
+            self.assertNotIn("title", new_rec)
+            self.assertNotIn("description", new_rec)
+            self.assertNotIn(new_rec["content_sha256"], {json.loads(l)["content_sha256"] for l in first_pub_lines})
+
+            # 4. Stage public metadata into ledger/context/foufi and reject poisoned records.
+            staged_dst = root / "ledger" / "context" / "foufi"
+            staged_dst.mkdir(parents=True, exist_ok=True)
+            forbidden = {"title", "description", "raw", "raw_xml", "content"}
+            for src_file in sorted((pub_dir / "foufi").glob("*.jsonl")):
+                lines = [l for l in src_file.read_text(encoding="utf-8").splitlines() if l.strip()]
+                for l in lines:
+                    rec = json.loads(l)
+                    self.assertTrue(forbidden.isdisjoint(rec.keys()))
+                (staged_dst / src_file.name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+            staged_files = sorted(staged_dst.glob("*.jsonl"))
+            self.assertEqual(len(staged_files), len(pub_files))
+            self.assertEqual(
+                len(staged_files[0].read_text(encoding="utf-8").splitlines()),
+                len(after_lines),
+            )
+
+            # 5. Malformed XML with embedded sentinel -> non-zero exit, safe error code, zero writes.
             bad_xml = root / "bad.xml"
             bad_xml.write_text(
                 f'<feed><entry><title>{rehearsal.TITLE_SENTINEL}</title></feed>',
