@@ -125,7 +125,7 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: quiquandon-oss/CryptoPredictX-research
+          repository: cryptopredictx-org/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
           path: research
           persist-credentials: false
