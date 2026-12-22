@@ -45,6 +45,8 @@ jobs:
       has_changes: ${{ steps.stage.outputs.has_changes }}
       is_orphan: ${{ steps.stage.outputs.is_orphan }}
       base_sha: ${{ steps.stage.outputs.base_sha }}
+      foufi_has_private: ${{ steps.foufi_shadow.outputs.has_private }}
+      foufi_status: ${{ steps.foufi_shadow.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,18 +139,63 @@ jobs:
           python -m models.etf_model --step-failed ledger BTC
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
       # Foufi metadata shadow collector (QUI-75, Workflow 1 / Storage B).
-      # Hard-disabled by default (FOUFI_ENABLED != 'true'). Live collection requires
-      # separate owner-configured token/secret and runbook acceptance. Never holds
-      # write credentials and never blocks BTC collection, publish, or verify.
+      # Hard-disabled by default (vars.FOUFI_ENABLED != 'true').
+      # Invokes the reviewed QUI-74 parser via `cpx-foufi-shadow` with zero write
+      # credentials and never blocks BTC collection, publish, or verify.
+      # Live feed fetching is NOT wired here; FOUFI_FEED_INPUT must supply an XML file.
       - name: Foufi metadata shadow collector (disabled by default)
         id: foufi_shadow
         if: ${{ vars.FOUFI_ENABLED == 'true' }}
         continue-on-error: true
         env:
           FOUFI_ENABLED: ${{ vars.FOUFI_ENABLED || 'false' }}
+          FOUFI_FEED_INPUT: ${{ vars.FOUFI_FEED_INPUT || '' }}
         run: |
-          echo "::warning::FOUFI_ENABLED=true is set, but live private-repo wiring awaits owner token/secret and runbook acceptance (QUI-75). Skipping with no write."
-          exit 0
+          if [ "$FOUFI_ENABLED" != "true" ]; then
+            echo "status=disabled" >> "$GITHUB_OUTPUT"
+            echo "has_private=false" >> "$GITHUB_OUTPUT"
+            echo "Foufi shadow: disabled" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$FOUFI_FEED_INPUT" ] || [ ! -f "$FOUFI_FEED_INPUT" ]; then
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "has_private=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Foufi shadow failed: FOUFI_FEED_INPUT missing or unreadable (no live feed fetch enabled)."
+            echo "Foufi shadow: failed (reason=missing_feed_input)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cargo build --release --locked -p cpx-ingest --bin cpx-foufi-shadow
+          if out="$(./target/release/cpx-foufi-shadow \
+            --input "$FOUFI_FEED_INPUT" \
+            --public-out foufi-public \
+            --private-out foufi-private \
+            --existing-public ledger)"; then
+            echo "$out"
+            new_count="$(printf '%s' "$out" | sed -n 's/.*entries_new=\([0-9][0-9]*\).*/\1/p')"
+            new_count="${new_count:-0}"
+            echo "status=ok" >> "$GITHUB_OUTPUT"
+            if [ "$new_count" -gt 0 ]; then
+              echo "has_private=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "has_private=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "Foufi shadow: ok (entries_new=${new_count})" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "has_private=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Foufi shadow failed (see safe status code; no feed text logged)."
+            echo "Foufi shadow: failed (reason=foufi_shadow_error)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload Foufi private handoff
+        if: ${{ vars.FOUFI_ENABLED == 'true' && steps.foufi_shadow.outputs.has_private == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foufi-private
+          path: foufi-private
+          retention-days: 1
+          if-no-files-found: error
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Package ledger changes for publish job
@@ -350,15 +397,15 @@ jobs:
 
   # Isolated private-repo publish job for Foufi text (QUI-75, Storage B).
   # - Hard-disabled by default (vars.FOUFI_ENABLED != 'true').
+  # - Live push additionally requires vars.FOUFI_PRIVATE_PUSH_ENABLED == 'true'.
   # - Holds NO public ledger write permission (`contents: read` only).
   # - Sole job permitted to reference `secrets.FOUFI_PRIVATE_REPO_TOKEN` (scoped to
   #   `quiquandon-oss/CryptoPredictX-foufi-private`, owner-reported; never touches
   #   the ETF read token used by E1 in `collect`).
   # - Single-writer concurrency lock prevents overlapping private-repo writes.
-  # - Live push remains intentionally unimplemented until owner runbook acceptance
-  #   and separate live-collection authorization.
   foufi-publish:
-    if: ${{ vars.FOUFI_ENABLED == 'true' }}
+    needs: collect
+    if: ${{ vars.FOUFI_ENABLED == 'true' && needs.collect.outputs.foufi_has_private == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -368,19 +415,82 @@ jobs:
       group: foufi-private-publish
       cancel-in-progress: false
     steps:
-      - name: Isolated Foufi private publish (disabled pending owner acceptance)
+      - name: Download Foufi private handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: foufi-private
+          path: incoming-foufi-private
+      - name: Check out private Foufi repository
         env:
-          FOUFI_ENABLED: ${{ vars.FOUFI_ENABLED || 'false' }}
           FOUFI_PRIVATE_REPO_TOKEN: ${{ secrets.FOUFI_PRIVATE_REPO_TOKEN }}
         run: |
-          if [ "$FOUFI_ENABLED" != "true" ]; then
-            echo "::notice::FOUFI_ENABLED != true; skipping isolated Foufi private publish."
+          if [ -z "$FOUFI_PRIVATE_REPO_TOKEN" ]; then
+            echo "::warning::FOUFI_PRIVATE_REPO_TOKEN is not set; aborting private publish with no write."
+            exit 1
+          fi
+          echo "::add-mask::$FOUFI_PRIVATE_REPO_TOKEN"
+          b64="$(printf 'x-access-token:%s' "$FOUFI_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          git clone --depth 1 https://github.com/quiquandon-oss/CryptoPredictX-foufi-private.git foufi-repo
+      - name: Append versioned private records (idempotent, no overwrite)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          src_root = pathlib.Path("incoming-foufi-private") / "foufi"
+          dst_root = pathlib.Path("foufi-repo") / "foufi"
+          dst_root.mkdir(parents=True, exist_ok=True)
+          appended = 0
+          for src_file in sorted(src_root.glob("*.jsonl")):
+              dst_file = dst_root / src_file.name
+              seen = set()
+              if dst_file.exists():
+                  for line in dst_file.read_text(encoding="utf-8").splitlines():
+                      if not line.strip():
+                          continue
+                      rec = json.loads(line)
+                      seen.add((rec["video_id"], rec["content_sha256"]))
+              new_lines = []
+              for line in src_file.read_text(encoding="utf-8").splitlines():
+                  if not line.strip():
+                      continue
+                  rec = json.loads(line)
+                  key = (rec["video_id"], rec["content_sha256"])
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  new_lines.append(line)
+              if new_lines:
+                  with dst_file.open("a", encoding="utf-8") as fh:
+                      for line in new_lines:
+                          fh.write(line + "\n")
+                  appended += len(new_lines)
+          print(f"foufi_publish: appended={appended}")
+          PY
+      - name: Push private Foufi records (owner-gated)
+        env:
+          FOUFI_PRIVATE_PUSH_ENABLED: ${{ vars.FOUFI_PRIVATE_PUSH_ENABLED || 'false' }}
+          FOUFI_PRIVATE_REPO_TOKEN: ${{ secrets.FOUFI_PRIVATE_REPO_TOKEN }}
+        run: |
+          cd foufi-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add foufi
+          if git diff --cached --quiet; then
+            echo "foufi_publish: no new private records."
             exit 0
           fi
-          if [ -z "$FOUFI_PRIVATE_REPO_TOKEN" ]; then
-            echo "::warning::FOUFI_PRIVATE_REPO_TOKEN is not set; skipping private publish with no write."
+          if [ "$FOUFI_PRIVATE_PUSH_ENABLED" != "true" ]; then
+            echo "::notice::FOUFI_PRIVATE_PUSH_ENABLED != true; staged locally only, no push performed."
             exit 0
           fi
           echo "::add-mask::$FOUFI_PRIVATE_REPO_TOKEN"
-          echo "::warning::Live Foufi private publish is not yet enabled; awaiting owner runbook acceptance and live-collection authorization (QUI-75). No data fetched or written."
-          exit 0
+          b64="$(printf 'x-access-token:%s' "$FOUFI_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          git commit -q -m "foufi: append private metadata $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin main
