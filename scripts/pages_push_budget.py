@@ -37,6 +37,34 @@ def load_events(paths):
     return events
 
 
+def parse_ts(event):
+    """Return the event's UTC datetime, or None when missing or malformed."""
+    raw = event.get("created_at")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def feed_bounds(events):
+    """(oldest, newest) over ALL parseable events, or None with fewer than two.
+
+    Deliberate choice: the denominator is the time the feed covers, not the
+    time between the first and last push. The feed returns the newest events of
+    every type, so a quiet stretch with only comments is real coverage with no
+    builds in it. Bounding by pushes alone would drop that stretch and
+    overstate the rate. Fewer than two timestamps, or a zero span, give no
+    projection (None) instead of an artificial tiny span.
+    """
+    stamps = [t for t in (parse_ts(e) for e in events) if t is not None]
+    if len(stamps) < 2:
+        return None
+    lo, hi = min(stamps), max(stamps)
+    return (lo, hi) if hi > lo else None
+
+
 def non_ledger_pushes(events):
     """Return (utc_date, branch) for each PushEvent not on the ledger branch."""
     out = []
@@ -47,23 +75,26 @@ def non_ledger_pushes(events):
         branch = ref.removeprefix("refs/heads/")
         if not branch or branch == LEDGER:
             continue
-        out.append((e["created_at"][:10], branch))
+        when = parse_ts(e)
+        if when is None:
+            continue
+        out.append((when.strftime("%Y-%m-%d"), branch))
     return out
 
 
 def recent_projection(events, factor, days):
     """Monthly projection from the last `days` days of the feed only."""
-    stamps = [e["created_at"] for e in events if "created_at" in e]
-    if not stamps:
+    bounds = feed_bounds(events)
+    if bounds is None or days <= 0:
         return None
-    hi = dt.datetime.fromisoformat(max(stamps).replace("Z", "+00:00"))
+    hi = bounds[1]
     lo = hi - dt.timedelta(days=days)
     n = 0
     for e in events:
-        if e.get("type") != "PushEvent" or "created_at" not in e:
+        when = parse_ts(e)
+        if e.get("type") != "PushEvent" or when is None:
             continue
         branch = (e.get("payload") or {}).get("ref", "").removeprefix("refs/heads/")
-        when = dt.datetime.fromisoformat(e["created_at"].replace("Z", "+00:00"))
         if branch and branch != LEDGER and lo <= when <= hi:
             n += 1
     return n * factor / days * MONTH_DAYS
@@ -73,12 +104,8 @@ def summarise(events, factor):
     pushes = non_ledger_pushes(events)
     per_day = collections.Counter(d for d, _ in pushes)
     per_branch = collections.Counter(b for _, b in pushes)
-    stamps = [e["created_at"] for e in events if "created_at" in e]
-    span_days = None
-    if stamps:
-        lo = dt.datetime.fromisoformat(min(stamps).replace("Z", "+00:00"))
-        hi = dt.datetime.fromisoformat(max(stamps).replace("Z", "+00:00"))
-        span_days = max((hi - lo).total_seconds() / 86400, 1e-9)
+    bounds = feed_bounds(events)
+    span_days = (bounds[1] - bounds[0]).total_seconds() / 86400 if bounds else None
     total = len(pushes)
     est_builds = total * factor
     rate = est_builds / span_days if span_days else None
@@ -103,7 +130,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     events = load_events(args.events)
     r = summarise(events, args.factor)
-    print(f"feed span (days): {r['feed_span_days']:.2f}" if r["feed_span_days"] else "feed span: none")
+    print(f"feed span (days): {r['feed_span_days']:.2f}" if r["feed_span_days"] else
+          "feed span: not computable (fewer than two valid timestamps)")
     print(f"non-ledger pushes: {r['non_ledger_pushes']}; factor {r['factor']}; "
           f"estimated builds {r['estimated_builds']:.0f}")
     for d, n in r["per_day_pushes"].items():

@@ -81,6 +81,10 @@ uses about 29% of the month.
 The 171 (PR #33 measurement) and 177 (owner estimate) counts are **not reconciled by agents**; a firm answer needs the
 dashboard deployment list for both windows (owner-read).
 
+The projection divides by the time the feed covers (oldest to newest event of any type), not by the time between the first
+and last push: a quiet stretch with only comments is real coverage with no builds. With fewer than two valid timestamps
+there is no projection.
+
 Run it: `gh api -X GET "repos/OWNER/REPO/events?per_page=100&page=N"` for N = 1..3 into files, then
 `python3 scripts/pages_push_budget.py ev1.json ev2.json ev3.json`.
 
