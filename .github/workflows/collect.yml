@@ -168,6 +168,21 @@ jobs:
           fi
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
+      # Fail closed BEFORE upload so raw DeFiLlama data can never enter the 1-day
+      # public `ledger-update` Actions artifact (QUI-63). `publish` repeats this
+      # check independently as defense-in-depth.
+      - name: Validate ledger bundle before upload (fail closed)
+        if: steps.stage.outputs.has_changes == 'true'
+        env:
+          LEDGER_IS_ORPHAN: ${{ steps.stage.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ steps.stage.outputs.base_sha }}
+        run: |
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            python3 scripts/ledger_integrity.py --cwd ledger --orphan
+          else
+            python3 scripts/ledger_integrity.py --cwd ledger --base "$LEDGER_BASE_SHA"
+          fi
+
       - name: Upload ledger bundle
         if: steps.stage.outputs.has_changes == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -338,3 +353,25 @@ jobs:
           git worktree add --detach ledger "$actual_sha"
       - name: Run post-publish cpx-verify
         run: ./target/release/cpx-verify ledger BTC
+
+  # Isolated private-store write job for DeFiLlama raw/normalized data (QUI-63).
+  # - Hard-disabled by default (vars.DEFILLAMA_PRIVATE_ENABLED != 'true').
+  # - Holds NO public ledger write permission (`contents: read` only).
+  # - Separate repo-scoped write secret for CryptoPredictX-research is NOT yet wired
+  #   (Phase 2 owner gate); `collect` never receives write credentials and never
+  #   places raw DeFiLlama data in the public `ledger-update` artifact.
+  defillama-private-publish:
+    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    concurrency:
+      group: defillama-private-publish
+      cancel-in-progress: false
+    steps:
+      - name: Isolated DeFiLlama private publish (disabled pending Phase 2 gates)
+        run: |
+          echo "::warning::DEFILLAMA_PRIVATE_ENABLED=true is set, but the repo-scoped write token and Phase 2 activation are not yet authorized (QUI-63). Skipping with no write."
+          exit 0
