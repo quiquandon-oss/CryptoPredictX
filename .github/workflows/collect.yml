@@ -89,7 +89,11 @@ jobs:
       - run: ./target/release/cpx-forecast ledger BTC
       # Daily DeFiLlama stablecoin context (QUI-56): one snapshot per UTC day,
       # context only. A provider failure is a source_health event, never a block.
+      # PAUSED (QUI-63): raw/full rows must not reach the public ledger. Runs only
+      # when the repo variable CPX_CONTEXT_ENABLED is 'true' (unset = off) until the
+      # private-store split ships.
       - run: ./target/release/cpx-context ledger
+        if: ${{ vars.CPX_CONTEXT_ENABLED == 'true' }}
         continue-on-error: true
 
       # Slice B challengers. A failure here never blocks the baselines.
@@ -121,7 +125,7 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: quiquandon-oss/CryptoPredictX-research
+          repository: cryptopredictx-org/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
           path: research
           persist-credentials: false
@@ -163,6 +167,21 @@ jobs:
             echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
           fi
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
+
+      # Fail closed BEFORE upload so raw DeFiLlama data can never enter the 1-day
+      # public `ledger-update` Actions artifact (QUI-63). `publish` repeats this
+      # check independently as defense-in-depth.
+      - name: Validate ledger bundle before upload (fail closed)
+        if: steps.stage.outputs.has_changes == 'true'
+        env:
+          LEDGER_IS_ORPHAN: ${{ steps.stage.outputs.is_orphan }}
+          LEDGER_BASE_SHA: ${{ steps.stage.outputs.base_sha }}
+        run: |
+          if [ "$LEDGER_IS_ORPHAN" = "true" ]; then
+            python3 scripts/ledger_integrity.py --cwd ledger --orphan
+          else
+            python3 scripts/ledger_integrity.py --cwd ledger --base "$LEDGER_BASE_SHA"
+          fi
 
       - name: Upload ledger bundle
         if: steps.stage.outputs.has_changes == 'true'
@@ -210,7 +229,7 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "$HAS_BTC_CHANGES" != "true" ]; then
+          if [ "${HAS_BTC_CHANGES:-true}" = "false" ]; then
             if ! git ls-remote --exit-code --heads origin ledger >/dev/null; then
               echo "::error::Cannot publish Foufi-only update before initial ledger branch exists."
               exit 1
@@ -219,8 +238,10 @@ jobs:
             remote_sha="$(git rev-parse FETCH_HEAD)"
             git worktree add ledger FETCH_HEAD
             git -C ledger switch -c ledger
-            echo "is_orphan=false" >> "$GITHUB_OUTPUT"
-            echo "base_sha=${remote_sha}" >> "$GITHUB_OUTPUT"
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              echo "is_orphan=false" >> "$GITHUB_OUTPUT"
+              echo "base_sha=${remote_sha}" >> "$GITHUB_OUTPUT"
+            fi
           elif [ "$LEDGER_IS_ORPHAN" = "true" ]; then
             if git ls-remote --exit-code --heads origin ledger >/dev/null; then
               echo "::error::Remote ledger branch appeared after orphan collect; aborting to avoid overwrite."
@@ -229,8 +250,10 @@ jobs:
             git clone ledger-update.bundle ledger
             git -C ledger checkout -B ledger
             git -C ledger remote set-url origin "https://github.com/${TARGET_REPO}.git"
-            echo "is_orphan=true" >> "$GITHUB_OUTPUT"
-            echo "base_sha=" >> "$GITHUB_OUTPUT"
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              echo "is_orphan=true" >> "$GITHUB_OUTPUT"
+              echo "base_sha=" >> "$GITHUB_OUTPUT"
+            fi
           else
             git fetch --depth 1 origin ledger
             remote_sha="$(git rev-parse FETCH_HEAD)"
@@ -248,8 +271,10 @@ jobs:
             fi
             git -C ledger merge --squash --ff proposed
             git -C ledger branch -D proposed
-            echo "is_orphan=false" >> "$GITHUB_OUTPUT"
-            echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              echo "is_orphan=false" >> "$GITHUB_OUTPUT"
+              echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Download Foufi public metadata
@@ -572,3 +597,25 @@ jobs:
           path: foufi-public
           retention-days: 1
           if-no-files-found: error
+
+  # Isolated private-store write job for DeFiLlama raw/normalized data (QUI-63).
+  # - Hard-disabled by default (vars.DEFILLAMA_PRIVATE_ENABLED != 'true').
+  # - Holds NO public ledger write permission (`contents: read` only).
+  # - Separate repo-scoped write secret for CryptoPredictX-research is NOT yet wired
+  #   (Phase 2 owner gate); `collect` never receives write credentials and never
+  #   places raw DeFiLlama data in the public `ledger-update` artifact.
+  defillama-private-publish:
+    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    concurrency:
+      group: defillama-private-publish
+      cancel-in-progress: false
+    steps:
+      - name: Isolated DeFiLlama private publish (disabled pending Phase 2 gates)
+        run: |
+          echo "::warning::DEFILLAMA_PRIVATE_ENABLED=true is set, but the repo-scoped write token and Phase 2 activation are not yet authorized (QUI-63). Skipping with no write."
+          exit 0

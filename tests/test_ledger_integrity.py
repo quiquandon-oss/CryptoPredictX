@@ -57,7 +57,7 @@ def _raw_gz_entry(payload: dict) -> tuple[str, bytes]:
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     sha = hashlib.sha256(raw).hexdigest()
     gz = gzip.compress(raw)
-    return f"context/defillama-stablecoins/raw/{sha}.json.gz", gz
+    return f"context/other-source/raw/{sha}.json.gz", gz
 
 
 def _extract_step_script(step_name: str) -> str:
@@ -227,7 +227,7 @@ class LedgerIntegrityRuleTests(unittest.TestCase):
         raw_path, raw_gz = _raw_gz_entry({"assets": []})
         # Wrong digest in filename (using compressed bytes SHA-256 instead of decompressed)
         comp_sha = hashlib.sha256(raw_gz).hexdigest()
-        _write_file(self.d, f"context/defillama-stablecoins/raw/{comp_sha}.json.gz", raw_gz)
+        _write_file(self.d, f"context/other-source/raw/{comp_sha}.json.gz", raw_gz)
         _git(self.d, "add", "-A")
         with self.assertRaisesRegex(li.IntegrityError, "decompressed SHA-256"):
             self._validate()
@@ -295,7 +295,7 @@ class LedgerIntegrityRuleTests(unittest.TestCase):
             with self.subTest(target="raw_archive", constant=const):
                 raw_bytes = payload.encode("utf-8")
                 sha = hashlib.sha256(raw_bytes).hexdigest()
-                raw_rel = f"context/defillama-stablecoins/raw/{sha}.json.gz"
+                raw_rel = f"context/other-source/raw/{sha}.json.gz"
                 _write_file(self.d, raw_rel, gzip.compress(raw_bytes))
                 _git(self.d, "add", "-A")
                 with self.assertRaisesRegex(li.IntegrityError, "non-standard JSON constant"):
