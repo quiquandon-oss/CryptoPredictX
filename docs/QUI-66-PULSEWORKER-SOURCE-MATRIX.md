@@ -1,11 +1,11 @@
 # `QUI-66` — PulseWorker V1 / V2 → CryptoPredict X Source Coverage Matrix
 
-> **Verified from source repositories (read-only, 2026-12-22T04:47Z):**
+> **Source-evidence snapshot (read-only, `2026-12-22T04:47Z`; matrix revised `2026-12-22T07:48Z`):**
 > - `quiquandon-oss/PulseWorker` (`CPX_CONTEXT_API.md`, `cpx-context-api.js`)
 > - `quiquandon-oss/PulseWorkerV2` (`CPX_CONTEXT_API.md`, `cpx-context-api.js`)
 > - `quiquandon-oss/CryptoPredictX` (`crates/cpx-ingest/src/context.rs`, `main` `b76c84a`)
 >
-> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. **FRED is fully EXCLUDED/BLOCKED** by owner policy (20 Dec 2026; `QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy.
+> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. **Approved owner direction:** all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/BLOCKED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy.
 
 ---
 
@@ -15,23 +15,23 @@
 |---|---|---|---|---|
 | `GET /v1/context/health` | yes | yes | `health()` | Control-plane only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
 | `GET /v1/context/sources` | yes | yes | `sources()` | Control-plane catalogue only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
-| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from V2 docs & JS)* | `coingecko_global()` (V1 only) | **Live acceptance PASS (`50602843823`); not yet wired into `collect.yml` (awaiting owner decision)** |
-| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **Live acceptance PASS (`50602843823`); not yet wired into `collect.yml` (awaiting owner decision)** |
-| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **Live acceptance PASS (`50602843823`); not yet wired into `collect.yml` (awaiting owner decision)** |
+| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from V2 docs & JS; independently unverified pending Worker-repo evidence)* | `coingecko_global()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
+| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
+| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
 | `GET /v1/context/fred/series/{series}/observations` | DGS10, NASDAQCOM, SP500 | DGS2, DGS10 | `fred_observations()` (**deprecated, hard-disabled, never calls transport**) | **EXCLUDED / BLOCKED by owner policy (`QUI-69`)** |
 
 **Key findings:**
 1. **V2 is control-plane only.** Once FRED (`DGS2`, `DGS10`) is excluded, PulseWorker V2 has **zero** usable raw data-plane routes. V2 deployment run **`50601770278`** (`4a5b53fd6395378f18b97dee4931bab24abd44f9`) completed **`success`** on `2026-12-20T09:44:11Z` (Worker version `72be57ae-ee98-4dbb-89ec-fbca35a50024`). Fresh acceptance run **`50609250820`** confirmed V1 PASS and V2 **`health`/`sources` PASS**, while V2 FRED `DGS2`/`DGS10` returned HTTP 503 (intentional non-operational state).
-2. **V1 ↔ V2 catalogue drift found:** V2's copy of `V1_CATALOG` in `cpx-context-api.js` omits `coingecko_markets` and `coingecko_market_chart`, and V2's `CPX_CONTEXT_API.md` omits `/v1/context/coingecko/global`.
+2. **V1 ↔ V2 catalogue drift *(reported from snapshot; independently unverified pending attached Worker-repository evidence)*:** V2's copy of `V1_CATALOG` in `cpx-context-api.js` omits `coingecko_markets` and `coingecko_market_chart`, and V2's `CPX_CONTEXT_API.md` omits `/v1/context/coingecko/global`.
 3. **Existing `ContextClient` already implements all 3 permitted V1 CoinGecko routes** with HTTPS-origin checks, ≥32-char token checks, coin/day allowlists, `Worker::V1` enforcement, `schema_version == "context-api-v1"`, `consumer_retrieved_at_unix_ms`, and canonical `observations_sha256`.
-4. **V1 live transport is already accepted (8/8 routes PASS):** `CryptoPredictX` run **`50602843823`** (`2026-12-20T08:37Z`; overall conclusion `failure` only because V2 returned 503 prior to deploy `50601770278`) proved all 3 CoinGecko routes, rotated `CPX_READ_TOKEN_V1`, and `CPX_RATE_LIMITER` work end-to-end. What is missing is a collector step calling `ContextClient` in `collect.yml` and an owner decision to collect CoinGecko as a context source.
+4. **V1 live transport is already accepted (8/8 routes PASS):** `CryptoPredictX` run **`50602843823`** (`2026-12-20T08:37Z`; overall conclusion `failure` only because V2 returned 503 prior to deploy `50601770278`) proved all 3 CoinGecko routes, rotated `CPX_READ_TOKEN_V1`, and `CPX_RATE_LIMITER` work end-to-end. Per approved owner direction, CoinGecko is **not yet wired** into `collect.yml` or model features; implementation-specific approval and evidence remain required.
 
 ---
 
 ## 2. Bounds, Auth, and Failure Behavior (both Workers)
 
 - **Auth:** `Authorization: Bearer <token>` (≥32 non-whitespace chars; V1 secret `CPX_READ_TOKEN_V1`, V2 secret `CPX_READ_TOKEN_V2`; both rotated and uploaded).
-- **Limits:** upstream timeout `15s`; max response body `2 MiB`; FRED max window `400` days (disabled); platform-level **`CPX_RATE_LIMITER`** Workers Rate Limiting binding is **already bound** on both V1 (`namespace 7411`, `60/min`) and V2 (`namespace 7421`, `60/min`), failing closed on missing/throwing limiter (`503`) or refusal (`429`). The per-isolate `60/min` counter stays as a second ceiling.
+- **Limits:** upstream timeout `15s`; max response body `2 MiB`; FRED max window `400` days (disabled); platform-level **`CPX_RATE_LIMITER`** Workers Rate Limiting binding is reported as bound on both V1 (`namespace 7411`, `60/min`) and V2 (`namespace 7421`, `60/min`) — **namespace/capacity independently unverified pending attached Worker-repository evidence** — failing closed on missing/throwing limiter (`503`) or refusal (`429`). The per-isolate `60/min` counter stays as a second ceiling.
 - **Cache/headers:** `no-store`; upstream error bodies never forwarded.
 - **Error envelopes:** `{"ok":false,"error":"<code>"}` reported cleanly by `ContextClient::require_ok()`. Upstream `429` returned as `429` with `Retry-After` when supplied.
 - **Timestamp semantics:** provider observation/update time is preserved separately from Worker `retrieved_at` and consumer `consumer_retrieved_at_unix_ms`. Missing markers (`"."`, `null`) are preserved without fabrication.
@@ -51,7 +51,7 @@
 | `sp500` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `fng` | Alternative.me | market_sentiment | raw | Catalogue only | `excluded` *(sentiment excluded)* | **none** | **no** | daily / provider ts |
 | `sosovalue` | SoSoValue | market_context | raw | Catalogue only | `excluded` *(removed)* | **none** | **no** | unknown / unknown |
-| `etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` *(raw private; rounded sums public per `QUI-61`)* | **none via Worker** *(collected directly via `cryptopredictx-org/CryptoPredictX-research`)* | **yes via `QUI-61` E1** *(not via Worker)* | T+1 / provider date |
+| `etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` *(raw private; rounded sums public per `QUI-61`)* | **none via Worker** *(collected directly via `cryptopredictx-org/CryptoPredictX-research`)* | **path wired via `QUI-61` E1** *(not via Worker; ~19 resolved 24h outcomes — insufficient for skill claim)* | T+1 / provider date |
 | `funding`, `longshort`, `hypefunding` | Hyperliquid | derivatives | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | hourly / provider obs. time |
 | `oil`, `usd`, `gold` | Hyperliquid | macro_market | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | hourly / provider obs. time |
 | `onchain` | mempool.space | onchain | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no raw API transfer)* | **none via Worker** | **no** | provider cadence / provider ts |
@@ -73,15 +73,15 @@
 | `bitcoinmagazine` | Bitcoin Magazine | news | raw | Disabled *(redirects to HTTP)* | `disabled` | **none** | **no** | feed cadence / `published_at` |
 | `binance_liquidation_sample` | Binance | derivatives | raw | Disabled | `disabled` | **none** | **no** | bounded sample / event ts |
 | `gdelt_geo_shock` | GDELT | geopolitical_research | raw | Disabled *(research branch only)* | `disabled` | **none** | **no** | offline archive / event pub. time |
-| `cryptoetf`, `v1_etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` | **none via Worker** *(direct private repo in `QUI-61`)* | **yes via `QUI-61` E1** *(not via Worker)* | T+1 / provider date |
+| `cryptoetf`, `v1_etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` | **none via Worker** *(direct private repo in `QUI-61`)* | **path wired via `QUI-61` E1** *(not via Worker; ~19 resolved 24h outcomes — insufficient for skill claim)* | T+1 / provider date |
 | `decrypt`, `cryptoslate`, `sec_press`, `cftc_press`, `fed_press`, `ecb_press` | publishers | news/regulatory | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | publisher cadence / `published_at` |
 | `sec_edgar`, `mstr_8k` | SEC EDGAR | filings | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no filing bodies)* | **none** | **no** | filing/12h / filing acceptance |
 | `deribit_dvol`, `deribit_options`, `deribit_options_oi`, `okx_liquidations`, `hyperliquid_market` | Deribit / OKX / Hyperliquid | derivatives/market | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | provider/stream / event time |
-| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | Catalogue only *(separate connector `QUI-63`)* | `metadata_only` *(split in progress: PR #46/#48)* | **paused** *(`CPX_CONTEXT_ENABLED` unset; PR #45)* | **no** | provider cadence / provider ts |
+| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | Catalogue only *(separate connector `QUI-63`)* | `metadata_only` *(split merged: PR #46/#50)* | **paused** *(`CPX_CONTEXT_ENABLED` unset; PR #45)* | **no** | provider cadence / provider ts |
 | `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | Catalogue only *(not re-collected by V2)* | `metadata_only` | **none** | **no** | various / various |
 | `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | various / calc time |
 
-**Note on direction reconciliation:** The owner-direction quote referenced in review (*"all eligible V1/V2 sources are to be used for prediction, FRED descoped"*) is **not** currently linked on `QUI-66`. Until each source has recorded eligibility, ingestion, and prediction-use evidence, its status in this matrix is **`eligible, not yet integrated`**. Today, **none** of the V1 or V2 sources is collected into the ledger or consumed as a model feature through the PulseWorker APIs (only V1 CoinGecko routes have live transport acceptance).
+**Approved owner direction & integration boundary:** Owner direction states that **all eligible V1/V2 sources are to be used for prediction, and FRED is descoped**. Implementation and collection status remain **`not yet wired`** until each source has implementation-specific approval, ingestion, and verification evidence. Today, **none** of the V1 or V2 sources is collected into the ledger or consumed as a model feature through the PulseWorker APIs (only V1 CoinGecko routes have live transport acceptance).
 
 ---
 
@@ -96,9 +96,11 @@
 
 ---
 
-## 6. Owner Decisions Still Open
+## 6. Approved Direction & Remaining Implementation Gates
 
-1. **(a) CoinGecko collection:** Should V1 CoinGecko (`global`, `coingecko_markets`, `coingecko_market_chart`) become a collected context source in `collect.yml`? *(Token and `CPX_RATE_LIMITER` are already provisioned and live-verified; collector wiring is not yet approved.)*
-2. **(b) V2 scope:** Confirm the role of PulseWorker V2, given it has **zero** non-FRED operational data-plane routes (control-plane `health`/`sources` only).
-3. **(c) `ContextClient` / model feature wiring:** Approve (or defer) any wiring of `ContextClient` into `collect.yml` and downstream model features, and link the owner-direction quote on `QUI-66` if approved.
-4. **V2 catalogue drift:** Confirm whether V2's stale `V1_CATALOG` and `CPX_CONTEXT_API.md` should be reconciled in a separate `PulseWorkerV2` PR (outside `CryptoPredictX`).
+- **Approved direction (recorded):** All eligible V1/V2 sources are to be used for prediction; **FRED is descoped/BLOCKED** (`QUI-69`).
+- **Remaining implementation-specific items (not yet wired):**
+  1. **(a) CoinGecko wiring:** Token and `CPX_RATE_LIMITER` are reported as provisioned and live-verified; collector wiring into `collect.yml` and feature integration remain **`not yet wired`** pending implementation-specific PR approval and tests.
+  2. **(b) V2 scope:** Confirm the role of PulseWorker V2, given it has **zero** non-FRED operational data-plane routes (control-plane `health`/`sources` only).
+  3. **(c) `ContextClient` / model feature wiring:** Implement and review each eligible source's ingestion and feature contract before enabling collection.
+  4. **V2 catalogue drift:** Attach Worker-repository evidence to verify reported drift and rate-limiter bindings, and reconcile V2's `V1_CATALOG` / `CPX_CONTEXT_API.md` in a separate `PulseWorkerV2` PR if confirmed.
