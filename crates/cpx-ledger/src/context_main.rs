@@ -360,7 +360,7 @@ fn metadata_from_full(full_snapshot: &Value) -> Result<Value, String> {
 
 /// Verify both public metadata and private full/raw storage for `today`.
 /// - Neither exists -> `Ok(false)` (caller collects).
-/// - Both exist -> verifies private raw/re-parse and `normalized_sha256` match (`Ok(true)`).
+/// - Both exist -> verifies private raw/re-parse and full public metadata record equality (`Ok(true)`).
 /// - Public exists, private missing -> fail closed (`Err`).
 /// - Private exists, public missing -> verify private, repair public deterministically (`Ok(true)`).
 pub fn check_or_repair_existing_day(
@@ -392,10 +392,10 @@ pub fn check_or_repair_existing_day(
         }
         (Some(meta), Some(full)) => {
             verify_snapshot(private_root, &full)?;
-            let expected_norm = sha256_hex(&serde_json::to_vec(&full).map_err(|e| e.to_string())?);
-            if meta["normalized_sha256"].as_str() != Some(expected_norm.as_str()) {
+            let expected_meta = metadata_from_full(&full)?;
+            if meta != expected_meta {
                 return Err(format!(
-                    "{today}: public metadata normalized_sha256 does not match private snapshot"
+                    "{today}: public metadata record does not match private snapshot"
                 ));
             }
             Ok(true)
@@ -1044,5 +1044,120 @@ mod tests {
         assert!(!target_in_pub.join(RAW_DIR).exists());
         assert!(!pub_root.join(RAW_DIR).exists());
         assert!(!pub_root.join(METADATA_DIR).exists());
+    }
+
+    #[test]
+    fn both_present_rejects_any_public_metadata_mismatch_preserving_norm_sha() {
+        let now = 1_797_703_200_000;
+        let today = day(now);
+        let a = defillama::parse_assets(ASSETS).unwrap();
+        let c = defillama::parse_chains(CHAINS).unwrap();
+
+        let pub_orig = temp_root("bp-pub-orig");
+        let priv_root = temp_root("bp-priv");
+        let meta =
+            write_split_snapshot(&pub_orig, &priv_root, now, ASSETS, CHAINS, &a, &c).unwrap();
+        let priv_file = priv_root.join(DIR).join("2026-12.jsonl");
+        let priv_bytes_before = std::fs::read(&priv_file).unwrap();
+
+        let mut cases: Vec<(&str, Value)> = Vec::new();
+        for (label, mutate) in [
+            (
+                "schema_version",
+                Box::new(|m: &mut Value| m["schema_version"] = json!(2)) as Box<dyn Fn(&mut Value)>,
+            ),
+            (
+                "source",
+                Box::new(|m: &mut Value| m["source"] = json!("tampered-source")),
+            ),
+            (
+                "retrieved_at",
+                Box::new(|m: &mut Value| m["retrieved_at"] = json!("2026-12-19T00:00:00Z")),
+            ),
+            (
+                "endpoints",
+                Box::new(|m: &mut Value| m["endpoints"] = json!(["https://example.invalid"])),
+            ),
+            (
+                "assets_raw_sha256",
+                Box::new(|m: &mut Value| m["assets_raw_sha256"] = json!("a".repeat(64))),
+            ),
+            (
+                "chains_raw_sha256",
+                Box::new(|m: &mut Value| m["chains_raw_sha256"] = json!("b".repeat(64))),
+            ),
+            (
+                "rejected_count",
+                Box::new(|m: &mut Value| m["rejected_count"] = json!(99)),
+            ),
+            (
+                "validation_status",
+                Box::new(|m: &mut Value| m["validation"]["status"] = json!("PARTIAL")),
+            ),
+            (
+                "validation_asset_count",
+                Box::new(|m: &mut Value| m["validation"]["asset_count"] = json!(999)),
+            ),
+            (
+                "validation_chain_count",
+                Box::new(|m: &mut Value| m["validation"]["chain_count"] = json!(999)),
+            ),
+            (
+                "validation_rejected_count",
+                Box::new(|m: &mut Value| m["validation"]["rejected_count"] = json!(99)),
+            ),
+            (
+                "missing_validation",
+                Box::new(|m: &mut Value| {
+                    m.as_object_mut().unwrap().remove("validation");
+                }),
+            ),
+            (
+                "missing_endpoints",
+                Box::new(|m: &mut Value| {
+                    m.as_object_mut().unwrap().remove("endpoints");
+                }),
+            ),
+            (
+                "extra_raw_field",
+                Box::new(|m: &mut Value| m["raw"] = json!({"assets": "leak"})),
+            ),
+            (
+                "extra_assets_field",
+                Box::new(|m: &mut Value| m["assets"] = json!([])),
+            ),
+        ] {
+            let mut bad = meta.clone();
+            mutate(&mut bad);
+            // Preserve normalized_sha256 on every mutation case.
+            assert_eq!(
+                bad["normalized_sha256"], meta["normalized_sha256"],
+                "{label}"
+            );
+            cases.push((label, bad));
+        }
+
+        for (label, bad) in cases {
+            let pub_bad = temp_root(&format!("bp-bad-{label}"));
+            append_jsonl(&pub_bad.join(METADATA_DIR), now, &[bad]).unwrap();
+            let meta_file = pub_bad.join(METADATA_DIR).join("2026-12.jsonl");
+            let before_bytes = std::fs::read(&meta_file).unwrap();
+
+            let err = check_or_repair_existing_day(&pub_bad, &priv_root, &today, now).unwrap_err();
+            assert!(
+                err.contains("public metadata record does not match private snapshot"),
+                "{label}: unexpected err {err}"
+            );
+            let after_bytes = std::fs::read(&meta_file).unwrap();
+            assert_eq!(
+                before_bytes, after_bytes,
+                "{label}: public metadata file was modified"
+            );
+            assert_eq!(
+                priv_bytes_before,
+                std::fs::read(&priv_file).unwrap(),
+                "{label}: private snapshot file was modified"
+            );
+        }
     }
 }
