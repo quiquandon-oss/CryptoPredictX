@@ -420,7 +420,12 @@ class CollectWorkflowTests(unittest.TestCase):
             text = f.read()
         collect_section = text[text.index("\n  collect:\n"):text.index("\n  publish:\n")]
         publish_section = text[text.index("\n  publish:\n"):text.index("\n  verify:\n")]
-        verify_section = text[text.index("\n  verify:\n"):]
+        verify_end = (
+            text.index("\n  foufi-publish:\n")
+            if "\n  foufi-publish:\n" in text
+            else len(text)
+        )
+        verify_section = text[text.index("\n  verify:\n"):verify_end]
         self.assertIn("contents: read", collect_section)
         self.assertNotIn("contents: write", collect_section)
         self.assertIn("contents: write", publish_section)
