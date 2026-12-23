@@ -2,7 +2,7 @@
 
 **Project state:** research and shadow development. Production release and model promotion require independent review, data-quality evidence, and explicit owner approval.
 
-This README reflects the active owner-approved decisions recorded through 20 December 2026 in Notion and Linear. Older Oracle-host and GitLab-CI documents remain historical records only.
+This README reflects the active owner-approved decisions recorded through 23 December 2026 in Notion and Linear. Older Oracle-host and GitLab-CI documents remain historical records only.
 
 ## Approved architecture
 
