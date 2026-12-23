@@ -121,3 +121,14 @@ The fixed availability times are assumptions kept as a second guard; the real po
 `python -m models.macro_model` does nothing unless `CPX_M1_ENABLED=1`; no workflow sets it. Activation needs the ECB/Treasury terms, vintage and storage decisions (QUI-60). Only derived values may ever reach the public ledger, and only after legal clearance; raw snapshots stay in the private store.
 
 **`no_prediction` events are attempt history.** Each event records that one evaluation of one asset at one origin could not produce an M1 forecast (`"semantics": "attempt_history"`). It is not the final disposition of the origin: if a late or corrected snapshot lets a later run in the same 45-minute window write the forecast, the earlier event stays (the ledger is append-only) and the forecast is the outcome. At most one event is written per model, asset and origin. No consumer in this repository reads events to decide an origin's outcome (the report, verifier and dashboard use forecasts and outcomes only); a regression test pins that, so a future consumer must treat events as attempts.
+
+## Terms check of 23 Dec 2026 (not legal advice)
+Read from the official pages on 23 Dec 2026.
+
+| Source | What the page says | Effect for this project |
+|---|---|---|
+| [ESCB statistics reuse policy](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html) | Free access and reuse, commercial or not. Conditions: cite "Source: ECB statistics." and do not modify the statistics or metadata. No third-party data. No continuity promise. | Storing raw values with the citation fits the text. |
+| [ECB disclaimer and copyright](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html) | Free use with the ECB cited. "If the information is modified by the user (e.g. by seasonal adjustment of statistical data or calculation of growth rates) this must be stated explicitly." | The two texts differ on modification. Derived features (changes, spreads) should be labelled as computed by this project, with the raw values kept unmodified. An owner or legal reading is needed to close this. |
+| [U.S. Treasury site policies](https://home.treasury.gov/subfooter/site-policies-and-notices) and [privacy policy](https://home.treasury.gov/subfooter/privacy-policy) | No reuse or copyright statement found on either page. | **Not verified.** U.S. federal works are generally not subject to copyright (17 U.S.C. 105), but that is not a statement by Treasury about this feed. Treasury stays CANDIDATE. |
+
+No series status changes. No collection or activation.
