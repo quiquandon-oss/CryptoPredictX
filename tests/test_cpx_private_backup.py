@@ -1,0 +1,263 @@
+import hashlib, json, subprocess, time
+from pathlib import Path
+import pytest
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import cpx_private_backup as b
+
+def g(cwd, *a): subprocess.run(["git","-c","user.name=t","-c","user.email=t@t",*a], cwd=cwd, check=True, capture_output=True)
+
+def row(good=True):
+    d=[{"date":"2026-12-01","netFlowUsdM":1.5}]
+    h=hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    return json.dumps({"raw_response":{"days":d},"days_sha256":h if good else "0"*64})+"\n"
+
+def source(tmp, content=None, name="s.jsonl", branch="main"):
+    s=tmp/"src"; s.mkdir(); g(s,"init","-q","-b",branch)
+    (s/name).write_text(content or row()); g(s,"add","."); g(s,"commit","-qm","x")
+    d=tmp/"disk"; d.mkdir(); (d/b.MARKER).touch()
+    return s,d
+
+def clean(d): assert not list(d.glob("work-*")) and not list(d.glob("*.bundle"))
+
+def test_pass_with_branch_and_tag(tmp_path):
+    s,d=source(tmp_path); g(s,"branch","other"); g(s,"tag","-a","v1","-m","v1")
+    out=b.backup(d,str(s))
+    assert "PASS" in out and "Refs restored and matching: 3" in out
+    assert len(list(d.glob("*.bundle")))==1 and not list(d.glob("work-*"))
+
+@pytest.mark.parametrize("kw,msg",[
+    ({"content":row(False)},"wrong day hashes"), ({"content":'{"a":1}\n'},"no row with a day hash"),
+    ({"content":"not json\n"},"unreadable"), ({"name":"foufi.jsonl"},"Foufi"), ({"branch":"dev"},"no main")])
+def test_refused(tmp_path,kw,msg):
+    s,d=source(tmp_path,**kw)
+    with pytest.raises(b.Fail,match=msg): b.backup(d,str(s))
+    clean(d)
+    if "Foufi" in msg: assert not (d/"mirror.git").exists()
+
+def test_foufi_only_in_history(tmp_path):
+    s,d=source(tmp_path,name="foufi.jsonl"); g(s,"rm","-q","foufi.jsonl")
+    (s/"s.jsonl").write_text(row()); g(s,"add","."); g(s,"commit","-qm","y")
+    with pytest.raises(b.Fail,match="Foufi"): b.backup(d,str(s))
+
+@pytest.mark.parametrize("takedown",[False,True])
+@pytest.mark.parametrize("name,text,msg",[
+    ("foufi.jsonl",None,"Foufi path"), ("doc.md","https://www.youtube.com/feeds/videos.xml","Foufi content"),
+    ("other.jsonl",'{"a":1}\n',"cannot check")])
+def test_rejected_source_leaves_earlier_copies_unchanged(tmp_path,name,text,msg,takedown):
+    s,d=source(tmp_path); b.backup(d,str(s)); old_copy(d,40); before=snapshot(d)
+    (s/name).write_text(text or row()); g(s,"add","."); g(s,"commit","-qm","bad"); time.sleep(1.1)
+    with pytest.raises(b.Fail,match=msg): b.backup(d,str(s),takedown=takedown)
+    assert snapshot(d)==before
+
+def test_normal_run_updates_the_mirror(tmp_path):
+    s,d=source(tmp_path); (s/"doc.md").write_text("text"); g(s,"add","."); g(s,"commit","-qm","doc"); b.backup(d,str(s))
+    old=b.local_refs(d/"mirror.git"); g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    out=b.backup(d,str(s)); new=b.local_refs(d/"mirror.git")
+    assert new!=old and new==b.remote_refs(str(s)) and "Foufi marks only: 1" in out
+    assert not (d/"mirror.previous").exists() and not list(d.glob("work-*"))
+
+def test_no_marker(tmp_path):
+    s,d=source(tmp_path); (d/b.MARKER).unlink()
+    with pytest.raises(b.Fail,match=b.MARKER): b.backup(d,str(s))
+    assert not (d/"mirror.git").exists()
+
+def test_missing_folder(tmp_path):
+    with pytest.raises(b.Fail,match="does not exist"): b.backup(tmp_path/"nope","x")
+
+def test_wrong_remote(tmp_path):
+    s,d=source(tmp_path); g(tmp_path,"clone","-q","--mirror",str(s),str(d/"mirror.git"))
+    with pytest.raises(b.Fail,match="another repository"): b.backup(d,str(s)+"-other")
+
+def test_source_moves(tmp_path,monkeypatch):
+    s,d=source(tmp_path); real=b.remote_refs
+    def moving(url):
+        g(s,"commit","-qm","z","--allow-empty"); return real(url)  # after the clone
+    monkeypatch.setattr(b,"remote_refs",moving)
+    with pytest.raises(b.Fail,match="changed during the run"): b.backup(d,str(s))
+    clean(d)
+
+def test_second_run_keeps_first(tmp_path):
+    import time
+    s,d=source(tmp_path); b.backup(d,str(s)); first=list(d.glob("*.bundle"))[0].read_bytes(); time.sleep(1.1)
+    b.backup(d,str(s)); assert len(list(d.glob("*.bundle")))==1  # same week: the newer copy replaces it
+
+def test_corrupt_bundle(tmp_path,monkeypatch):
+    s,d=source(tmp_path); real=b.git
+    def corrupting(*a,**k):
+        out=real(*a,**k)
+        if a[:2]==("bundle","verify"):
+            p=Path(a[2]); data=p.read_bytes(); p.write_bytes(data[:len(data)//2])
+        return out
+    monkeypatch.setattr(b,"git",corrupting)
+    with pytest.raises(b.Fail): b.backup(d,str(s))
+    clean(d)
+
+def test_low_disk(tmp_path,monkeypatch):
+    s,d=source(tmp_path)
+    monkeypatch.setattr(b.shutil,"disk_usage",lambda p: type("U",(),{"free":1})())
+    with pytest.raises(b.Fail,match="2 GB"): b.backup(d,str(s))
+    assert not (d/"mirror.git").exists()
+
+def test_interrupted_write_keeps_previous(tmp_path,monkeypatch):
+    import time
+    s,d=source(tmp_path); b.backup(d,str(s)); good=list(d.glob("*.bundle"))[0]; data=good.read_bytes(); time.sleep(1.1)
+    real=b.os.replace
+    def stop(src,dst):
+        if str(dst).endswith(".bundle"): raise KeyboardInterrupt
+        return real(src,dst)
+    monkeypatch.setattr(b.os,"replace",stop)
+    with pytest.raises(KeyboardInterrupt): b.backup(d,str(s))
+    assert list(d.glob("*.bundle"))==[good] and good.read_bytes()==data and not list(d.glob("work-*"))
+    assert list(d.glob("*.manifest"))==[good.with_suffix(".manifest")]
+
+def test_failed_first_clone_leaves_no_mirror(tmp_path):
+    s,d=source(tmp_path)
+    with pytest.raises(b.Fail): b.backup(d,str(s)+"-absent")
+    assert not (d/"mirror.git").exists() and not list(d.glob("work-*"))
+
+from datetime import datetime, timedelta, timezone
+
+def old_copy(d, days):
+    p=d/f"cpx-{datetime.now(timezone.utc)-timedelta(days=days):%Y%m%dT%H%M%SZ}.bundle"
+    p.write_bytes(b"old"); p.with_suffix(".manifest").write_text("m"); return p
+
+def test_retention(tmp_path):
+    names=[old_copy(tmp_path,n) for n in range(0,400,3)]
+    now=datetime.now(timezone.utc); keep=b.kept(names,now)
+    assert names[0] in keep and len(keep)<=10 and all((now-b.stamp(p)).days<180 for p in keep)
+
+def test_expired_copy_deleted_after_pass(tmp_path):
+    s,d=source(tmp_path); old=old_copy(d,181); b.backup(d,str(s))
+    assert not old.exists() and not old.with_suffix(".manifest").exists() and len(list(d.glob("*.bundle")))==1
+
+def test_nothing_deleted_on_fail(tmp_path):
+    s,d=source(tmp_path,content=row(False)); old=old_copy(d,181)
+    with pytest.raises(b.Fail): b.backup(d,str(s))
+    assert old.exists()
+
+def test_takedown_deletes_all_earlier(tmp_path):
+    s,d=source(tmp_path); recent=old_copy(d,40); b.backup(d,str(s),takedown=True)
+    assert not recent.exists() and len(list(d.glob("*.bundle")))==1
+
+def test_unchecked_row_fails(tmp_path):
+    s,d=source(tmp_path,content=row()+'{"a":1}\n')
+    with pytest.raises(b.Fail,match="cannot check 1 rows"): b.backup(d,str(s))
+    clean(d)
+
+def test_unchecked_data_file_fails(tmp_path):
+    s,d=source(tmp_path); (s/"x.csv").write_text("a\n"); g(s,"add","."); g(s,"commit","-qm","c")
+    with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
+
+@pytest.mark.parametrize("step",["clone","fsck","publish"])
+def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):
+    s,d=source(tmp_path); b.backup(d,str(s)); old=old_copy(d,40)
+    before={p.name for p in d.iterdir()}; head=b.local_refs(d/"mirror.git")
+    real_git,real_replace=b.git,b.os.replace
+    def failing(*a,**k):
+        if a[0]==step: raise b.Fail("injected")
+        return real_git(*a,**k)
+    def stop(src,dst):
+        if str(dst).endswith(".bundle"): raise b.Fail("injected")
+        return real_replace(src,dst)
+    monkeypatch.setattr(b,"git",failing)
+    if step=="publish": monkeypatch.setattr(b.os,"replace",stop)
+    time.sleep(1.1)
+    with pytest.raises(b.Fail,match="injected"): b.backup(d,str(s),takedown=True)
+    monkeypatch.setattr(b,"git",real_git)
+    assert {p.name for p in d.iterdir()}==before and old.exists() and b.local_refs(d/"mirror.git")==head
+
+def test_takedown_drops_removed_objects(tmp_path):
+    s,d=source(tmp_path); b.backup(d,str(s))
+    gone=b.git("rev-parse","HEAD",cwd=s)
+    (s/"s.jsonl").write_text(row()+row()); g(s,"add","."); g(s,"commit","-qm","y","--amend")
+    time.sleep(1.1); b.backup(d,str(s),takedown=True)
+    with pytest.raises(b.Fail): b.git("cat-file","-e",gone,cwd=d/"mirror.git")
+
+@pytest.mark.parametrize("name,text,msg",[
+    ("x.bin","a","1 other files"), ("notes.txt","a","1 other files"),
+    ("g.jsonl",'{"channel":"UCfCMwYqt_OEBvOT4cKq42LQ"}\n',"Foufi content"),
+    ("g.jsonl",'{"source":"Foufi"}\n',"Foufi content"),
+    ("doc.md","https://www.youtube.com/feeds/videos.xml","Foufi content")])
+@pytest.mark.parametrize("where",["branch","history","tag"])
+def test_every_ref_and_version_is_checked(tmp_path,name,text,msg,where):
+    s,d=source(tmp_path); g(s,"checkout","-qb","side")
+    (s/name).write_text(text); g(s,"add","."); g(s,"commit","-qm","c")
+    if where=="history": g(s,"rm","-q",name); g(s,"commit","-qm","r")
+    if where=="tag": g(s,"tag","t"); g(s,"checkout","-q","main"); g(s,"branch","-qD","side")
+    with pytest.raises(b.Fail,match=msg): b.backup(d,str(s))
+    clean(d)
+
+def test_ref_to_a_blob_is_checked(tmp_path):
+    s,d=source(tmp_path); (tmp_path/"blob").write_text("a")
+    sha=b.git("hash-object","-w",str(tmp_path/"blob"),cwd=s); g(s,"tag","raw",sha)
+    with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
+
+def test_retention_edges():
+    def at(t): return Path(f"cpx-{t:%Y%m%dT%H%M%SZ}.bundle")
+    now=datetime(2027,1,4,12,tzinfo=timezone.utc)
+    last_year=at(datetime(2026,12,31,tzinfo=timezone.utc)); same_week=at(datetime(2026,12,29,tzinfo=timezone.utc))
+    day_180=at(now-timedelta(days=180)); day_179=at(now-timedelta(days=179)); future=at(now+timedelta(days=30))
+    keep=b.kept([last_year,same_week,day_180,day_179,future],now)
+    assert keep=={last_year,day_179,future}  # ISO week 53 and December: one copy
+
+def snapshot(d):
+    return {p.name for p in d.iterdir()}, b.local_refs(d/"mirror.git")
+
+@pytest.mark.parametrize("fail_at",["aside","install","verify","interrupt"])
+def test_failed_mirror_swap_rolls_back(tmp_path,monkeypatch,fail_at):
+    s,d=source(tmp_path); b.backup(d,str(s)); old_copy(d,40); before=snapshot(d)
+    g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    real_replace,real_refs=b.os.replace,b.local_refs
+    def replace(src,dst):
+        src,dst=Path(src),Path(dst)
+        if fail_at=="aside" and dst.name=="mirror.previous": raise OSError("injected")
+        if fail_at in ("install","interrupt") and dst==d/"mirror.git" and src.parent.name.startswith("work-"):
+            raise KeyboardInterrupt if fail_at=="interrupt" else OSError("injected")
+        return real_replace(src,dst)
+    def refs(repo):
+        if fail_at=="verify" and Path(repo)==d/"mirror.git": return {}
+        return real_refs(repo)
+    monkeypatch.setattr(b.os,"replace",replace); monkeypatch.setattr(b,"local_refs",refs)
+    with pytest.raises((OSError,b.Fail,KeyboardInterrupt)): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    assert snapshot(d)==before
+
+def test_stop_between_renames_is_repaired(tmp_path):
+    s,d=source(tmp_path); b.backup(d,str(s)); (d/"mirror.git").rename(d/"mirror.previous")
+    time.sleep(1.1); b.backup(d,str(s))
+    assert (d/"mirror.git").exists() and not (d/"mirror.previous").exists()
+
+class Stop(BaseException):
+    pass
+
+@pytest.mark.parametrize("next_run_takedown",[False,True])
+def test_stop_after_install_before_verify_restores_old(tmp_path,monkeypatch,next_run_takedown):
+    s,d=source(tmp_path); b.backup(d,str(s)); old=b.local_refs(d/"mirror.git")
+    g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    # the process stops after the new mirror is installed: nothing in swap_mirror may clean up
+    def stop(new,dst,previous,wanted):
+        b.os.replace(dst,previous); b.os.replace(new,dst); raise Stop
+    monkeypatch.setattr(b,"swap_mirror",stop)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    assert (d/"mirror.previous").exists() and b.local_refs(d/"mirror.previous")==old
+    seen=[]
+    def capture(dest,url,mirror,takedown):
+        seen.append(b.local_refs(dest/"mirror.git")); raise Stop
+    monkeypatch.setattr(b,"run",capture); time.sleep(1.1)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=next_run_takedown)
+    assert seen==[old] and not (d/"mirror.previous").exists()
+
+def test_stop_while_discarding_keeps_verified_mirror(tmp_path,monkeypatch):
+    s,d=source(tmp_path); b.backup(d,str(s)); g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    real=b.remove
+    def remove(path):
+        if Path(path).name=="mirror.discard" and Path(path).exists(): raise Stop
+        real(path)
+    monkeypatch.setattr(b,"remove",remove)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    new=b.local_refs(d/"mirror.git"); assert not (d/"mirror.previous").exists()
+    time.sleep(1.1); b.backup(d,str(s))
+    assert b.local_refs(d/"mirror.git")==new and not (d/"mirror.discard").exists()

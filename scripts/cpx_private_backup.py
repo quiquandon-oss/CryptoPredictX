@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Back up the private research store to an encrypted disk and test the restore.
+
+Usage: python3 cpx_backup.py <existing folder on the encrypted disk> [--takedown]
+Old copies are deleted only after a new backup passes: the newest of each of the
+last 4 weeks and 6 months is kept, nothing older than 180 days.
+Every run clones into a temporary folder. The mirror is replaced only after the new
+backup passes, so a failed run changes nothing earlier.
+--takedown (after a record was removed from the source): also delete every earlier
+copy after the new backup passes. You must run it within 7 days; the script cannot
+know when a record was removed, so it does not enforce that limit.
+Every file version on every ref must be a day-hashed JSONL file or a code or
+document file; anything else is a FAIL. Code and document files are searched for the
+Foufi channel and feed only: this does not prove they hold no other restricted text.
+Commit and tag messages are not checked.
+The script does NOT encrypt. First check that the disk is encrypted, then create
+an empty file named ENCRYPTED-DISK-CONFIRMED in that folder.
+All copies, temporary ones too, stay in that folder. No data row is printed.
+"""
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+URL = "https://github.com/cryptopredictx-org/CryptoPredictX-research.git"
+MARKER = "ENCRYPTED-DISK-CONFIRMED"
+EXCLUDED = "foufi"  # has its own 180-day and takedown rules: never copy it here
+MIN_FREE = 2 * 1024**3
+MAX_AGE_DAYS = 180
+CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
+CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
+MARKS = (b"ucfcmwyqt_oebvot4ckq42lq", b"youtube.com/feeds")  # Foufi channel and feed
+
+
+class Fail(Exception):
+    pass
+
+
+def git(*args, cwd=None, binary=False):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+    if r.returncode:
+        raise Fail(f"git {args[0]}: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout if binary else r.stdout.decode(errors="replace").strip()
+
+
+def remove(path):
+    def writable(func, p, _):  # git objects are read-only on Windows
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    if Path(path).exists():
+        shutil.rmtree(path, onerror=writable)
+
+
+def remote_refs(url):
+    pairs = (line.split("\t") for line in git("ls-remote", url).splitlines())
+    return {ref: sha for sha, ref in pairs if ref != "HEAD" and not ref.endswith("^{}")}
+
+
+def local_refs(repo):
+    out = git("for-each-ref", "--format=%(refname) %(objectname)", cwd=repo)
+    return dict(line.split(" ") for line in out.splitlines())
+
+
+def inventory(repo, ref):
+    """path -> SHA-256 of each file at ref."""
+    names = git("ls-tree", "-r", "-z", "--name-only", ref, cwd=repo, binary=True)
+    return {n: hashlib.sha256(git("cat-file", "blob", f"{ref}:{n}", cwd=repo, binary=True)).hexdigest()
+            for n in names.decode().split("\0") if n}
+
+
+def blobs(repo):
+    """(sha, path) of every file version reachable from any ref."""
+    found = set()
+    for commit in git("rev-list", "--all", cwd=repo).splitlines():
+        tree = git("ls-tree", "-r", "-z", "--full-tree", commit, cwd=repo, binary=True)
+        for entry in tree.decode().split("\0"):
+            if entry:
+                meta, name = entry.split("\t", 1)
+                found.add((meta.split()[2], name))
+    # A ref can point straight at a tree or a blob: rev-list does not list those files.
+    listed = {sha for sha, _ in found}
+    for line in git("rev-list", "--objects", "--all", cwd=repo).splitlines():
+        sha, _, name = line.partition(" ")
+        if sha not in listed and git("cat-file", "-t", sha, cwd=repo) == "blob":
+            found.add((sha, name))
+    return sorted(found)
+
+
+def check_content(repo):
+    files = lines = hashed = bad = restricted = texts = 0
+    unknown = []
+    for sha, name in blobs(repo):
+        data = git("cat-file", "blob", sha, cwd=repo, binary=True)
+        low = data.lower()
+        if any(mark in low for mark in MARKS):
+            restricted += 1
+        if name.endswith(CODE_SUFFIXES) or name.rsplit("/", 1)[-1] in CODE_NAMES:
+            texts += 1
+            continue
+        if not name.endswith(".jsonl"):
+            unknown.append(name)
+            continue
+        if EXCLUDED.encode() in low:
+            restricted += 1
+        files += 1
+        for line in data.splitlines():
+            if not line.strip():
+                continue
+            lines += 1
+            try:
+                row = json.loads(line)
+            except ValueError:
+                bad += 1
+                continue
+            raw = row.get("raw_response") if isinstance(row, dict) else None
+            if isinstance(raw, dict) and "days" in raw:
+                hashed += 1
+                canon = json.dumps(raw["days"], sort_keys=True, separators=(",", ":"))
+                if hashlib.sha256(canon.encode()).hexdigest() != row.get("days_sha256"):
+                    bad += 1
+    if restricted:
+        raise Fail(f"Foufi content found in {restricted} file versions: out of backup scope")
+    if bad:
+        raise Fail(f"{bad} unreadable rows or wrong day hashes")
+    if not hashed:
+        raise Fail("no row with a day hash was found: nothing proves the ETF data")
+    if lines != hashed or unknown:
+        raise Fail(f"cannot check {lines - hashed} rows and {len(unknown)} other files")
+    return files, lines, hashed, texts
+
+
+def stamp(path):
+    return datetime.strptime(path.stem, "cpx-%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+
+
+def kept(bundles, now):
+    """The newest copy of each of the last 4 weeks and 6 months, none over 180 days."""
+    weeks, months, keep = [], [], set()
+    for path in sorted(bundles, key=stamp, reverse=True):
+        t = stamp(path)
+        if t > now:  # wrong clock: never delete, never let it use up a slot
+            keep.add(path)
+            continue
+        if (now - t).days >= MAX_AGE_DAYS:
+            continue
+        for seen, limit, period in ((weeks, 4, t.isocalendar()[:2]), (months, 6, (t.year, t.month))):
+            if period not in seen and len(seen) < limit:
+                seen.append(period)
+                keep.add(path)
+    return keep
+
+
+def copies(dest):
+    return list(dest.glob("cpx-????????T??????Z.bundle"))
+
+
+def delete(bundle):
+    bundle.unlink()
+    bundle.with_suffix(".manifest").unlink(missing_ok=True)
+
+
+def swap_mirror(new, old, previous, wanted):
+    """Put new in place of old; on any failure old comes back.
+
+    While `previous` exists the swap is not committed. The commit is one rename,
+    so `previous` is never a half-deleted copy.
+    """
+    if previous.exists():
+        raise Fail("an unfinished mirror swap is present; run again")
+    had = old.exists()
+    if had:
+        os.replace(old, previous)
+    try:
+        os.replace(new, old)
+        if local_refs(old) != wanted:
+            raise Fail("new mirror does not match the source")
+    except BaseException:
+        if had:
+            remove(old)
+            os.replace(previous, old)
+        raise
+    if had:
+        discard = previous.with_name("mirror.discard")
+        remove(discard)
+        os.replace(previous, discard)
+        remove(discard)
+
+
+def backup(dest, url, takedown=False):
+    if not dest.is_dir():
+        raise Fail("folder does not exist (is the disk mounted?)")
+    if not (dest / MARKER).is_file():
+        raise Fail(f"no {MARKER} file in the folder: check the disk is encrypted, then create it")
+    if shutil.disk_usage(dest).free < MIN_FREE:
+        raise Fail("less than 2 GB free on the disk")
+    mount = dest
+    while not os.path.ismount(mount) and mount != mount.parent:
+        mount = mount.parent
+    print(f"Destination volume: {mount} (check that this is your encrypted disk)")
+
+    mirror, previous = dest / "mirror.git", dest / "mirror.previous"
+    if previous.exists():  # stopped before the new mirror was verified: old one wins
+        remove(mirror)
+        os.replace(previous, mirror)
+        print("NOTE: an unfinished run was rolled back. If it was a takedown, run --takedown again.")
+    remove(dest / "mirror.discard")
+    if mirror.exists() and git("config", "--get", "remote.origin.url", cwd=mirror) != url:
+        raise Fail("existing mirror.git points to another repository")
+    # Fresh mirror beside the old one: the old one goes only after the new backup passes.
+    build = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
+    try:
+        return run(dest, url, build / "mirror.git", takedown)
+    finally:
+        remove(build)
+
+
+def run(dest, url, mirror, takedown):
+    git("clone", "--quiet", "--mirror", "--no-local", url, str(mirror))
+    wanted = remote_refs(url)
+    if "refs/heads/main" not in wanted:
+        raise Fail("source has no main branch")
+    if local_refs(mirror) != wanted:
+        raise Fail("source changed during the run: run again")
+    history = git("log", "--all", "--name-only", "--pretty=format:", cwd=mirror)
+    if EXCLUDED in (history + " ".join(wanted)).lower():
+        raise Fail("Foufi path or ref found: out of backup scope; no bundle made, earlier copies unchanged")
+
+    now = datetime.now(timezone.utc)
+    bundle = dest / f"cpx-{now:%Y%m%dT%H%M%SZ}.bundle"
+    if bundle.exists():
+        raise Fail("a backup with this name exists: run again")
+    start = time.monotonic()
+    tmp = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
+    try:
+        part = tmp / "part.bundle"
+        git("bundle", "create", str(part), "--all", cwd=mirror)
+        git("bundle", "verify", str(part), cwd=mirror)
+        clone = tmp / "restored.git"
+        git("clone", "--quiet", "--mirror", str(part), str(clone))
+        git("fsck", "--full", cwd=clone)
+        if local_refs(clone) != wanted:
+            raise Fail("restored refs differ from the source")
+        files = inventory(clone, "refs/heads/main")
+        if files != inventory(mirror, wanted["refs/heads/main"]):
+            raise Fail("restored files differ from the source")
+        jsonl, lines, hashed, texts = check_content(clone)
+        digest = hashlib.sha256(part.read_bytes()).hexdigest()
+        size = part.stat().st_size
+        manifest = "".join(f"{sha} {ref}\n" for ref, sha in sorted(wanted.items()))
+        manifest += "".join(f"{sha} file:{name}\n" for name, sha in sorted(files.items()))
+        (tmp / "manifest").write_text(f"{digest} {bundle.name}\n{manifest}", encoding="utf-8")
+        # The bundle is renamed last: a final bundle always has its manifest.
+        final_manifest = bundle.with_suffix(".manifest")
+        os.replace(tmp / "manifest", final_manifest)
+        try:
+            os.replace(part, bundle)
+        except BaseException:
+            final_manifest.unlink(missing_ok=True)
+            raise
+    finally:
+        remove(tmp)
+
+    try:
+        swap_mirror(mirror, dest / "mirror.git", dest / "mirror.previous", wanted)
+    except BaseException:
+        delete(bundle)  # a failed run leaves no new copy that looks complete
+        raise
+    keep = {bundle} if takedown else kept(copies(dest), now) | {bundle}
+    old = [p for p in copies(dest) if p not in keep]
+    for path in old:
+        delete(path)
+
+    return f"""--- paste from here ---
+Backup and restore test: PASS
+Date (UTC): {now:%Y-%m-%d %H:%M}
+Private main SHA: {wanted['refs/heads/main']}
+Refs restored and matching: {len(wanted)} (none excluded)
+Files on main matching: {len(files)}
+bundle verify: OK; fsck: OK
+Bundle: {size} bytes; SHA-256 {digest}
+All refs checked. JSONL file versions: {jsonl}; rows: {lines}; all with a correct day hash: {hashed}
+Code and document versions, searched for Foufi marks only: {texts}
+Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
+Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
+--- to here ---"""
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a != "--takedown"]
+    if len(args) != 1:
+        sys.exit(__doc__)
+    try:
+        print(backup(Path(args[0]).resolve(), URL, "--takedown" in sys.argv))
+    except Fail as e:
+        sys.exit(f"Backup and restore test: FAIL: {e}")
+
+
+if __name__ == "__main__":
+    main()
