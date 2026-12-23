@@ -121,6 +121,18 @@ assert.equal(ran({at:"2026-12-23T17:37:00Z",status:"failed"},null).status,"Probl
 assert.equal(receiptSource(llama,{state:"unknown",run:{state:"row",row:{at:"2026-12-23T17:37:00Z",status:"failed"}}},now).status,"Problem");
 assert.equal(ran({at:"2026-12-23T15:59:00Z",status:"ok"}).status,"Late");
 for(const r of [{at:"2026-12-23T18:05:01Z",status:"ok"},{at:"bad",status:"failed"},{at:"2026-12-23T17:37:00Z",status:"x"},null])assert.equal(ran(r).status,"Unknown");
+const okRun={state:"row",row:good,run:{state:"row",row:{at:"2026-12-23T17:07:30Z",status:"ok"}}};
+const after=(collected,t=now)=>receiptSource(llama,okRun,t,utcMs(collected));
+assert.equal(after("2026-12-23T17:07:00Z").status,"Received");
+const lost=after("2026-12-23T17:37:00Z");
+assert.equal(lost.status,"Problem");
+assert.equal(lost.last,after("2026-12-23T17:07:00Z").last);
+assert.equal(after("2026-12-23T17:37:00Z",Date.parse("2026-12-23T17:47:00Z")).status,"Received");
+assert.equal(after("2026-12-23T17:37:00Z",Date.parse("2026-12-23T17:47:01Z")).status,"Problem");
+assert.equal(after(undefined).status,"Received");
+RECEIPT_SOURCES[0].enabled=true;
+assert.equal(sourceRows({generated_at:"2026-12-23T17:37:00Z"},{},now,{defillama:okRun})[4].status,"Problem");
+RECEIPT_SOURCES[0].enabled=false;
 const bad={state:"row",run:{state:"row",row:{at:"2026-12-23T17:37:00Z",status:"ok"}},row:{retrieved_at:"2026-12-23T17:00:00Z",validation:{status:"PARTIAL"}}};
 assert.equal(receiptSource({...RECEIPT_SOURCES[0],enabled:true},bad,now).status,"Problem");
 assert(!rows.map(sourceCard).join("").includes("12345"));

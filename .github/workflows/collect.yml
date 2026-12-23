@@ -204,7 +204,7 @@ jobs:
 
   publish:
     needs: [collect, foufi-publish, defillama-private-publish]
-    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true' || (vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && !contains(fromJSON('["success","skipped"]'), needs.defillama-private-publish.result))) }}
+    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true' || (vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -212,6 +212,7 @@ jobs:
     outputs:
       pushed_sha: ${{ steps.push.outputs.pushed_sha }}
       foufi_stage_status: ${{ steps.foufi_stage_status.outputs.status }}
+      defillama_run_record: ${{ steps.defillama_run_record.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -388,8 +389,10 @@ jobs:
           done
 
       # One line per run, time and result only, so the Sources menu shows a failed
-      # run at once. Written only when both DeFiLlama switches are on.
+      # run at once. Written only when both DeFiLlama switches are on. If this step
+      # fails, BTC data is still published and `defillama-run-record` turns the run red.
       - name: Record DeFiLlama run status
+        id: defillama_run_record
         if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped' }}
         continue-on-error: true
         env:
@@ -763,6 +766,22 @@ jobs:
           path: defillama-public/context/defillama-stablecoins/metadata
           retention-days: 1
           if-no-files-found: error
+
+  # QUI-78: fail closed. With both DeFiLlama switches on, a run that published no
+  # DeFiLlama run record is a failed run, also when `publish` failed or was skipped.
+  # Separate job, so BTC data is still published and verified.
+  defillama-run-record:
+    needs: publish
+    if: ${{ always() && github.ref == 'refs/heads/main' && vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && (needs.publish.result != 'success' || needs.publish.outputs.defillama_run_record != 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Report the missing DeFiLlama run record
+        run: |
+          echo "::error::No DeFiLlama run record was published for this run. The Sources menu shows the older record until it detects the gap."
+          echo "DeFiLlama run record: NOT PUBLISHED" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   # QUI-79: a failed or skipped HYPE/LINK feature step must not look like a
   # successful collection. Runs after publish, so BTC data is already written.

@@ -219,6 +219,46 @@ class TestDefillamaPrivateWriteJob(unittest.TestCase):
                 self.assertEqual((set(rec), rec["status"]), ({"at", "status"}, expected))
                 self.assertEqual(files[0].stem, rec["at"][:7])
 
+    def test_missing_run_record_fails_the_run(self) -> None:
+        publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
+        step = publish[publish.index("- name: Record DeFiLlama run status"):publish.index("- name: Validate ledger integrity")]
+        self.assertIn("id: defillama_run_record\n", step)
+        self.assertIn("defillama_run_record: ${{ steps.defillama_run_record.outcome }}", publish)
+        # Every run with both switches on publishes a record, also without other new data.
+        self.assertIn("vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped'))", publish)
+        # The status write fails: the step fails and leaves no record.
+        script = textwrap.dedent(step[step.index("run: |\n") + len("run: |\n"):])
+        with tempfile.TemporaryDirectory() as tmp:
+            blocked = pathlib.Path(tmp) / "ledger/context/defillama-stablecoins"
+            blocked.mkdir(parents=True)
+            (blocked / "status").write_text("not a folder")
+            done = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True,
+                                  env={**os.environ, "JOB_RESULT": "success", "STAGE_OUTCOME": "success"})
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual((blocked / "status").read_text(), "not a folder")
+        # The guard job then turns the run red, also when publish failed or was skipped.
+        job = self.text[self.text.index("\n  defillama-run-record:\n"):self.text.index("\n  etf-alt-status:\n")]
+        cond = next(line for line in job.splitlines() if line.strip().startswith("if: "))
+        expr = cond[cond.index("{{") + 2:cond.rindex("}}")]
+        for old, new in [("always()", "True"), ("&&", " and "), ("||", " or ")]:
+            expr = expr.replace(old, new)
+        def runs(result, record, on="true", push="true", ref="refs/heads/main"):
+            values = {"needs.publish.outputs.defillama_run_record": record, "needs.publish.result": result,
+                      "vars.DEFILLAMA_PRIVATE_ENABLED": on, "vars.DEFILLAMA_PRIVATE_PUSH_ENABLED": push, "github.ref": ref}
+            text = expr
+            for name, value in values.items():
+                self.assertIn(name, text)
+                text = text.replace(name, repr(value))
+            return eval(text.strip(), {"__builtins__": {}})
+        self.assertFalse(runs("success", "success"))
+        for case in [("success", "failure"), ("success", "skipped"), ("failure", "success"), ("skipped", ""), ("cancelled", "")]:
+            self.assertTrue(runs(*case), case)
+        self.assertFalse(runs("success", "skipped", on=""))
+        self.assertFalse(runs("success", "skipped", push=""))
+        self.assertFalse(runs("success", "skipped", ref="refs/heads/x"))
+        self.assertIn("exit 1", job)
+        self.assertNotIn("continue-on-error", job)
+
     def test_write_token_stays_in_the_private_job(self) -> None:
         ref = "secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN"
         self.assertEqual(self.text.count("${{ " + ref), 2)

@@ -65,7 +65,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <section class="view" id="view-sources" aria-labelledby="sources-title">
 <div class="view-title" id="sources-title">Sources</div>
 <div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
-<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. DeFiLlama and Foufi are measured only once their collection is switched on; until then they show Off. The list under Not measured holds fixed labels, not live checks.</div>
+<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. DeFiLlama and Foufi are measured only once their collection is switched on; until then they show Off. For DeFiLlama, Problem means that the last run failed or left no result. If the whole collection run fails, nothing new is published, so the rows change to Late only after 2 hours. A quiet Foufi channel and a stopped Foufi collector look the same until 7 days pass. The list under Not measured holds fixed labels, not live checks.</div>
 <div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
 <div id="source-list"></div>
 </section>
@@ -143,7 +143,10 @@ function etfSource(asset,entry,nowMs){
  return{...out,status:"Received",note:"Checked "+age(r.created_at)};
 }
 // Result of the last collection run. The time of the last good data stays visible.
-function runProblem(entry,src,nowMs){
+// Every run record is written after summary.json in the same run, so a newer summary means that
+// the last run left no record. The 10 minutes cover files that reach the page at different times.
+const RECORD_GRACE_MS=10*60000;
+function runProblem(entry,src,nowMs,collectedMs){
  const run=entry.run,good=entry.state==="row"?utcMs(src.time(entry.row)):NaN;
  const last=Number.isFinite(good)&&!inFuture(good,nowMs)?localTime(src.time(entry.row))+" · "+age(src.time(entry.row)):"—";
  if(run?.state==="none"&&entry.state==="none")return null;
@@ -152,13 +155,14 @@ function runProblem(entry,src,nowMs){
  if(!Number.isFinite(at)||inFuture(at,nowMs))return{status:"Unknown",last,note:"Run record has no usable time"};
  if(run.row.status==="failed")return{status:"Problem",last,note:"Last run failed: "+localTime(run.row.at)};
  if(run.row.status!=="ok")return{status:"Unknown",last,note:"Run record has no usable result"};
+ if(collectedMs>at&&nowMs-collectedMs>RECORD_GRACE_MS)return{status:"Problem",last,note:"The last collection left no result for this source"};
  if(nowMs-at>LATE_MS)return{status:"Late",last,note:"No run record for more than 2 hours"};
  return null;
 }
-function receiptSource(src,entry,nowMs){
+function receiptSource(src,entry,nowMs,collectedMs=NaN){
  const row={name:src.name,expected:src.expected,last:"—",note:""};
  if(!src.enabled)return{...row,status:"Off",note:src.off};
- if(entry&&src.runPath){const bad=runProblem(entry,src,nowMs);if(bad)return{...row,...bad};}
+ if(entry&&src.runPath){const bad=runProblem(entry,src,nowMs,collectedMs);if(bad)return{...row,...bad};}
  if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
  if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
  const at=utcMs(src.time(entry.row));
@@ -171,7 +175,7 @@ function receiptSource(src,entry,nowMs){
 }
 function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
  return[marketSource(s,nowMs),...ETF_ASSETS.map(a=>etfSource(a,etf[a],nowMs)),
-  ...RECEIPT_SOURCES.map(src=>receiptSource(src,receipts[src.key],nowMs))];
+  ...RECEIPT_SOURCES.map(src=>receiptSource(src,receipts[src.key],nowMs,utcMs(s?.generated_at)))];
 }
 function fixedList(){
  return '<div class="section-head"><h2>Not measured · fixed labels</h2></div><article class="card">'+FIXED_SOURCES.map(([name,status,note])=>'<div class="model-row"><div class="model-top"><span class="model-name">'+esc(name)+'</span><span class="status-pill off">'+esc(status.toUpperCase())+'</span></div><div class="small">'+esc(note)+'</div></div>').join('')+'</article>';
