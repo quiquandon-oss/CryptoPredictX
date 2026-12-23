@@ -161,6 +161,24 @@ def delete(bundle):
     bundle.with_suffix(".manifest").unlink(missing_ok=True)
 
 
+def swap_mirror(new, old, previous, wanted):
+    """Put new in place of old; on any failure old comes back."""
+    remove(previous)
+    had = old.exists()
+    if had:
+        os.replace(old, previous)
+    try:
+        os.replace(new, old)
+        if local_refs(old) != wanted:
+            raise Fail("new mirror does not match the source")
+    except BaseException:
+        if had:
+            remove(old)
+            os.replace(previous, old)
+        raise
+    remove(previous)
+
+
 def backup(dest, url, takedown=False):
     if not dest.is_dir():
         raise Fail("folder does not exist (is the disk mounted?)")
@@ -173,6 +191,9 @@ def backup(dest, url, takedown=False):
         mount = mount.parent
     print(f"Destination volume: {mount} (check that this is your encrypted disk)")
 
+    mirror, previous = dest / "mirror.git", dest / "mirror.previous"
+    if previous.exists() and not mirror.exists():  # stopped in the middle of a swap
+        os.replace(previous, mirror)
     if not takedown:
         return run(dest, url, dest / "mirror.git", False)
     # Fresh mirror beside the old one: the old one goes only after the new backup passes.
@@ -242,8 +263,11 @@ def run(dest, url, mirror, takedown):
         remove(tmp)
 
     if takedown:
-        remove(dest / "mirror.git")
-        os.replace(mirror, dest / "mirror.git")
+        try:
+            swap_mirror(mirror, dest / "mirror.git", dest / "mirror.previous", wanted)
+        except BaseException:
+            delete(bundle)  # a failed run leaves no new copy that looks complete
+            raise
     keep = {bundle} if takedown else kept(copies(dest), now) | {bundle}
     old = [p for p in copies(dest) if p not in keep]
     for path in old:

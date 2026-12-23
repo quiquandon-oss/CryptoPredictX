@@ -183,3 +183,30 @@ def test_retention_edges():
     day_180=at(now-timedelta(days=180)); day_179=at(now-timedelta(days=179)); future=at(now+timedelta(days=30))
     keep=b.kept([last_year,same_week,day_180,day_179,future],now)
     assert keep=={last_year,day_179,future}  # ISO week 53 and December: one copy
+
+def snapshot(d):
+    return {p.name for p in d.iterdir()}, b.local_refs(d/"mirror.git")
+
+@pytest.mark.parametrize("fail_at",["aside","install","verify","interrupt"])
+def test_failed_mirror_swap_rolls_back(tmp_path,monkeypatch,fail_at):
+    s,d=source(tmp_path); b.backup(d,str(s)); old_copy(d,40); before=snapshot(d)
+    g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    real_replace,real_refs=b.os.replace,b.local_refs
+    def replace(src,dst):
+        src,dst=Path(src),Path(dst)
+        if fail_at=="aside" and dst.name=="mirror.previous": raise OSError("injected")
+        if fail_at in ("install","interrupt") and dst==d/"mirror.git" and src.parent.name.startswith("work-"):
+            raise KeyboardInterrupt if fail_at=="interrupt" else OSError("injected")
+        return real_replace(src,dst)
+    def refs(repo):
+        if fail_at=="verify" and Path(repo)==d/"mirror.git": return {}
+        return real_refs(repo)
+    monkeypatch.setattr(b.os,"replace",replace); monkeypatch.setattr(b,"local_refs",refs)
+    with pytest.raises((OSError,b.Fail,KeyboardInterrupt)): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    assert snapshot(d)==before
+
+def test_stop_between_renames_is_repaired(tmp_path):
+    s,d=source(tmp_path); b.backup(d,str(s)); (d/"mirror.git").rename(d/"mirror.previous")
+    time.sleep(1.1); b.backup(d,str(s))
+    assert (d/"mirror.git").exists() and not (d/"mirror.previous").exists()
