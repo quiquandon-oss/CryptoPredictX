@@ -261,3 +261,57 @@ def test_stop_while_discarding_keeps_verified_mirror(tmp_path,monkeypatch):
     new=b.local_refs(d/"mirror.git"); assert not (d/"mirror.previous").exists()
     time.sleep(1.1); b.backup(d,str(s))
     assert b.local_refs(d/"mirror.git")==new and not (d/"mirror.discard").exists()
+
+LEGAL,RUNBOOK="docs/foufi-legal-review.md","docs/foufi-takedown-runbook.md"
+
+def put(s,name,text):
+    (s/name).parent.mkdir(parents=True,exist_ok=True); (s/name).write_text(text); g(s,"add","."); g(s,"commit","-qm","p")
+
+@pytest.fixture
+def permitted(monkeypatch):
+    """Permit the synthetic text "ok" for both documents."""
+    sha=hashlib.sha1(b"blob 2\0ok").hexdigest()
+    monkeypatch.setattr(b,"ALLOWED_DOCS",{LEGAL:(sha,),RUNBOOK:(sha,)})
+
+def test_permitted_list_is_the_reviewed_one():
+    assert b.ALLOWED_DOCS=={
+        LEGAL:("61d9f87c2a89356ecc48b8d8a3e1c37efd766d92","720c673265f8aec05c4df390ecc867ed72d3c86d"),
+        RUNBOOK:("b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc","2ccb67b3c0d0ce500d0afaeb97ef772b36478fca")}
+
+def test_the_two_permitted_documents_pass(tmp_path,permitted):
+    s,d=source(tmp_path); put(s,LEGAL,"ok"); put(s,RUNBOOK,"ok")
+    g(s,"rm","-q",LEGAL); g(s,"commit","-qm","history only")
+    assert "PASS" in b.backup(d,str(s))
+
+@pytest.mark.parametrize("where",["main","history","branch"])
+def test_other_version_of_a_permitted_document_is_refused(tmp_path,permitted,where):
+    s,d=source(tmp_path)
+    if where=="branch": g(s,"checkout","-qb","side")
+    put(s,LEGAL,"secret title")
+    if where=="history": put(s,LEGAL,"ok")
+    with pytest.raises(b.Fail,match="version not reviewed: "+LEGAL+" [0-9a-f]{40}$") as e: b.backup(d,str(s))
+    assert "secret" not in str(e.value); clean(d)
+
+def test_marks_are_still_searched_in_a_permitted_document(tmp_path,monkeypatch):
+    s,d=source(tmp_path); put(s,LEGAL,"https://www.youtube.com/feeds/videos.xml")
+    monkeypatch.setattr(b,"ALLOWED_DOCS",{LEGAL:(b.git("rev-parse","HEAD:"+LEGAL,cwd=s),)})
+    with pytest.raises(b.Fail,match="Foufi content found in 1"): b.backup(d,str(s))
+    clean(d)
+
+@pytest.mark.parametrize("name",["docs/foufi-other.md","foufi-legal-review.md","docs/Foufi-legal-review.md",
+    "docs/foufi-legal-review.md.jsonl","x/docs/foufi-legal-review.md"])
+def test_similar_foufi_names_are_refused_and_not_printed(tmp_path,permitted,name):
+    s,d=source(tmp_path); put(s,RUNBOOK,"ok"); put(s,name,"ok")
+    with pytest.raises(b.Fail,match=r"\(1 files, 0 branches or tags\)") as e: b.backup(d,str(s))
+    assert name not in str(e.value); clean(d)
+
+def test_foufi_branch_is_refused(tmp_path,permitted):
+    s,d=source(tmp_path); put(s,LEGAL,"ok"); g(s,"branch","foufi-x")
+    with pytest.raises(b.Fail,match=r"\(0 files, 1 branches or tags\)"): b.backup(d,str(s))
+    clean(d)
+
+def test_foufi_file_added_only_in_a_merge_is_refused(tmp_path):
+    s,d=source(tmp_path); g(s,"checkout","-qb","side"); put(s,"a.md","a"); g(s,"checkout","-q","main"); put(s,"b.md","b")
+    g(s,"merge","-q","--no-commit","--no-ff","side"); (s/"foufi.md").write_text("x"); g(s,"add","."); g(s,"commit","-qm","m")
+    with pytest.raises(b.Fail,match="Foufi"): b.backup(d,str(s))
+    clean(d)

@@ -12,6 +12,7 @@ know when a record was removed, so it does not enforce that limit.
 Every file version on every ref must be a day-hashed JSONL file or a code or
 document file; anything else is a FAIL. Code and document files are searched for the
 Foufi channel and feed only: this does not prove they hold no other restricted text.
+Two Foufi documents (ALLOWED_DOCS) are accepted by exact path and exact version only.
 Commit and tag messages are not checked.
 The script does NOT encrypt. First check that the disk is encrypted, then create
 an empty file named ENCRYPTED-DISK-CONFIRMED in that folder.
@@ -32,6 +33,14 @@ from pathlib import Path
 URL = "https://github.com/cryptopredictx-org/CryptoPredictX-research.git"
 MARKER = "ENCRYPTED-DISK-CONFIRMED"
 EXCLUDED = "foufi"  # has its own 180-day and takedown rules: never copy it here
+# Owner decision, 23 Dec 2026: only these two documents may be copied, and only the
+# versions read and found to hold no collected title or description (git blob ids).
+ALLOWED_DOCS = {
+    "docs/foufi-legal-review.md": (
+        "61d9f87c2a89356ecc48b8d8a3e1c37efd766d92", "720c673265f8aec05c4df390ecc867ed72d3c86d"),
+    "docs/foufi-takedown-runbook.md": (
+        "b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc", "2ccb67b3c0d0ce500d0afaeb97ef772b36478fca"),
+}
 MIN_FREE = 2 * 1024**3
 MAX_AGE_DAYS = 180
 CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
@@ -93,13 +102,22 @@ def blobs(repo):
     return sorted(found)
 
 
+def not_allowed(name):
+    return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
+
+
 def check_content(repo):
     files = lines = hashed = bad = restricted = texts = 0
     unknown = []
-    for sha, name in blobs(repo):
+    found = blobs(repo)
+    # Path and git id only, no text: the owner can then check these versions.
+    unread = [f"{name} {sha}" for sha, name in found if name in ALLOWED_DOCS and sha not in ALLOWED_DOCS[name]]
+    if unread:
+        raise Fail("Foufi document version not reviewed: " + "; ".join(unread))
+    for sha, name in found:
         data = git("cat-file", "blob", sha, cwd=repo, binary=True)
         low = data.lower()
-        if any(mark in low for mark in MARKS):
+        if not_allowed(name) or any(mark in low for mark in MARKS):
             restricted += 1
         if name.endswith(CODE_SUFFIXES) or name.rsplit("/", 1)[-1] in CODE_NAMES:
             texts += 1
@@ -229,8 +247,11 @@ def run(dest, url, mirror, takedown):
     if local_refs(mirror) != wanted:
         raise Fail("source changed during the run: run again")
     history = git("log", "--all", "--name-only", "--pretty=format:", cwd=mirror)
-    if EXCLUDED in (history + " ".join(wanted)).lower():
-        raise Fail("Foufi path or ref found: out of backup scope; no bundle made, earlier copies unchanged")
+    paths = sum(not_allowed(name) for name in set(history.splitlines()))
+    refs = sum(EXCLUDED in ref.lower() for ref in wanted)
+    if paths or refs:  # counts only: the log can be public
+        raise Fail(f"Foufi path or ref found ({paths} files, {refs} branches or tags): out of backup scope; "
+                   "no bundle made, earlier copies unchanged")
 
     now = datetime.now(timezone.utc)
     bundle = dest / f"cpx-{now:%Y%m%dT%H%M%SZ}.bundle"
