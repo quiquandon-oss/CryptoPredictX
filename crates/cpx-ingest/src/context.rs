@@ -2,7 +2,7 @@
 //!
 //! This module does not feed candles, features, forecasts, or the public forecast ledger.
 //! It only fetches permitted CoinGecko context values and retains provenance + a canonical hash.
-//! Historical note (QUI-69): FRED is BLOCKED by owner policy and non-operational.
+//! Historical note (QUI-69): FRED is DROPPED by owner policy and non-operational.
 use crate::{error::IngestError, transport::Transport};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -107,9 +107,9 @@ impl<'a, T: Transport> ContextClient<'a, T> {
         Ok(v)
     }
 
-    /// Historical stub only (QUI-69): FRED is BLOCKED by owner policy.
+    /// Historical stub only (QUI-69): FRED is DROPPED by owner policy.
     /// Always fails closed without sending any network request.
-    #[deprecated(note = "FRED is BLOCKED by owner policy (QUI-69); non-operational.")]
+    #[deprecated(note = "FRED is DROPPED by owner policy (QUI-69); non-operational.")]
     pub fn fred_observations(
         &self,
         _series: &str,
@@ -117,7 +117,7 @@ impl<'a, T: Transport> ContextClient<'a, T> {
         _end: &str,
     ) -> Result<ContextRecord, IngestError> {
         Err(IngestError::Mapping(
-            "FRED is BLOCKED by owner policy and disabled (QUI-69)".into(),
+            "FRED is DROPPED by owner policy and disabled (QUI-69)".into(),
         ))
     }
 
@@ -324,7 +324,7 @@ mod tests {
             let err = c
                 .fred_observations("DGS10", "2026-12-01", "2026-12-19")
                 .unwrap_err();
-            assert!(format!("{err:?}").contains("BLOCKED"), "{err:?}");
+            assert!(format!("{err:?}").contains("DROPPED"), "{err:?}");
         }
         assert!(t.seen.borrow().is_empty());
     }

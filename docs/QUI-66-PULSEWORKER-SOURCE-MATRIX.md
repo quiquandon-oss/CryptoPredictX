@@ -8,7 +8,7 @@
 >
 > **Owner decision, 23 Dec 2026: CoinGecko is DROPPED.** This supersedes every statement below that CoinGecko is approved, eligible or pending wiring; those rows and test results are kept as history. CoinGecko API Terms (5 Sept 2025), clause 6.2, restrict storing and deriving from the data. PR #55 was closed without merge and nothing reached the ledger. Coverage: price and history come from the Hyperliquid perpetual (BTC live). **Global market-cap change and BTC dominance have no replacement.** DeFiLlama stablecoins is a different signal and is not in any model. CoinMarketCap stays excluded (its licence restricts redistribution).
 
-> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. Owner direction (recorded on QUI-66, [20 Dec 2026](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64)): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/BLOCKED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy. CoinGecko, approved on 20 Dec, is **no longer eligible** (see the 23 Dec decision above).
+> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. Owner direction (recorded on QUI-66, [20 Dec 2026](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64)): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/DROPPED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy. CoinGecko, approved on 20 Dec, is **no longer eligible** (see the 23 Dec decision above).
 
 ---
 
@@ -21,7 +21,7 @@
 | `GET /v1/context/coingecko/global` | yes | **no** *(omitted from `PulseWorkerV2/CPX_CONTEXT_API.md` — **verified** at `45e4c5f9`)* | `coingecko_global()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
 | `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
 | `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
-| `GET /v1/context/fred/series/{series}/observations` | DGS10, NASDAQCOM, SP500 | DGS2, DGS10 | `fred_observations()` (**deprecated, hard-disabled, never calls transport**) | **EXCLUDED / BLOCKED by owner policy (`QUI-69`)** |
+| `GET /v1/context/fred/series/{series}/observations` | DGS10, NASDAQCOM, SP500 | DGS2, DGS10 | `fred_observations()` (**deprecated, hard-disabled, never calls transport**) | **EXCLUDED / DROPPED by owner policy (`QUI-69`)** |
 
 **Key findings:**
 1. **V2 is control-plane only — zero permitted non-FRED V2 data routes (verified at `45e4c5f9`).** In `PulseWorkerV2/cpx-context-api.js`, the only `V2_CATALOG` entries with `policy === "raw_api_allowed"` are `fred_dgs2` (L60) and `fred_dgs10` (L61). Once FRED is excluded, PulseWorker V2 has **zero** usable raw data-plane routes. V2 deployment run **`50601770278`** (`4a5b53fd6395378f18b97dee4931bab24abd44f9`) completed **`success`** on `2026-12-20T09:44:11Z` (Worker version `72be57ae-ee98-4dbb-89ec-fbca35a50024`). Fresh acceptance run **`50609250820`** confirmed V1 PASS and V2 **`health`/`sources` PASS**, while V2 FRED `DGS2`/`DGS10` returned HTTP 503 (intentional non-operational state). *(Current deployed Worker versions are **not** verified by this Git source inspection.)*
@@ -52,9 +52,9 @@
 | `global` | CoinGecko | market | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | provider update / `last_updated` |
 | `coingecko_markets` | CoinGecko | market_prices | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | provider update / `last_updated` |
 | `coingecko_market_chart` | CoinGecko | market_history | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | ms timestamps / provider ts |
-| `yield10y` | FRED | macro | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
-| `nasdaq` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
-| `sp500` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `yield10y` | FRED | macro | raw | Route exists | **DROPPED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `nasdaq` | FRED | macro_market | raw | Route exists | **DROPPED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
+| `sp500` | FRED | macro_market | raw | Route exists | **DROPPED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `fng` | Alternative.me | market_sentiment | raw | Catalogue only | `excluded` *(sentiment excluded)* | **none** | **no** | daily / provider ts |
 | `sosovalue` | SoSoValue | market_context | raw | Catalogue only | `excluded` *(removed)* | **none** | **no** | unknown / unknown |
 | `etfflows` | CryptoETF.today | etf | raw | Catalogue only *(separate private repo `QUI-61`)* | `private_only` *(raw private; rounded sums public per `QUI-61`)* | **none via Worker** *(collected directly via `cryptopredictx-org/CryptoPredictX-research`)* | **path wired via `QUI-61` E1** *(not via Worker; ~19 resolved 24h outcomes — insufficient for skill claim)* | T+1 / provider date |
@@ -72,8 +72,8 @@
 
 | ID | Provider | Family | Kind | Technical Availability | Policy / Legal Eligibility | Ingestion / Collection Status | Actual Prediction Use | Cadence / Timestamp |
 |---|---|---|---|---|---|---|---|---|
-| `fred_dgs2`, `fred_dgs10` | FRED | macro | raw | HTTP 503 in `50609250820` *(non-operational)* | **BLOCKED** *(owner policy `QUI-69`)* | **none** | **no** | daily / date-only |
-| `fred_release_calendar`, `macro_fred`, `fred_release_dates` | FRED | macro_calendar | raw | Catalogue only | **BLOCKED** *(owner policy `QUI-69`)* | **none** | **no** | schedule/daily / date-only |
+| `fred_dgs2`, `fred_dgs10` | FRED | macro | raw | HTTP 503 in `50609250820` *(non-operational)* | **DROPPED** *(owner policy `QUI-69`)* | **none** | **no** | daily / date-only |
+| `fred_release_calendar`, `macro_fred`, `fred_release_dates` | FRED | macro_calendar | raw | Catalogue only | **DROPPED** *(owner policy `QUI-69`)* | **none** | **no** | schedule/daily / date-only |
 | `fng` | Alternative.me | market_sentiment | raw | Catalogue only | `excluded` *(sentiment excluded)* | **none** | **no** | daily / provider ts |
 | `coinmarketcap` | CoinMarketCap | market_context | raw | Catalogue only | `excluded` *(licence restricts redistribution)* | **none** | **no** | provider cadence / provider ts |
 | `bitcoinmagazine` | Bitcoin Magazine | news | raw | Disabled *(redirects to HTTP)* | `disabled` | **none** | **no** | feed cadence / `published_at` |
@@ -104,7 +104,7 @@
 
 ## 6. Approved Direction & Remaining Implementation Gates
 
-- **Approved direction (recorded):** All eligible V1/V2 sources are to be used for prediction; **FRED is descoped/BLOCKED** (`QUI-69`).
+- **Approved direction (recorded):** All eligible V1/V2 sources are to be used for prediction; **FRED is descoped/DROPPED** (`QUI-69`).
   - Source comments on QUI-66: [owner decision, 2026-12-20 18:40:57Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64) and [owner-approved V1 CoinGecko inputs, 2026-12-20 18:42:06Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-4969fae9). The first scopes validation to operational, policy-eligible non-FRED sources and directs wiring eligible operational sources into prediction; the second names the V1 CoinGecko `global`, `markets` and `market_chart` inputs as owner-approved. Neither authorises implementation, collection or model activation by itself. **Superseded for CoinGecko on 23 Dec 2026: dropped.**
 - **Remaining implementation-specific items (not yet wired):**
   1. **(a) CoinGecko wiring:** **closed, not to be done** (source dropped 23 Dec 2026).

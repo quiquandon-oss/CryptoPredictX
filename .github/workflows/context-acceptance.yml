@@ -1,7 +1,7 @@
 name: context-acceptance
 
 # QUI-66 operational acceptance of the PulseWorker V1/V2 context API (non-FRED routes only).
-# Historical note (QUI-69): FRED probes were removed because FRED is BLOCKED by owner policy.
+# Historical note (QUI-69): FRED probes were removed because FRED is DROPPED by owner policy.
 # Manual only. One read-only call per permitted route; the log carries a redacted line per route
 # (status, provider, dataset, count, SHA prefix): no token, no value, no raw body.
 on:

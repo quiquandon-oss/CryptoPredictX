@@ -2,8 +2,8 @@
 
 *Updated by **Antigravity** on 20 Dec 2026 (~13:15 UTC) with direct live read-only CSV/XML probes, adapter hardening, and official schedule/policy evidence.*
 
-## FRED restriction (BLOCKED)
-FRED is **BLOCKED** for CryptoPredict X model development and retained ledger/archive use under current FRED legal/API terms (which restrict AI/ML development/training and storing/caching/archiving API content). A PulseWorker relay or successful HTTP response is transport evidence only and does not grant data-use permission. Do not fetch FRED observations for features, training, evaluation, caching, or ledger/archive retention.
+## FRED restriction (DROPPED)
+FRED is **DROPPED** for CryptoPredict X model development and retained ledger/archive use under current FRED legal/API terms (which restrict AI/ML development/training and storing/caching/archiving API content). A PulseWorker relay or successful HTTP response is transport evidence only and does not grant data-use permission. Do not fetch FRED observations for features, training, evaluation, caching, or ledger/archive retention.
 
 Third-party equity indices previously queried via FRED (`NASDAQCOM`, `SP500`) remain **BLOCKED** pending independent source rights and compliance clearance.
 
@@ -11,8 +11,8 @@ Third-party equity indices previously queried via FRED (`NASDAQCOM`, `SP500`) re
 
 | Source / Series | Status | Endpoint / Key | Publication schedule (official) | Reuse terms (summary) | Non-equivalence / caveats |
 | --- | --- | --- | --- | --- | --- |
-| **FRED** `DGS2`, `DGS10` (via PulseWorker V1/V2) | **BLOCKED** | `/v1/context/fred/series/{series}/observations` | Daily (H.15) | Prohibited for AI/ML dev & API archiving without written license | Transport only; do not ingest or retain |
-| **FRED** `NASDAQCOM`, `SP500` | **BLOCKED** | PulseWorker V1 | Daily close | Third-party rights + FRED terms block model/archive use | Separate licensed source required |
+| **FRED** `DGS2`, `DGS10` (via PulseWorker V1/V2) | **DROPPED** | `/v1/context/fred/series/{series}/observations` | Daily (H.15) | Prohibited for AI/ML dev & API archiving without written license | Transport only; do not ingest or retain |
+| **FRED** `NASDAQCOM`, `SP500` | **DROPPED** | PulseWorker V1 | Daily close | Third-party rights + FRED terms block model/archive use | Separate licensed source required |
 | **ECB YC** AAA euro-area spot yields `SR_2Y`, `SR_10Y` | **CANDIDATE (live CSV verified)** | `https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.{SR_2Y,SR_10Y}?startPeriod=...&endPeriod=...` | Every TARGET business day at **12:00 CET** (11:00 UTC winter / 10:00 UTC CEST); daily history from **6 Sep 2004** | Free reuse (commercial & non-commercial) with attribution (`"Source: ECB statistics."`) and **unmodified** statistics/metadata; third-party excluded; revisions possible | Euro-area AAA Svensson zero-coupon spot curve — **not** U.S. Treasury par yields or FRED `DGS2`/`DGS10`. Prior-vintage recovery not yet demonstrated on a revised observation. No published numeric rate limit found. |
 | **ECB EST** €STR (`EST.B.EU000A2X2A25.WT`) | **VERIFIED (read-only candidate)** | `https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT` | 08:00 CET on TARGET2 business days (refers to previous business day) | Same ESCB public statistics reuse policy (`CONF_STATUS=F`) | Overnight short rate, **not** a 2Y/10Y yield-curve substitute |
 | **U.S. Treasury** daily nominal par yield curve `BC_2YEAR`, `BC_10YEAR` | **CANDIDATE (live XML verified)** | `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={year}` | Usually by **6:00 PM Eastern Time** each trading day; daily history from **1990** | Official U.S. federal publication; no API key; formal legal clearance for redistribution/derived model features left open for owner review | Closer U.S. rates benchmark than ECB, but **not** asserted identical to FRED `DGS2`/`DGS10` (indicative bid-side quotes; monotone-convex spline since **6 Dec 2021**). `entry/updated` can reflect later feed updates, not original publication time. |
@@ -104,7 +104,7 @@ Before any macro series enters a feature pipeline or ledger:
 - U.S. Treasury XML feed documentation (0-based pagination, 300-row cap): https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
 - U.S. Treasury XML changes notice: https://home.treasury.gov/developer-notice-xml-changes
 - U.S. Treasury site policies & notices: https://home.treasury.gov/subfooter/site-policies-and-notices
-- FRED API Terms of Use (blocked): https://fred.stlouisfed.org/docs/api/terms_of_use.html
+- FRED API Terms of Use (dropped): https://fred.stlouisfed.org/docs/api/terms_of_use.html
 
 ## Stage 1 probe (candidate only, not run by any workflow)
 
