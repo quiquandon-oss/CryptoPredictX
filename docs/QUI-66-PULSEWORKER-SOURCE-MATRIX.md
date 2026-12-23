@@ -85,7 +85,7 @@
 | `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | Catalogue only *(not re-collected by V2)* | `metadata_only` | **none** | **no** | various / various |
 | `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | various / calc time |
 
-**Approved owner direction & integration boundary:** Owner direction states that **all eligible V1/V2 sources are to be used for prediction, and FRED is descoped**. Implementation and collection status remain **`not yet wired`** until each source has implementation-specific approval, ingestion, and verification evidence. Today, **none** of the V1 or V2 sources is collected into the ledger or consumed as a model feature through the PulseWorker APIs (only V1 CoinGecko routes have live transport acceptance).
+**Approved owner direction & integration boundary:** Owner direction states that **all eligible V1/V2 sources are to be used for prediction, and FRED is descoped**. Implementation and collection status remain **`not yet wired`** until each source has implementation-specific approval, ingestion, and verification evidence. Today, **none** of the PulseWorker V1 or V2 context API routes is wired into the CryptoPredict X ledger or model-feature path (only V1 CoinGecko routes have live transport acceptance). CryptoETF.today ETF flows are collected separately through the private `QUI-61` E1 path; they are not transferred through these Worker APIs.
 
 ---
 
