@@ -3,7 +3,12 @@
 //! QUI-66: point-in-time features from the PulseWorker V1 CoinGecko `global`
 //! route, for the `G1-coingecko-global` 24h challenger. Appends derived values,
 //! timestamps and the observations SHA-256 to `features/coingecko/<YYYY-MM>.jsonl`.
-//! Raw provider observations are never written or printed.
+//! Raw provider observations are never written or printed. A row without the
+//! provider URL, attribution notice and attribution URL is refused.
+//!
+//! Publication gate: CoinGecko API Terms clause 6.2 restricts storing and
+//! deriving from its data. Do not enable this without the owner's recorded
+//! permission basis. `btc_dominance_pct` is recorded but G1 does not use it.
 //!
 //! Environment: `CPX_CONTEXT_BASE_URL`, `CPX_CONTEXT_TOKEN` (V1 read token).
 //! A Worker or provider failure writes a `source_health` event and exits 0:
@@ -41,16 +46,35 @@ fn feature_row(now: EpochMs, record: &ContextRecord) -> Result<Value, String> {
         .as_i64()
         .filter(|v| *v > 0)
         .ok_or("missing or invalid updated_at")?;
+    let provenance = |name: &str| {
+        record.provenance[name]
+            .as_str()
+            .filter(|v| !v.trim().is_empty() && v.len() <= 200)
+            .ok_or_else(|| format!("missing or invalid provenance.{name}"))
+    };
+    let link = |name: &str| {
+        provenance(name).and_then(|v| {
+            (v.starts_with("https://www.coingecko.com/")
+                || v.starts_with("https://api.coingecko.com/"))
+            .then_some(v)
+            .ok_or_else(|| format!("unexpected host in provenance.{name}"))
+        })
+    };
+    let consumer_ms = i64::try_from(record.consumer_retrieved_at_unix_ms)
+        .map_err(|_| "consumer timestamp out of range")?;
     Ok(json!({
         "source": SOURCE,
         "collected_at_ms": now,
         "collected_at": iso_utc(now),
         "provider_updated_at_ms": updated.saturating_mul(1000),
         "worker_retrieved_at": record.retrieved_at,
+        "consumer_retrieved_at_ms": consumer_ms,
+        "provider_url": link("provider_url")?,
+        "attribution_url": link("attribution_url")?,
         "observations_sha256": record.observations_sha256,
         "mcap_change_24h_pct": change,
         "btc_dominance_pct": dominance,
-        "attribution": "Data provided by CoinGecko",
+        "attribution": provenance("attribution_notice")?,
     }))
 }
 
@@ -111,10 +135,12 @@ mod tests {
             dataset: "global".into(),
             request_id: "r".into(),
             retrieved_at: "2026-12-20T06:00:00.000Z".into(),
-            consumer_retrieved_at_unix_ms: 0,
+            consumer_retrieved_at_unix_ms: 1_797_746_401_000,
             provider_time_semantics: "last_updated".into(),
             observations,
-            provenance: Value::Null,
+            provenance: json!({"provider_url": "https://api.coingecko.com/api/v3/global",
+                "raw": true, "attribution_notice": "Data provided by CoinGecko",
+                "attribution_url": "https://www.coingecko.com/en/api"}),
             observations_sha256: "a".repeat(64),
         }
     }
@@ -135,6 +161,21 @@ mod tests {
         for raw in ["active_cryptocurrencies", "market_cap_percentage", "eth"] {
             assert!(!text.contains(&format!("\"{raw}\"")), "{raw} leaked");
         }
+    }
+
+    #[test]
+    fn keeps_provenance_and_refuses_a_row_without_it() {
+        let row = feature_row(0, &record(full())).unwrap();
+        assert_eq!(row["attribution_url"], "https://www.coingecko.com/en/api");
+        assert_eq!(row["consumer_retrieved_at_ms"], 1_797_746_401_000_i64);
+        for key in ["provider_url", "attribution_notice", "attribution_url"] {
+            let mut r = record(full());
+            r.provenance.as_object_mut().unwrap().remove(key);
+            assert!(feature_row(0, &r).is_err(), "{key}");
+        }
+        let mut r = record(full());
+        r.provenance["attribution_url"] = json!("https://evil.example/");
+        assert!(feature_row(0, &r).is_err());
     }
 
     #[test]

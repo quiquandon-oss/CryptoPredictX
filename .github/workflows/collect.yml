@@ -145,12 +145,16 @@ jobs:
       # CPX_COINGECKO_ENABLED is 'true'. Writes derived values only. A failure
       # here never blocks the baselines.
       - name: CoinGecko global features
+        id: coingecko
         if: ${{ vars.CPX_COINGECKO_ENABLED == 'true' }}
         continue-on-error: true
         env:
           CPX_CONTEXT_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
           CPX_CONTEXT_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
         run: ./target/release/cpx-coingecko ledger
+      - name: Report a CoinGecko step failure
+        if: steps.coingecko.outcome == 'failure'
+        run: echo "::warning::CoinGecko feature step failed; baselines are unaffected." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: G1 CoinGecko challenger
         if: ${{ vars.CPX_COINGECKO_ENABLED == 'true' }}
         continue-on-error: true
