@@ -1,0 +1,21 @@
+# QUI-78 throwaway test. Delete with its branch. No secrets, no permissions.
+name: qui78-alert-test
+on:
+  push:
+    branches: [claude/qui-78-alert-test]
+permissions: {}
+concurrency:
+  group: qui78-alert-test
+  cancel-in-progress: false
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Simulated partial asset failure
+        run: exit 1
+      - name: Commit step runs after a failure
+        if: ${{ !cancelled() }}
+        run: echo "commit step would run"
+      - name: Control step without the condition
+        run: echo "must be skipped"
