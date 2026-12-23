@@ -6,6 +6,8 @@
 > - `quiquandon-oss/CryptoPredictX` (`crates/cpx-ingest/src/context.rs`, `main` `b76c84a`)
 > - **Note:** Deployed Worker versions are **not** verified by this source-repository inspection (only Git commits were read).
 >
+> **Owner decision, 23 Dec 2026: CoinGecko is DROPPED.** This supersedes every statement below that CoinGecko is approved, eligible or pending wiring; those rows and test results are kept as history. CoinGecko API Terms (5 Sept 2025), clause 6.2, restrict storing and deriving from the data. PR #55 was closed without merge and nothing reached the ledger. Coverage: price and history come from the Hyperliquid perpetual (BTC live). **Global market-cap change and BTC dominance have no replacement.** DeFiLlama stablecoins is a different signal and is not in any model. CoinMarketCap stays excluded (its licence restricts redistribution).
+
 > **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. **Approved owner direction** (recorded on QUI-66: [owner decision, 2026-12-20 18:40:57Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64) and [owner-approved V1 CoinGecko inputs, 2026-12-20 18:42:06Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-4969fae9)): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/BLOCKED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy.
 
 ---
@@ -16,9 +18,9 @@
 |---|---|---|---|---|
 | `GET /v1/context/health` | yes | yes | `health()` | Control-plane only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
 | `GET /v1/context/sources` | yes | yes | `sources()` | Control-plane catalogue only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
-| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from `PulseWorkerV2/CPX_CONTEXT_API.md` — **verified** at `45e4c5f9`)* | `coingecko_global()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
-| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
-| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
+| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from `PulseWorkerV2/CPX_CONTEXT_API.md` — **verified** at `45e4c5f9`)* | `coingecko_global()` (V1 only) | **Live acceptance PASS (`50602843823`); **DROPPED 23 Dec 2026**** |
+| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **Live acceptance PASS (`50602843823`); **DROPPED 23 Dec 2026**** |
+| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **Live acceptance PASS (`50602843823`); **DROPPED 23 Dec 2026**** |
 | `GET /v1/context/fred/series/{series}/observations` | DGS10, NASDAQCOM, SP500 | DGS2, DGS10 | `fred_observations()` (**deprecated, hard-disabled, never calls transport**) | **EXCLUDED / BLOCKED by owner policy (`QUI-69`)** |
 
 **Key findings:**
@@ -47,9 +49,9 @@
 
 | ID | Provider | Family | Kind | Technical Availability | Policy / Legal Eligibility | Ingestion / Collection Status | Actual Prediction Use | Cadence / Timestamp |
 |---|---|---|---|---|---|---|---|---|
-| `global` | CoinGecko | market | raw | Route live; PASS (`50602843823`, `50609250820`) | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
-| `coingecko_markets` | CoinGecko | market_prices | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
-| `coingecko_market_chart` | CoinGecko | market_history | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | ms timestamps / provider ts |
+| `global` | CoinGecko | market | raw | Route live; PASS (`50602843823`, `50609250820`) | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(DROPPED 23 Dec 2026; was: not yet integrated)* | provider update / `last_updated` |
+| `coingecko_markets` | CoinGecko | market_prices | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(DROPPED 23 Dec 2026; was: not yet integrated)* | provider update / `last_updated` |
+| `coingecko_market_chart` | CoinGecko | market_history | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(DROPPED 23 Dec 2026; was: not yet integrated)* | ms timestamps / provider ts |
 | `yield10y` | FRED | macro | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `nasdaq` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `sp500` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
