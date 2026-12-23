@@ -644,7 +644,8 @@ jobs:
     if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
+    # No continue-on-error: a failure here must turn the run red. `publish` and
+    # `verify` use `!cancelled()`, so the BTC publish still runs.
     environment: defillama-private
     permissions:
       contents: read
@@ -687,7 +688,13 @@ jobs:
           git clone --depth 1 https://github.com/cryptopredictx-org/CryptoPredictX-research.git defillama-private
       - name: Snapshot into the private checkout and verify (no token)
         run: |
-          ./target/release/cpx-context --private-out defillama-private defillama-public
+          rc=0
+          ./target/release/cpx-context --private-out defillama-private defillama-public || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::DeFiLlama private snapshot failed (exit $rc; 3 = provider unavailable or invalid). No fresh data."
+            echo "DeFiLlama private snapshot: FAILED (exit $rc). No fresh data this run." >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
           ./target/release/cpx-context verify defillama-private
       - name: Push private rows, then release public metadata (token step)
         id: push

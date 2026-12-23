@@ -161,6 +161,14 @@ class TestDefillamaPrivateWriteJob(unittest.TestCase):
         self.assertIn('if [ "$PUSH_ENABLED" != "true" ]', self.job)
         self.assertIn("environment: defillama-private", self.job)
 
+    def test_failure_is_visible_and_does_not_block_publish(self) -> None:
+        self.assertNotIn("continue-on-error: true\n    environment", self.job)
+        self.assertNotRegex(self.job, r"(?m)^\s+continue-on-error: true")
+        self.assertIn('exit "$rc"', self.job)
+        self.assertIn("GITHUB_STEP_SUMMARY", self.job)
+        publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
+        self.assertIn("if: ${{ !cancelled() && needs.collect.result == 'success'", publish)
+
     def test_write_token_stays_in_the_private_job(self) -> None:
         ref = "secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN"
         self.assertEqual(self.text.count("${{ " + ref), 2)

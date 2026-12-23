@@ -18,11 +18,13 @@
 //! and checked before either JSONL record is appended.
 //!
 //! A provider failure or invalid response writes a `source_health` event and
-//! exits 0: this step must never block the forecasts.
+//! exits with [`PROVIDER_FAILURE_EXIT`], so it cannot look like a fresh
+//! snapshot. It runs in its own job: the forecasts and the publish job do not
+//! depend on its success.
 
 use cpx_core::EpochMs;
 use cpx_ingest::defillama::{self, AssetsParse, ChainAggregate, StablecoinAsset};
-use cpx_ingest::transport::HttpTransport;
+use cpx_ingest::transport::{HttpTransport, Transport};
 use cpx_ledger::records::sha256_hex;
 use cpx_ledger::{append_jsonl, civil, iso_utc, log_event, read_jsonl};
 use flate2::read::GzDecoder;
@@ -36,6 +38,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const DIR: &str = "context/defillama-stablecoins";
 const RAW_DIR: &str = "context/defillama-stablecoins/raw";
 const METADATA_DIR: &str = "context/defillama-stablecoins/metadata";
+
+/// Exit code when the provider is unavailable or its response is invalid.
+const PROVIDER_FAILURE_EXIT: i32 = 3;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Outcome {
+    /// Today's snapshot is stored and verified.
+    Stored,
+    /// Nothing was stored. The text is a fixed category, never provider data.
+    ProviderFailure(&'static str),
+}
 
 /// True for exactly 64 lowercase hex characters: the only hash form ever
 /// turned into a path.
@@ -129,9 +142,16 @@ fn verify_all(root: &Path) -> Result<usize, String> {
 }
 
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("cpx-context: {e}");
-        std::process::exit(1);
+    match run() {
+        Ok(Outcome::Stored) => {}
+        Ok(Outcome::ProviderFailure(category)) => {
+            eprintln!("cpx-context: provider failure ({category}); nothing stored");
+            std::process::exit(PROVIDER_FAILURE_EXIT);
+        }
+        Err(e) => {
+            eprintln!("cpx-context: {e}");
+            std::process::exit(1);
+        }
     }
 }
 
@@ -474,13 +494,13 @@ fn health(root: &Path, now: EpochMs, status: &str, error: &str) -> Result<(), St
     )
 }
 
-fn run() -> Result<(), String> {
+fn run() -> Result<Outcome, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (private_root, public_root) = match parse_args(&args)? {
         Command::Verify(root) => {
             let n = verify_all(&root)?;
             println!("defillama: verified {n} snapshots against their raw bodies");
-            return Ok(());
+            return Ok(Outcome::Stored);
         }
         Command::Collect {
             private_root,
@@ -492,18 +512,32 @@ fn run() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as EpochMs;
+    collect(
+        &HttpTransport::default(),
+        &public_root,
+        &private_root,
+        now,
+        Duration::from_secs(5),
+    )
+}
+
+fn collect<T: Transport>(
+    t: &T,
+    public_root: &Path,
+    private_root: &Path,
+    now: EpochMs,
+    backoff: Duration,
+) -> Result<Outcome, String> {
     let today = day(now);
-    if check_or_repair_existing_day(&public_root, &private_root, &today, now)? {
+    if check_or_repair_existing_day(public_root, private_root, &today, now)? {
         println!("defillama: snapshot pair for {today} verified (already stored)");
-        return Ok(());
+        return Ok(Outcome::Stored);
     }
-    let t = HttpTransport::default();
-    let (assets_body, chains_body) = match defillama::fetch_raw(&t, Duration::from_secs(5)) {
+    let (assets_body, chains_body) = match defillama::fetch_raw(t, backoff) {
         Ok(b) => b,
         Err(e) => {
-            health(&public_root, now, "unavailable", &e.to_string())?;
-            println!("defillama: unavailable ({e}); context left empty");
-            return Ok(());
+            health(public_root, now, "unavailable", &e.to_string())?;
+            return Ok(Outcome::ProviderFailure("unavailable"));
         }
     };
     let parsed = defillama::parse_assets(&assets_body)
@@ -511,22 +545,21 @@ fn run() -> Result<(), String> {
     let (assets, chains) = match parsed {
         Ok(p) => p,
         Err(e) => {
-            health(&public_root, now, "invalid_response", &e.to_string())?;
-            println!("defillama: invalid response ({e}); context left empty");
-            return Ok(());
+            health(public_root, now, "invalid_response", &e.to_string())?;
+            return Ok(Outcome::ProviderFailure("invalid_response"));
         }
     };
     if !assets.rejected.is_empty() {
         health(
-            &public_root,
+            public_root,
             now,
             "partial",
             &format!("{} assets rejected", assets.rejected.len()),
         )?;
     }
     write_split_snapshot(
-        &public_root,
-        &private_root,
+        public_root,
+        private_root,
         now,
         &assets_body,
         &chains_body,
@@ -539,7 +572,7 @@ fn run() -> Result<(), String> {
         assets.rejected.len(),
         chains.len()
     );
-    Ok(())
+    Ok(Outcome::Stored)
 }
 
 #[cfg(test)]
@@ -591,6 +624,42 @@ mod tests {
         let a = defillama::parse_assets(ASSETS).unwrap();
         let c = defillama::parse_chains(CHAINS).unwrap();
         snapshot(1_797_703_200_000, ASSETS, CHAINS, &a, &c)
+    }
+
+    /// Both endpoints answer with `body`, or fail when it is `None`.
+    struct FixedTransport(Option<&'static [u8]>);
+
+    impl Transport for FixedTransport {
+        fn post_json(&self, _: &str, _: &Value) -> Result<Vec<u8>, cpx_ingest::IngestError> {
+            unreachable!("DeFiLlama is read with GET")
+        }
+        fn get(&self, _: &str) -> Result<Vec<u8>, cpx_ingest::IngestError> {
+            self.0
+                .map(<[u8]>::to_vec)
+                .ok_or_else(|| cpx_ingest::IngestError::Transport("down".into()))
+        }
+    }
+
+    #[test]
+    fn provider_failure_is_not_success_and_leaves_no_public_metadata() {
+        for (tag, body, category) in [
+            ("down", None, "unavailable"),
+            ("garbage", Some(&b"SECRET-RAW"[..]), "invalid_response"),
+        ] {
+            let public = temp_root(&format!("{tag}-pub"));
+            let private = temp_root(&format!("{tag}-priv"));
+            let outcome = collect(
+                &FixedTransport(body),
+                &public,
+                &private,
+                1_797_703_200_000,
+                Duration::ZERO,
+            )
+            .unwrap();
+            assert_eq!(outcome, Outcome::ProviderFailure(category));
+            assert!(!public.join(METADATA_DIR).exists());
+            assert!(!private.join(DIR).exists());
+        }
     }
 
     #[test]
