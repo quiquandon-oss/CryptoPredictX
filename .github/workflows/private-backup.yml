@@ -1,0 +1,63 @@
+name: private-backup
+
+# QUI-41, owner-approved proposal 14 (23 Dec 2026). Weekly copy of the private
+# research store to the private repository quiquandon-oss/CryptoPredictX-backup.
+# - This repository is public: the log shows no data, and nothing is uploaded as
+#   an Actions artifact.
+# - The read key is used only to make the copy, the write key only to store it.
+# - The copy stays on GitHub. It is not an off-site copy.
+on:
+  schedule:
+    - cron: "43 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      takedown:
+        description: "Delete every older copy after the new one passes"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: private-backup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that both keys are saved
+        env:
+          HAS_READ: ${{ secrets.RESEARCH_READ_TOKEN != '' }}
+          HAS_WRITE: ${{ secrets.BACKUP_WRITE_TOKEN != '' }}
+        run: |
+          if [ "$HAS_READ" != "true" ] || [ "$HAS_WRITE" != "true" ]; then
+            echo "::error::A key is missing (read: $HAS_READ, write: $HAS_WRITE). Nothing was read."
+            exit 1
+          fi
+      - name: Make and restore-test the copy (read key)
+        env:
+          READ_TOKEN: ${{ secrets.RESEARCH_READ_TOKEN }}
+        run: |
+          b64="$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          mkdir "$RUNNER_TEMP/backup"
+          python3 scripts/cpx_backup_to_github.py make "$RUNNER_TEMP/backup"
+      - name: Store, test again and prune (write key)
+        env:
+          GH_TOKEN: ${{ secrets.BACKUP_WRITE_TOKEN }}
+          TAKEDOWN: ${{ inputs.takedown == true }}
+        run: |
+          args=()
+          if [ "$TAKEDOWN" = "true" ]; then args=(--takedown); fi
+          python3 scripts/cpx_backup_to_github.py publish "$RUNNER_TEMP/backup" "${args[@]}"
