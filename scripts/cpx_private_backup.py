@@ -5,7 +5,10 @@ Usage: python3 cpx_backup.py <existing folder on the encrypted disk> [--takedown
 Old copies are deleted only after a new backup passes: the newest of each of the
 last 4 weeks and 6 months is kept, nothing older than 180 days.
 --takedown (after a record was removed from the source, within 7 days): clone
-again and delete every earlier copy once the new backup passes.
+again beside the old mirror; only when the new backup passes, replace the mirror
+and delete every earlier copy. A failed run changes nothing earlier, so run it again.
+Every file version on every ref must be a day-hashed JSONL file or a code or
+document file; anything else is a FAIL. Commit and tag messages are not checked.
 The script does NOT encrypt. First check that the disk is encrypted, then create
 an empty file named ENCRYPTED-DISK-CONFIRMED in that folder.
 All copies, temporary ones too, stay in that folder. No data row is printed.
@@ -26,9 +29,10 @@ URL = "https://github.com/cryptopredictx-org/CryptoPredictX-research.git"
 MARKER = "ENCRYPTED-DISK-CONFIRMED"
 EXCLUDED = "foufi"  # has its own 180-day and takedown rules: never copy it here
 MIN_FREE = 2 * 1024**3
-MAX_TOTAL = 9 * 10**9  # stay inside a 10 GB free allowance
 MAX_AGE_DAYS = 180
-DATA_SUFFIXES = (".json", ".csv", ".parquet", ".xml", ".gz", ".zip", ".db", ".sqlite")
+CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
+CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
+MARKS = (b"ucfcmwyqt_oebvot4ckq42lq", b"youtube.com/feeds")  # Foufi channel and feed
 
 
 class Fail(Exception):
@@ -67,13 +71,41 @@ def inventory(repo, ref):
             for n in names.decode().split("\0") if n}
 
 
-def check_rows(repo, paths):
-    files = lines = hashed = bad = 0
-    for name in paths:
-        if not name.endswith(".jsonl"):
+def blobs(repo):
+    """(sha, path) of every file version reachable from any ref."""
+    found = set()
+    for commit in git("rev-list", "--all", cwd=repo).splitlines():
+        tree = git("ls-tree", "-r", "-z", "--full-tree", commit, cwd=repo, binary=True)
+        for entry in tree.decode().split("\0"):
+            if entry:
+                meta, name = entry.split("\t", 1)
+                found.add((meta.split()[2], name))
+    # A ref can point straight at a tree or a blob: rev-list does not list those files.
+    listed = {sha for sha, _ in found}
+    for line in git("rev-list", "--objects", "--all", cwd=repo).splitlines():
+        sha, _, name = line.partition(" ")
+        if sha not in listed and git("cat-file", "-t", sha, cwd=repo) == "blob":
+            found.add((sha, name))
+    return sorted(found)
+
+
+def check_content(repo):
+    files = lines = hashed = bad = restricted = 0
+    unknown = []
+    for sha, name in blobs(repo):
+        data = git("cat-file", "blob", sha, cwd=repo, binary=True)
+        low = data.lower()
+        if any(mark in low for mark in MARKS):
+            restricted += 1
+        if name.endswith(CODE_SUFFIXES) or name.rsplit("/", 1)[-1] in CODE_NAMES:
             continue
+        if not name.endswith(".jsonl"):
+            unknown.append(name)
+            continue
+        if EXCLUDED.encode() in low:
+            restricted += 1
         files += 1
-        for line in git("cat-file", "blob", f"refs/heads/main:{name}", cwd=repo, binary=True).splitlines():
+        for line in data.splitlines():
             if not line.strip():
                 continue
             lines += 1
@@ -88,7 +120,15 @@ def check_rows(repo, paths):
                 canon = json.dumps(raw["days"], sort_keys=True, separators=(",", ":"))
                 if hashlib.sha256(canon.encode()).hexdigest() != row.get("days_sha256"):
                     bad += 1
-    return files, lines, hashed, bad
+    if restricted:
+        raise Fail(f"Foufi content found in {restricted} file versions: out of backup scope")
+    if bad:
+        raise Fail(f"{bad} unreadable rows or wrong day hashes")
+    if not hashed:
+        raise Fail("no row with a day hash was found: nothing proves the ETF data")
+    if lines != hashed or unknown:
+        raise Fail(f"cannot check {lines - hashed} rows and {len(unknown)} other files")
+    return files, lines, hashed
 
 
 def stamp(path):
@@ -100,6 +140,9 @@ def kept(bundles, now):
     weeks, months, keep = [], [], set()
     for path in sorted(bundles, key=stamp, reverse=True):
         t = stamp(path)
+        if t > now:  # wrong clock: never delete, never let it use up a slot
+            keep.add(path)
+            continue
         if (now - t).days >= MAX_AGE_DAYS:
             continue
         for seen, limit, period in ((weeks, 4, t.isocalendar()[:2]), (months, 6, (t.year, t.month))):
@@ -130,9 +173,17 @@ def backup(dest, url, takedown=False):
         mount = mount.parent
     print(f"Destination volume: {mount} (check that this is your encrypted disk)")
 
-    mirror = dest / "mirror.git"
-    if takedown:
-        remove(mirror)  # a kept mirror would still hold the removed objects
+    if not takedown:
+        return run(dest, url, dest / "mirror.git", False)
+    # Fresh mirror beside the old one: the old one goes only after the new backup passes.
+    build = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
+    try:
+        return run(dest, url, build / "mirror.git", True)
+    finally:
+        remove(build)
+
+
+def run(dest, url, mirror, takedown):
     if mirror.exists():
         if git("config", "--get", "remote.origin.url", cwd=mirror) != url:
             raise Fail("existing mirror.git points to another repository")
@@ -140,7 +191,7 @@ def backup(dest, url, takedown=False):
         # Clone beside the target and rename: a failed clone leaves no partial mirror.
         first = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
         try:
-            git("clone", "--quiet", "--mirror", url, str(first / "mirror.git"))
+            git("clone", "--quiet", "--mirror", "--no-local", url, str(first / "mirror.git"))
             os.replace(first / "mirror.git", mirror)
         finally:
             remove(first)
@@ -173,22 +224,12 @@ def backup(dest, url, takedown=False):
         files = inventory(clone, "refs/heads/main")
         if files != inventory(mirror, wanted["refs/heads/main"]):
             raise Fail("restored files differ from the source")
-        jsonl, lines, hashed, bad = check_rows(clone, files)
-        if bad:
-            raise Fail(f"{bad} unreadable rows or wrong day hashes")
-        if not hashed:
-            raise Fail("no row with a day hash was found: nothing proves the ETF data")
-        unchecked = [n for n in files if n.lower().endswith(DATA_SUFFIXES)]
-        if lines != hashed or unchecked:
-            raise Fail(f"cannot check {lines - hashed} rows and {len(unchecked)} data files")
+        jsonl, lines, hashed = check_content(clone)
         digest = hashlib.sha256(part.read_bytes()).hexdigest()
         size = part.stat().st_size
         manifest = "".join(f"{sha} {ref}\n" for ref, sha in sorted(wanted.items()))
         manifest += "".join(f"{sha} file:{name}\n" for name, sha in sorted(files.items()))
         (tmp / "manifest").write_text(f"{digest} {bundle.name}\n{manifest}", encoding="utf-8")
-        now_kept = set() if takedown else kept(copies(dest), now)
-        if sum(p.stat().st_size for p in now_kept) + size > MAX_TOTAL:
-            raise Fail("copies would exceed the free allowance")
         # The bundle is renamed last: a final bundle always has its manifest.
         final_manifest = bundle.with_suffix(".manifest")
         os.replace(tmp / "manifest", final_manifest)
@@ -200,6 +241,9 @@ def backup(dest, url, takedown=False):
     finally:
         remove(tmp)
 
+    if takedown:
+        remove(dest / "mirror.git")
+        os.replace(mirror, dest / "mirror.git")
     keep = {bundle} if takedown else kept(copies(dest), now) | {bundle}
     old = [p for p in copies(dest) if p not in keep]
     for path in old:
@@ -213,7 +257,7 @@ Refs restored and matching: {len(wanted)} (none excluded)
 Files on main matching: {len(files)}
 bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
-JSONL files: {jsonl}; rows: {lines}; rows with a day hash: {hashed}; rows with no content check: {lines - hashed}
+All refs checked. JSONL file versions: {jsonl}; rows: {lines}; all with a correct day hash: {hashed}
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""

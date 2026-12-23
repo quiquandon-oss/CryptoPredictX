@@ -1,4 +1,4 @@
-import hashlib, json, subprocess
+import hashlib, json, subprocess, time
 from pathlib import Path
 import pytest
 import sys
@@ -130,9 +130,56 @@ def test_unchecked_row_fails(tmp_path):
 
 def test_unchecked_data_file_fails(tmp_path):
     s,d=source(tmp_path); (s/"x.csv").write_text("a\n"); g(s,"add","."); g(s,"commit","-qm","c")
-    with pytest.raises(b.Fail,match="1 data files"): b.backup(d,str(s))
+    with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
 
-def test_over_free_allowance(tmp_path,monkeypatch):
-    s,d=source(tmp_path); monkeypatch.setattr(b,"MAX_TOTAL",10)
-    with pytest.raises(b.Fail,match="free allowance"): b.backup(d,str(s))
+@pytest.mark.parametrize("step",["clone","fetch","fsck","publish"])
+def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):
+    s,d=source(tmp_path); b.backup(d,str(s)); old=old_copy(d,40)
+    before={p.name for p in d.iterdir()}; head=b.local_refs(d/"mirror.git")
+    real_git,real_replace=b.git,b.os.replace
+    def failing(*a,**k):
+        if a[0]==step: raise b.Fail("injected")
+        return real_git(*a,**k)
+    def stop(src,dst):
+        if str(dst).endswith(".bundle"): raise b.Fail("injected")
+        return real_replace(src,dst)
+    monkeypatch.setattr(b,"git",failing)
+    if step=="publish": monkeypatch.setattr(b.os,"replace",stop)
+    time.sleep(1.1)
+    with pytest.raises(b.Fail,match="injected"): b.backup(d,str(s),takedown=True)
+    monkeypatch.setattr(b,"git",real_git)
+    assert {p.name for p in d.iterdir()}==before and old.exists() and b.local_refs(d/"mirror.git")==head
+
+def test_takedown_drops_removed_objects(tmp_path):
+    s,d=source(tmp_path); b.backup(d,str(s))
+    gone=b.git("rev-parse","HEAD",cwd=s)
+    (s/"s.jsonl").write_text(row()+row()); g(s,"add","."); g(s,"commit","-qm","y","--amend")
+    time.sleep(1.1); b.backup(d,str(s),takedown=True)
+    with pytest.raises(b.Fail): b.git("cat-file","-e",gone,cwd=d/"mirror.git")
+
+@pytest.mark.parametrize("name,text,msg",[
+    ("x.bin","a","1 other files"), ("notes.txt","a","1 other files"),
+    ("g.jsonl",'{"channel":"UCfCMwYqt_OEBvOT4cKq42LQ"}\n',"Foufi content"),
+    ("g.jsonl",'{"source":"Foufi"}\n',"Foufi content"),
+    ("doc.md","https://www.youtube.com/feeds/videos.xml","Foufi content")])
+@pytest.mark.parametrize("where",["branch","history","tag"])
+def test_every_ref_and_version_is_checked(tmp_path,name,text,msg,where):
+    s,d=source(tmp_path); g(s,"checkout","-qb","side")
+    (s/name).write_text(text); g(s,"add","."); g(s,"commit","-qm","c")
+    if where=="history": g(s,"rm","-q",name); g(s,"commit","-qm","r")
+    if where=="tag": g(s,"tag","t"); g(s,"checkout","-q","main"); g(s,"branch","-qD","side")
+    with pytest.raises(b.Fail,match=msg): b.backup(d,str(s))
     clean(d)
+
+def test_ref_to_a_blob_is_checked(tmp_path):
+    s,d=source(tmp_path); (tmp_path/"blob").write_text("a")
+    sha=b.git("hash-object","-w",str(tmp_path/"blob"),cwd=s); g(s,"tag","raw",sha)
+    with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
+
+def test_retention_edges():
+    def at(t): return Path(f"cpx-{t:%Y%m%dT%H%M%SZ}.bundle")
+    now=datetime(2027,1,4,12,tzinfo=timezone.utc)
+    last_year=at(datetime(2026,12,31,tzinfo=timezone.utc)); same_week=at(datetime(2026,12,29,tzinfo=timezone.utc))
+    day_180=at(now-timedelta(days=180)); day_179=at(now-timedelta(days=179)); future=at(now+timedelta(days=30))
+    keep=b.kept([last_year,same_week,day_180,day_179,future],now)
+    assert keep=={last_year,day_179,future}  # ISO week 53 and December: one copy
