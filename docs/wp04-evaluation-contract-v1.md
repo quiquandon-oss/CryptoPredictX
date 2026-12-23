@@ -10,7 +10,7 @@ Status: implementation in progress. This document freezes the evaluation rules b
 - Evaluate Chronos (C1) and TimesFM 2.5 (C2) independently.
 - ETF flows are approved direct prediction inputs under the owner decision of 19 Dec 2026 at approximately 18:25 UTC. E1 is an active ETF-informed prediction model and must be included in the same WP04 evaluation. It is not context-only and does not await approval for input use.
 - C3 remains experimental. Do not combine model outputs or promote a default model without a separate owner decision.
-- The raw CoinGecko/FRED stream remains a separate approved 24h context-feature evaluation stream. Macro and geopolitical sources remain excluded from prediction inputs pending separate approval.
+- The raw CoinGecko/FRED context-feature stream is **not available**: FRED is blocked and CoinGecko was dropped (23 December 2026). Macro and geopolitical sources remain excluded from prediction inputs pending separate approval.
 - No CryptoPulse V1–V4 sentiment, GLM or SoSoValue.
 
 ## Time and fold protocol

@@ -2,6 +2,7 @@
 
 **Contract version:** `context-api-v1`  
 **Status:** implementation contract documented; live deployment and end-to-end availability not yet verified.  
+**CoinGecko, 23 December 2026:** dropped by the owner. The CoinGecko routes below describe the Worker interface only; CryptoPredict X must not call, store or use them.  
 **Purpose:** private, read-only retrieval of explicitly approved raw provider observations. This is not a general PulseWorker API.
 
 ## 1. Worker route matrix
@@ -48,7 +49,7 @@ The example is illustrative, not a live response. FRED observations preserve pro
 
 Only these raw provider payloads are currently permitted by this interface:
 - FRED observations from the series allowlists above.
-- CoinGecko global, markets and market-chart responses through PulseWorker V1 only.
+- ~~CoinGecko global, markets and market-chart responses through PulseWorker V1 only.~~ Dropped 23 December 2026.
 
 The API must not read D1 or expose sentiment, composites, source weights, risk regimes, GLM outputs, event classifications, forecasts, learning outputs, CoinMarketCap payloads, ETF rows, SoSoValue, news bodies, Foufi transcripts/digests, or other processed CryptoPulse outputs.
 

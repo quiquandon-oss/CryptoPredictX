@@ -6,7 +6,9 @@
 > - `quiquandon-oss/CryptoPredictX` (`crates/cpx-ingest/src/context.rs`, `main` `b76c84a`)
 > - **Note:** Deployed Worker versions are **not** verified by this source-repository inspection (only Git commits were read).
 >
-> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. **Approved owner direction** (recorded on QUI-66: [owner decision, 2026-12-20 18:40:57Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64) and [owner-approved V1 CoinGecko inputs, 2026-12-20 18:42:06Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-4969fae9)): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/BLOCKED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy.
+> **Owner decision, 23 Dec 2026: CoinGecko is DROPPED.** This supersedes every statement below that CoinGecko is approved, eligible or pending wiring; those rows and test results are kept as history. CoinGecko API Terms (5 Sept 2025), clause 6.2, restrict storing and deriving from the data. PR #55 was closed without merge and nothing reached the ledger. Coverage: price and history come from the Hyperliquid perpetual (BTC live). **Global market-cap change and BTC dominance have no replacement.** DeFiLlama stablecoins is a different signal and is not in any model. CoinMarketCap stays excluded (its licence restricts redistribution).
+
+> **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. Owner direction (recorded on QUI-66, [20 Dec 2026](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64)): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/BLOCKED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy. CoinGecko, approved on 20 Dec, is **no longer eligible** (see the 23 Dec decision above).
 
 ---
 
@@ -16,9 +18,9 @@
 |---|---|---|---|---|
 | `GET /v1/context/health` | yes | yes | `health()` | Control-plane only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
 | `GET /v1/context/sources` | yes | yes | `sources()` | Control-plane catalogue only (**V1 & V2 live PASS** — runs `50602843823`, `50609250820`) |
-| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from `PulseWorkerV2/CPX_CONTEXT_API.md` — **verified** at `45e4c5f9`)* | `coingecko_global()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
-| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
-| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **Live acceptance PASS (`50602843823`); approved direction, not yet wired into `collect.yml`** |
+| `GET /v1/context/coingecko/global` | yes | **no** *(omitted from `PulseWorkerV2/CPX_CONTEXT_API.md` — **verified** at `45e4c5f9`)* | `coingecko_global()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
+| `GET /v1/context/coingecko/markets?ids=bitcoin,ethereum,solana,chainlink,hyperliquid&vs_currency=usd` | yes | no | `coingecko_markets()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
+| `GET /v1/context/coingecko/coins/{coin_id}/market-chart?vs_currency=usd&days=1\|7\|14\|30` | yes | no | `coingecko_market_chart()` (V1 only) | **DROPPED 23 Dec 2026** (history: transport test PASS, `50602843823`) |
 | `GET /v1/context/fred/series/{series}/observations` | DGS10, NASDAQCOM, SP500 | DGS2, DGS10 | `fred_observations()` (**deprecated, hard-disabled, never calls transport**) | **EXCLUDED / BLOCKED by owner policy (`QUI-69`)** |
 
 **Key findings:**
@@ -27,8 +29,8 @@
    - `V1_CATALOG`: `PulseWorker` (`cpx-context-api.js` L15–45) has **`28`** entries; `PulseWorkerV2` (`cpx-context-api.js` L15–43) has **`26`** entries — omitting **`coingecko_markets`** and **`coingecko_market_chart`**.
    - `V2_CATALOG`: `PulseWorker` (`cpx-context-api.js` L51–76) has **`23`** entries; `PulseWorkerV2` (`cpx-context-api.js` L49–86) has **`35`** entries. Only in `PulseWorker` (1): `binance_force_orders`. Only in `PulseWorkerV2` (13): `binance_liquidation_sample`, `deribit_options`, `fng`, `fred_release_dates`, `gdelt_geo_shock`, `macro_fred`, `mstr_8k`, `v1_etfflows`, `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain`, `v1_riskregime`.
    - `CPX_CONTEXT_API.md`: `PulseWorker` L18–23 lists 6 routes (including `GET /v1/context/coingecko/global` at L21); `PulseWorkerV2` L18–22 lists 5 routes and omits `/v1/context/coingecko/global`.
-3. **Existing `ContextClient` already implements all 3 permitted V1 CoinGecko routes** with HTTPS-origin checks, ≥32-char token checks, coin/day allowlists, `Worker::V1` enforcement, `schema_version == "context-api-v1"`, `consumer_retrieved_at_unix_ms`, and canonical `observations_sha256`.
-4. **V1 live transport is already accepted (8/8 routes PASS):** `CryptoPredictX` run **`50602843823`** (`2026-12-20T08:37Z`; overall conclusion `failure` only because V2 returned 503 prior to deploy `50601770278`) proved all 3 CoinGecko routes, rotated `CPX_READ_TOKEN_V1`, and `CPX_RATE_LIMITER` work end-to-end. Per approved owner direction, CoinGecko is **not yet wired** into `collect.yml` or model features; implementation-specific approval and evidence remain required.
+3. **Existing `ContextClient` already implements all 3 V1 CoinGecko routes (**dropped 23 Dec 2026; do not call them**)** with HTTPS-origin checks, ≥32-char token checks, coin/day allowlists, `Worker::V1` enforcement, `schema_version == "context-api-v1"`, `consumer_retrieved_at_unix_ms`, and canonical `observations_sha256`.
+4. **V1 live transport is already accepted (8/8 routes PASS):** `CryptoPredictX` run **`50602843823`** (`2026-12-20T08:37Z`; overall conclusion `failure` only because V2 returned 503 prior to deploy `50601770278`) proved all 3 CoinGecko routes, rotated `CPX_READ_TOKEN_V1`, and `CPX_RATE_LIMITER` work end-to-end. This is historical transport evidence only: CoinGecko was **dropped on 23 Dec 2026** and must not be wired.
 
 ---
 
@@ -39,7 +41,7 @@
 - **Cache/headers:** `no-store`; upstream error bodies never forwarded.
 - **Error envelopes:** `{"ok":false,"error":"<code>"}` reported cleanly by `ContextClient::require_ok()`. Upstream `429` returned as `429` with `Retry-After` when supplied.
 - **Timestamp semantics:** provider observation/update time is preserved separately from Worker `retrieved_at` and consumer `consumer_retrieved_at_unix_ms`. Missing markers (`"."`, `null`) are preserved without fabrication.
-- **Licence / attribution:** CoinGecko routes are for private, personal-use CryptoPredict X only; preserve `provenance.attribution_notice` and `attribution_url`. Commercial use requires a paid CoinGecko agreement.
+- **Licence / attribution:** CoinGecko is **dropped** (23 Dec 2026); no CoinGecko data may be collected, stored or used.
 
 ---
 
@@ -47,9 +49,9 @@
 
 | ID | Provider | Family | Kind | Technical Availability | Policy / Legal Eligibility | Ingestion / Collection Status | Actual Prediction Use | Cadence / Timestamp |
 |---|---|---|---|---|---|---|---|---|
-| `global` | CoinGecko | market | raw | Route live; PASS (`50602843823`, `50609250820`) | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
-| `coingecko_markets` | CoinGecko | market_prices | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | provider update / `last_updated` |
-| `coingecko_market_chart` | CoinGecko | market_history | raw | Route live; PASS (`50602843823`); missing in V2 copy | `raw_api_allowed` *(personal use; attribution required)* | **none** *(not wired in `collect.yml`)* | **no** *(eligible, not yet integrated)* | ms timestamps / provider ts |
+| `global` | CoinGecko | market | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | provider update / `last_updated` |
+| `coingecko_markets` | CoinGecko | market_prices | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | provider update / `last_updated` |
+| `coingecko_market_chart` | CoinGecko | market_history | raw | historical transport PASS; not to be used | **excluded** *(DROPPED 23 Dec 2026)* | **none** | **no** *(DROPPED)* | ms timestamps / provider ts |
 | `yield10y` | FRED | macro | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `nasdaq` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
 | `sp500` | FRED | macro_market | raw | Route exists | **BLOCKED** *(owner policy, 20 Dec 2026)* | **none** | **no** | daily / date-only |
@@ -85,7 +87,7 @@
 | `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | Catalogue only *(not re-collected by V2)* | `metadata_only` | **none** | **no** | various / various |
 | `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | various / calc time |
 
-**Approved owner direction & integration boundary:** Owner direction states that **all eligible V1/V2 sources are to be used for prediction, and FRED is descoped**. Implementation and collection status remain **`not yet wired`** until each source has implementation-specific approval, ingestion, and verification evidence. Today, **none** of the PulseWorker V1 or V2 context API routes is wired into the CryptoPredict X ledger or model-feature path (only V1 CoinGecko routes have live transport acceptance). CryptoETF.today ETF flows are collected separately through the private `QUI-61` E1 path; they are not transferred through these Worker APIs.
+**Approved owner direction & integration boundary:** Owner direction states that **all eligible V1/V2 sources are to be used for prediction, and FRED is descoped**. Implementation and collection status remain **`not yet wired`** until each source has implementation-specific approval, ingestion, and verification evidence. Today, **none** of the PulseWorker V1 or V2 context API routes is wired into the CryptoPredict X ledger or model-feature path (V1 CoinGecko routes passed a transport test but were dropped on 23 Dec 2026). CryptoETF.today ETF flows are collected separately through the private `QUI-61` E1 path; they are not transferred through these Worker APIs.
 
 ---
 
@@ -103,9 +105,9 @@
 ## 6. Approved Direction & Remaining Implementation Gates
 
 - **Approved direction (recorded):** All eligible V1/V2 sources are to be used for prediction; **FRED is descoped/BLOCKED** (`QUI-69`).
-  - Source comments on QUI-66: [owner decision, 2026-12-20 18:40:57Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64) and [owner-approved V1 CoinGecko inputs, 2026-12-20 18:42:06Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-4969fae9). The first scopes validation to operational, policy-eligible non-FRED sources and directs wiring eligible operational sources into prediction; the second names the V1 CoinGecko `global`, `markets` and `market_chart` inputs as owner-approved. Neither authorises implementation, collection or model activation by itself.
+  - Source comments on QUI-66: [owner decision, 2026-12-20 18:40:57Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64) and [owner-approved V1 CoinGecko inputs, 2026-12-20 18:42:06Z](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-4969fae9). The first scopes validation to operational, policy-eligible non-FRED sources and directs wiring eligible operational sources into prediction; the second names the V1 CoinGecko `global`, `markets` and `market_chart` inputs as owner-approved. Neither authorises implementation, collection or model activation by itself. **Superseded for CoinGecko on 23 Dec 2026: dropped.**
 - **Remaining implementation-specific items (not yet wired):**
-  1. **(a) CoinGecko wiring:** Token and `CPX_RATE_LIMITER` are reported as provisioned and live-verified; collector wiring into `collect.yml` and feature integration remain **`not yet wired`** pending implementation-specific PR approval and tests.
+  1. **(a) CoinGecko wiring:** **closed, not to be done** (source dropped 23 Dec 2026).
   2. **(b) V2 scope:** Confirm the role of PulseWorker V2, given it has **zero** non-FRED operational data-plane routes (control-plane `health`/`sources` only).
   3. **(c) `ContextClient` / model feature wiring:** Implement and review each eligible source's ingestion and feature contract before enabling collection.
   4. **V2 catalogue drift (verified in source `2026-12-22T20:27Z`):** Source evidence for `V1_CATALOG` (`28` vs `26`), `V2_CATALOG` (`23` vs `35`), `CPX_CONTEXT_API.md` (V2 omits `/v1/context/coingecko/global`), and `CPX_RATE_LIMITER` bindings (`7411`/`7421`) is now recorded above from `PulseWorker` @ `3470771e` and `PulseWorkerV2` @ `45e4c5f9`. Reconciling V2's `V1_CATALOG` / `CPX_CONTEXT_API.md` remains a separate `PulseWorkerV2` PR if desired. *(Deployed Worker versions are not verified by source inspection.)*
