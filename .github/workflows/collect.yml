@@ -42,6 +42,9 @@ jobs:
     permissions:
       contents: read
     outputs:
+      # QUI-79: 'failed' when the step is enabled but did not succeed. The
+      # etf-alt-status job turns that into a red run without blocking BTC.
+      etf_alt: ${{ vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.etf_alt.outcome != 'success' && 'failed' || 'ok' }}
       has_changes: ${{ steps.stage.outputs.has_changes }}
       is_orphan: ${{ steps.stage.outputs.is_orphan }}
       base_sha: ${{ steps.stage.outputs.base_sha }}
@@ -140,6 +143,13 @@ jobs:
         run: >-
           python -m models.etf_model --step-failed ledger BTC
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
+      # QUI-79 stage 1: derived ETF-flow rows for HYPE and LINK, no forecast.
+      # Off unless the owner sets the repo variable ETF_ALT_FEATURES_ENABLED.
+      - name: ETF-flow features for HYPE and LINK
+        id: etf_alt
+        if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
+        continue-on-error: true
+        run: python -m models.etf_flows ledger research HYPE LINK
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Package ledger changes for publish job
@@ -734,3 +744,18 @@ jobs:
           path: defillama-public/context/defillama-stablecoins/metadata
           retention-days: 1
           if-no-files-found: error
+
+  # QUI-79: a failed or skipped HYPE/LINK feature step must not look like a
+  # successful collection. Runs after publish, so BTC data is already written.
+  etf-alt-status:
+    needs: [collect, publish]
+    if: ${{ !cancelled() && needs.collect.outputs.etf_alt == 'failed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Report the HYPE/LINK feature failure
+        run: |
+          echo "::error::ETF-flow features for HYPE/LINK failed or did not run. See the collect job log."
+          echo "ETF-flow features HYPE/LINK: FAILED" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
