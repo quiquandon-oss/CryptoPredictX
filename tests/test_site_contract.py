@@ -168,6 +168,16 @@ assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-0
             self.assertIn(name, block)
         for name in ("OKX", "Deribit"):  # owner decisions in the source matrix
             self.assertIn(f'["{name}","Excluded"', block)
+        # Current owner decisions, 23 Dec 2026.
+        for name, status in (
+            ("FRED", '"Dropped"'),
+            ("CoinGecko", '"Dropped"'),
+            ("PulseWorker V1 and V2 references", '"Catalogue only"'),
+            ("ECB", '"Not collected","Candidate'),
+            ("US Treasury", '"Not collected","Candidate'),
+        ):
+            self.assertIn(f'["{name}",{status}', block)
+        self.assertRegex(script, r'key:"defillama",name:"DeFiLlama stablecoins",enabled:false')
 
 
 if __name__ == "__main__":
