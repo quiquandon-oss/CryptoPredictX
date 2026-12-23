@@ -94,6 +94,29 @@ merged branches (owner action: agents cannot delete branches through the session
 deploying `site/` with GitHub Actions and Direct Upload) change Cloudflare or preview behaviour and stay owner
 decisions.
 
+## Measured 23 Dec 2026 (Cloudflare Pages deployment records, read-only)
+Source: the Pages API for project `cryptopredictx`, all 402 records, 19 Dec 09:02Z to 23 Dec 06:28Z.
+"Built" means `is_skipped=false`; it includes failed and canceled builds.
+
+| Window | Records | Built | Skipped | Ledger records | Non-ledger records |
+|---|---|---|---|---|---|
+| 19 Dec 09:02Z to 20 Dec 10:34Z (PR #33 baseline) | 197 | 194 | 3 | 26 | 171 |
+| 19 Dec (from 09:02Z) | 156 | 153 | 3 | 13 | 143 |
+| 20 Dec | 122 | 88 | 34 | 28 | 94 |
+| 21 Dec | 50 | 22 | 28 | 28 | 22 |
+| 22 Dec | 60 | 27 | 33 | 28 | 32 |
+| 23 Dec (to 06:28Z) | 14 | 3 | 11 | 8 | 6 |
+| All | 402 | 293 | 109 | 105 | 297 |
+
+- The **171** baseline is confirmed: 197 records = 16 production + 181 preview; 26 `ledger`; 171 others.
+- The **177** owner figure matches none of the windows above. It stays unexplained.
+- Since 21 Dec, no ledger record was built. There were 52 non-ledger builds in about 2.27 days, about
+  **23 a day or 690 per 30 days**. This is **over** the 450 target and the documented 500 Free-plan figure.
+  It is a short window that includes active development, so it is not a forecast.
+- **The push-event estimator under-counts.** For 19 Dec 11:45Z to 23 Dec 06:30Z the GitHub events feed held 98
+  non-ledger pushes; Pages built 264 non-ledger deployments (ratio 2.7, not 1.8). Since 21 Dec the gap is larger.
+  Do not use `scripts/pages_push_budget.py` to say that the project is within budget. Use the Pages API.
+
 ## Still not decided here
 Any change to preview policy or to Cloudflare dashboard settings (branch control, build watch paths). Not proposed by
 this note; it needs a separate owner decision and review.
