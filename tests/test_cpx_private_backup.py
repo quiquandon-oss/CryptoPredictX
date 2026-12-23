@@ -63,7 +63,7 @@ def test_source_moves(tmp_path,monkeypatch):
 def test_second_run_keeps_first(tmp_path):
     import time
     s,d=source(tmp_path); b.backup(d,str(s)); first=list(d.glob("*.bundle"))[0].read_bytes(); time.sleep(1.1)
-    b.backup(d,str(s)); assert len(list(d.glob("*.bundle")))==2 and sorted(d.glob("*.bundle"))[0].read_bytes()==first
+    b.backup(d,str(s)); assert len(list(d.glob("*.bundle")))==1  # same week: the newer copy replaces it
 
 def test_corrupt_bundle(tmp_path,monkeypatch):
     s,d=source(tmp_path); real=b.git
@@ -98,3 +98,41 @@ def test_failed_first_clone_leaves_no_mirror(tmp_path):
     s,d=source(tmp_path)
     with pytest.raises(b.Fail): b.backup(d,str(s)+"-absent")
     assert not (d/"mirror.git").exists() and not list(d.glob("work-*"))
+
+from datetime import datetime, timedelta, timezone
+
+def old_copy(d, days):
+    p=d/f"cpx-{datetime.now(timezone.utc)-timedelta(days=days):%Y%m%dT%H%M%SZ}.bundle"
+    p.write_bytes(b"old"); p.with_suffix(".manifest").write_text("m"); return p
+
+def test_retention(tmp_path):
+    names=[old_copy(tmp_path,n) for n in range(0,400,3)]
+    now=datetime.now(timezone.utc); keep=b.kept(names,now)
+    assert names[0] in keep and len(keep)<=10 and all((now-b.stamp(p)).days<180 for p in keep)
+
+def test_expired_copy_deleted_after_pass(tmp_path):
+    s,d=source(tmp_path); old=old_copy(d,181); b.backup(d,str(s))
+    assert not old.exists() and not old.with_suffix(".manifest").exists() and len(list(d.glob("*.bundle")))==1
+
+def test_nothing_deleted_on_fail(tmp_path):
+    s,d=source(tmp_path,content=row(False)); old=old_copy(d,181)
+    with pytest.raises(b.Fail): b.backup(d,str(s))
+    assert old.exists()
+
+def test_takedown_deletes_all_earlier(tmp_path):
+    s,d=source(tmp_path); recent=old_copy(d,40); b.backup(d,str(s),takedown=True)
+    assert not recent.exists() and len(list(d.glob("*.bundle")))==1
+
+def test_unchecked_row_fails(tmp_path):
+    s,d=source(tmp_path,content=row()+'{"a":1}\n')
+    with pytest.raises(b.Fail,match="cannot check 1 rows"): b.backup(d,str(s))
+    clean(d)
+
+def test_unchecked_data_file_fails(tmp_path):
+    s,d=source(tmp_path); (s/"x.csv").write_text("a\n"); g(s,"add","."); g(s,"commit","-qm","c")
+    with pytest.raises(b.Fail,match="1 data files"): b.backup(d,str(s))
+
+def test_over_free_allowance(tmp_path,monkeypatch):
+    s,d=source(tmp_path); monkeypatch.setattr(b,"MAX_TOTAL",10)
+    with pytest.raises(b.Fail,match="free allowance"): b.backup(d,str(s))
+    clean(d)

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Back up the private research store to an encrypted disk and test the restore.
 
-Usage: python3 cpx_backup.py <existing folder on the encrypted disk>
+Usage: python3 cpx_backup.py <existing folder on the encrypted disk> [--takedown]
+Old copies are deleted only after a new backup passes: the newest of each of the
+last 4 weeks and 6 months is kept, nothing older than 180 days.
+--takedown (after a record was removed from the source, within 7 days): clone
+again and delete every earlier copy once the new backup passes.
 The script does NOT encrypt. First check that the disk is encrypted, then create
 an empty file named ENCRYPTED-DISK-CONFIRMED in that folder.
 All copies, temporary ones too, stay in that folder. No data row is printed.
@@ -22,6 +26,9 @@ URL = "https://github.com/cryptopredictx-org/CryptoPredictX-research.git"
 MARKER = "ENCRYPTED-DISK-CONFIRMED"
 EXCLUDED = "foufi"  # has its own 180-day and takedown rules: never copy it here
 MIN_FREE = 2 * 1024**3
+MAX_TOTAL = 9 * 10**9  # stay inside a 10 GB free allowance
+MAX_AGE_DAYS = 180
+DATA_SUFFIXES = (".json", ".csv", ".parquet", ".xml", ".gz", ".zip", ".db", ".sqlite")
 
 
 class Fail(Exception):
@@ -84,7 +91,34 @@ def check_rows(repo, paths):
     return files, lines, hashed, bad
 
 
-def backup(dest, url):
+def stamp(path):
+    return datetime.strptime(path.stem, "cpx-%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+
+
+def kept(bundles, now):
+    """The newest copy of each of the last 4 weeks and 6 months, none over 180 days."""
+    weeks, months, keep = [], [], set()
+    for path in sorted(bundles, key=stamp, reverse=True):
+        t = stamp(path)
+        if (now - t).days >= MAX_AGE_DAYS:
+            continue
+        for seen, limit, period in ((weeks, 4, t.isocalendar()[:2]), (months, 6, (t.year, t.month))):
+            if period not in seen and len(seen) < limit:
+                seen.append(period)
+                keep.add(path)
+    return keep
+
+
+def copies(dest):
+    return list(dest.glob("cpx-????????T??????Z.bundle"))
+
+
+def delete(bundle):
+    bundle.unlink()
+    bundle.with_suffix(".manifest").unlink(missing_ok=True)
+
+
+def backup(dest, url, takedown=False):
     if not dest.is_dir():
         raise Fail("folder does not exist (is the disk mounted?)")
     if not (dest / MARKER).is_file():
@@ -97,6 +131,8 @@ def backup(dest, url):
     print(f"Destination volume: {mount} (check that this is your encrypted disk)")
 
     mirror = dest / "mirror.git"
+    if takedown:
+        remove(mirror)  # a kept mirror would still hold the removed objects
     if mirror.exists():
         if git("config", "--get", "remote.origin.url", cwd=mirror) != url:
             raise Fail("existing mirror.git points to another repository")
@@ -142,11 +178,17 @@ def backup(dest, url):
             raise Fail(f"{bad} unreadable rows or wrong day hashes")
         if not hashed:
             raise Fail("no row with a day hash was found: nothing proves the ETF data")
+        unchecked = [n for n in files if n.lower().endswith(DATA_SUFFIXES)]
+        if lines != hashed or unchecked:
+            raise Fail(f"cannot check {lines - hashed} rows and {len(unchecked)} data files")
         digest = hashlib.sha256(part.read_bytes()).hexdigest()
         size = part.stat().st_size
         manifest = "".join(f"{sha} {ref}\n" for ref, sha in sorted(wanted.items()))
         manifest += "".join(f"{sha} file:{name}\n" for name, sha in sorted(files.items()))
         (tmp / "manifest").write_text(f"{digest} {bundle.name}\n{manifest}", encoding="utf-8")
+        now_kept = set() if takedown else kept(copies(dest), now)
+        if sum(p.stat().st_size for p in now_kept) + size > MAX_TOTAL:
+            raise Fail("copies would exceed the free allowance")
         # The bundle is renamed last: a final bundle always has its manifest.
         final_manifest = bundle.with_suffix(".manifest")
         os.replace(tmp / "manifest", final_manifest)
@@ -158,6 +200,11 @@ def backup(dest, url):
     finally:
         remove(tmp)
 
+    keep = {bundle} if takedown else kept(copies(dest), now) | {bundle}
+    old = [p for p in copies(dest) if p not in keep]
+    for path in old:
+        delete(path)
+
     return f"""--- paste from here ---
 Backup and restore test: PASS
 Date (UTC): {now:%Y-%m-%d %H:%M}
@@ -167,15 +214,17 @@ Files on main matching: {len(files)}
 bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
 JSONL files: {jsonl}; rows: {lines}; rows with a day hash: {hashed}; rows with no content check: {lines - hashed}
+Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = [a for a in sys.argv[1:] if a != "--takedown"]
+    if len(args) != 1:
         sys.exit(__doc__)
     try:
-        print(backup(Path(sys.argv[1]).resolve(), URL))
+        print(backup(Path(args[0]).resolve(), URL, "--takedown" in sys.argv))
     except Fail as e:
         sys.exit(f"Backup and restore test: FAIL: {e}")
 
