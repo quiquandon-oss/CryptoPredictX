@@ -2,7 +2,7 @@
 
 **Project state:** research and shadow development. Production release and model promotion require independent review, data-quality evidence, and explicit owner approval.
 
-This README reflects the active owner-approved decisions recorded through 20 December 2026 in Notion and Linear. Older Oracle-host and GitLab-CI documents remain historical records only.
+This README reflects the active owner-approved decisions recorded through 23 December 2026 in Notion and Linear. Older Oracle-host and GitLab-CI documents remain historical records only.
 
 ## Approved architecture
 
@@ -28,10 +28,10 @@ This README reflects the active owner-approved decisions recorded through 20 Dec
 ## Data sources, approved exceptions, and exclusions
 
 - **ETF flows (`CryptoETF.today` — E1, 24h):** under the owner's 19 December 2026 decision, ETF flows are **direct prediction inputs** for the `E1-etf-flow` 24h model (not context-only). Raw ETF rows stay exclusively in private repository `quiquandon-oss/CryptoPredictX-research`. The public `ledger` branch holds only derived features, `first_seen_utc`/T+1 availability metadata, and snapshot SHA-256. The private checkout token was repaired and the first E1 forecast ran cleanly on 20 December 2026 (about 1 day of true point-in-time history exists; Free-plan terms and public-ledger publication rules remain under owner review).
-- **Raw PulseWorker V1/V2 exception (19–20 December 2026):** CryptoPredict X reuses approved raw provider APIs exposed by PulseWorker V1/V2 rather than rebuilding duplicate connectors.
+- **PulseWorker V1/V2 (owner decision 23 December 2026):** **catalogue only**. No new raw route and no wiring; the missing raw data routes are an accepted gap. This replaces the raw-source exception of 19–20 December 2026.
   - **CoinGecko (V1):** **DROPPED** by the owner on 23 December 2026 (API Terms clause 6.2 restricts storing and deriving). Do not collect, store or use it. Global market-cap change and BTC dominance have no replacement.
   - **FRED (`DGS2`, `DGS10`, `NASDAQCOM`, `SP500`):** **DROPPED** for model development and retained ledger/archive use under current FRED terms. Transport reachability does not grant data-use permission.
-- **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily context-only snapshot; current owner-approved uncapped raw retention remains in force. Public-repository/public-ledger publication legality under DeFiLlama Terms Clause 8/14 is **unresolved** pending the `QUI-63` owner decision; do not silently change retention or publication. Not a model feature.
+- **DeFiLlama stablecoins (`QUI-56` / `QUI-63`):** daily snapshot, **candidate** predictive input (owner decision 21 Dec 2026), not active and not in any model; current owner-approved uncapped raw retention remains in force. Public-repository/public-ledger publication legality under DeFiLlama Terms Clause 8/14 is **unresolved** pending the `QUI-63` owner decision; do not silently change retention or publication. Not a model feature.
 - **Foufi (`QUI-62` — owner decision 20 Dec 2026):** **approved predictive input** (no longer excluded/context-only). Use verified official YouTube RSS metadata (`yt:videoId`, `published`, `title`, `media:description`) as a separately identifiable, leakage-safe feature/challenger with publication/`first_seen_utc` timestamps and measurable incremental evaluation against baselines and other models. Do not fabricate transcripts or scrape undocumented endpoints; captions/transcripts remain **BLOCKED** pending channel-owner permission.
 - **Macro & geopolitical candidates:** ECB YC, U.S. Treasury par yields (`QUI-60` / PR #31), and GDELT remain candidates outside predictive features pending source, legal, and vintage gates. ReliefWeb v2 is **BLOCKED pending legal permission** before requesting an `appname` or building a connector.
 - **Strict exclusions:** no CryptoPulse V1–V4 sentiment data, scores, leans, Gemini summaries, processed outputs, application code, databases, or sentiment-derived labels. **OKX options (`QUI-59`, Canceled) are excluded by owner decision (20 Dec 2026).** GLM is excluded. SoSoValue is removed. Independent external sentiment is not approved.

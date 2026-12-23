@@ -1,7 +1,13 @@
-//! DeFiLlama stablecoin context data (QUI-56). Free host, no API key.
+//! DeFiLlama stablecoin data (QUI-56, QUI-63). Free host, no API key.
 //!
-//! Context data only: these records never feed model features, labels or
-//! forecasts without a separate study and owner approval.
+//! Candidate predictive input (owner decision, 21 Dec 2026): not active, and no
+//! production use until point-in-time and incremental-value evaluation plus
+//! owner promotion.
+//!
+//! Limits: one snapshot per UTC day (the first valid one), stamped with our
+//! retrieval time, because the provider gives no observation time. The history
+//! endpoint is not called. So this is a daily retrieval series, not the hourly
+//! or revised provider history.
 //!
 //! Documented contract (free API, `https://stablecoins.llama.fi`):
 //! - `GET /stablecoins?includePrices=true` ->

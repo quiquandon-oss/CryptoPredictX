@@ -2,7 +2,7 @@
 //! `cpx-context verify <private-root>`
 //!
 //! Daily DeFiLlama stablecoin context snapshot (QUI-56, step 2; QUI-63 split).
-//! Context data only: nothing here feeds features, labels or forecasts.
+//! Candidate input, not active: nothing here feeds features, labels or forecasts.
 //!
 //! In split mode (`--private-out`), the full normalized snapshot
 //! (`context/defillama-stablecoins/<YYYY-MM>.jsonl`) and gzip-compressed,
