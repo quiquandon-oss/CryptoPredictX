@@ -1,0 +1,40 @@
+name: agent-pr
+
+# QUI-41 condition O: open a draft PR as the cpx-agent-pr App so that the owner
+# can approve it. The App key is an *environment* secret. The `agent-pr`
+# environment must allow the `main` branch only, so that a workflow added on an
+# agent branch cannot read it.
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: "Branch (claude/... or antigravity/...)"
+        required: true
+      title:
+        description: "PR title"
+        required: true
+      body:
+        description: "PR description"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  open:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-pr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: python3 scripts/agent_pr.py
+        env:
+          APP_ID: ${{ secrets.CPX_AGENT_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.CPX_AGENT_APP_PRIVATE_KEY }}
+          PR_HEAD: ${{ inputs.head }}
+          PR_TITLE: ${{ inputs.title }}
+          PR_BODY: ${{ inputs.body }}
