@@ -40,6 +40,23 @@ def test_foufi_only_in_history(tmp_path):
     (s/"s.jsonl").write_text(row()); g(s,"add","."); g(s,"commit","-qm","y")
     with pytest.raises(b.Fail,match="Foufi"): b.backup(d,str(s))
 
+@pytest.mark.parametrize("takedown",[False,True])
+@pytest.mark.parametrize("name,text,msg",[
+    ("foufi.jsonl",None,"Foufi path"), ("doc.md","https://www.youtube.com/feeds/videos.xml","Foufi content"),
+    ("other.jsonl",'{"a":1}\n',"cannot check")])
+def test_rejected_source_leaves_earlier_copies_unchanged(tmp_path,name,text,msg,takedown):
+    s,d=source(tmp_path); b.backup(d,str(s)); old_copy(d,40); before=snapshot(d)
+    (s/name).write_text(text or row()); g(s,"add","."); g(s,"commit","-qm","bad"); time.sleep(1.1)
+    with pytest.raises(b.Fail,match=msg): b.backup(d,str(s),takedown=takedown)
+    assert snapshot(d)==before
+
+def test_normal_run_updates_the_mirror(tmp_path):
+    s,d=source(tmp_path); (s/"doc.md").write_text("text"); g(s,"add","."); g(s,"commit","-qm","doc"); b.backup(d,str(s))
+    old=b.local_refs(d/"mirror.git"); g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    out=b.backup(d,str(s)); new=b.local_refs(d/"mirror.git")
+    assert new!=old and new==b.remote_refs(str(s)) and "Foufi marks only: 1" in out
+    assert not (d/"mirror.previous").exists() and not list(d.glob("work-*"))
+
 def test_no_marker(tmp_path):
     s,d=source(tmp_path); (d/b.MARKER).unlink()
     with pytest.raises(b.Fail,match=b.MARKER): b.backup(d,str(s))
@@ -55,7 +72,7 @@ def test_wrong_remote(tmp_path):
 def test_source_moves(tmp_path,monkeypatch):
     s,d=source(tmp_path); real=b.remote_refs
     def moving(url):
-        refs=real(url); g(s,"commit","-qm","z","--allow-empty"); return refs
+        g(s,"commit","-qm","z","--allow-empty"); return real(url)  # after the clone
     monkeypatch.setattr(b,"remote_refs",moving)
     with pytest.raises(b.Fail,match="changed during the run"): b.backup(d,str(s))
     clean(d)
@@ -132,7 +149,7 @@ def test_unchecked_data_file_fails(tmp_path):
     s,d=source(tmp_path); (s/"x.csv").write_text("a\n"); g(s,"add","."); g(s,"commit","-qm","c")
     with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
 
-@pytest.mark.parametrize("step",["clone","fetch","fsck","publish"])
+@pytest.mark.parametrize("step",["clone","fsck","publish"])
 def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):
     s,d=source(tmp_path); b.backup(d,str(s)); old=old_copy(d,40)
     before={p.name for p in d.iterdir()}; head=b.local_refs(d/"mirror.git")

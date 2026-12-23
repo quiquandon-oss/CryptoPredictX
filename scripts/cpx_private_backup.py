@@ -4,11 +4,15 @@
 Usage: python3 cpx_backup.py <existing folder on the encrypted disk> [--takedown]
 Old copies are deleted only after a new backup passes: the newest of each of the
 last 4 weeks and 6 months is kept, nothing older than 180 days.
---takedown (after a record was removed from the source, within 7 days): clone
-again beside the old mirror; only when the new backup passes, replace the mirror
-and delete every earlier copy. A failed run changes nothing earlier, so run it again.
+Every run clones into a temporary folder. The mirror is replaced only after the new
+backup passes, so a failed run changes nothing earlier.
+--takedown (after a record was removed from the source): also delete every earlier
+copy after the new backup passes. You must run it within 7 days; the script cannot
+know when a record was removed, so it does not enforce that limit.
 Every file version on every ref must be a day-hashed JSONL file or a code or
-document file; anything else is a FAIL. Commit and tag messages are not checked.
+document file; anything else is a FAIL. Code and document files are searched for the
+Foufi channel and feed only: this does not prove they hold no other restricted text.
+Commit and tag messages are not checked.
 The script does NOT encrypt. First check that the disk is encrypted, then create
 an empty file named ENCRYPTED-DISK-CONFIRMED in that folder.
 All copies, temporary ones too, stay in that folder. No data row is printed.
@@ -90,7 +94,7 @@ def blobs(repo):
 
 
 def check_content(repo):
-    files = lines = hashed = bad = restricted = 0
+    files = lines = hashed = bad = restricted = texts = 0
     unknown = []
     for sha, name in blobs(repo):
         data = git("cat-file", "blob", sha, cwd=repo, binary=True)
@@ -98,6 +102,7 @@ def check_content(repo):
         if any(mark in low for mark in MARKS):
             restricted += 1
         if name.endswith(CODE_SUFFIXES) or name.rsplit("/", 1)[-1] in CODE_NAMES:
+            texts += 1
             continue
         if not name.endswith(".jsonl"):
             unknown.append(name)
@@ -128,7 +133,7 @@ def check_content(repo):
         raise Fail("no row with a day hash was found: nothing proves the ETF data")
     if lines != hashed or unknown:
         raise Fail(f"cannot check {lines - hashed} rows and {len(unknown)} other files")
-    return files, lines, hashed
+    return files, lines, hashed, texts
 
 
 def stamp(path):
@@ -204,40 +209,28 @@ def backup(dest, url, takedown=False):
     if previous.exists():  # stopped before the new mirror was verified: old one wins
         remove(mirror)
         os.replace(previous, mirror)
-        print("NOTE: an unfinished takedown was rolled back; run --takedown again.")
+        print("NOTE: an unfinished run was rolled back. If it was a takedown, run --takedown again.")
     remove(dest / "mirror.discard")
-    if not takedown:
-        return run(dest, url, dest / "mirror.git", False)
+    if mirror.exists() and git("config", "--get", "remote.origin.url", cwd=mirror) != url:
+        raise Fail("existing mirror.git points to another repository")
     # Fresh mirror beside the old one: the old one goes only after the new backup passes.
     build = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
     try:
-        return run(dest, url, build / "mirror.git", True)
+        return run(dest, url, build / "mirror.git", takedown)
     finally:
         remove(build)
 
 
 def run(dest, url, mirror, takedown):
-    if mirror.exists():
-        if git("config", "--get", "remote.origin.url", cwd=mirror) != url:
-            raise Fail("existing mirror.git points to another repository")
-    else:
-        # Clone beside the target and rename: a failed clone leaves no partial mirror.
-        first = Path(tempfile.mkdtemp(prefix="work-", dir=dest))
-        try:
-            git("clone", "--quiet", "--mirror", "--no-local", url, str(first / "mirror.git"))
-            os.replace(first / "mirror.git", mirror)
-        finally:
-            remove(first)
+    git("clone", "--quiet", "--mirror", "--no-local", url, str(mirror))
     wanted = remote_refs(url)
     if "refs/heads/main" not in wanted:
         raise Fail("source has no main branch")
-    git("fetch", "--quiet", "--prune", "origin", cwd=mirror)
     if local_refs(mirror) != wanted:
         raise Fail("source changed during the run: run again")
     history = git("log", "--all", "--name-only", "--pretty=format:", cwd=mirror)
     if EXCLUDED in (history + " ".join(wanted)).lower():
-        remove(mirror)
-        raise Fail("Foufi path or ref found: out of backup scope; no bundle made, mirror removed")
+        raise Fail("Foufi path or ref found: out of backup scope; no bundle made, earlier copies unchanged")
 
     now = datetime.now(timezone.utc)
     bundle = dest / f"cpx-{now:%Y%m%dT%H%M%SZ}.bundle"
@@ -257,7 +250,7 @@ def run(dest, url, mirror, takedown):
         files = inventory(clone, "refs/heads/main")
         if files != inventory(mirror, wanted["refs/heads/main"]):
             raise Fail("restored files differ from the source")
-        jsonl, lines, hashed = check_content(clone)
+        jsonl, lines, hashed, texts = check_content(clone)
         digest = hashlib.sha256(part.read_bytes()).hexdigest()
         size = part.stat().st_size
         manifest = "".join(f"{sha} {ref}\n" for ref, sha in sorted(wanted.items()))
@@ -274,12 +267,11 @@ def run(dest, url, mirror, takedown):
     finally:
         remove(tmp)
 
-    if takedown:
-        try:
-            swap_mirror(mirror, dest / "mirror.git", dest / "mirror.previous", wanted)
-        except BaseException:
-            delete(bundle)  # a failed run leaves no new copy that looks complete
-            raise
+    try:
+        swap_mirror(mirror, dest / "mirror.git", dest / "mirror.previous", wanted)
+    except BaseException:
+        delete(bundle)  # a failed run leaves no new copy that looks complete
+        raise
     keep = {bundle} if takedown else kept(copies(dest), now) | {bundle}
     old = [p for p in copies(dest) if p not in keep]
     for path in old:
@@ -294,6 +286,7 @@ Files on main matching: {len(files)}
 bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
 All refs checked. JSONL file versions: {jsonl}; rows: {lines}; all with a correct day hash: {hashed}
+Code and document versions, searched for Foufi marks only: {texts}
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""
