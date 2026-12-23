@@ -15,7 +15,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px;min-width:0}.price-card{background:linear-gradient(135deg,#18272b,#172126 65%,#1b2c31);border-color:#31514f}
 .price-label,.metric-label{font-size:11px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}.price{font-size:29px;font-weight:750;letter-spacing:-.04em;margin:3px 0 2px;font-variant-numeric:tabular-nums}
 .status-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}.dot{width:7px;height:7px;border-radius:50%;background:var(--up);display:inline-block}.dot.warn{background:var(--warn)}
-.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}.status-pill.off{background:rgba(154,171,174,.14);color:var(--muted)}
+.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}.refresh-btn{border:1px solid var(--line);background:transparent;color:var(--accent);border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;margin:0 0 8px auto}.status-pill.off{background:rgba(154,171,174,.14);color:var(--muted)}
 .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{background:var(--surface2);border-radius:13px;padding:11px;min-width:0}.metric-value{font-size:18px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
 .horizon-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.horizon-title strong{font-size:16px}.target{font-size:11px;color:var(--muted);text-align:right}
 .model-row{padding:10px 0;border-top:1px solid var(--line)}.model-row:first-of-type{border-top:0;padding-top:0}.model-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
@@ -65,7 +65,8 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <section class="view" id="view-sources" aria-labelledby="sources-title">
 <div class="view-title" id="sources-title">Sources</div>
 <div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
-<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. Off, Not collected, Catalogue only, Excluded and Dropped are fixed labels that record owner decisions; they are not measured.</div>
+<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. Off, Not collected, Catalogue only, Excluded and Dropped are fixed labels that record owner decisions; they are not measured.</div>
+<div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
 <div id="source-list"></div>
 </section>
 </main></div>
@@ -117,7 +118,12 @@ function sourceCard(r){
  const tone=r.status==="Received"?"":["Late","Unknown","No data yet"].includes(r.status)?" warn":" off";
  return '<article class="card"><div class="horizon-title"><strong>'+esc(r.name)+'</strong><span class="status-pill'+tone+'">'+esc(r.status.toUpperCase())+'</span></div><div class="small">Last data: '+esc(r.last)+'<br>Expected: '+esc(r.expected)+(r.note?'<br>'+esc(r.note):'')+'</div></article>';
 }
-function renderSources(){setHtmlIfChanged("source-list",sourceRows(lastSummary,etfLatest).map(sourceCard).join(''));}
+let sourcesSummary=null,sourcesCheckedAt=null;
+function renderSources(){
+ if(sourcesCheckedAt===null){setHtmlIfChanged("source-list",'<div class="empty">Checking sources…</div>');return;}
+ $("sources-checked").textContent="Status as of "+localTime(new Date(sourcesCheckedAt).toISOString());
+ setHtmlIfChanged("source-list",sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt).map(sourceCard).join(''));
+}
 function ledgerMonths(nowMs){const d=new Date(nowMs);return[0,1].map(back=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1)).toISOString().slice(0,7));}
 async function latestEtfRow(asset,nowMs=Date.now()){
  try{
@@ -131,7 +137,13 @@ async function latestEtfRow(asset,nowMs=Date.now()){
   return{state:"none"};
  }catch(e){return{state:"unknown"};}
 }
-function loadSources(){return Promise.all(ETF_ASSETS.map(a=>latestEtfRow(a).then(entry=>{etfLatest[a]=entry;}))).then(renderSources);}
+async function latestSummary(nowMs=Date.now()){
+ try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
+}
+async function loadSources(){
+ const [summary,...rows]=await Promise.all([latestSummary(),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
+ sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
+}
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
 const localTime=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?"Unavailable":new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(d)+" local";};
@@ -198,13 +210,13 @@ function render(s){
 }
 function selectView(name){document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+name));document.querySelectorAll(".nav-btn").forEach(btn=>btn.setAttribute("aria-selected",String(btn.dataset.view===name)));}
 document.addEventListener("click",event=>{
- const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);return;}
+ const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);if(nav.dataset.view==="sources"){renderSources();loadSources();}return;}
+ if(event.target.closest("[data-refresh-sources]")){loadSources();return;}
  const info=event.target.closest("[data-info]");if(info){const panel=$(info.dataset.info);if(!panel)return;const open=!panel.classList.contains("open");panel.classList.toggle("open",open);info.setAttribute("aria-expanded",String(open));}
 });
-function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);renderSources();}
+function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")revalidateRenderedSummary();});
 window.addEventListener("focus",revalidateRenderedSummary);
 setInterval(revalidateRenderedSummary,60000);
-fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).then(renderSources).catch(e=>{showError(e.message||"Unable to read public ledger");renderSources();});
-renderSources();loadSources();setInterval(loadSources,300000);
+fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).catch(e=>showError(e.message||"Unable to read public ledger"));
 </script></body></html>
