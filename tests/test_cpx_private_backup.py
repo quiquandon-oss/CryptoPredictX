@@ -210,3 +210,37 @@ def test_stop_between_renames_is_repaired(tmp_path):
     s,d=source(tmp_path); b.backup(d,str(s)); (d/"mirror.git").rename(d/"mirror.previous")
     time.sleep(1.1); b.backup(d,str(s))
     assert (d/"mirror.git").exists() and not (d/"mirror.previous").exists()
+
+class Stop(BaseException):
+    pass
+
+@pytest.mark.parametrize("next_run_takedown",[False,True])
+def test_stop_after_install_before_verify_restores_old(tmp_path,monkeypatch,next_run_takedown):
+    s,d=source(tmp_path); b.backup(d,str(s)); old=b.local_refs(d/"mirror.git")
+    g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    # the process stops after the new mirror is installed: nothing in swap_mirror may clean up
+    def stop(new,dst,previous,wanted):
+        b.os.replace(dst,previous); b.os.replace(new,dst); raise Stop
+    monkeypatch.setattr(b,"swap_mirror",stop)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    assert (d/"mirror.previous").exists() and b.local_refs(d/"mirror.previous")==old
+    seen=[]
+    def capture(dest,url,mirror,takedown):
+        seen.append(b.local_refs(dest/"mirror.git")); raise Stop
+    monkeypatch.setattr(b,"run",capture); time.sleep(1.1)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=next_run_takedown)
+    assert seen==[old] and not (d/"mirror.previous").exists()
+
+def test_stop_while_discarding_keeps_verified_mirror(tmp_path,monkeypatch):
+    s,d=source(tmp_path); b.backup(d,str(s)); g(s,"commit","-qm","new","--allow-empty"); time.sleep(1.1)
+    real=b.remove
+    def remove(path):
+        if Path(path).name=="mirror.discard" and Path(path).exists(): raise Stop
+        real(path)
+    monkeypatch.setattr(b,"remove",remove)
+    with pytest.raises(Stop): b.backup(d,str(s),takedown=True)
+    monkeypatch.undo()
+    new=b.local_refs(d/"mirror.git"); assert not (d/"mirror.previous").exists()
+    time.sleep(1.1); b.backup(d,str(s))
+    assert b.local_refs(d/"mirror.git")==new and not (d/"mirror.discard").exists()

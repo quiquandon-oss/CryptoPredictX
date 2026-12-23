@@ -162,8 +162,13 @@ def delete(bundle):
 
 
 def swap_mirror(new, old, previous, wanted):
-    """Put new in place of old; on any failure old comes back."""
-    remove(previous)
+    """Put new in place of old; on any failure old comes back.
+
+    While `previous` exists the swap is not committed. The commit is one rename,
+    so `previous` is never a half-deleted copy.
+    """
+    if previous.exists():
+        raise Fail("an unfinished mirror swap is present; run again")
     had = old.exists()
     if had:
         os.replace(old, previous)
@@ -176,7 +181,11 @@ def swap_mirror(new, old, previous, wanted):
             remove(old)
             os.replace(previous, old)
         raise
-    remove(previous)
+    if had:
+        discard = previous.with_name("mirror.discard")
+        remove(discard)
+        os.replace(previous, discard)
+        remove(discard)
 
 
 def backup(dest, url, takedown=False):
@@ -192,8 +201,11 @@ def backup(dest, url, takedown=False):
     print(f"Destination volume: {mount} (check that this is your encrypted disk)")
 
     mirror, previous = dest / "mirror.git", dest / "mirror.previous"
-    if previous.exists() and not mirror.exists():  # stopped in the middle of a swap
+    if previous.exists():  # stopped before the new mirror was verified: old one wins
+        remove(mirror)
         os.replace(previous, mirror)
+        print("NOTE: an unfinished takedown was rolled back; run --takedown again.")
+    remove(dest / "mirror.discard")
     if not takedown:
         return run(dest, url, dest / "mirror.git", False)
     # Fresh mirror beside the old one: the old one goes only after the new backup passes.
