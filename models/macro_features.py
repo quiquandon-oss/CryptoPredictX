@@ -25,7 +25,8 @@ Missing, stale, malformed or out-of-range data gives a status, never a guess or 
 
 ECB ``obs_status``: only ``A`` (normal value) is used. If any ECB observation in the change
 window has another status (for example ``E``, estimated) or none, ``ecb_d10y_5d_pp`` stays
-null and ``ecb_non_final_obs`` counts them; an earlier value is never substituted. The status
+null and ``ecb_non_final_obs`` counts them; an earlier value is never substituted. A date the
+producer lists in ``missing_dates`` (ECB row without a value) counts the same way. The status
 of the latest visible vintage applies. The ECB change is evidence only, so this does not block
 the Treasury features.
 """
@@ -129,6 +130,8 @@ def _check_snapshot(s: Any) -> None:
         if not isinstance(ser.get("source"), str) or not isinstance(ser.get("tenor"), str):
             raise SnapshotInvalid("malformed series identity")
         _opt_text(ser.get("raw_response_sha256"))
+        if not isinstance(ser.get("missing_dates", []), list):
+            raise SnapshotInvalid("malformed missing dates")
         obs = ser.get("observations")
         if not isinstance(obs, list):
             raise SnapshotInvalid("observations missing")
@@ -157,6 +160,13 @@ def _vintage(snapshots: list[dict[str, Any]], origin: datetime, source: str,
     non_final: set[date] = set()
     for snap in visible:
         seen: set[date] = set()
+        for series in snap["series"]:
+            if series.get("source") == source and series.get("tenor") == tenor:
+                for text in series.get("missing_dates", []):
+                    d = _day(text)
+                    seen.add(d)
+                    if available_at(source, d) <= origin:
+                        non_final.add(d)
         sha = ""
         for series in snap["series"]:
             if series.get("source") == source and series.get("tenor") == tenor:
@@ -220,7 +230,8 @@ def features(snapshots: Iterable[Any], origin_ms: int) -> dict[str, Any]:
         "ust_2y_sha256": next((h for d, _, h in two if d == last), None) or None,
     })
     if len(ecb) >= MIN_OBS:
-        base["ecb_non_final_obs"] = sum(d in ecb_non_final for d, _, _ in ecb[-MIN_OBS:])
+        # Counts from the start of the window, so a newer missing date blocks it too.
+        base["ecb_non_final_obs"] = sum(d >= ecb[-MIN_OBS][0] for d in ecb_non_final)
         if not base["ecb_non_final_obs"]:
             base["ecb_d10y_5d_pp"] = _change(ecb)
     return base

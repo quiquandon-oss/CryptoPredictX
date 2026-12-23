@@ -108,6 +108,23 @@ def test_latest_vintage_status_applies():
     assert f["ecb_non_final_obs"] == 0 and f["ecb_d10y_5d_pp"] is not None
 
 
+@pytest.mark.parametrize("index", [-2, -4])   # -1 is not yet available at ORIGIN
+def test_later_missing_ecb_value_does_not_leave_the_older_final_one_in_use(index):
+    first = snap("2026-12-18T00:00:00Z")
+    later = snap("2026-12-19T00:30:00Z")
+    row = later["series"][2]["observations"].pop(index)
+    later["series"][2]["missing_dates"] = [row["observation_date"]]
+    f = mf.features([first, later], ORIGIN)
+    assert f["status"] == "OK" and f["ecb_d10y_5d_pp"] is None and f["ecb_non_final_obs"] == 1
+
+
+def test_later_blank_ecb_status_overrides_an_earlier_final_one():
+    later = snap("2026-12-19T00:30:00Z")
+    del later["series"][2]["observations"][-2]["obs_status"]
+    f = mf.features([snap("2026-12-18T00:00:00Z"), later], ORIGIN)
+    assert f["ecb_d10y_5d_pp"] is None and f["ecb_non_final_obs"] == 1
+
+
 def test_non_text_value_and_wrong_schema_and_duplicates_are_invalid():
     s = snap("2026-12-19T00:30:00Z")
     s["series"][0]["observations"][0]["value"] = 4.0

@@ -69,6 +69,21 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
         end: &str,
         retrieved_at_utc: &str,
     ) -> Result<Vec<EcbYieldObservation>, IngestError> {
+        Ok(self
+            .observations_with_missing(tenor, start, end, retrieved_at_utc)?
+            .0)
+    }
+
+    /// Like `observations`, plus the in-range dates the response lists without a value
+    /// (ECB `M` rows). A consumer needs them: a later missing value must not leave an older
+    /// final value in use.
+    pub fn observations_with_missing(
+        &self,
+        tenor: EcbTenor,
+        start: &str,
+        end: &str,
+        retrieved_at_utc: &str,
+    ) -> Result<(Vec<EcbYieldObservation>, Vec<String>), IngestError> {
         let start_day = date_ordinal(start)
             .ok_or_else(|| IngestError::Mapping("invalid ECB start date".into()))?;
         let end_day =
@@ -97,6 +112,7 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
         let rows = parse_csv(&body)?;
         let mut seen_dates = HashSet::new();
         let mut out = Vec::new();
+        let mut missing = Vec::new();
         for row in rows {
             let ordinal = date_ordinal(&row.day).ok_or_else(|| {
                 IngestError::Parse("ECB CSV contains invalid observation date".into())
@@ -106,8 +122,11 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
                     "ECB CSV contains duplicate observation date".into(),
                 ));
             }
-            if ordinal < start_day || ordinal > end_day || row.value.is_empty() || row.value == "."
-            {
+            if ordinal < start_day || ordinal > end_day {
+                continue;
+            }
+            if row.value.is_empty() || row.value == "." {
+                missing.push(row.day);
                 continue;
             }
             if !valid_decimal(&row.value) {
@@ -132,7 +151,8 @@ impl<'a, T: Transport> EcbYieldClient<'a, T> {
             });
         }
         out.sort_by(|a, b| a.observation_date.cmp(&b.observation_date));
-        Ok(out)
+        missing.sort();
+        Ok((out, missing))
     }
 }
 
@@ -476,6 +496,25 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].observation_date, "2026-12-16");
         assert_eq!(rows[1].observation_date, "2026-12-17");
+    }
+
+    #[test]
+    fn reports_dates_listed_without_a_value() {
+        let body = "KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n\
+                    K,2026-12-16,2.10,A\n\
+                    K,2026-12-18,,M\n\
+                    K,2026-12-17,.,M\n";
+        let t = fake(body);
+        let (rows, missing) = EcbYieldClient::new(&t)
+            .observations_with_missing(
+                EcbTenor::TwoYear,
+                "2026-12-16",
+                "2026-12-18",
+                "2026-12-20T13:14:12Z",
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(missing, ["2026-12-17", "2026-12-18"]);
     }
 
     #[test]
