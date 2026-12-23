@@ -649,9 +649,9 @@ mod tests {
             ];
             if url.contains("SR_2Y") || url.contains("SR_10Y") {
                 let base = if url.contains("SR_2Y") { 2.0 } else { 2.5 };
-                let mut csv = String::from("KEY,TIME_PERIOD,OBS_VALUE\n");
+                let mut csv = String::from("KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n");
                 for (i, d) in days.iter().enumerate() {
-                    csv.push_str(&format!("K,{d},{:.2}\n", base + 0.01 * i as f64));
+                    csv.push_str(&format!("K,{d},{:.2},A\n", base + 0.01 * i as f64));
                 }
                 return Ok(csv.into_bytes());
             }

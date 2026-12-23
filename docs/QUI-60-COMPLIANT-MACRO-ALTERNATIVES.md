@@ -90,7 +90,7 @@ Before any macro series enters a feature pipeline or ledger:
 - Formal source-terms/legal sign-off on derived model features & public-ledger retention for both ECB (unmodified-statistics clause) and U.S. Treasury.
 - Prior-vintage revision demonstration (neither ECB `includeHistory=true` nor Treasury XML has yet demonstrated recovering an older value for a known revised date).
 - Operational rate-limit policy (no numeric limit published in the reviewed ECB API docs; keep polling bounded to once per business day after release).
-- **Value-semantics gate before model use:** define an allowed `OBS_STATUS` list (e.g., `A`), explicit missing-vs-unpublished handling (currently `M` empty rows are dropped silently and `E` estimated rows pass through), and numeric range checks (preventing implausible outliers such as `99999`).
+- **Value-semantics gate before model use:** define an allowed `OBS_STATUS` list (e.g., `A`), explicit missing-vs-unpublished handling (the adapter drops `M` empty rows and keeps `E` rows; `models/macro_features.py` uses only `A` for the ECB change and leaves it null otherwise; the adapter itself is unchanged), and numeric range checks (preventing implausible outliers such as `99999`).
 - Separate owner governance decision to enable macro features and define exact feature contracts (keep macro features disabled until then).
 - Reconcile architecture README documentation in PR #18 (removed from PR #31 to avoid conflict and stale Cloudflare wording).
 

@@ -31,7 +31,8 @@ def snap(retrieved: str, end="2026-12-18", n=10, ust10=None, ust2=None, ecb10=No
             "series": [
                 {"source": "U.S. Treasury", "tenor": "10Y", "observations": obs(ust10, {"raw_response_sha256": sha})},
                 {"source": "U.S. Treasury", "tenor": "2Y", "observations": obs(ust2, {"raw_response_sha256": "b" * 64})},
-                {"source": "ECB", "tenor": "10Y", "raw_response_sha256": "c" * 64, "observations": obs(ecb10)},
+                {"source": "ECB", "tenor": "10Y", "raw_response_sha256": "c" * 64,
+                 "observations": obs(ecb10, {"obs_status": "A"})},
             ]}
 
 
@@ -89,6 +90,22 @@ def test_malformed_or_out_of_range_values_make_the_snapshot_invalid(bad):
     f = mf.features([snap("2026-12-19T00:30:00Z", ust10=vals)], ORIGIN)
     assert f["status"] == "SNAPSHOT_INVALID"
     assert bad == "" or bad not in f["invalid_reason"]      # fixed text, never quotes the value
+
+
+@pytest.mark.parametrize("status", ["E", "M", "", None])
+def test_non_final_ecb_status_blocks_only_the_ecb_change(status):
+    s = snap("2026-12-19T00:30:00Z")
+    s["series"][2]["observations"][-2]["obs_status"] = status
+    f = mf.features([s], ORIGIN)
+    assert f["status"] == "OK" and f["d10y_5d_pp"] is not None
+    assert f["ecb_d10y_5d_pp"] is None and f["ecb_non_final_obs"] == 1
+
+
+def test_latest_vintage_status_applies():
+    first = snap("2026-12-18T00:00:00Z")
+    first["series"][2]["observations"][-3]["obs_status"] = "E"
+    f = mf.features([first, snap("2026-12-19T00:30:00Z")], ORIGIN)
+    assert f["ecb_non_final_obs"] == 0 and f["ecb_d10y_5d_pp"] is not None
 
 
 def test_non_text_value_and_wrong_schema_and_duplicates_are_invalid():
