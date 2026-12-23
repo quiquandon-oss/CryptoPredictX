@@ -204,7 +204,7 @@ jobs:
 
   publish:
     needs: [collect, foufi-publish, defillama-private-publish]
-    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true') }}
+    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true' || (vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && !contains(fromJSON('["success","skipped"]'), needs.defillama-private-publish.result))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -374,6 +374,7 @@ jobs:
           path: incoming-defillama
 
       - name: Append DeFiLlama public metadata into ledger
+        id: defillama_stage
         if: ${{ steps.defillama_dl.outcome == 'success' }}
         continue-on-error: true
         run: |
@@ -385,6 +386,24 @@ jobs:
             touch "$dst/$name"
             { grep -Fxv -f "$dst/$name" "$src" || true; } >> "$dst/$name"
           done
+
+      # One line per run, time and result only, so the Sources menu shows a failed
+      # run at once. Written only when both DeFiLlama switches are on.
+      - name: Record DeFiLlama run status
+        if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped' }}
+        continue-on-error: true
+        env:
+          JOB_RESULT: ${{ needs.defillama-private-publish.result }}
+          STAGE_OUTCOME: ${{ steps.defillama_stage.outcome }}
+        run: |
+          status=failed
+          if [ "$JOB_RESULT" = "success" ] && [ "$STAGE_OUTCOME" = "success" ]; then
+            status=ok
+          fi
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          dst=ledger/context/defillama-stablecoins/status
+          mkdir -p "$dst"
+          printf '{"at":"%s","status":"%s"}\n' "$now" "$status" >> "$dst/${now:0:7}.jsonl"
 
       - name: Validate ledger integrity (fail closed)
         env:

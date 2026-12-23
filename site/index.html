@@ -82,7 +82,7 @@ const LEDGER_BASE=DATA_URL.replace("summary.json","");
 const ETF_ASSETS=["BTC","HYPE","LINK"],HOUR=3600000,LATE_MS=2*HOUR,LATE_FLOW_DAYS=4;
 // Turn `enabled` on in the same change that switches a collection on. Off sources are not measured.
 const RECEIPT_SOURCES=[
- {key:"defillama",name:"DeFiLlama stablecoins",enabled:false,off:"Collection is paused",path:"context/defillama-stablecoins/metadata/",expected:"Once a day",lateMs:36*HOUR,
+ {key:"defillama",name:"DeFiLlama stablecoins",enabled:false,off:"Collection is paused",path:"context/defillama-stablecoins/metadata/",runPath:"context/defillama-stablecoins/status/",expected:"Once a day",lateMs:36*HOUR,
   time:r=>r.retrieved_at,failed:r=>r.validation?.status==="OK"?"":"Snapshot check: "+String(r.validation?.status||"missing")},
  {key:"foufi",name:"Foufi channel",enabled:false,off:"Collection is disabled",path:"context/foufi/",expected:"When the channel publishes; late after 7 days with nothing new",lateMs:168*HOUR,
   time:r=>r.first_seen_utc,failed:()=>""}];
@@ -140,9 +140,23 @@ function etfSource(asset,entry,nowMs){
  if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
  return{...out,status:"Received",note:"Checked "+age(r.created_at)};
 }
+// Result of the last collection run. The time of the last good data stays visible.
+function runProblem(entry,src,nowMs){
+ const run=entry.run,good=entry.state==="row"?utcMs(src.time(entry.row)):NaN;
+ const last=Number.isFinite(good)&&!inFuture(good,nowMs)?localTime(src.time(entry.row))+" · "+age(src.time(entry.row)):"—";
+ if(run?.state==="none"&&entry.state==="none")return null;
+ if(run?.state!=="row")return{status:"Unknown",last,note:"No usable run record"};
+ const at=utcMs(run.row.at);
+ if(!Number.isFinite(at)||inFuture(at,nowMs))return{status:"Unknown",last,note:"Run record has no usable time"};
+ if(run.row.status==="failed")return{status:"Problem",last,note:"Last run failed: "+localTime(run.row.at)};
+ if(run.row.status!=="ok")return{status:"Unknown",last,note:"Run record has no usable result"};
+ if(nowMs-at>LATE_MS)return{status:"Late",last,note:"No run record for more than 2 hours"};
+ return null;
+}
 function receiptSource(src,entry,nowMs){
  const row={name:src.name,expected:src.expected,last:"—",note:""};
  if(!src.enabled)return{...row,status:"Off",note:src.off};
+ if(entry&&src.runPath){const bad=runProblem(entry,src,nowMs);if(bad)return{...row,...bad};}
  if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
  if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
  const at=utcMs(src.time(entry.row));
@@ -150,7 +164,7 @@ function receiptSource(src,entry,nowMs){
  if(inFuture(at,nowMs))return{...row,status:"Unknown",note:"Receipt time is in the future"};
  const out={...row,last:localTime(src.time(entry.row))+" · "+age(src.time(entry.row))},failed=src.failed(entry.row);
  if(failed)return{...out,status:"Problem",note:failed};
- if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time; a failed run leaves no receipt"};
+ if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time"};
  return{...out,status:"Received"};
 }
 function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
@@ -183,13 +197,17 @@ async function latestRow(dir,nowMs=Date.now()){
   return{state:"none"};
  }catch(e){return{state:"unknown"};}
 }
+async function latestReceipt(src,nowMs){
+ const [entry,run]=await Promise.all([latestRow(src.path,nowMs),src.runPath?latestRow(src.runPath,nowMs):null]);
+ return run?{...entry,run}:entry;
+}
 const latestEtfRow=(asset,nowMs)=>latestRow("features/etf/"+asset+"/",nowMs);
 async function latestSummary(nowMs=Date.now()){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
 }
 async function loadSources(){
  const on=RECEIPT_SOURCES.filter(src=>src.enabled);
- const [summary,receipts,...rows]=await Promise.all([latestSummary(),Promise.all(on.map(src=>latestRow(src.path))),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
+ const [summary,receipts,...rows]=await Promise.all([latestSummary(),Promise.all(on.map(src=>latestReceipt(src))),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
  on.forEach((src,i)=>{receiptLatest[src.key]=receipts[i];});
  sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
 }

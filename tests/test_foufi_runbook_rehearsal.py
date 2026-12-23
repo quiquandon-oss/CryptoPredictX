@@ -72,7 +72,7 @@ class TestFoufiOfflineWiring(unittest.TestCase):
         # publish keeps BTC non-blocked, accepts BTC OR Foufi-only changes, and stages foufi-public before integrity check.
         self.assertIn("needs: [collect, foufi-publish, defillama-private-publish]", publish_block)
         self.assertIn(
-            "if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true') }}",
+            "if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true' || (vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && !contains(fromJSON('[\"success\",\"skipped\"]'), needs.defillama-private-publish.result))) }}",
             publish_block,
         )
         self.assertIn("if: needs.collect.outputs.has_changes == 'true'", publish_block)

@@ -406,6 +406,28 @@ def validate_changes(
         elif path == "summary.json":
             _check_json_object(new_blob, path)
             push_bytes += len(new_blob)
+        elif re.fullmatch(r"context/defillama-stablecoins/status/\d{4}-\d{2}\.jsonl", path):
+            old_blob = b"" if status == "A" else _git_bytes(["cat-file", "-p", old_sha], cwd)
+            if not new_blob.startswith(old_blob):
+                raise IntegrityError(
+                    f"{path}: append-only violation (existing bytes were modified or removed)"
+                )
+            added = new_blob[len(old_blob) :]
+            _check_jsonl_appended(added, path)
+            for raw_line in added.decode("utf-8").splitlines():
+                if not raw_line.strip():
+                    continue
+                # Run time and result only: no provider data and no error text.
+                rec = _strict_json_loads(raw_line, path)
+                if not (
+                    isinstance(rec, dict)
+                    and set(rec) == {"at", "status"}
+                    and isinstance(rec["at"], str)
+                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", rec["at"], re.ASCII)
+                    and rec["status"] in ("ok", "failed")
+                ):
+                    raise IntegrityError(f"{path}: invalid DeFiLlama run status record")
+            push_bytes += len(added)
         elif parts[0] == "context" and len(parts) >= 2 and parts[1] == "defillama-stablecoins":
             if (
                 len(parts) != 4

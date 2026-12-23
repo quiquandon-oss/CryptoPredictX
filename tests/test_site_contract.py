@@ -99,18 +99,29 @@ assert.equal(rows.length,6);
 assert.deepStrictEqual(rows.slice(4).map(r=>r.status),["Off","Off"]);
 for(const src of RECEIPT_SOURCES){
  const on={...src,enabled:true},field=src.key==="foufi"?"first_seen_utc":"retrieved_at";
- const at=ms=>({state:"row",row:{[field]:new Date(now-ms).toISOString(),validation:{status:"OK"}}});
+ const run={state:"row",row:{at:"2026-12-23T17:37:00Z",status:"ok"}};
+ const at=ms=>({state:"row",run,row:{[field]:new Date(now-ms).toISOString(),validation:{status:"OK"}}});
  assert.equal(receiptSource(src,at(0),now).status,"Off");
  assert.equal(receiptSource(on,at(src.lateMs),now).status,"Received");
  assert.equal(receiptSource(on,at(src.lateMs+1000),now).status,"Late");
  assert.equal(receiptSource(on,at(-SKEW_MS),now).status,"Received");
  assert.equal(receiptSource(on,at(-SKEW_MS-1000),now).status,"Unknown");
- assert.equal(receiptSource(on,{state:"row",row:{[field]:"2026-02-30T00:00:00Z",validation:{status:"OK"}}},now).status,"Unknown");
- assert.equal(receiptSource(on,{state:"none"},now).status,"No data yet");
+ assert.equal(receiptSource(on,{state:"row",run,row:{[field]:"2026-02-30T00:00:00Z",validation:{status:"OK"}}},now).status,"Unknown");
+ assert.equal(receiptSource(on,{state:"none",run:{state:"none"}},now).status,"No data yet");
  assert.equal(receiptSource(on,{state:"unknown"},now).status,"Unknown");
  assert.equal(receiptSource(on,{state:"row",row:{}},now).status,"Unknown");
 }
-const bad={state:"row",row:{retrieved_at:"2026-12-23T17:00:00Z",validation:{status:"PARTIAL"}}};
+const llama={...RECEIPT_SOURCES[0],enabled:true},good={retrieved_at:"2026-12-23T00:07:00Z",validation:{status:"OK"}};
+const ran=(run,row=good)=>receiptSource(llama,{state:row?"row":"none",row,run:run&&{state:"row",row:run}},now);
+assert.equal(ran({at:"2026-12-23T17:37:00Z",status:"ok"}).status,"Received");
+const failedRun=ran({at:"2026-12-23T17:37:00Z",status:"failed"});
+assert.equal(failedRun.status,"Problem");
+assert.equal(failedRun.last,ran({at:"2026-12-23T17:37:00Z",status:"ok"}).last);
+assert.equal(ran({at:"2026-12-23T17:37:00Z",status:"failed"},null).status,"Problem");
+assert.equal(receiptSource(llama,{state:"unknown",run:{state:"row",row:{at:"2026-12-23T17:37:00Z",status:"failed"}}},now).status,"Problem");
+assert.equal(ran({at:"2026-12-23T15:59:00Z",status:"ok"}).status,"Late");
+for(const r of [{at:"2026-12-23T18:05:01Z",status:"ok"},{at:"bad",status:"failed"},{at:"2026-12-23T17:37:00Z",status:"x"},null])assert.equal(ran(r).status,"Unknown");
+const bad={state:"row",run:{state:"row",row:{at:"2026-12-23T17:37:00Z",status:"ok"}},row:{retrieved_at:"2026-12-23T17:00:00Z",validation:{status:"PARTIAL"}}};
 assert.equal(receiptSource({...RECEIPT_SOURCES[0],enabled:true},bad,now).status,"Problem");
 assert(!rows.map(sourceCard).join("").includes("12345"));
 assert(!sourceCard(etfSource("BTC",row({status:"<img>"}),now)).includes("<img>"));
@@ -118,6 +129,8 @@ assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-0
 (async()=>{
  const reply=(status,text)=>({status,ok:status<300,text:async()=>text});
  const run=async f=>{global.fetch=f;return(await latestEtfRow("BTC",now)).state;};
+ global.fetch=async u=>reply(200,u.includes("/status/")?'{"at":"2026-12-23T17:37:00Z","status":"failed"}\n':JSON.stringify(good)+"\n");
+ assert.equal(receiptSource(llama,await latestReceipt(llama,now),now).status,"Problem");
  assert.equal(await run(async()=>reply(404,"")),"none");
  assert.equal(await run(async()=>reply(500,"")),"unknown");
  assert.equal(await run(async()=>reply(200,"not json\n")),"unknown");
