@@ -150,5 +150,35 @@ class TestDefillamaPublicPrivateSplit(unittest.TestCase):
         self.assertLess(pre_upload_pos, upload_pos)
 
 
+class TestDefillamaPrivateWriteJob(unittest.TestCase):
+    def setUp(self) -> None:
+        text = (ROOT / ".github/workflows/collect.yml").read_text(encoding="utf-8")
+        self.text = text
+        self.job = text[text.index("\n  defillama-private-publish:\n"):]
+
+    def test_off_by_default_and_main_only(self) -> None:
+        self.assertIn("vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && github.ref == 'refs/heads/main'", self.job)
+        self.assertIn('if [ "$PUSH_ENABLED" != "true" ]', self.job)
+        self.assertIn("environment: defillama-private", self.job)
+
+    def test_failure_is_visible_and_does_not_block_publish(self) -> None:
+        self.assertNotIn("continue-on-error: true\n    environment", self.job)
+        self.assertNotRegex(self.job, r"(?m)^\s+continue-on-error: true")
+        self.assertIn('exit "$rc"', self.job)
+        self.assertIn("GITHUB_STEP_SUMMARY", self.job)
+        publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
+        self.assertIn("if: ${{ !cancelled() && needs.collect.result == 'success'", publish)
+
+    def test_write_token_stays_in_the_private_job(self) -> None:
+        ref = "secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN"
+        self.assertEqual(self.text.count("${{ " + ref), 2)
+        self.assertEqual(self.job.count("${{ " + ref), 2)
+
+    def test_only_public_metadata_leaves_the_job(self) -> None:
+        self.assertEqual(self.job.count("upload-artifact"), 1)
+        self.assertIn("path: defillama-public/context/defillama-stablecoins/metadata\n", self.job)
+        self.assertLess(self.job.index("git push -q origin HEAD"), self.job.index("upload-artifact"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -193,8 +193,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [collect, foufi-publish]
-    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true')) }}
+    needs: [collect, foufi-publish, defillama-private-publish]
+    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -353,6 +353,28 @@ jobs:
             echo "status=ok" >> "$GITHUB_OUTPUT"
             echo "Foufi public staging: ok" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Download DeFiLlama public metadata
+        id: defillama_dl
+        if: ${{ needs.defillama-private-publish.outputs.has_public == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: defillama-public-metadata
+          path: incoming-defillama
+
+      - name: Append DeFiLlama public metadata into ledger
+        if: ${{ steps.defillama_dl.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          dst=ledger/context/defillama-stablecoins/metadata
+          mkdir -p "$dst"
+          shopt -s nullglob
+          for src in incoming-defillama/*.jsonl; do
+            name="$(basename "$src")"
+            touch "$dst/$name"
+            { grep -Fxv -f "$dst/$name" "$src" || true; } >> "$dst/$name"
+          done
 
       - name: Validate ledger integrity (fail closed)
         env:
@@ -609,22 +631,106 @@ jobs:
 
   # Isolated private-store write job for DeFiLlama raw/normalized data (QUI-63).
   # - Hard-disabled by default (vars.DEFILLAMA_PRIVATE_ENABLED != 'true').
+  # - A push additionally requires vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true'.
   # - Holds NO public ledger write permission (`contents: read` only).
-  # - Separate repo-scoped write secret for CryptoPredictX-research is NOT yet wired
-  #   (Phase 2 owner gate); `collect` never receives write credentials and never
-  #   places raw DeFiLlama data in the public `ledger-update` artifact.
+  # - Sole job that references `secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN` (scoped to
+  #   cryptopredictx-org/CryptoPredictX-research only). It is a `defillama-private`
+  #   environment secret; that environment must allow the `main` branch only.
+  #   Only the clone and push steps receive it.
+  # - Raw and normalized rows go straight into the private checkout and are NEVER
+  #   uploaded as an Actions artifact. The artifact holds public metadata only, and
+  #   only after the private push succeeded.
   defillama-private-publish:
-    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' }}
+    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
+    # No continue-on-error: a failure here must turn the run red. `publish` and
+    # `verify` use `!cancelled()`, so the BTC publish still runs.
+    environment: defillama-private
     permissions:
       contents: read
     concurrency:
       group: defillama-private-publish
       cancel-in-progress: false
+    outputs:
+      has_public: ${{ steps.push.outputs.has_public }}
     steps:
-      - name: Isolated DeFiLlama private publish (disabled pending Phase 2 gates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Build cpx-context
+        run: cargo build --release --locked -p cpx-ledger --bin cpx-context
+      - name: Copy existing public metadata (read-only) for the once-per-day check
         run: |
-          echo "::warning::DEFILLAMA_PRIVATE_ENABLED=true is set, but the repo-scoped write token and Phase 2 activation are not yet authorized (QUI-63). Skipping with no write."
-          exit 0
+          mkdir -p defillama-public/context/defillama-stablecoins/metadata
+          if git ls-remote --exit-code --heads origin ledger >/dev/null 2>&1; then
+            git fetch --depth 1 origin ledger
+            git worktree add --detach ledger-ro FETCH_HEAD
+            if [ -d ledger-ro/context/defillama-stablecoins/metadata ]; then
+              cp ledger-ro/context/defillama-stablecoins/metadata/*.jsonl defillama-public/context/defillama-stablecoins/metadata/
+            fi
+          fi
+      - name: Clone the private store (token step)
+        env:
+          WRITE_TOKEN: ${{ secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN }}
+        run: |
+          if [ -z "$WRITE_TOKEN" ]; then
+            echo "::warning::DEFILLAMA_PRIVATE_WRITE_TOKEN is not set; aborting with no write."
+            exit 1
+          fi
+          b64="$(printf 'x-access-token:%s' "$WRITE_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          git clone --depth 1 https://github.com/cryptopredictx-org/CryptoPredictX-research.git defillama-private
+      - name: Snapshot into the private checkout and verify (no token)
+        run: |
+          rc=0
+          ./target/release/cpx-context --private-out defillama-private defillama-public || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::DeFiLlama private snapshot failed (exit $rc; 3 = provider unavailable or invalid). No fresh data."
+            echo "DeFiLlama private snapshot: FAILED (exit $rc). No fresh data this run." >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          ./target/release/cpx-context verify defillama-private
+      - name: Push private rows, then release public metadata (token step)
+        id: push
+        env:
+          WRITE_TOKEN: ${{ secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN }}
+          PUSH_ENABLED: ${{ vars.DEFILLAMA_PRIVATE_PUSH_ENABLED || 'false' }}
+        run: |
+          cd defillama-private
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -d context/defillama-stablecoins ]; then
+            echo "DeFiLlama private publish: nothing stored (provider failure or no data)."
+            exit 0
+          fi
+          git add context/defillama-stablecoins
+          if git diff --cached --quiet; then
+            echo "has_public=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$PUSH_ENABLED" != "true" ]; then
+            echo "::notice::DEFILLAMA_PRIVATE_PUSH_ENABLED != true; no push and no public metadata."
+            exit 0
+          fi
+          git commit -q -m "defillama: append stablecoin snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          b64="$(printf 'x-access-token:%s' "$WRITE_TOKEN" | base64 -w0)"
+          echo "::add-mask::$b64"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
+          git push -q origin HEAD
+          echo "has_public=true" >> "$GITHUB_OUTPUT"
+      - name: Upload public metadata handoff
+        if: ${{ steps.push.outputs.has_public == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: defillama-public-metadata
+          path: defillama-public/context/defillama-stablecoins/metadata
+          retention-days: 1
+          if-no-files-found: error
