@@ -10,7 +10,7 @@ ENV = {"GITHUB_REPOSITORY": "o/r", "PR_HEAD": "claude/x", "PR_TITLE": "t",
        "APP_ID": "1", "APP_PRIVATE_KEY": "k"}
 
 
-def api(permissions=agent_pr.APPROVED, selection="selected"):
+def api(permissions=agent_pr.APPROVED, selection="selected", granted=agent_pr.APPROVED):
     calls = []
 
     def call(method, path, token, body=None):
@@ -18,7 +18,7 @@ def api(permissions=agent_pr.APPROVED, selection="selected"):
         if path == "/app":
             return {"permissions": permissions}
         if path.endswith("/installation"):
-            return {"id": 7, "repository_selection": selection}
+            return {"id": 7, "repository_selection": selection, "permissions": granted}
         if path.endswith("/access_tokens"):
             return {"token": "inst"}
         return {"html_url": "https://github.com/o/r/pull/1"}
@@ -69,3 +69,14 @@ def test_jwt_is_a_valid_rs256_signature(tmp_path):
     subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(pub), "-signature",
                     str(signature)], input=f"{head}.{claims}".encode(), check=True,
                    capture_output=True)
+
+
+@pytest.mark.parametrize("granted", [
+    {**agent_pr.APPROVED, "workflows": "write"},
+    {"contents": "read", "pull_requests": "write", "metadata": "read"},
+])
+def test_installation_mismatch_prevents_token_creation(granted):
+    call, calls = api(granted=granted)
+    with pytest.raises(SystemExit, match="installation permissions"):
+        agent_pr.open_pr(ENV, call=call, sign=lambda *a: "jwt", now=1)
+    assert [c[0] for c in calls] == ["GET", "GET"]

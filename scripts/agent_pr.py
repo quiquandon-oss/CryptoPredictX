@@ -68,6 +68,8 @@ def open_pr(env: dict, call=request, sign=app_jwt, now=None) -> str:
     install = call("GET", f"/repos/{repo}/installation", jwt)
     if install["repository_selection"] != "selected":
         raise SystemExit("the App must be installed on selected repositories only")
+    if install["permissions"] != APPROVED:
+        raise SystemExit(f"installation permissions {install['permissions']} differ from the approved {APPROVED}")
     token = call("POST", f"/app/installations/{install['id']}/access_tokens", jwt, {
         "repositories": [repo.split("/", 1)[1]],
         "permissions": {"contents": "read", "pull_requests": "write"}})["token"]
