@@ -140,6 +140,21 @@ jobs:
         run: >-
           python -m models.etf_model --step-failed ledger BTC
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
+      # QUI-66: CoinGecko global features via PulseWorker V1 and the
+      # G1-coingecko-global 24h challenger. Off unless the repo variable
+      # CPX_COINGECKO_ENABLED is 'true'. Writes derived values only. A failure
+      # here never blocks the baselines.
+      - name: CoinGecko global features
+        if: ${{ vars.CPX_COINGECKO_ENABLED == 'true' }}
+        continue-on-error: true
+        env:
+          CPX_CONTEXT_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
+          CPX_CONTEXT_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
+        run: ./target/release/cpx-coingecko ledger
+      - name: G1 CoinGecko challenger
+        if: ${{ vars.CPX_COINGECKO_ENABLED == 'true' }}
+        continue-on-error: true
+        run: python -m models.coingecko_model ledger BTC
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Package ledger changes for publish job
