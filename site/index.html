@@ -111,20 +111,31 @@ const FIXED_SOURCES=[
 // Register ids covered by a measured row.
 const MEASURED_IDS=["defillama_usdt_supply","foufi"];
 let etfLatest={};
+// Strict UTC times: an impossible or future date is never "Received". 5 minutes of clock difference is allowed.
+const SKEW_MS=5*60000;
+function utcMs(v){
+ if(typeof v!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(v))return NaN;
+ const t=Date.parse(v);
+ return Number.isFinite(t)&&new Date(t).toISOString().slice(0,19)===v.slice(0,19)?t:NaN;
+}
+const dayMs=v=>typeof v==="string"&&v.length===10?utcMs(v+"T00:00:00Z"):NaN;
+const inFuture=(t,nowMs)=>t-nowMs>SKEW_MS;
 function marketSource(s,nowMs){
- const t=Date.parse(s?.last_bar?.end_utc||""),row={name:"Hyperliquid BTC prices",expected:"Every 30 minutes",last:"—",note:""};
- if(!Number.isFinite(t))return{...row,status:"Unknown",note:"Public ledger summary not available"};
+ const t=utcMs(s?.last_bar?.end_utc),row={name:"Hyperliquid BTC prices",expected:"Every 30 minutes",last:"—",note:""};
+ if(!Number.isFinite(t))return{...row,status:"Unknown",note:s?"Last bar has no usable time":"Public ledger summary not available"};
+ if(inFuture(t,nowMs))return{...row,status:"Unknown",note:"Last bar time is in the future"};
  return{...row,status:nowMs-t>LATE_MS?"Late":"Received",last:localTime(s.last_bar.end_utc)+" · "+age(s.last_bar.end_utc)};
 }
 function etfSource(asset,entry,nowMs){
  const row={name:asset+" ETF flows",expected:"Each trading day",last:"—",note:""};
  if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
  if(entry.state==="none")return{...row,status:"No data yet",note:asset==="BTC"?"No record in this month or the last one":"No public record yet; this collection step is not switched on"};
- const r=entry.row,made=Date.parse(r.created_at||""),flow=Date.parse((r.last_flow_date||"")+"T00:00:00Z");
- const last=(r.snapshot_first_seen_utc?"New data "+localTime(r.snapshot_first_seen_utc):"")+(r.last_flow_date?" · flow date "+r.last_flow_date:"");
+ const r=entry.row,made=utcMs(r.created_at),flow=dayMs(r.last_flow_date),seen=utcMs(r.snapshot_first_seen_utc);
+ const last=[Number.isFinite(seen)?"New data "+localTime(r.snapshot_first_seen_utc):"",Number.isFinite(flow)?"flow date "+r.last_flow_date:""].filter(Boolean).join(" · ");
  const out={...row,last:last||"—"};
  if(r.status!=="OK")return{...out,status:"Late",note:"Last check failed: "+String(r.status||"no status")};
- if(!Number.isFinite(made)||!Number.isFinite(flow))return{...out,status:"Unknown",note:"Record has no usable date"};
+ if(![made,flow,seen].every(Number.isFinite))return{...out,status:"Unknown",note:"Record has no usable date"};
+ if([made,flow,seen].some(t=>inFuture(t,nowMs)))return{...out,status:"Unknown",note:"Record has a date in the future"};
  if(nowMs-made>LATE_MS)return{...out,status:"Late",note:"No record for more than 2 hours"};
  if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
  return{...out,status:"Received",note:"Checked "+age(r.created_at)};
@@ -134,11 +145,12 @@ function receiptSource(src,entry,nowMs){
  if(!src.enabled)return{...row,status:"Off",note:src.off};
  if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
  if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
- const at=Date.parse(src.time(entry.row)||"");
+ const at=utcMs(src.time(entry.row));
  if(!Number.isFinite(at))return{...row,status:"Unknown",note:"Receipt has no usable time"};
+ if(inFuture(at,nowMs))return{...row,status:"Unknown",note:"Receipt time is in the future"};
  const out={...row,last:localTime(src.time(entry.row))+" · "+age(src.time(entry.row))},failed=src.failed(entry.row);
  if(failed)return{...out,status:"Problem",note:failed};
- if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time"};
+ if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time; a failed run leaves no receipt"};
  return{...out,status:"Received"};
 }
 function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
