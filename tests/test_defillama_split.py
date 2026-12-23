@@ -5,10 +5,12 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -134,6 +136,36 @@ class TestDefillamaPublicPrivateSplit(unittest.TestCase):
                     li.validate_changes(str(self.repo), base=self.base, orphan=False)
                 _git(self.repo, "reset", "-q", "--hard", self.base)
 
+    def test_run_status_records_hold_time_and_result_only(self) -> None:
+        path = "context/defillama-stablecoins/status/2026-12.jsonl"
+        good = '{"at":"2026-12-23T19:07:00Z","status":"ok"}\n'
+        _write(self.repo, path, good.encode())
+        _git(self.repo, "add", "-A")
+        self.assertEqual(li.validate_changes(str(self.repo), base=self.base, orphan=False)["files_checked"], 1)
+        _git(self.repo, "commit", "-q", "-m", "status")
+        base = _git(self.repo, "rev-parse", "HEAD")
+        fail = good.replace("ok", "failed")
+        cases = [
+            (path, good + fail, True),
+            (path, fail, False),  # rewrites history
+            (path, good + '{"at":"2026-12-23T19:37:00Z","status":"error 500"}\n', False),
+            (path, good + '{"at":"2026-12-23T19:37:00Z","status":["ok"]}\n', False),
+            (path, good + '{"at":"today","status":"ok"}\n', False),
+            (path, good + '{"at":"2026-12-23T19:37:00Z","status":"failed","error":"x"}\n', False),
+            (path, good + '{"at":"2026-12-23T19:37:00Z"}\n', False),
+            ("context/defillama-stablecoins/status/other.jsonl", good, False),
+        ]
+        for rel, content, accepted in cases:
+            with self.subTest(content=content, rel=rel):
+                _write(self.repo, rel, content.encode())
+                _git(self.repo, "add", "-A")
+                if accepted:
+                    li.validate_changes(str(self.repo), base=base, orphan=False)
+                else:
+                    with self.assertRaises(li.IntegrityError):
+                        li.validate_changes(str(self.repo), base=base, orphan=False)
+                _git(self.repo, "reset", "-q", "--hard", base)
+
     def test_collect_workflow_keeps_both_defillama_flags_disabled(self) -> None:
         text = (ROOT / ".github" / "workflows" / "collect.yml").read_text(encoding="utf-8")
         self.assertIn('cron: "7,37 * * * *"', text)
@@ -168,6 +200,64 @@ class TestDefillamaPrivateWriteJob(unittest.TestCase):
         self.assertIn("GITHUB_STEP_SUMMARY", self.job)
         publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
         self.assertIn("if: ${{ !cancelled() && needs.collect.result == 'success'", publish)
+
+    def test_run_status_step(self) -> None:
+        publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
+        step = publish[publish.index("- name: Record DeFiLlama run status"):publish.index("- name: Validate ledger integrity")]
+        self.assertIn("vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped'", step)
+        self.assertIn("continue-on-error: true", step)
+        script = textwrap.dedent(step[step.index("run: |\n") + len("run: |\n"):])
+        for job, stage, expected in [
+            ("success", "success", "ok"), ("success", "failure", "failed"), ("success", "skipped", "failed"),
+            ("failure", "skipped", "failed"), ("cancelled", "skipped", "failed"),
+        ]:
+            with self.subTest(job=job, stage=stage), tempfile.TemporaryDirectory() as tmp:
+                subprocess.run(["bash", "-e", "-c", script], cwd=tmp, check=True,
+                               env={**os.environ, "JOB_RESULT": job, "STAGE_OUTCOME": stage})
+                files = list(pathlib.Path(tmp).glob("ledger/context/defillama-stablecoins/status/*.jsonl"))
+                rec = json.loads(files[0].read_text())
+                self.assertEqual((set(rec), rec["status"]), ({"at", "status"}, expected))
+                self.assertEqual(files[0].stem, rec["at"][:7])
+
+    def test_missing_run_record_fails_the_run(self) -> None:
+        publish = self.text[self.text.index("\n  publish:\n"):self.text.index("\n  verify:\n")]
+        step = publish[publish.index("- name: Record DeFiLlama run status"):publish.index("- name: Validate ledger integrity")]
+        self.assertIn("id: defillama_run_record\n", step)
+        self.assertIn("defillama_run_record: ${{ steps.defillama_run_record.outcome }}", publish)
+        # Every run with both switches on publishes a record, also without other new data.
+        self.assertIn("vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped'))", publish)
+        # The status write fails: the step fails and leaves no record.
+        script = textwrap.dedent(step[step.index("run: |\n") + len("run: |\n"):])
+        with tempfile.TemporaryDirectory() as tmp:
+            blocked = pathlib.Path(tmp) / "ledger/context/defillama-stablecoins"
+            blocked.mkdir(parents=True)
+            (blocked / "status").write_text("not a folder")
+            done = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True,
+                                  env={**os.environ, "JOB_RESULT": "success", "STAGE_OUTCOME": "success"})
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual((blocked / "status").read_text(), "not a folder")
+        # The guard job then turns the run red, also when publish failed or was skipped.
+        job = self.text[self.text.index("\n  defillama-run-record:\n"):self.text.index("\n  etf-alt-status:\n")]
+        cond = next(line for line in job.splitlines() if line.strip().startswith("if: "))
+        expr = cond[cond.index("{{") + 2:cond.rindex("}}")]
+        for old, new in [("always()", "True"), ("&&", " and "), ("||", " or ")]:
+            expr = expr.replace(old, new)
+        def runs(result, record, on="true", push="true", ref="refs/heads/main"):
+            values = {"needs.publish.outputs.defillama_run_record": record, "needs.publish.result": result,
+                      "vars.DEFILLAMA_PRIVATE_ENABLED": on, "vars.DEFILLAMA_PRIVATE_PUSH_ENABLED": push, "github.ref": ref}
+            text = expr
+            for name, value in values.items():
+                self.assertIn(name, text)
+                text = text.replace(name, repr(value))
+            return eval(text.strip(), {"__builtins__": {}})
+        self.assertFalse(runs("success", "success"))
+        for case in [("success", "failure"), ("success", "skipped"), ("failure", "success"), ("skipped", ""), ("cancelled", "")]:
+            self.assertTrue(runs(*case), case)
+        self.assertFalse(runs("success", "skipped", on=""))
+        self.assertFalse(runs("success", "skipped", push=""))
+        self.assertFalse(runs("success", "skipped", ref="refs/heads/x"))
+        self.assertIn("exit 1", job)
+        self.assertNotIn("continue-on-error", job)
 
     def test_write_token_stays_in_the_private_job(self) -> None:
         ref = "secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN"

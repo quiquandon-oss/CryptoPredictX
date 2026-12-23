@@ -15,7 +15,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px;min-width:0}.price-card{background:linear-gradient(135deg,#18272b,#172126 65%,#1b2c31);border-color:#31514f}
 .price-label,.metric-label{font-size:11px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}.price{font-size:29px;font-weight:750;letter-spacing:-.04em;margin:3px 0 2px;font-variant-numeric:tabular-nums}
 .status-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}.dot{width:7px;height:7px;border-radius:50%;background:var(--up);display:inline-block}.dot.warn{background:var(--warn)}
-.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}
+.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}.refresh-btn{border:1px solid var(--line);background:transparent;color:var(--accent);border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;margin:0 0 8px auto}.status-pill.off{background:rgba(154,171,174,.14);color:var(--muted)}
 .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{background:var(--surface2);border-radius:13px;padding:11px;min-width:0}.metric-value{font-size:18px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
 .horizon-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.horizon-title strong{font-size:16px}.target{font-size:11px;color:var(--muted);text-align:right}
 .model-row{padding:10px 0;border-top:1px solid var(--line)}.model-row:first-of-type{border-top:0;padding-top:0}.model-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
@@ -30,13 +30,13 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 .view-title{font-size:20px;font-weight:750;letter-spacing:-.03em;margin:6px 0 4px}.view-intro{font-size:12px;color:var(--muted);margin:0 0 14px}.footer{max-width:1180px;margin:18px auto 0;padding:0 18px;color:var(--muted);font-size:10px}
 .mobile-nav{display:none}
 @media(max-width:720px){body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}.app-header{padding:14px 15px 12px}.layout{display:block;padding:0 14px}.side-nav{display:none}.grid-3{gap:7px}.metric{padding:9px}.metric-value{font-size:16px}.card{padding:13px;border-radius:16px}.price{font-size:27px}
-.mobile-nav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;z-index:10;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(16,20,25,.96);backdrop-filter:blur(14px);border-top:1px solid var(--line)}.mobile-nav .nav-btn{text-align:center;padding:9px 3px;font-size:10px}.footer{padding:0 14px}}
+.mobile-nav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:10;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(16,20,25,.96);backdrop-filter:blur(14px);border-top:1px solid var(--line)}.mobile-nav .nav-btn{text-align:center;padding:9px 3px;font-size:10px}.footer{padding:0 14px}}
 @media(min-width:721px){.mobile-nav{display:none!important}}@media(max-width:360px){.grid-3{grid-template-columns:1fr}.system-grid{grid-template-columns:1fr}.price{font-size:24px}}
 </style></head>
 <body>
 <header class="app-header"><div class="brand"><div class="brand-mark" aria-hidden="true">X</div><div><h1>CryptoPredict X</h1><div class="brand-sub">Independent forecast monitor</div></div></div><span class="asset-chip" id="asset-chip">BTC · SLICE A</span></header>
 <div class="layout">
-<nav class="side-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button></nav>
+<nav class="side-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button><button class="nav-btn" data-view="sources" aria-selected="false">Sources</button></nav>
 <main>
 <section class="view active" id="view-overview" aria-labelledby="overview-title">
 <div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
@@ -62,8 +62,15 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <div class="info-panel" id="system-help">The dashboard reads the public ledger summary only. Missing or stale critical market data must not be interpreted as a valid forecast. Context-only sources do not override market-data eligibility. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
 <div class="card"><div class="system-grid" id="system-grid"></div></div>
 </section>
+<section class="view" id="view-sources" aria-labelledby="sources-title">
+<div class="view-title" id="sources-title">Sources</div>
+<div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
+<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. DeFiLlama and Foufi are measured only once their collection is switched on; until then they show Off. For DeFiLlama, Problem means that the last run failed or left no result. If the whole collection run fails, nothing new is published, so the rows change to Late only after 2 hours. A quiet Foufi channel and a stopped Foufi collector look the same until 7 days pass. The list under Not measured holds fixed labels, not live checks.</div>
+<div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
+<div id="source-list"></div>
+</section>
 </main></div>
-<nav class="mobile-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button></nav>
+<nav class="mobile-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button><button class="nav-btn" data-view="sources" aria-selected="false">Sources</button></nav>
 <footer class="footer">CryptoPredict X · Read-only research interface · No automated trading</footer>
 <script>
 "use strict";
@@ -71,6 +78,145 @@ const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/
 const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1"};
 const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow"];
 const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
+const LEDGER_BASE=DATA_URL.replace("summary.json","");
+const ETF_ASSETS=["BTC","HYPE","LINK"],HOUR=3600000,LATE_MS=2*HOUR,LATE_FLOW_DAYS=4;
+// Turn `enabled` on in the same change that switches a collection on. Off sources are not measured.
+const RECEIPT_SOURCES=[
+ {key:"defillama",name:"DeFiLlama stablecoins",enabled:false,off:"Collection is paused",path:"context/defillama-stablecoins/metadata/",runPath:"context/defillama-stablecoins/status/",expected:"Once a day",lateMs:36*HOUR,
+  time:r=>r.retrieved_at,failed:r=>r.validation?.status==="OK"?"":"Snapshot check: "+String(r.validation?.status||"missing")},
+ {key:"foufi",name:"Foufi channel",enabled:false,off:"Collection is disabled",path:"context/foufi/",expected:"When the channel publishes; late after 7 days with nothing new",lateMs:168*HOUR,
+  time:r=>r.first_seen_utc,failed:()=>""}];
+// Fixed labels: an owner decision or a source that is not collected. Nothing here is measured.
+const FIXED_SOURCES=[
+ ["ECB","Not collected","Candidate; reuse terms not verified",[]],
+ ["US Treasury","Not collected","Candidate; reuse terms not verified",[]],
+ ["ReliefWeb","Not collected","Gate not passed",[]],
+ ["UN News","Not collected","Candidate; terms not documented",[]],
+ ["Binance candles and Kraken candles","Not collected","Secondary venue candidates",[]],
+ ["Hyperliquid funding, long/short, oil, dollar, gold and other market data","Catalogue only","Listed, not collected",["hyperliquid_market","funding","longshort","hypefunding","oil","usd","gold"]],
+ ["mempool.space on-chain","Catalogue only","Listed, not collected",["onchain"]],
+ ["Yahoo Finance equities","Catalogue only","Listed, not collected",["ninemag","strc"]],
+ ["News and regulatory publishers","Catalogue only","Listed, not collected",["cryptonews","macrogeo","geopolitics","regulatory","decrypt","cryptoslate","sec_press","cftc_press","fed_press","ecb_press"]],
+ ["SEC EDGAR filings","Catalogue only","Listed, not collected",["sec_edgar","mstr_8k"]],
+ ["ETF flow routes on PulseWorker","Catalogue only","ETF data comes from the private collector, shown above",["etfflows","cryptoetf","v1_etfflows"]],
+ ["PulseWorker V1 and V2 references","Catalogue only","Listed, not used as a data feed",["v1_funding","v1_hloi","v1_macro_proxies","v1_onchain"]],
+ ["PulseWorker derived outputs","Excluded","Derived data is not used",["hloi","riskregime","v1_composite","foufi_digest","source_weights","v1_riskregime","v2_sentiment_evidence","v2_event_classifications","v2_glm_outputs","v2_forecasts_and_learning"]],
+ ["Sentiment sources (CryptoPulse, Fear and Greed, GLM, Gemini, SoSoValue)","Excluded","Not used",["fng","sosovalue"]],
+ ["OKX","Excluded","Terms do not allow public redistribution",["okx_liquidations"]],
+ ["Deribit","Excluded","Not used",["deribit_dvol","deribit_options","deribit_options_oi"]],
+ ["CoinMarketCap","Excluded","Licence does not allow redistribution",["coinmarketcap"]],
+ ["GDELT","Disabled","Candidate; not collected",["gdelt_geo_shock"]],
+ ["Bitcoin Magazine feed","Disabled","Not used",["bitcoinmagazine"]],
+ ["Binance liquidation sample","Disabled","Not used",["binance_liquidation_sample"]],
+ ["FRED","Dropped","Not used",["yield10y","nasdaq","sp500","fred_dgs2","fred_dgs10","fred_release_calendar","macro_fred","fred_release_dates"]],
+ ["CoinGecko","Dropped","Not used",["global","coingecko_markets","coingecko_market_chart"]]];
+// Register ids covered by a measured row.
+const MEASURED_IDS=["defillama_usdt_supply","foufi"];
+let etfLatest={};
+// Strict UTC times: an impossible or future date is never "Received". 5 minutes of clock difference is allowed.
+const SKEW_MS=5*60000;
+function utcMs(v){
+ if(typeof v!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(v))return NaN;
+ const t=Date.parse(v);
+ return Number.isFinite(t)&&new Date(t).toISOString().slice(0,19)===v.slice(0,19)?t:NaN;
+}
+const dayMs=v=>typeof v==="string"&&v.length===10?utcMs(v+"T00:00:00Z"):NaN;
+const inFuture=(t,nowMs)=>t-nowMs>SKEW_MS;
+function marketSource(s,nowMs){
+ const t=utcMs(s?.last_bar?.end_utc),row={name:"Hyperliquid BTC prices",expected:"Every 30 minutes",last:"—",note:""};
+ if(!Number.isFinite(t))return{...row,status:"Unknown",note:s?"Last bar has no usable time":"Public ledger summary not available"};
+ if(inFuture(t,nowMs))return{...row,status:"Unknown",note:"Last bar time is in the future"};
+ return{...row,status:nowMs-t>LATE_MS?"Late":"Received",last:localTime(s.last_bar.end_utc)+" · "+age(s.last_bar.end_utc)};
+}
+function etfSource(asset,entry,nowMs){
+ const row={name:asset+" ETF flows",expected:"Each trading day",last:"—",note:""};
+ if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
+ if(entry.state==="none")return{...row,status:"No data yet",note:asset==="BTC"?"No record in this month or the last one":"No public record yet; this collection step is not switched on"};
+ const r=entry.row,made=utcMs(r.created_at),flow=dayMs(r.last_flow_date),seen=utcMs(r.snapshot_first_seen_utc);
+ const last=[Number.isFinite(seen)?"New data "+localTime(r.snapshot_first_seen_utc):"",Number.isFinite(flow)?"flow date "+r.last_flow_date:""].filter(Boolean).join(" · ");
+ const out={...row,last:last||"—"};
+ if(r.status!=="OK")return{...out,status:"Late",note:"Last check failed: "+String(r.status||"no status")};
+ if(![made,flow,seen].every(Number.isFinite))return{...out,status:"Unknown",note:"Record has no usable date"};
+ if([made,flow,seen].some(t=>inFuture(t,nowMs)))return{...out,status:"Unknown",note:"Record has a date in the future"};
+ if(nowMs-made>LATE_MS)return{...out,status:"Late",note:"No record for more than 2 hours"};
+ if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
+ return{...out,status:"Received",note:"Checked "+age(r.created_at)};
+}
+// Result of the last collection run. The time of the last good data stays visible.
+// Every run record is written after summary.json in the same run, so a newer summary means that
+// the last run left no record. The 10 minutes cover files that reach the page at different times.
+const RECORD_GRACE_MS=10*60000;
+function runProblem(entry,src,nowMs,collectedMs){
+ const run=entry.run,good=entry.state==="row"?utcMs(src.time(entry.row)):NaN;
+ const last=Number.isFinite(good)&&!inFuture(good,nowMs)?localTime(src.time(entry.row))+" · "+age(src.time(entry.row)):"—";
+ if(run?.state==="none"&&entry.state==="none")return null;
+ if(run?.state!=="row")return{status:"Unknown",last,note:"No usable run record"};
+ const at=utcMs(run.row.at);
+ if(!Number.isFinite(at)||inFuture(at,nowMs))return{status:"Unknown",last,note:"Run record has no usable time"};
+ if(run.row.status==="failed")return{status:"Problem",last,note:"Last run failed: "+localTime(run.row.at)};
+ if(run.row.status!=="ok")return{status:"Unknown",last,note:"Run record has no usable result"};
+ if(collectedMs>at&&nowMs-collectedMs>RECORD_GRACE_MS)return{status:"Problem",last,note:"The last collection left no result for this source"};
+ if(nowMs-at>LATE_MS)return{status:"Late",last,note:"No run record for more than 2 hours"};
+ return null;
+}
+function receiptSource(src,entry,nowMs,collectedMs=NaN){
+ const row={name:src.name,expected:src.expected,last:"—",note:""};
+ if(!src.enabled)return{...row,status:"Off",note:src.off};
+ if(entry&&src.runPath){const bad=runProblem(entry,src,nowMs,collectedMs);if(bad)return{...row,...bad};}
+ if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
+ if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
+ const at=utcMs(src.time(entry.row));
+ if(!Number.isFinite(at))return{...row,status:"Unknown",note:"Receipt has no usable time"};
+ if(inFuture(at,nowMs))return{...row,status:"Unknown",note:"Receipt time is in the future"};
+ const out={...row,last:localTime(src.time(entry.row))+" · "+age(src.time(entry.row))},failed=src.failed(entry.row);
+ if(failed)return{...out,status:"Problem",note:failed};
+ if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time"};
+ return{...out,status:"Received"};
+}
+function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
+ return[marketSource(s,nowMs),...ETF_ASSETS.map(a=>etfSource(a,etf[a],nowMs)),
+  ...RECEIPT_SOURCES.map(src=>receiptSource(src,receipts[src.key],nowMs,utcMs(s?.generated_at)))];
+}
+function fixedList(){
+ return '<div class="section-head"><h2>Not measured · fixed labels</h2></div><article class="card">'+FIXED_SOURCES.map(([name,status,note])=>'<div class="model-row"><div class="model-top"><span class="model-name">'+esc(name)+'</span><span class="status-pill off">'+esc(status.toUpperCase())+'</span></div><div class="small">'+esc(note)+'</div></div>').join('')+'</article>';
+}
+function sourceCard(r){
+ const tone=r.status==="Received"?"":["Late","Unknown","No data yet","Problem"].includes(r.status)?" warn":" off";
+ return '<article class="card"><div class="horizon-title"><strong>'+esc(r.name)+'</strong><span class="status-pill'+tone+'">'+esc(r.status.toUpperCase())+'</span></div><div class="small">Last data: '+esc(r.last)+'<br>Expected: '+esc(r.expected)+(r.note?'<br>'+esc(r.note):'')+'</div></article>';
+}
+let sourcesSummary=null,sourcesCheckedAt=null,receiptLatest={};
+function renderSources(){
+ if(sourcesCheckedAt===null){setHtmlIfChanged("source-list",'<div class="empty">Checking sources…</div>');return;}
+ $("sources-checked").textContent="Status as of "+localTime(new Date(sourcesCheckedAt).toISOString());
+ setHtmlIfChanged("source-list",sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt,receiptLatest).map(sourceCard).join('')+fixedList());
+}
+function ledgerMonths(nowMs){const d=new Date(nowMs);return[0,1].map(back=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1)).toISOString().slice(0,7));}
+async function latestRow(dir,nowMs=Date.now()){
+ try{
+  for(const month of ledgerMonths(nowMs)){
+   const res=await fetch(LEDGER_BASE+dir+month+".jsonl?t="+Math.floor(nowMs/300000),{cache:"no-store"});
+   if(res.status===404)continue;
+   if(!res.ok)return{state:"unknown"};
+   const lines=(await res.text()).split("\n").filter(Boolean);
+   if(lines.length)return{state:"row",row:JSON.parse(lines[lines.length-1])};
+  }
+  return{state:"none"};
+ }catch(e){return{state:"unknown"};}
+}
+async function latestReceipt(src,nowMs){
+ const [entry,run]=await Promise.all([latestRow(src.path,nowMs),src.runPath?latestRow(src.runPath,nowMs):null]);
+ return run?{...entry,run}:entry;
+}
+const latestEtfRow=(asset,nowMs)=>latestRow("features/etf/"+asset+"/",nowMs);
+async function latestSummary(nowMs=Date.now()){
+ try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
+}
+async function loadSources(){
+ const on=RECEIPT_SOURCES.filter(src=>src.enabled);
+ const [summary,receipts,...rows]=await Promise.all([latestSummary(),Promise.all(on.map(src=>latestReceipt(src))),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
+ on.forEach((src,i)=>{receiptLatest[src.key]=receipts[i];});
+ sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
+}
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
 const localTime=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?"Unavailable":new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(d)+" local";};
@@ -137,7 +283,8 @@ function render(s){
 }
 function selectView(name){document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+name));document.querySelectorAll(".nav-btn").forEach(btn=>btn.setAttribute("aria-selected",String(btn.dataset.view===name)));}
 document.addEventListener("click",event=>{
- const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);return;}
+ const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);if(nav.dataset.view==="sources"){renderSources();loadSources();}return;}
+ if(event.target.closest("[data-refresh-sources]")){loadSources();return;}
  const info=event.target.closest("[data-info]");if(info){const panel=$(info.dataset.info);if(!panel)return;const open=!panel.classList.contains("open");panel.classList.toggle("open",open);info.setAttribute("aria-expanded",String(open));}
 });
 function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}
