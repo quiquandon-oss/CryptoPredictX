@@ -22,6 +22,13 @@ Point-in-time rules (a value enters a feature only if all hold at the forecast o
 - for a date seen in several visible snapshots, the latest visible one wins (the vintage known
   at the origin); the count of changed values is recorded as ``revisions_seen``.
 Missing, stale, malformed or out-of-range data gives a status, never a guess or a fill.
+
+ECB ``obs_status``: only ``A`` (normal value) is used. If any ECB observation in the change
+window has another status (for example ``E``, estimated) or none, ``ecb_d10y_5d_pp`` stays
+null and ``ecb_non_final_obs`` counts them; an earlier value is never substituted. A date the
+producer lists in ``missing_dates`` (ECB row without a value) counts the same way. The status
+of the latest visible vintage applies. The ECB change is evidence only, so this does not block
+the Treasury features.
 """
 from __future__ import annotations
 
@@ -36,6 +43,7 @@ SCHEMA = "cpx-macro-snapshot/2"   # schema 1 stamped retrieved_at before the req
 LOOKBACK_OBS = 5          # change over the last 5 published observations
 MIN_OBS = LOOKBACK_OBS + 1
 MIN_PCT, MAX_PCT = Decimal("-5"), Decimal("30")   # plausible percent-per-annum range
+ECB_FINAL_STATUS = "A"
 
 
 class SnapshotInvalid(ValueError):
@@ -122,6 +130,8 @@ def _check_snapshot(s: Any) -> None:
         if not isinstance(ser.get("source"), str) or not isinstance(ser.get("tenor"), str):
             raise SnapshotInvalid("malformed series identity")
         _opt_text(ser.get("raw_response_sha256"))
+        if not isinstance(ser.get("missing_dates", []), list):
+            raise SnapshotInvalid("malformed missing dates")
         obs = ser.get("observations")
         if not isinstance(obs, list):
             raise SnapshotInvalid("observations missing")
@@ -140,14 +150,23 @@ def _series(snapshot: dict[str, Any], source: str, tenor: str) -> list[dict[str,
 
 
 def _vintage(snapshots: list[dict[str, Any]], origin: datetime, source: str,
-             tenor: str) -> tuple[list[tuple[date, Decimal, str]], int]:
-    """Usable (date, value, response sha) at the origin, oldest first, and revision count."""
+             tenor: str) -> tuple[list[tuple[date, Decimal, str]], int, set[date]]:
+    """Usable (date, value, response sha) at the origin, oldest first, the revision count and
+    the dates whose latest visible vintage is not a final ECB value."""
     visible = sorted((s for s in snapshots if _ts(s["retrieved_at_utc"]) <= origin),
                      key=lambda s: _ts(s["retrieved_at_utc"]))
     best: dict[date, tuple[Decimal, str]] = {}
     revisions = 0
+    non_final: set[date] = set()
     for snap in visible:
         seen: set[date] = set()
+        for series in snap["series"]:
+            if series.get("source") == source and series.get("tenor") == tenor:
+                for text in series.get("missing_dates", []):
+                    d = _day(text)
+                    seen.add(d)
+                    if available_at(source, d) <= origin:
+                        non_final.add(d)
         sha = ""
         for series in snap["series"]:
             if series.get("source") == source and series.get("tenor") == tenor:
@@ -164,7 +183,11 @@ def _vintage(snapshots: list[dict[str, Any]], origin: datetime, source: str,
             if d in best and best[d][0] != v:
                 revisions += 1
             best[d] = (v, osha)
-    return [(d, best[d][0], best[d][1]) for d in sorted(best)], revisions
+            if source == "ECB" and ob.get("obs_status") != ECB_FINAL_STATUS:
+                non_final.add(d)
+            else:
+                non_final.discard(d)
+    return [(d, best[d][0], best[d][1]) for d in sorted(best)], revisions, non_final
 
 
 def _change(obs: list[tuple[date, Decimal, str]]) -> float:
@@ -177,16 +200,16 @@ def features(snapshots: Iterable[Any], origin_ms: int) -> dict[str, Any]:
     base: dict[str, Any] = {
         "feature_set": FEATURE_SET, "origin_ms": origin_ms, "status": "OK",
         "d10y_5d_pp": None, "spread_10y2y_pp": None, "d_spread_5d_pp": None,
-        "ecb_d10y_5d_pp": None, "latest_obs_date": None, "age_days": None,
+        "ecb_d10y_5d_pp": None, "ecb_non_final_obs": 0, "latest_obs_date": None, "age_days": None,
         "n_obs": 0, "revisions_seen": 0, "ust_10y_sha256": None, "ust_2y_sha256": None,
     }
     try:
         snaps = list(snapshots)
         for s in snaps:
             _check_snapshot(s)
-        ten, r10 = _vintage(snaps, origin, "U.S. Treasury", "10Y")
-        two, r2 = _vintage(snaps, origin, "U.S. Treasury", "2Y")
-        ecb, re_ = _vintage(snaps, origin, "ECB", "10Y")
+        ten, r10, _ = _vintage(snaps, origin, "U.S. Treasury", "10Y")
+        two, r2, _ = _vintage(snaps, origin, "U.S. Treasury", "2Y")
+        ecb, re_, ecb_non_final = _vintage(snaps, origin, "ECB", "10Y")
     except SnapshotInvalid as e:
         return {**base, "status": "SNAPSHOT_INVALID", "invalid_reason": str(e)}
     base["revisions_seen"] = r10 + r2 + re_
@@ -207,5 +230,8 @@ def features(snapshots: Iterable[Any], origin_ms: int) -> dict[str, Any]:
         "ust_2y_sha256": next((h for d, _, h in two if d == last), None) or None,
     })
     if len(ecb) >= MIN_OBS:
-        base["ecb_d10y_5d_pp"] = _change(ecb)
+        # Counts from the start of the window, so a newer missing date blocks it too.
+        base["ecb_non_final_obs"] = sum(d >= ecb[-MIN_OBS][0] for d in ecb_non_final)
+        if not base["ecb_non_final_obs"]:
+            base["ecb_d10y_5d_pp"] = _change(ecb)
     return base

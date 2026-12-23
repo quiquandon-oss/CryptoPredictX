@@ -197,8 +197,8 @@ pub fn build_snapshot_with_transports<E: Transport, T: Transport>(
         let client = EcbYieldClient::new(ecb_transport);
         for tenor in [EcbTenor::TwoYear, EcbTenor::TenYear] {
             let mut attempt = 0usize;
-            let obs = loop {
-                match client.observations(tenor, start, end, retrieved_at_utc) {
+            let (obs, missing) = loop {
+                match client.observations_with_missing(tenor, start, end, retrieved_at_utc) {
                     Ok(o) => break o,
                     Err(e) if is_timeout_error(&e) && attempt < ecb_max_retries => {
                         let backoff_secs = 1u64 << attempt.min(6);
@@ -235,6 +235,7 @@ pub fn build_snapshot_with_transports<E: Transport, T: Transport>(
                 "frequency": "daily_businessweek",
                 "methodology": "Svensson_model_continuous_compounding",
                 "raw_response_sha256": sha,
+                "missing_dates": missing,
                 "observations": obs.iter().map(|o| json!({
                     "observation_date": o.observation_date,
                     "value": o.value_percent_per_annum,
@@ -649,9 +650,9 @@ mod tests {
             ];
             if url.contains("SR_2Y") || url.contains("SR_10Y") {
                 let base = if url.contains("SR_2Y") { 2.0 } else { 2.5 };
-                let mut csv = String::from("KEY,TIME_PERIOD,OBS_VALUE\n");
+                let mut csv = String::from("KEY,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n");
                 for (i, d) in days.iter().enumerate() {
-                    csv.push_str(&format!("K,{d},{:.2}\n", base + 0.01 * i as f64));
+                    csv.push_str(&format!("K,{d},{:.2},A\n", base + 0.01 * i as f64));
                 }
                 return Ok(csv.into_bytes());
             }
