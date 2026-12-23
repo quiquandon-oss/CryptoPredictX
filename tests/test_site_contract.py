@@ -152,8 +152,10 @@ assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-0
         script = self.html.split("<script>")[1]
         block = script[script.index("const FIXED_SOURCES=[") : script.index("let etfLatest")]
         self.assertEqual(sorted(i for i in ids if f'"{i}"' not in block), [])
-        for name in ("GDELT", "ReliefWeb", "ECB", "US Treasury", "Kraken"):
+        for name in ("GDELT", "ReliefWeb", "ECB", "US Treasury", "Kraken", "UN News"):
             self.assertIn(name, block)
+        for name in ("OKX", "Deribit"):  # owner decisions in the source matrix
+            self.assertIn(f'["{name}","Excluded"', block)
 
 
 if __name__ == "__main__":
