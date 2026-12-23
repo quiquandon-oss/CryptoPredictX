@@ -65,7 +65,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <section class="view" id="view-sources" aria-labelledby="sources-title">
 <div class="view-title" id="sources-title">Sources</div>
 <div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
-<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. Off, Not collected, Catalogue only, Excluded and Dropped are fixed labels that record owner decisions; they are not measured.</div>
+<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. DeFiLlama and Foufi are measured only once their collection is switched on; until then they show Off. The list under Not measured holds fixed labels, not live checks.</div>
 <div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
 <div id="source-list"></div>
 </section>
@@ -80,17 +80,36 @@ const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chr
 const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
 const LEDGER_BASE=DATA_URL.replace("summary.json","");
 const ETF_ASSETS=["BTC","HYPE","LINK"],HOUR=3600000,LATE_MS=2*HOUR,LATE_FLOW_DAYS=4;
+// Turn `enabled` on in the same change that switches a collection on. Off sources are not measured.
+const RECEIPT_SOURCES=[
+ {key:"defillama",name:"DeFiLlama stablecoins",enabled:false,off:"Collection is paused",path:"context/defillama-stablecoins/metadata/",expected:"Once a day",lateMs:36*HOUR,
+  time:r=>r.retrieved_at,failed:r=>r.validation?.status==="OK"?"":"Snapshot check: "+String(r.validation?.status||"missing")},
+ {key:"foufi",name:"Foufi channel",enabled:false,off:"Collection is disabled",path:"context/foufi/",expected:"When the channel publishes; late after 7 days with nothing new",lateMs:168*HOUR,
+  time:r=>r.first_seen_utc,failed:()=>""}];
+// Fixed labels: an owner decision or a source that is not collected. Nothing here is measured.
 const FIXED_SOURCES=[
- ["DeFiLlama stablecoins","Off","Collection is paused"],
- ["Foufi channel","Off","Collection is disabled"],
- ["ECB","Not collected","Candidate; reuse terms not verified"],
- ["US Treasury","Not collected","Candidate; reuse terms not verified"],
- ["ReliefWeb","Not collected","Gate not passed"],
- ["OKX","Not collected","Gate not passed"],
- ["PulseWorker V1 and V2","Catalogue only","Listed, not used as a data feed"],
- ["Sentiment sources (CryptoPulse, Fear and Greed, GLM, Gemini, SoSoValue)","Excluded","Not used"],
- ["FRED","Dropped","Not used"],
- ["CoinGecko","Dropped","Not used"]];
+ ["ECB","Not collected","Candidate; reuse terms not verified",[]],
+ ["US Treasury","Not collected","Candidate; reuse terms not verified",[]],
+ ["ReliefWeb","Not collected","Gate not passed",[]],
+ ["OKX, Deribit and Hyperliquid market data","Not collected","Gate not passed",["deribit_dvol","deribit_options","deribit_options_oi","okx_liquidations","hyperliquid_market"]],
+ ["Binance candles and Kraken candles","Not collected","Secondary venue candidates",[]],
+ ["Hyperliquid funding, long/short, oil, dollar and gold","Catalogue only","Listed, not collected",["funding","longshort","hypefunding","oil","usd","gold"]],
+ ["mempool.space on-chain","Catalogue only","Listed, not collected",["onchain"]],
+ ["Yahoo Finance equities","Catalogue only","Listed, not collected",["ninemag","strc"]],
+ ["News and regulatory publishers","Catalogue only","Listed, not collected",["cryptonews","macrogeo","geopolitics","regulatory","decrypt","cryptoslate","sec_press","cftc_press","fed_press","ecb_press"]],
+ ["SEC EDGAR filings","Catalogue only","Listed, not collected",["sec_edgar","mstr_8k"]],
+ ["ETF flow routes on PulseWorker","Catalogue only","ETF data comes from the private collector, shown above",["etfflows","cryptoetf","v1_etfflows"]],
+ ["PulseWorker V1 and V2 references","Catalogue only","Listed, not used as a data feed",["v1_funding","v1_hloi","v1_macro_proxies","v1_onchain"]],
+ ["PulseWorker derived outputs","Excluded","Derived data is not used",["hloi","riskregime","v1_composite","foufi_digest","source_weights","v1_riskregime","v2_sentiment_evidence","v2_event_classifications","v2_glm_outputs","v2_forecasts_and_learning"]],
+ ["Sentiment sources (CryptoPulse, Fear and Greed, GLM, Gemini, SoSoValue)","Excluded","Not used",["fng","sosovalue"]],
+ ["CoinMarketCap","Excluded","Licence does not allow redistribution",["coinmarketcap"]],
+ ["GDELT","Disabled","Offline research only",["gdelt_geo_shock"]],
+ ["Bitcoin Magazine feed","Disabled","Not used",["bitcoinmagazine"]],
+ ["Binance liquidation sample","Disabled","Not used",["binance_liquidation_sample"]],
+ ["FRED","Dropped","Not used",["yield10y","nasdaq","sp500","fred_dgs2","fred_dgs10","fred_release_calendar","macro_fred","fred_release_dates"]],
+ ["CoinGecko","Dropped","Not used",["global","coingecko_markets","coingecko_market_chart"]]];
+// Register ids covered by a measured row.
+const MEASURED_IDS=["defillama_usdt_supply","foufi"];
 let etfLatest={};
 function marketSource(s,nowMs){
  const t=Date.parse(s?.last_bar?.end_utc||""),row={name:"Hyperliquid BTC prices",expected:"Every 30 minutes",last:"—",note:""};
@@ -110,25 +129,40 @@ function etfSource(asset,entry,nowMs){
  if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
  return{...out,status:"Received",note:"Checked "+age(r.created_at)};
 }
-function sourceRows(s,etf,nowMs=Date.now()){
+function receiptSource(src,entry,nowMs){
+ const row={name:src.name,expected:src.expected,last:"—",note:""};
+ if(!src.enabled)return{...row,status:"Off",note:src.off};
+ if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
+ if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
+ const at=Date.parse(src.time(entry.row)||"");
+ if(!Number.isFinite(at))return{...row,status:"Unknown",note:"Receipt has no usable time"};
+ const out={...row,last:localTime(src.time(entry.row))+" · "+age(src.time(entry.row))},failed=src.failed(entry.row);
+ if(failed)return{...out,status:"Problem",note:failed};
+ if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time"};
+ return{...out,status:"Received"};
+}
+function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
  return[marketSource(s,nowMs),...ETF_ASSETS.map(a=>etfSource(a,etf[a],nowMs)),
-  ...FIXED_SOURCES.map(([name,status,note])=>({name,status,note,last:"—",expected:"—"}))];
+  ...RECEIPT_SOURCES.map(src=>receiptSource(src,receipts[src.key],nowMs))];
+}
+function fixedList(){
+ return '<div class="section-head"><h2>Not measured · fixed labels</h2></div><article class="card">'+FIXED_SOURCES.map(([name,status,note])=>'<div class="model-row"><div class="model-top"><span class="model-name">'+esc(name)+'</span><span class="status-pill off">'+esc(status.toUpperCase())+'</span></div><div class="small">'+esc(note)+'</div></div>').join('')+'</article>';
 }
 function sourceCard(r){
- const tone=r.status==="Received"?"":["Late","Unknown","No data yet"].includes(r.status)?" warn":" off";
+ const tone=r.status==="Received"?"":["Late","Unknown","No data yet","Problem"].includes(r.status)?" warn":" off";
  return '<article class="card"><div class="horizon-title"><strong>'+esc(r.name)+'</strong><span class="status-pill'+tone+'">'+esc(r.status.toUpperCase())+'</span></div><div class="small">Last data: '+esc(r.last)+'<br>Expected: '+esc(r.expected)+(r.note?'<br>'+esc(r.note):'')+'</div></article>';
 }
-let sourcesSummary=null,sourcesCheckedAt=null;
+let sourcesSummary=null,sourcesCheckedAt=null,receiptLatest={};
 function renderSources(){
  if(sourcesCheckedAt===null){setHtmlIfChanged("source-list",'<div class="empty">Checking sources…</div>');return;}
  $("sources-checked").textContent="Status as of "+localTime(new Date(sourcesCheckedAt).toISOString());
- setHtmlIfChanged("source-list",sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt).map(sourceCard).join(''));
+ setHtmlIfChanged("source-list",sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt,receiptLatest).map(sourceCard).join('')+fixedList());
 }
 function ledgerMonths(nowMs){const d=new Date(nowMs);return[0,1].map(back=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1)).toISOString().slice(0,7));}
-async function latestEtfRow(asset,nowMs=Date.now()){
+async function latestRow(dir,nowMs=Date.now()){
  try{
   for(const month of ledgerMonths(nowMs)){
-   const res=await fetch(LEDGER_BASE+"features/etf/"+asset+"/"+month+".jsonl?t="+Math.floor(nowMs/300000),{cache:"no-store"});
+   const res=await fetch(LEDGER_BASE+dir+month+".jsonl?t="+Math.floor(nowMs/300000),{cache:"no-store"});
    if(res.status===404)continue;
    if(!res.ok)return{state:"unknown"};
    const lines=(await res.text()).split("\n").filter(Boolean);
@@ -137,11 +171,14 @@ async function latestEtfRow(asset,nowMs=Date.now()){
   return{state:"none"};
  }catch(e){return{state:"unknown"};}
 }
+const latestEtfRow=(asset,nowMs)=>latestRow("features/etf/"+asset+"/",nowMs);
 async function latestSummary(nowMs=Date.now()){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
 }
 async function loadSources(){
- const [summary,...rows]=await Promise.all([latestSummary(),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
+ const on=RECEIPT_SOURCES.filter(src=>src.enabled);
+ const [summary,receipts,...rows]=await Promise.all([latestSummary(),Promise.all(on.map(src=>latestRow(src.path))),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
+ on.forEach((src,i)=>{receiptLatest[src.key]=receipts[i];});
  sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));

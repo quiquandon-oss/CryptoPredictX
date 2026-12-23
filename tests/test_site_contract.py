@@ -1,5 +1,6 @@
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import unittest
@@ -85,7 +86,20 @@ assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T16:00:00Z"}},now).statu
 assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T15:59:00Z"}},now).status,"Late");
 assert.equal(marketSource(null,now).status,"Unknown");
 const rows=sourceRows(null,{BTC:row({})},now);
-assert.equal(rows.length,14);
+assert.equal(rows.length,6);
+assert.deepStrictEqual(rows.slice(4).map(r=>r.status),["Off","Off"]);
+for(const src of RECEIPT_SOURCES){
+ const on={...src,enabled:true},field=src.key==="foufi"?"first_seen_utc":"retrieved_at";
+ const at=ms=>({state:"row",row:{[field]:new Date(now-ms).toISOString(),validation:{status:"OK"}}});
+ assert.equal(receiptSource(src,at(0),now).status,"Off");
+ assert.equal(receiptSource(on,at(src.lateMs),now).status,"Received");
+ assert.equal(receiptSource(on,at(src.lateMs+1000),now).status,"Late");
+ assert.equal(receiptSource(on,{state:"none"},now).status,"No data yet");
+ assert.equal(receiptSource(on,{state:"unknown"},now).status,"Unknown");
+ assert.equal(receiptSource(on,{state:"row",row:{}},now).status,"Unknown");
+}
+const bad={state:"row",row:{retrieved_at:"2026-12-23T17:00:00Z",validation:{status:"PARTIAL"}}};
+assert.equal(receiptSource({...RECEIPT_SOURCES[0],enabled:true},bad,now).status,"Problem");
 assert(!rows.map(sourceCard).join("").includes("12345"));
 assert(!sourceCard(etfSource("BTC",row({status:"<img>"}),now)).includes("<img>"));
 assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-01","2026-12"]);
@@ -102,6 +116,19 @@ assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-0
         stub = "global.document={getElementById:()=>({})};\n"
         done = subprocess.run(["node", "-"], input=stub + logic + checks, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_every_register_source_has_a_row(self):
+        register = (Path(__file__).resolve().parents[1] / "docs" / "QUI-66-PULSEWORKER-SOURCE-MATRIX.md").read_text()
+        ids = set()
+        for line in register.splitlines():
+            if line.startswith("| `") and not line.startswith("| `GET"):
+                ids.update(re.findall(r"`([^`]+)`", line.split("|")[1]))
+        self.assertGreater(len(ids), 40)
+        script = self.html.split("<script>")[1]
+        block = script[script.index("const FIXED_SOURCES=[") : script.index("let etfLatest")]
+        self.assertEqual(sorted(i for i in ids if f'"{i}"' not in block), [])
+        for name in ("GDELT", "ReliefWeb", "ECB", "US Treasury", "Kraken"):
+            self.assertIn(name, block)
 
 
 if __name__ == "__main__":
