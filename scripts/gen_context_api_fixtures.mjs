@@ -2,7 +2,7 @@
 // Runs the real Worker handler with mocked upstreams; no network, no real token or key.
 // Generates context-api-v1 fixtures for permitted non-FRED routes only.
 //
-// Historical note (QUI-69 / QUI-71): FRED is BLOCKED by owner policy.
+// Historical note (QUI-69 / QUI-71): FRED is DROPPED by owner policy.
 // The already committed `v1_fred_dgs10.json`, `v2_fred_dgs2.json`, and `v1_bad_series.json`
 // fixtures under `crates/cpx-ingest/tests/fixtures/context_api/` are retained as a read-only
 // historical record only. Do not regenerate them or add FRED paths back here.
@@ -11,7 +11,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 function assertNonFred(target, label) {
   const lower = String(target).toLowerCase();
   if (lower.includes("/fred/") || lower.includes("stlouisfed.org")) {
-    throw new Error(`Refusing blocked FRED ${label}: ${target}`);
+    throw new Error(`Refusing dropped FRED ${label}: ${target}`);
   }
 }
 

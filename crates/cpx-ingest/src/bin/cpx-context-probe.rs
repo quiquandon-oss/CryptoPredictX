@@ -1,6 +1,6 @@
 //! QUI-66 operational acceptance: one read-only call per permitted non-FRED context API route.
 //!
-//! Historical note (QUI-69): FRED is BLOCKED by owner policy and has been removed from this probe.
+//! Historical note (QUI-69): FRED is DROPPED by owner policy and has been removed from this probe.
 //! Prints only a redacted line per route (worker, route, result, provider, dataset,
 //! observation count, SHA-256 prefix). Never prints the token, a value or a raw body.
 //! Usage: cpx-context-probe <v1|v2>

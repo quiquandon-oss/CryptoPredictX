@@ -1,5 +1,7 @@
 # PulseWorker V1/V2 → CryptoPredict X raw-source API contract
 
+> **FRED is DROPPED (owner decision, 23 December 2026).** Do not call, collect, store or use any FRED route. The FRED text below only records what the Worker code contains.
+
 **Contract version:** `context-api-v1`  
 **Status:** implementation contract documented; live deployment and end-to-end availability not yet verified.  
 **CoinGecko, 23 December 2026:** dropped by the owner. The CoinGecko routes below describe the Worker interface only; CryptoPredict X must not call, store or use them.  
