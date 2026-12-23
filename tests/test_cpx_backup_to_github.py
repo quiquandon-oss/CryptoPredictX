@@ -10,8 +10,9 @@ from test_cpx_private_backup import g, row, source
 
 class GitHub:
     """Release calls used by the script, kept in a folder. Unknown calls fail."""
-    def __init__(self,root): self.root=root; root.mkdir(); self.rel={}; self.private=True; self.fail=None; self.damage=False
-    def add(self,tag,draft=False): self.rel[tag]={"tag_name":tag,"draft":draft}
+    def __init__(self,root): self.root=root; root.mkdir(); self.rel={}; self.private=True; self.fail=None; self.damage=False; self.stuck=set()
+    def add(self,tag,draft=False,files=(".bundle",".manifest"),name=None):
+        self.rel[tag]={"tag_name":tag,"draft":draft,"name":name or tag,"assets":[{"name":tag+f} for f in files]}
     def __call__(self,*a):
         if self.fail and a[:len(self.fail)]==self.fail: raise b.Fail("injected")
         if a==("api",f"repos/{p.REPO}"): return json.dumps({"private":self.private})
@@ -26,7 +27,9 @@ class GitHub:
             if self.damage:
                 f=Path(a[a.index("--dir")+1])/f"{tag}.bundle"; d=bytearray(f.read_bytes()); d[-30]^=1; f.write_bytes(d)
         elif a[1]=="edit": assert a[-1]=="--draft=false"; self.rel[tag]["draft"]=False
-        elif a[1]=="delete": assert ("--cleanup-tag" in a)!=self.rel[tag]["draft"]; del self.rel[tag]
+        elif a[1]=="delete":
+            if tag in self.stuck: raise b.Fail("injected delete")
+            assert ("--cleanup-tag" in a)!=self.rel[tag]["draft"]; del self.rel[tag]
         else: raise AssertionError(a)
         return ""
 
@@ -50,8 +53,8 @@ def test_make_rejects_bad_content(tmp_path,kw):
 
 def test_publish_and_prune(ready):
     out,hub=ready; hub.add(tag(200)); hub.add(tag(3),draft=True); hub.add("notes"); recent=tag(40); hub.add(recent)
-    kept,deleted=p.publish(out); new,=b.copies(out)
-    assert set(hub.rel)=={new.stem,recent,"notes"} and not hub.rel[new.stem]["draft"] and (kept,deleted)==(2,2)
+    kept,deleted,failed=p.publish(out); new,=b.copies(out)
+    assert set(hub.rel)=={new.stem,recent,"notes"} and not hub.rel[new.stem]["draft"] and (kept,deleted,failed)==(2,2,0)
 
 def test_takedown_deletes_every_older_copy(ready):
     out,hub=ready; hub.add(tag(40)); hub.add(tag(8)); hub.add("notes"); p.publish(out,True); new,=b.copies(out)
@@ -66,6 +69,28 @@ def test_failed_publish_keeps_older_copies(ready,fail,takedown):
     else: hub.fail=fail
     with pytest.raises(b.Fail): p.publish(out,takedown)
     assert hub.rel==before and not (out/"check").exists()
+
+@pytest.mark.parametrize("takedown",[False,True])
+def test_failed_deletion_does_not_fail_the_good_copy(ready,takedown,monkeypatch,capsys):
+    out,hub=ready; old=[tag(200),tag(210),tag(220)]
+    for t in old: hub.add(t)
+    hub.stuck={old[1]}; new,=b.copies(out)
+    monkeypatch.setattr(sys,"argv",["x","publish",str(out)]+["--takedown"]*takedown)
+    if takedown:
+        with pytest.raises(SystemExit) as e: p.main()
+        assert "new copy is good" in str(e.value) and "takedown is NOT complete: 1" in str(e.value)
+    else: p.main()
+    text=capsys.readouterr().out
+    assert "restore-tested: PASS" in text and "deleted: 2; not deleted: 1" in text and ("::warning::" in text)!=takedown
+    assert set(hub.rel)=={new.stem,old[1]} and not hub.rel[new.stem]["draft"]
+
+@pytest.mark.parametrize("takedown",[False,True])
+def test_other_releases_are_never_deleted(ready,takedown):
+    out,hub=ready; other=[tag(d) for d in range(200,205)]
+    hub.add(other[0],files=()); hub.add(other[1],files=(".bundle",)); hub.add(other[2],files=(".bundle",".manifest",".zip"))
+    hub.add(other[3],name="my notes"); hub.add(other[4],draft=True,files=(".zip",)); part=tag(300); hub.add(part,draft=True,files=(".bundle",))
+    p.publish(out,takedown); new,=b.copies(out)
+    assert set(hub.rel)=={new.stem,*other}
 
 def test_log_hides_names(tmp_path,monkeypatch,capsys):
     def make(_): raise b.Fail("git clone: secret-name")

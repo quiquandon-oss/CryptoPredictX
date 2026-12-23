@@ -72,12 +72,16 @@ def drop(tag, release):
     gh("release", "delete", tag, "--repo", REPO, "--yes", *([] if release["draft"] else ["--cleanup-tag"]))
 
 
-def is_copy(tag):
+def is_copy(tag, release):
+    """True only for a release this script made: date tag, same title, its two files and no other."""
     try:
         b.stamp(Path(f"{tag}.bundle"))
-        return True
     except ValueError:
         return False
+    files = {a["name"] for a in release["assets"]}
+    ours = {f"{tag}.bundle", f"{tag}.manifest"}
+    # A draft left by an interrupted upload can miss files.
+    return release["name"] == tag and (files <= ours if release["draft"] else files == ours)
 
 
 def publish(dest, takedown=False):
@@ -110,13 +114,19 @@ def publish(dest, takedown=False):
         raise
     finally:
         b.remove(check)
-    done = {t for t, r in found.items() if is_copy(t) and not r["draft"]}
+    # The new copy is verified and published. A failed deletion below cannot change that.
+    ours = {t: r for t, r in found.items() if is_copy(t, r)}
+    done = {t for t, r in ours.items() if not r["draft"]}
     now = datetime.now(timezone.utc)
     keep = {name} if takedown else {p.stem for p in b.kept([Path(f"{t}.bundle") for t in done], now)} | {name}
-    old = sorted(t for t in found if is_copy(t) and t not in keep)
-    for tag in old:
-        drop(tag, found[tag])
-    return len(keep), len(old)
+    deleted = failed = 0
+    for tag in sorted(set(ours) - keep):
+        try:
+            drop(tag, ours[tag])
+            deleted += 1
+        except b.Fail:
+            failed += 1
+    return len(keep), deleted, failed
 
 
 def main():
@@ -128,8 +138,13 @@ def main():
             make(Path(args[1]))
             print("Backup made and restore-tested: PASS")
         else:
-            kept, deleted = publish(Path(args[1]), "--takedown" in sys.argv)
-            print(f"Uploaded copy restore-tested: PASS; copies kept: {kept}; deleted: {deleted}")
+            takedown = "--takedown" in sys.argv
+            kept, deleted, failed = publish(Path(args[1]), takedown)
+            print(f"Uploaded copy restore-tested: PASS; copies kept: {kept}; deleted: {deleted}; not deleted: {failed}")
+            if failed and takedown:
+                sys.exit(f"::error::The new copy is good, but the takedown is NOT complete: {failed} older copies remain.")
+            if failed:
+                print(f"::warning::The new copy is good. {failed} old copies could not be deleted; the next run tries again.")
     except b.Fail as e:
         # git and content messages can hold names from the private store: keep them out of the log.
         text = str(e) if not str(e).startswith("git ") else str(e).split(":")[0] + " failed"
