@@ -140,6 +140,12 @@ jobs:
         run: >-
           python -m models.etf_model --step-failed ledger BTC
           "${{ steps.research.outcome != 'success' && 'private ETF store checkout failed' || 'E1 step failed' }}"
+      # QUI-79 stage 1: derived ETF-flow rows for HYPE and LINK, no forecast.
+      # Off unless the owner sets the repo variable ETF_ALT_FEATURES_ENABLED.
+      - name: ETF-flow features for HYPE and LINK
+        if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
+        continue-on-error: true
+        run: python -m models.etf_flows ledger research HYPE LINK
       - run: ./target/release/cpx-report ledger BTC
 
       - name: Package ledger changes for publish job

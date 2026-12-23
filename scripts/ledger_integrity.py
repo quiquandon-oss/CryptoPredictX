@@ -71,6 +71,12 @@ DEFAULT_MAX_RAW_DECOMPRESSED_BYTES = 25 * 1024 * 1024
 
 SAFE_PATH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# The only fields a public ETF feature row may carry (models/etf_features.py).
+ETF_FEATURE_KEYS = frozenset({
+    "feature_set", "asset_path", "asset", "origin_ms", "origin_utc", "created_at",
+    "status", "invalid_reason", "flow_1d_usd_m", "flow_3d_usd_m", "flow_5d_usd_m",
+    "last_flow_date", "last_flow_age_days", "snapshot_first_seen_utc", "snapshot_sha256",
+})
 
 
 class IntegrityError(RuntimeError):
@@ -198,6 +204,14 @@ def _check_jsonl_appended(added: bytes, label: str) -> None:
             raise IntegrityError(
                 f"{label}: appended line {idx} must be a JSON object"
             )
+
+
+def _check_etf_feature_rows(added: bytes, label: str) -> None:
+    for line in added.decode("utf-8").splitlines():
+        row = _strict_json_loads(line, label)
+        extra = sorted(set(row) - ETF_FEATURE_KEYS)
+        if extra or any(isinstance(v, (dict, list)) for v in row.values()):
+            raise IntegrityError(f"{label}: ETF feature row carries a field outside the allowlist")
 
 
 def _check_csv_appended(
@@ -519,6 +533,8 @@ def validate_changes(
                     )
                 added = new_blob[len(old_blob) :]
             _check_jsonl_appended(added, path)
+            if parts[:2] == ["features", "etf"]:
+                _check_etf_feature_rows(added, path)
             push_bytes += len(added)
         elif parts[0] == "candles" and path.endswith(".csv"):
             if status == "A":
