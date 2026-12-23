@@ -1,5 +1,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
+import shutil
+import subprocess
 import unittest
 
 
@@ -33,8 +35,8 @@ class SiteContractTests(unittest.TestCase):
         cls.parser = SiteContractParser()
         cls.parser.feed(cls.html)
 
-    def test_mobile_navigation_and_four_views_exist(self):
-        expected = {"overview", "forecasts", "evidence", "system"}
+    def test_mobile_navigation_and_five_views_exist(self):
+        expected = {"overview", "forecasts", "evidence", "system", "sources"}
         self.assertTrue('name="viewport"' in self.html)
         self.assertEqual(self.parser.views, expected)
         self.assertEqual(self.parser.nav_views, expected)
@@ -55,11 +57,51 @@ class SiteContractTests(unittest.TestCase):
         self.assertNotIn("C3-chronos+timesfm-equal", self.html)
         self.assertIn("NO_PREDICTION", self.html)
 
-    def test_page_reads_only_the_public_ledger_summary(self):
+    def test_page_reads_only_the_public_ledger_branch(self):
+        self.assertEqual(self.html.count("https://"), 1)
         self.assertIn("raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", self.html)
         self.assertNotIn("api.openai.com", self.html)
         self.assertNotIn("api.anthropic.com", self.html)
         self.assertNotIn("cloudflareworkers.com", self.html)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_source_statuses(self):
+        script = self.html.split("<script>")[1].split("</script>")[0]
+        logic = script[: script.index("function selectView")]
+        checks = r"""
+const assert=require("assert"),now=Date.parse("2026-12-23T18:00:00Z");
+const row=o=>({state:"row",row:{status:"OK",created_at:"2026-12-23T17:30:00Z",last_flow_date:"2026-12-22",snapshot_first_seen_utc:"2026-12-23T13:00:00Z",flow_1d_usd_m:12345.678,...o}});
+const st=o=>etfSource("BTC",row(o),now).status;
+assert.equal(st({}),"Received");
+assert.equal(st({status:"SNAPSHOT_STALE"}),"Late");
+assert.equal(st({created_at:"2026-12-23T15:59:00Z"}),"Late");
+assert.equal(st({created_at:"2026-12-23T16:00:00Z"}),"Received");
+assert.equal(st({last_flow_date:"2026-12-19"}),"Received");
+assert.equal(st({last_flow_date:"2026-12-18"}),"Late");
+assert.equal(st({created_at:"bad"}),"Unknown");
+assert.equal(etfSource("LINK",{state:"none"},now).status,"No data yet");
+assert.equal(etfSource("LINK",undefined,now).status,"Unknown");
+assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T16:00:00Z"}},now).status,"Received");
+assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T15:59:00Z"}},now).status,"Late");
+assert.equal(marketSource(null,now).status,"Unknown");
+const rows=sourceRows(null,{BTC:row({})},now);
+assert.equal(rows.length,14);
+assert(!rows.map(sourceCard).join("").includes("12345"));
+assert(!sourceCard(etfSource("BTC",row({status:"<img>"}),now)).includes("<img>"));
+assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-01","2026-12"]);
+(async()=>{
+ const reply=(status,text)=>({status,ok:status<300,text:async()=>text});
+ const run=async f=>{global.fetch=f;return(await latestEtfRow("BTC",now)).state;};
+ assert.equal(await run(async()=>reply(404,"")),"none");
+ assert.equal(await run(async()=>reply(500,"")),"unknown");
+ assert.equal(await run(async()=>reply(200,"not json\n")),"unknown");
+ assert.equal(await run(async()=>{throw new Error("offline")}),"unknown");
+ assert.equal(await run(async u=>u.includes("2026-12")?reply(404,""):reply(200,'{"a":1}\n')),"row");
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        stub = "global.document={getElementById:()=>({})};\n"
+        done = subprocess.run(["node", "-"], input=stub + logic + checks, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 if __name__ == "__main__":
