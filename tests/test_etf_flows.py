@@ -91,3 +91,20 @@ def test_guard_rejects_extra_or_nested_fields_in_etf_rows():
     for line in (b'{"netFlowUsdM":1}\n', b'{"status":{"days":[1]}}\n'):
         with pytest.raises(IntegrityError):
             _check_etf_feature_rows(line, "features/etf/LINK/x.jsonl")
+
+
+def test_workflow_cannot_report_a_failed_feature_step_as_success():
+    from pathlib import Path
+    import yaml
+    wf = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/collect.yml").read_text())
+    jobs = wf["jobs"]
+    step = next(s for s in jobs["collect"]["steps"] if s.get("id") == "etf_alt")
+    assert "etf_flows" in step["run"]
+    output = jobs["collect"]["outputs"]["etf_alt"]
+    assert "steps.etf_alt.outcome != 'success'" in output and "'failed'" in output
+    status = jobs["etf-alt-status"]
+    assert status["needs"] == ["collect", "publish"]
+    assert "needs.collect.outputs.etf_alt == 'failed'" in status["if"]
+    assert "exit 1" in status["steps"][0]["run"]
+    assert "continue-on-error" not in status and "continue-on-error" not in status["steps"][0]
+    assert "etf-alt-status" not in jobs["publish"]["needs"]
