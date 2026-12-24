@@ -13,10 +13,14 @@ How a weight is made (nothing here looks ahead):
   2. target y: Bitcoin return over the next 24 h, in units of its usual 24 h move.
   3. walk-forward, every 6 h: the link between z and y is learned ONLY from forecasts already finished at that
      time, then used on the next one. This gives forecasts the source could really have made.
-  4. skill = correlation of those forecasts with what happened. 24 h targets overlap, so 4 samples count as 1.
-  5. weight = skill minus its margin of error, never below 0. Weights are scaled to a sum of 1, and one source
-     never has more than MAX_WEIGHT.
-With many sources, some pass by luck: the weights are remade every day and S1 is scored like every other model.
+  4. skill = Pearson correlation of those forecasts with what happened. Its p-value is one-sided and allows for
+     overlapping targets (Newey-West, LAGS steps) and for a short history (Student t).
+  5. many sources are tested, so a source passes only if it survives Benjamini-Hochberg at FALSE_RATE over all
+     sources tested that day. When no source helps, the chance that any passes that day is about FALSE_RATE.
+  6. weight of a source that passes = its skill, scaled to a sum of 1; one source never has more than MAX_WEIGHT.
+All limits are fixed before use. `scripts/source_weights_noise_check.py` measures how often useless sources pass,
+also when the test is repeated every day (24 Dec 2026: any useless source passes on 5% of days, and at least once
+in 30 days in 20% of cases). S1 limits the damage: it moves at most TILT_MAX.
 
 Usage: python -m models.source_weights run|status <ledger-root> [asset]
 `run` goes before cpx-report, `status` after it (it adds the Sources monitor data to summary.json).
@@ -35,7 +39,7 @@ from models.challengers import CLASSES, PROTOCOL, SOURCE, append, iso, read_json
 from models.raw_sources import DAY, HOUR, SIGNALS, Api, ApiError, Signal
 
 MODEL = "S1-raw-sources"
-METHOD = "source-weights-v1"
+METHOD = "source-weights-v2"
 HORIZON = "24h"
 BASE_MODEL = "B1-class-prior"
 STEP = 6 * HOUR
@@ -47,6 +51,8 @@ MIN_Z = 40               # samples (10 days) before a source has a signal
 MIN_TRAIN = 40           # finished samples before a source makes its first test forecast
 MIN_TEST = 60            # test forecasts (15 days) before a source can have a weight
 RIDGE = 20.0
+LAGS = 2 * OVERLAP       # 2 days; targets overlap for 1 day
+FALSE_RATE = 0.05
 MAX_WEIGHT = 0.4
 WEIGHTS_MAX_AGE = 48 * HOUR
 FRESH_ORIGIN = 45 * 60_000
@@ -105,22 +111,58 @@ def fit(pairs: list[tuple[float, float]]) -> float:
     return sum(z * y for z, y in pairs) / (sum(z * z for z, _ in pairs) + RIDGE)
 
 
+def walk(z: dict[int, float], y: dict[int, float]) -> list[tuple[float, float]]:
+    """(forecast, outcome) at each origin, learned only from targets that had ended by that origin."""
+    times, out = sorted(z), []
+    zy = zz = 0.0
+    done = 0
+    for t in times:
+        while times[done] + TARGET <= t:
+            u = times[done]
+            zy, zz, done = zy + z[u] * y[u], zz + z[u] ** 2, done + 1
+        if done >= MIN_TRAIN:
+            out.append((zy / (zz + RIDGE) * z[t], y[t]))
+    return out
+
+
+def skill_test(pairs: list[tuple[float, float]]) -> tuple[float, float]:
+    """Pearson correlation and its one-sided p-value (null: the forecasts do not help)."""
+    n = len(pairs)
+    mp, my = sum(p for p, _ in pairs) / n, sum(v for _, v in pairs) / n
+    sp, sy = math.sqrt(sum((p - mp) ** 2 for p, _ in pairs) / n), math.sqrt(sum((v - my) ** 2 for _, v in pairs) / n)
+    if sp < 1e-12 or sy < 1e-12:
+        return 0.0, 1.0
+    a, b = [(p - mp) / sp for p, _ in pairs], [(v - my) / sy for _, v in pairs]
+    r = sum(x * w for x, w in zip(a, b)) / n
+    if r <= 0:
+        return r, 1.0
+    # Influence values of a correlation, so that the variance is right for r itself and not only for a covariance.
+    e = [x * w - r * (x * x + w * w) / 2 for x, w in zip(a, b)]
+    var = sum(x * x for x in e) / n
+    var += 2 * sum((1 - k / (LAGS + 1)) * sum(e[i] * e[i - k] for i in range(k, n)) / n for k in range(1, LAGS + 1))
+    # Never smaller than for independent samples: a lucky low estimate must not create a pass.
+    t = r / math.sqrt(max(var, 1 - r * r) / n)
+    df = n / OVERLAP - 2
+    normal = t * (1 - 1 / (4 * df)) / math.sqrt(1 + t * t / (2 * df))     # Student t to normal
+    return r, math.erfc(normal / math.sqrt(2)) / 2
+
+
+def survivors(p: dict[str, float]) -> set[str]:
+    """Benjamini-Hochberg: the sources that pass after counting how many were tested."""
+    order = sorted(p, key=lambda k: p[k])
+    last = max((i for i, k in enumerate(order, 1) if p[k] <= FALSE_RATE * i / len(order)), default=0)
+    return set(order[:last])
+
+
 def assess_source(signal: Any, y: dict[int, float], grid: list[int]) -> dict[str, Any]:
     cache: dict[int, float | None] = {}
     z = {t: v for t in grid if t in y and (v := zscore(signal, t, cache)) is not None}
-    times, tested = sorted(z), []
-    for t in times:
-        done = [(z[u], y[u]) for u in times if u + TARGET <= t]
-        if len(done) >= MIN_TRAIN:
-            tested.append((fit(done) * z[t], y[t]))
-    row = {"n_test": len(tested), "skill": None, "margin": None, "raw_weight": 0.0, "link": None}
+    tested = walk(z, y)
+    row = {"n_test": len(tested), "skill": None, "p_value": None, "link": None}
     if len(tested) < MIN_TEST:
         return {**row, "reason": "not enough history yet"}
-    size = math.sqrt(sum(p * p for p, _ in tested) * sum(v * v for _, v in tested))
-    skill = sum(p * v for p, v in tested) / size if size > 0 else 0.0
-    margin = 1 / math.sqrt(len(tested) / OVERLAP)
-    return {**row, "skill": round(skill, 4), "margin": round(margin, 4), "raw_weight": max(0.0, skill - margin),
-            "link": round(fit([(z[t], y[t]) for t in times]), 6), "reason": "" if skill > margin else "no proven help"}
+    skill, p = skill_test(tested)
+    return {**row, "skill": round(skill, 4), "p_value": round(p, 6), "link": round(fit([(z[t], y[t]) for t in z]), 6), "reason": "no proven help"}
 
 
 def scale(raw: dict[str, float]) -> dict[str, float]:
@@ -154,10 +196,14 @@ def assess(root: Path, asset: str, api: Api, now: int) -> dict[str, Any]:
             signal = LedgerSignal(root, asset) if source == ETF else Signal(source, api.history(source, start, end))
             found[source] = assess_source(signal, y, grid)
         except ApiError as e:
-            found[source] = {"n_test": 0, "skill": None, "margin": None, "raw_weight": 0.0, "link": None, "reason": str(e)}
-    weights = scale({k: v["raw_weight"] for k, v in found.items()})
+            found[source] = {"n_test": 0, "skill": None, "p_value": None, "link": None, "reason": str(e)}
+    passed = survivors({k: v["p_value"] for k, v in found.items() if v["p_value"] is not None})
+    for k in passed:
+        found[k]["reason"] = ""
+    weights = scale({k: v["skill"] if k in passed else 0.0 for k, v in found.items()})
     return {"day": iso(now)[:10], "computed_at": iso(now), "asset": asset, "method": METHOD, "horizon": HORIZON,
-            "sources": [{"id": k, "weight": weights[k], **{f: v[f] for f in ("skill", "margin", "n_test", "link", "reason")}}
+            "n_tested": sum(v["p_value"] is not None for v in found.values()), "false_rate": FALSE_RATE,
+            "sources": [{"id": k, "weight": weights[k], **{f: v[f] for f in ("skill", "p_value", "n_test", "link", "reason")}}
                         for k, v in found.items()]}
 
 
@@ -206,7 +252,14 @@ def forecast(root: Path, asset: str, api: Api, weights: dict[str, Any] | None, n
         no_prediction(root, asset, origin, now, "no source has proven help in today's assessment")
         return "NO_PREDICTION (no source with a weight)"
     push, used, skipped = 0.0, [], []
+    try:
+        ok = {s["id"] for s in api.latest() if s["status"] == "ok"} | {ETF}
+    except ApiError:
+        ok = {ETF}
     for s in chosen:
+        if s["id"] not in ok:
+            skipped.append(s["id"])
+            continue
         try:
             signal = (LedgerSignal(root, asset) if s["id"] == ETF else
                       Signal(s["id"], api.history(s["id"], origin - Z_WINDOW - 14 * DAY, origin)))

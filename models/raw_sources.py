@@ -81,10 +81,23 @@ def _put_call(v: Row) -> float | None:
     return puts / calls if puts is not None and calls else None
 
 
+LEAN = {"bullish": 1.0, "neutral": 0.0, "bearish": -1.0}
+
+
 def _foufi(v: Row) -> float | None:
-    """Foufi's own up/down opinion on Bitcoin (-2..2), else his overall opinion."""
+    """One number from -1 to 1: the mean of the three parts of a Foufi digest that are present.
+
+    opinion  his Bitcoin score (-2..2, halved), else his overall up/down opinion
+    sectors  mean of his macro, micro and tradfi opinions
+    summary  tone of the AI summary text
+    Not used: title (French), url, video type, scores of other coins.
+    """
     btc = _get(v, "coin_scores", "BTC")
-    return btc if btc is not None else {"bullish": 1.0, "neutral": 0.0, "bearish": -1.0}.get(v.get("opinion"))
+    sectors = [LEAN[x] for k in ("macro_lean", "micro_lean", "tradfi_lean") if (x := v.get(k)) in LEAN]
+    text = re.split(r"(?<=[.!?])\s+", v["summary"].strip()) if v.get("summary") else []
+    parts = [btc / 2 if btc is not None else LEAN.get(v.get("opinion")), sum(sectors) / len(sectors) if sectors else None, tone(text)]
+    found = [x for x in parts if x is not None]
+    return sum(found) / len(found) if found else None
 
 
 def _titles(v: Row) -> float | None:
@@ -94,7 +107,7 @@ def _titles(v: Row) -> float | None:
 NINE = ["NVDA", "AVGO", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA", "SPCX"]
 # id: (number in one row, how rows become the signal, window, oldest usable row)
 #   level  = the last value        change = last value minus the value one window earlier
-#   mean   = mean of the rows inside the window
+#   mean   = mean of the rows inside the window      count = number of observations made inside the window
 SIGNALS: dict[str, tuple[Callable[[Row], float | None], str, int, int]] = {
     "funding": (_mean_funding(["BTC", "ETH"]), "mean", DAY, 4 * HOUR),
     "longshort": (_mean_funding(["BTC", "ETH", "HYPE", "SOL", "LINK"]), "mean", DAY, 4 * HOUR),
@@ -113,6 +126,7 @@ SIGNALS: dict[str, tuple[Callable[[Row], float | None], str, int, int]] = {
     "ninemag": (_log_index(NINE), "change", 5 * DAY, 5 * DAY),
     "strc": (_log_index(["STRC"]), "change", 5 * DAY, 5 * DAY),
     "global": (_log("total_market_cap_usd"), "change", DAY, 8 * HOUR),
+    "coinmarketcap": (_log("total_market_cap"), "change", DAY, 8 * HOUR),
     "onchain": (lambda v: _get(v, "difficultyChange"), "level", 0, 8 * HOUR),
     "usdt_supply": (_log("value"), "change", DAY, 4 * HOUR),
     "fng": (lambda v: _get(v, "value"), "level", 0, 36 * HOUR),
@@ -120,6 +134,16 @@ SIGNALS: dict[str, tuple[Callable[[Row], float | None], str, int, int]] = {
     **{k: (_titles, "mean", DAY, 8 * HOUR) for k in ("cryptonews", "macrogeo", "geopolitics", "regulatory")},
     **{k: (_titles, "mean", DAY, DAY) for k in ("decrypt", "cryptoslate")},
     **{k: (_titles, "mean", 3 * DAY, 3 * DAY) for k in ("sec_press", "cftc_press", "fed_press", "ecb_press")},
+    # No filing is information too, so this one has no age limit here; S1 still needs the API to say "ok".
+    "mstr_8k": (lambda v: float(len(v["titles"])) if v.get("titles") else None, "count", 3 * DAY, 0),
+}
+# In the raw API, but with no signal. Every other source of the API must be in SIGNALS.
+NO_SIGNAL = {
+    "btc": "the price that is forecast; B1 and the assessment already use it",
+    "sosovalue": "never collected: no API key",
+    "bitcoinmagazine": "never collected: switched off in V2",
+    "gdelt_geo_shock": "never collected: switched off in V2",
+    "binance_liquidation_sample": "never collected: switched off in V2",
 }
 
 
@@ -128,20 +152,24 @@ class Signal:
 
     def __init__(self, source: str, rows: list[Row]):
         value, self.how, self.window, self.max_age = SIGNALS[source]
-        seen: dict[Any, tuple[int, float]] = {}
+        seen: dict[Any, tuple[int, float, int]] = {}
         for r in rows:
             x = value(r.get("values") or {})
             if x is not None:
                 # Same observation served twice (window edge): keep the first time it was usable.
                 key = (r["observed_at"], json.dumps(r["values"], sort_keys=True))
                 if key not in seen or r["t"] < seen[key][0]:
-                    seen[key] = (r["t"], x)
+                    seen[key] = (r["t"], x, r["observed_at"])
         pts = sorted(seen.values())
-        self.t, self.x = [p[0] for p in pts], [p[1] for p in pts]
+        self.t, self.x, self.seen_at = [p[0] for p in pts], [p[1] for p in pts], [p[2] for p in pts]
 
     def at(self, when: int) -> float | None:
         i = bisect.bisect_right(self.t, when)
-        if i == 0 or when - self.t[i - 1] > self.max_age:
+        if i == 0:
+            return None
+        if self.how == "count":
+            return sum(x for x, seen in zip(self.x[:i], self.seen_at[:i]) if seen > when - self.window)
+        if when - self.t[i - 1] > self.max_age:
             return None
         if self.how == "level":
             return self.x[i - 1]

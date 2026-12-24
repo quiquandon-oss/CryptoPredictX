@@ -2,11 +2,12 @@
 import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 
 from models import source_weights as sw
-from models.raw_sources import DAY, HOUR, SIGNALS, Api, ApiError, Signal, tone
+from models.raw_sources import DAY, HOUR, NO_SIGNAL, SIGNALS, Api, ApiError, Signal, tone
 
 NOW = sw.ms("2026-12-24T08:09:00Z")
 END = NOW - NOW % HOUR
@@ -39,7 +40,7 @@ class FakeApi:
     def latest(self):
         if "latest" in self.broken:
             raise ApiError("raw source API answered HTTP 503")
-        return list(self.rows)
+        return list(self.rows or [{"id": k, "status": "ok"} for k in SIGNALS])
 
 
 def ledger(tmp_path, origin=END):
@@ -69,27 +70,52 @@ def test_a_useful_source_gets_the_weight_and_noise_does_not(tmp_path):
     assert set(row) == {*SIGNALS, "etfflows"}
 
 
-def test_pure_noise_rarely_gets_a_weight():
-    grid = list(range(END - 180 * DAY, END, sw.STEP))
-    hits = 0
-    for seed in range(20):
-        data = world(seed, lead=0)
-        y = sw.targets(sw.Prices(data["btc"]), [t - t % sw.STEP for t in grid], NOW)
-        hits += sw.assess_source(Signal("oil", data["oil"]), y, sorted(y))["raw_weight"] > 0
-    assert hits <= 7
+def noise_pairs(seed, n=640, true=0.0):
+    """Overlapping 24 h targets (4 steps) and an independent, slow-moving forecast."""
+    rng = random.Random(seed)
+    move, x, out = [rng.gauss(0, 1) for _ in range(n + sw.OVERLAP)], 0.0, []
+    for i in range(n):
+        y = sum(move[i:i + sw.OVERLAP]) / 2
+        x = 0.8 * x + 0.6 * rng.gauss(0, 1)
+        out.append((x + true * y, y))
+    return out
 
 
-def test_the_test_forecasts_never_learn_from_unfinished_ones(monkeypatch):
-    data = world()
-    y = sw.targets(sw.Prices(data["btc"]), [t for t in range(END - 178 * DAY - (END - 178 * DAY) % sw.STEP, END, sw.STEP)], NOW)
-    calls = []
-    real = sw.fit
-    monkeypatch.setattr(sw, "fit", lambda pairs: calls.append(len(pairs)) or real(pairs))
-    out = sw.assess_source(Signal("oil", data["oil"]), y, sorted(y))
-    walk = calls[:-1]
-    # At each test origin the 4 newest samples (24 h) are still open, so training grows from 40 and stops 4 short of the end.
-    assert walk == list(range(sw.MIN_TRAIN, sw.MIN_TRAIN + out["n_test"]))
-    assert calls[-1] - walk[-1] == sw.OVERLAP
+def test_skill_is_a_pearson_correlation_with_a_correct_false_pass_rate():
+    pairs = noise_pairs(1, true=0.3)
+    r, p = sw.skill_test(pairs)
+    n = len(pairs)
+    mx, my = sum(a for a, _ in pairs) / n, sum(b for _, b in pairs) / n
+    pearson = sum((a - mx) * (b - my) for a, b in pairs) / math.sqrt(sum((a - mx) ** 2 for a, _ in pairs) * sum((b - my) ** 2 for _, b in pairs))
+    assert r == pytest.approx(pearson) and p < 0.01
+    # Adding a constant to all forecasts must change nothing (it did with the old formula).
+    assert sw.skill_test([(a + 5, b) for a, b in pairs]) == pytest.approx((r, p))
+    assert sw.skill_test([(1.0, b) for _, b in pairs]) == (0.0, 1.0)
+    passes = sum(sw.skill_test(noise_pairs(seed))[1] < 0.05 for seed in range(400))
+    assert 6 <= passes <= 36                                # 5% of 400 is 20
+
+
+def test_a_pass_gets_harder_when_more_sources_are_tested():
+    assert sw.survivors({"a": 0.03}) == {"a"}
+    assert sw.survivors({"a": 0.03, **{f"n{i}": 0.5 for i in range(31)}}) == set()
+    assert sw.survivors({"a": 0.001, "b": 0.02, "c": 0.9}) == {"a", "b"}
+    assert sw.survivors({}) == set()
+
+
+def test_the_test_forecasts_never_learn_from_unfinished_ones():
+    rng = random.Random(3)
+    z = {i * sw.STEP: rng.gauss(0, 1) for i in range(130) if i % 17}          # with gaps
+    y = {t: rng.gauss(0, 1) for t in z}
+    slow = []
+    for t in sorted(z):
+        done = [(z[u], y[u]) for u in z if u + sw.TARGET <= t]
+        if len(done) >= sw.MIN_TRAIN:
+            slow.append((sw.fit(done) * z[t], y[t]))
+    assert sw.walk(z, y) == [(pytest.approx(a), b) for a, b in slow]
+    # An outcome that was still open at the last test origin changes no forecast.
+    last = max(z)
+    changed = {t: v if t + sw.TARGET <= last else 99.0 for t, v in y.items()}
+    assert [a for a, _ in sw.walk(z, changed)] == [a for a, _ in sw.walk(z, y)]
 
 
 def test_changing_the_future_changes_no_past_signal():
@@ -187,6 +213,43 @@ def test_api_client_pages_and_never_shows_the_token():
     assert str(e.value) == "raw source API answered HTTP 401"
     with pytest.raises(ApiError):
         Api("http://w.test", "s" * 32)
+
+
+def test_every_source_of_the_raw_api_has_a_signal_or_a_reason():
+    # The ids of RAW_SOURCES in PulseWorker/cpx-raw.js, 24 Dec 2026.
+    api = """btc funding longshort hypefunding open_interest okx_liquidations deribit_dvol deribit_options oil usd gold yield10y yield2y
+        nasdaq sp500 ninemag strc global coinmarketcap onchain usdt_supply fng foufi cryptonews macrogeo geopolitics regulatory decrypt
+        cryptoslate sec_press cftc_press fed_press ecb_press mstr_8k sosovalue bitcoinmagazine gdelt_geo_shock binance_liquidation_sample""".split()
+    assert len(api) == 38 and not set(SIGNALS) & set(NO_SIGNAL) and {*SIGNALS, *NO_SIGNAL} == set(api)
+    table = (Path(__file__).resolve().parents[1] / "docs" / "QUI-66-PULSEWORKER-SOURCE-MATRIX.md").read_text().split("Everything below is history")[0]
+    assert [k for k in api if f"`{k}`" not in table] == []
+
+
+def test_foufi_uses_opinion_sectors_and_summary():
+    value = SIGNALS["foufi"][0]
+    full = {"coin_scores": {"BTC": -1, "ETH": 2}, "opinion": "bullish", "macro_lean": "bearish", "micro_lean": "neutral", "tradfi_lean": "neutral",
+            "summary": "Bitcoin jumps on strong inflows. Traders wait. Stocks rally!", "title": "crash"}
+    assert value(full) == pytest.approx((-0.5 - 1 / 3 + 2 / 3) / 3)
+    assert value({**full, "coin_scores": {}}) == pytest.approx((1 - 1 / 3 + 2 / 3) / 3)
+    assert value({"opinion": "bearish", "summary": None}) == -1
+    assert value({"title": "Bitcoin rally", "opinion": None}) is None
+
+
+def test_coinmarketcap_and_filings_signals():
+    cap = lambda t, v: {"t": t, "observed_at": t, "values": {"total_market_cap": v}}
+    s = Signal("coinmarketcap", [cap(0, 100.0), cap(DAY, 110.0)])
+    assert s.at(DAY) == pytest.approx(math.log(1.1)) and s.at(DAY + 9 * HOUR) is None
+    # Three old filings found together on day 10, then a new one filed on day 11 and seen 6 h later.
+    filing = lambda seen, filed, n: {"t": seen, "observed_at": filed, "values": {"titles": [f"8-K {n}"]}}
+    m = Signal("mstr_8k", [filing(10 * DAY, d * DAY, d) for d in (1, 2, 9)] + [filing(11 * DAY + 6 * HOUR, 11 * DAY, 4)])
+    assert [m.at(t) for t in (9 * DAY, 10 * DAY, 11 * DAY, 11 * DAY + 6 * HOUR, 13 * DAY, 20 * DAY)] == [None, 1, 1, 2, 1, 0]
+
+
+def test_a_source_that_the_api_calls_stale_is_never_used(tmp_path):
+    root, data = ledger(tmp_path), world()
+    weights = sw.assess(root, "BTC", FakeApi(data), NOW)
+    assert sw.forecast(root, "BTC", FakeApi(data, [{"id": "oil", "status": "stale"}]), weights, NOW).endswith("(all stale)")
+    assert sw.forecast(ledger(tmp_path / "b"), "BTC", FakeApi(data, broken={"latest"}), weights, NOW).endswith("(all stale)")
 
 
 def test_tone():
