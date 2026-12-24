@@ -67,6 +67,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 .pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
 .tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 2px}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
 .pt{display:grid;grid-template-columns:1.2fr .7fr 1fr 1fr;align-items:center;font-size:12px;color:var(--dim);padding-bottom:3px}.pt.c3{grid-template-columns:1fr 1fr 1fr}.pt>*+*{text-align:right}.pt.ln{border-top:1px solid var(--line);padding:5px 0;font-size:14px}.pt.ln span:first-child{color:#fff;font-weight:700}.pt i{width:19px;height:19px;border-radius:50%;display:inline-grid;place-items:center;font:700 11px sans-serif;color:#fff;margin-right:7px}
+.tabs.cu{margin:0;width:104px}.tabs.cu button{padding:5px 2px}button.pt{width:100%}.pt.sel{background:#0f2a45;box-shadow:-5px 0 0 #0f2a45,-8px 0 0 var(--cyan)}.pt b.w{color:var(--amber)}.buy{margin-bottom:10px}.buy .tabs{margin:8px 0}.buy .tabs button{padding:7px 2px}.av2{font-size:21px;font-weight:750}.av2 span{color:var(--dim)}.fx2{display:grid;grid-template-columns:1fr 1fr;margin:6px 0}.fx2 span{display:block;font-size:12.5px;color:var(--dim)}.fx2 b{font-size:19px}
 .up2{display:block;width:100%;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff}
 </style>
 </head>
@@ -185,7 +186,7 @@ function track(prices,part,h,now){
  return v>hi?'<b class="w">Higher than expected.</b> It is above the range.':v<lo?'<b class="w">Lower than expected.</b> It is below the range.':'<b class="u">As expected.</b> The price is inside the range.';
 }
 function overview(d,sub,ui,now){
- const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=portfolio(d,ui,now)+coinRow(d,coin,now,ui.live),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
+ const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=portfolio(d,ui,now)+dca(ui,now)+coinRow(d,coin,now,ui.live),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
   const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
   if(!y||!good(c)||!y.real||!WORD[y.real.result])return row+views+empty("No check today",coin==="BTC"?"The forecast of yesterday or its result is missing.":"We check a forecast 24 hours after it was made. The first check for "+name+" comes one day after its first forecast.")+test;
@@ -357,10 +358,59 @@ function evoChart(all,range){
  for(const[i,k]of[[0,"start"],[.5,"middle"],[1,"end"]])s+='<text x="'+X(a+(z-a)*i).toFixed(1)+'" y="'+(H-5)+'" text-anchor="'+k+'" class="ax">'+(i===1?"Today":date(a+(z-a)*i))+'</text>';
  return s+'</svg><div class="lg c"><span><i style="background:#22d9f5"></i>Value</span><span><i style="background:#a9b9d8"></i>What you paid</span></div>';
 }
+/* My average price (DCA). It uses the same rows and the same rule as the portfolio. */
+const BUY={"50":"€50","100":"€100","250":"€250","500":"€500"};
+const allApps=(files,time)=>{const H={};counter(files).until(time).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));return H;};
+// The same rows with the cost in euros: each payment at the official rate of its own day, on the clock of this device.
+const localDay=t=>{const x=new Date(t+"Z"),two=n=>String(n).padStart(2,"0");return x.getFullYear()+"-"+two(x.getMonth()+1)+"-"+two(x.getDate());};
+const inEuros=(files,rates)=>files.map(f=>({...f,rows:f.rows.map(x=>[x[0],x[1],x[2],x[3]?x[3]/rateOf(rates,localDay(x[0]),"EUR"):x[3],...x.slice(4)])}));
+// What one more purchase of "euros" does to the average cost, at the price of now. Fees are not in it.
+const afterBuy=(q,cost,price,money)=>(cost+money)/(q+money/price);
+function dcaChart(files,c,ui,now,rates,eur,m){
+ const count=counter(files),today=dayOf(now),S=[];
+ for(let t=Date.parse(PF_FROM+"T00:00:00Z");dayOf(t)<=today;t+=DAY){
+  const day=dayOf(t),last=day===today,p=last?ui.px.live[c][0]:ui.px.candles?.[c]?.[day]?.c;let q=0,cost=0;
+  for(const H of count.until(last?second(now):day+"T23:59:59")){q+=H[c]?.q||0;cost+=H[c]?.cost||0;}
+  let rate=1;if(eur)try{rate=rateOf(rates,day,"EUR");}catch(e){rate=0;} // a day without a rate is not in the graph
+  if(p&&rate)S.push([t,p/rate,q>1e-9?cost/q:null]);
+ }
+ if(S.length<2)return"";
+ const W=360,H=150,l=2,r=58,top=10,b=20,ys=S.flatMap(x=>x[2]===null?[x[1]]:[x[1],x[2]]),max=Math.max(...ys),min=Math.min(...ys),pad=(max-min)*.08||max*.01||1,hi=max+pad,lo=Math.max(0,min-pad),a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b),L=(P,i)=>'<polyline points="'+P.map(x=>X(x[0]).toFixed(1)+","+Y(x[i]).toFixed(1)).join(" ")+'" fill="none" stroke="'+(i===1?"#22d9f5":"#ffc05c")+'" stroke-width="2.3" stroke-linejoin="round"/>';
+ // Days without this coin have no average: the line stops there.
+ const parts=[[]];for(const x of S)if(x[2]===null)parts.push([]);else parts.at(-1).push(x);
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Price of '+c+' and my average price">',ax="";const st=niceStep(hi-lo);
+ for(let v=Math.ceil(lo/st)*st;v<hi;v+=st){s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/>';if(Y(v)>18)ax+='<text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax" stroke="#081426" stroke-width="4" paint-order="stroke">'+m(v)+'</text>';}
+ s+=L(S,1)+parts.filter(P=>P.length>1).map(P=>L(P,2)).join("")+ax;
+ const p=S.at(-1)[1],v=S.at(-1)[2]??p;let y1=Y(p),y2=Y(v);if(Math.abs(y1-y2)<20){const k=Math.min(Math.max((y1+y2)/2,top+10),H-b-10);[y1,y2]=p>=v?[k-10,k+10]:[k+10,k-10];}
+ for(const[y,x,f]of[[y1,p,"#22d9f5"],[y2,v,"#ffc05c"]])s+='<rect x="'+(W-r+4)+'" y="'+(y-9).toFixed(1)+'" width="54" height="18" rx="5" fill="'+f+'"/><text x="'+(W-r+31)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+m(x)+'</text>';
+ return s+'<text x="'+l+'" y="'+(H-5)+'" class="ax">'+date(a)+'</text><text x="'+(W-r)+'" y="'+(H-5)+'" text-anchor="end" class="ax">Today</text></svg><div class="lg c"><span><i style="background:#22d9f5"></i>Price</span><span><i style="background:#ffc05c"></i>My average</span></div>';
+}
+function dca(ui,now){
+ const files=pfFiles(ui),live=ui.px?.live||{},U=allApps(files,second(now)),mine=HELD.filter(c=>U[c]?.q>0);
+ if(!mine.length||now-ui.px?.at>LATE_MS||mine.some(c=>!live[c]))return""; // the portfolio card above says why
+ let rate=0,E=null,euro=null;try{rate=rateOf(ui.px.fx||{},dayOf(now),"EUR");euro=inEuros(files,ui.px.fx);E=allApps(euro,second(now));}catch(e){rate=0;}
+ const eur=ui.cur==="EUR"&&rate>0,g=eur?"€":"$",H=eur?E:U,m=v=>g+v.toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2});
+ mine.sort((a,b)=>U[b].q*live[b][0]-U[a].q*live[a][0]);
+ const c=mine.includes(ui.dca)?ui.dca:mine[0],av=k=>H[k].cost/H[k].q,px=k=>live[k][0]/(eur?rate:1),a=av(c),p=px(c),est=mine.reduce((s,k)=>s+U[k].est,0);
+ const head='<details class="card pf" data-grp="dca"'+(ui.open.includes("dca")?" open":"")+'><summary><div class="k pk"><strong>My average price (DCA)</strong><span class="more">Details</span></div></summary>';
+ const rows='<div class="pk" style="margin:9px 0 6px"><span class="s">Tap a coin to see its graph</span>'+(rate?tabs({USD:"$",EUR:"€"},eur?"EUR":"USD","data-cur","in cu"):"")+'</div><div class="pt"><span>Coin</span><span>Average</span><span>Now</span><span>Difference</span></div>'+
+  mine.map(k=>{const i=PF_ICON[k],d=av(k)>0?(px(k)/av(k)-1)*100:NaN;return'<button class="pt ln'+(k===c?" sel":"")+'" data-dca="'+k+'" aria-pressed="'+(k===c)+'"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+k+'</span><b class="w">'+m(av(k))+'</b><b>'+m(px(k))+'</b><b class="'+(d>0?"u":d<0?"d":"")+'">'+pct(d)+'</b></button>';}).join("");
+ const graph='<div class="k" style="margin:13px 0 4px"><strong>'+PF_ICON[c][0]+'</strong> <span class="s">price and my average</span></div>'+dcaChart(eur?euro:files,c,ui,now,ui.px.fx,eur,m);
+ let more='<p class="s" style="margin:9px 0 0">The euro rate is not available now, so you see dollars only.</p>';
+ if(rate){
+  const money=Number(ui.buy),next=afterBuy(H[c].q,H[c].cost,p,money*(eur?1:rate)),rise=x=>pct((x/p-1)*100);
+  const paid=k=>mine.reduce((s,x)=>s+k[x].cost,0),mean=paid(U)/paid(E),value=mine.reduce((s,x)=>s+U[x].q*live[x][0],0),effect=value/rate-value/mean,flat=!(Math.abs(effect)>=.5);
+  more='<div class="ex buy"><div class="pk"><b>If I buy more '+c+'</b><span class="s">at the price of now</span></div>'+tabs(BUY,ui.buy,"data-buy","in")+'<div class="av2 w">'+m(a)+' <span>→</span> <b class="'+(next<a?"u":"w")+'">'+m(next)+'</b></div>'+
+   (next>p?'To be at zero, '+c+' must rise <b>'+rise(next)+'</b> <span class="s">(without this purchase '+rise(a)+')</span>':c+' is now above your average. A purchase now makes your average higher.')+'</div>'+
+   (finite(mean)?'<div class="ex"><div class="pk"><b>Euro and dollar</b><span class="s">€1 =</span></div><div class="fx2"><div><span>When I paid (average)</span><b>$'+(Math.round(mean*1000)/1000).toFixed(3)+'</b></div><div><span>Now</span><b>$'+(Math.round(rate*1000)/1000).toFixed(3)+'</b></div></div>'+(flat?'The rate is almost the same. It changes nothing for you.':effect>0?'The dollar is stronger now. This adds about <b class="u">+€'+Math.round(effect).toLocaleString("en-US")+'</b> to my portfolio.':'The dollar is weaker now. This takes about <b class="d">−€'+Math.round(-effect).toLocaleString("en-US")+'</b> from my portfolio.')+'</div>':"")+
+   '<p class="s" style="margin:9px 0 0">Official euro rate of each day, not the exact rate of your app. Fees of a new purchase are not included.'+(Math.round(est)>0?' A part of the cost is not exact: these coins came from another place, so we use their price of that day.':"")+'</p>';
+ }
+ return head+rows+graph+more+'</details>';
+}
 function portfolio(d,ui,now){
  const files=pfFiles(ui),head=x=>'<div class="k pk"><strong>My portfolio</strong><span class="s">'+x+'</span></div>';
  if(!files.length)return'<button class="card pf0" data-go="settings"><strong>My portfolio</strong><span>+ Add</span></button>';
- const live=ui.px?.live||{},H={};counter(files).until(second(now)).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));
+ const live=ui.px?.live||{},H=allApps(files,second(now));
  const mine=HELD.filter(c=>H[c]?.q>0);
  if(!ui.px||now-ui.px.at>LATE_MS||mine.some(c=>!live[c]))return card(head("")+'<p class="p">'+(ui.pxError||ui.px?"We cannot get the prices now. The app tries again.":"Loading prices…")+'</p>');
  const R=mine.map(c=>{const[p,prev]=live[c],q=H[c].q,f=asset(d,c)?.forecasts?.latest,m=f?.models?.chronos?.[ui.h],ok=good(m)&&finite(f.price)&&f.price>0&&fresh(f.origin_utc,now)&&utcMs(f.origin_utc)+parseInt(ui.h)*HOUR>now;return{c,v:q*p,cost:H[c].cost,day:prev>0?q*(p-prev):0,f:ok?[0,4,8].map(i=>q*p*(m.prices[i]/f.price-1)):null};}).sort((a,b)=>b.v-a.v);
@@ -515,7 +565,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -560,14 +610,23 @@ async function dailyPrices(from,now){
  const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
  history={from,at:now,prices};return prices;
 }
+// The official euro and rupiah rates, used for one hour by the import and by the average price.
+let official=null;
+async function dailyRates(from,now){
+ from=Math.min(from,PF_OLD);
+ if(official&&official.from<=from&&now-official.at<HOUR)return official.rates;
+ const x=await getJson(FX_URL+dayOf(from)+".."+dayOf(now)+"?base=EUR&symbols=USD,IDR");official={from,at:now,rates:x.rates};return x.rates;
+}
 async function loadPrices(){
  if(!pfFiles(ui).length)return;
  try{
   const now=Date.now(),[[meta,ctx],candles]=await Promise.all([getJson(HL_URL,{type:"metaAndAssetCtxs"}),dailyPrices(Date.parse(PF_FROM)-3*DAY,now)]);
   const live={};for(const c of HELD){const x=ctx[meta.universe.findIndex(u=>u.name===c)],p=Number(x?.markPx);if(p>0)live[c]=[p,Number(x.prevDayPx)];}
-  ui.px={at:now,live,candles};ui.pxError=false;
+  ui.px={at:now,live,candles,fx:official?.rates};ui.pxError=false;
  }catch(e){ui.pxError=true;}
  draw();
+ // The prices are on the page first. Without the euro rates, the average price is in dollars.
+ try{const fx=await dailyRates(Math.min(...pfFiles(ui).map(f=>Date.parse(f.from)-8*DAY)),Date.now());if(ui.px&&ui.px.fx!==fx){ui.px.fx=fx;draw();}}catch(e){/* the last good rates stay */}
 }
 async function addFiles(files){
  ui.busy=true;ui.msg=[];ui.del=false;draw();
@@ -575,7 +634,7 @@ async function addFiles(files){
   try{
    if(f.size>5e6)stop("The file is too big.");
    const list=csvRows(await f.text()),type=fileType(list),[from]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
-   try{[rates,market]=await Promise.all([type==="revolut"?getJson(FX_URL+dayOf(Math.min(a,PF_OLD))+".."+dayOf(Date.now())+"?base=EUR&symbols=USD,IDR").then(x=>x.rates):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
+   try{[rates,market]=await Promise.all([type==="revolut"?dailyRates(a,Date.now()):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
    const file=importFile(type,list,rates,market,ui.pf[type]),before=ui.pf[type];ui.pf[type]=file;
    try{keep();}catch(e){ui.pf[type]=before;stop("This browser does not let the app save data.");}
    ui.msg.push([true,PF_NAME[type]+": "+file.n+" lines read."]);
@@ -592,7 +651,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const s=b.dataset;
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });

@@ -117,6 +117,39 @@ def test_the_portfolio_never_leaves_the_browser():
     assert json.dumps("cpx_portfolio_v3") in browser
 
 
+def test_the_average_price_in_dollars_and_euros():
+    node(r"""
+const now=Date.parse("2026-05-11T18:00:00Z"),fx={...rates},C=Object.fromEntries(HELD.map(c=>[c,market[c]]));
+// 2 LINK for €20 at 1.2 = $24, then 1 LINK for €8 at 1.25 = $10.
+const f=rev(`LINK,Buy,2,€8.33,€16.66,,${D}\nLINK,Buy,1,€8.00,€8.00,,"May 11, 2026, 9:00:00 AM"`),usdPaid=16.66*1.2+8*1.25,eurPaid=24.66;
+const ui={open:["dca"],cur:"USD",buy:"100",dca:"",pf:{revolut:f},px:{at:now,live:{LINK:[5,5]},candles:C,fx}};
+near(allApps([f],second(now)).LINK.cost,usdPaid);near(allApps(inEuros([f],fx),second(now)).LINK.cost,eurPaid);
+const u=dca(ui,now),e=dca({...ui,cur:"EUR"},now);
+assert(u.includes("$"+(usdPaid/3).toFixed(2)));assert(e.includes("€"+(eurPaid/3).toFixed(2)));assert(e.includes("<b>€4.00</b>")); // 5 / 1.25
+near(afterBuy(3,30,5,60),6);assert(u.includes("$"+((usdPaid+125)/(3+125/5)).toFixed(2)));assert(e.includes("€"+((eurPaid+100)/(3+100/4)).toFixed(2)));
+// The average rate is dollars paid over euros paid. The dollar is weaker now, so it takes euros away.
+assert(u.includes("$"+(usdPaid/eurPaid).toFixed(3)));assert(u.includes("$1.250"));assert(/weaker now|almost the same/.test(u));
+assert.equal(u.includes("NaN")||e.includes("NaN")||u.includes("Infinity"),false);""")
+
+
+def test_the_average_price_card_when_something_is_missing():
+    node(r"""
+const now=Date.parse("2026-05-11T18:00:00Z"),C=Object.fromEntries(HELD.map(c=>[c,market[c]])),f=rev(`LINK,Buy,2,$10.00,$20.00,,${D}\nSOL,Staking reward,1,,,,${D}`);
+const ui={open:[],cur:"EUR",buy:"250",dca:"LINK",pf:{revolut:f},px:{at:now,live:{LINK:[20,20],SOL:[100,100]},candles:C,fx:null}};
+const h=dca(ui,now);assert(h.includes("dollars only"));assert(h.includes("$10.00"));assert.equal(h.includes("€"),false);           // no euro rate: dollars, never a wrong euro
+assert(dca({...ui,px:{...ui.px,fx:rates}},now).includes("makes your average higher"));                                          // the price is above the average
+const s=dca({...ui,dca:"SOL",px:{...ui.px,fx:rates}},now);assert(s.includes("€0.00"));assert.equal(/NaN|Infinity|undefined/.test(s),false); // a gift costs nothing
+assert.equal(dca({...ui,pf:{}},now),"");assert.equal(dca({...ui,px:null},now),"");assert.equal(dca(ui,now+3*HOUR),"");assert.equal(dca({...ui,px:{...ui.px,live:{LINK:[20,20]}}},now),"");
+// All sold: no row, no average. A purchase of tomorrow is not in the average of today.
+assert.equal(dca({...ui,pf:{revolut:rev(`LINK,Buy,2,$10.00,$20.00,,${D}\nLINK,Sell,2,$10.00,$20.00,,"May 9, 2026, 1:02:03 PM"`)}},now),"");""")
+
+
+def test_the_euro_cost_stays_the_same_when_coins_move_between_the_apps():
+    node(r"""
+const a=rev(`SOL,Buy,1,€80.00,€80.00,,${D}\nSOL,Send,1,$100.00,$100.00,,"May 11, 2026, 9:00:00 AM"`),b=nev("a,Deposit,2026-05-11T12:00:00Z,,1,SOL,,,,,100"),E=allApps(inEuros([a,b],rates),"2026-05-12");
+near(E.SOL.q,1);near(E.SOL.cost,80);""")
+
+
 def test_a_later_or_future_purchase_is_not_counted_before_its_time():
     node(r"""
 const now=Date.parse("2026-05-12T15:40:00Z"),R=(q,d)=>`LINK,Buy,${q},$10.00,$${q}0.00,$0.00,"${d}"`,rows=[R(1,"May 11, 2026, 1:00:00 PM"),R(2,"May 12, 2026, 3:39:00 PM"),R(4,"May 12, 2026, 3:41:00 PM")].join("\n");
