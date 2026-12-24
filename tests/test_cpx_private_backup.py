@@ -145,9 +145,16 @@ def test_unchecked_row_fails(tmp_path):
     with pytest.raises(b.Fail,match="cannot check 1 rows"): b.backup(d,str(s))
     clean(d)
 
-def test_unchecked_data_file_fails(tmp_path):
-    s,d=source(tmp_path); (s/"x.csv").write_text("a\n"); g(s,"add","."); g(s,"commit","-qm","c")
-    with pytest.raises(b.Fail,match="1 other files"): b.backup(d,str(s))
+@pytest.mark.parametrize("data",[b"a\0b",b"\xff\xfe",b"about Foufi",b"a"*(b.MAX_TEXT+1)],
+    ids=["nul","not-utf8","names-foufi","too-large"])
+def test_unchecked_data_file_fails(tmp_path,data):
+    s,d=source(tmp_path); (s/"x.csv").write_bytes(data); g(s,"add","."); g(s,"commit","-qm","c")
+    with pytest.raises(b.Fail,match="^cannot check 0 rows and 1 other files$"): b.backup(d,str(s))
+    clean(d)
+
+def test_small_text_file_is_copied_and_named_in_the_report(tmp_path):
+    s,d=source(tmp_path); (s/"x.csv").write_bytes(b"a"*b.MAX_TEXT); (s/"y.toml").write_text(""); g(s,"add","."); g(s,"commit","-qm","c")
+    assert "Other small text files: 2 (x.csv, y.toml)" in b.backup(d,str(s))
 
 @pytest.mark.parametrize("step",["clone","fsck","publish"])
 def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):
@@ -175,7 +182,7 @@ def test_takedown_drops_removed_objects(tmp_path):
     with pytest.raises(b.Fail): b.git("cat-file","-e",gone,cwd=d/"mirror.git")
 
 @pytest.mark.parametrize("name,text,msg",[
-    ("x.bin","a","1 other files"), ("notes.txt","a","1 other files"),
+    ("x.bin","a\0","1 other files"), ("notes.txt","foufi","1 other files"),
     ("g.jsonl",'{"channel":"UCfCMwYqt_OEBvOT4cKq42LQ"}\n',"Foufi content"),
     ("g.jsonl",'{"source":"Foufi"}\n',"Foufi content"),
     ("doc.md","https://www.youtube.com/feeds/videos.xml","Foufi content")])
@@ -322,7 +329,7 @@ def test_foufi_file_added_only_in_a_merge_is_refused(tmp_path):
 @pytest.mark.parametrize("foufi_path",[False,True])
 def test_all_problems_are_reported_together_as_counts(tmp_path,permitted,foufi_path):
     s,d=source(tmp_path,content=row()+row(False)+"private-text\n"+'{"a":"private-text"}\n')
-    put(s,LEGAL,"private-text"); put(s,"private-name.csv","private-text"); put(s,"doc.md","https://www.youtube.com/feeds/private-text")
+    put(s,LEGAL,"private-text"); put(s,"private-name.csv","private-text\0"); put(s,"doc.md","https://www.youtube.com/feeds/private-text")
     if foufi_path: put(s,"foufi-private-name.md","private-text")
     with pytest.raises(b.Fail) as e: b.backup(d,str(s))
     out=str(e.value)
@@ -334,3 +341,22 @@ def test_all_problems_are_reported_together_as_counts(tmp_path,permitted,foufi_p
 def test_wrong_hash_only(tmp_path):
     s,d=source(tmp_path,content=row(False))
     with pytest.raises(b.Fail,match="^0 unreadable rows and 1 wrong day hashes$"): b.backup(d,str(s))
+
+def changed_row(**change):
+    return json.dumps({**json.loads(row()),**change})+"\n"
+
+def test_older_row_without_a_stored_hash_is_accepted_and_counted(tmp_path):
+    old=json.loads(row()); del old["days_sha256"]
+    s,d=source(tmp_path,content=json.dumps(old)+"\n"+changed_row(days_sha256=None)+row())
+    assert "rows: 3; with a correct day hash: 1; older rows with no stored day hash: 2" in b.backup(d,str(s))
+
+@pytest.mark.parametrize("value",["","x","0"*64,0,False,[]])
+def test_a_stored_hash_that_is_not_correct_still_fails(tmp_path,value):
+    s,d=source(tmp_path,content=row()+changed_row(days_sha256=value))
+    with pytest.raises(b.Fail,match="^0 unreadable rows and 1 wrong day hashes$"): b.backup(d,str(s))
+    clean(d)
+
+def test_only_older_rows_is_refused(tmp_path):
+    s,d=source(tmp_path,content=changed_row(days_sha256=None))
+    with pytest.raises(b.Fail,match="no row with a day hash"): b.backup(d,str(s))
+    clean(d)

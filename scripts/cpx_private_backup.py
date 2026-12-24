@@ -9,9 +9,12 @@ backup passes, so a failed run changes nothing earlier.
 --takedown (after a record was removed from the source): also delete every earlier
 copy after the new backup passes. You must run it within 7 days; the script cannot
 know when a record was removed, so it does not enforce that limit.
-Every file version on every ref must be a day-hashed JSONL file or a code or
-document file; anything else is a FAIL. Code and document files are searched for the
-Foufi channel and feed only: this does not prove they hold no other restricted text.
+Every file version on every ref must be a JSONL file of daily rows, a code or document
+file, or another small text file; anything else is a FAIL. A row with a wrong day hash
+is a FAIL. An older row that has no stored day hash is accepted and counted: git still
+proves that it is copied exactly, but nothing proves the row itself.
+Code and document files are searched for the Foufi channel and feed only: this does not
+prove they hold no other restricted text. Other text files must not name Foufi at all.
 Two Foufi documents (ALLOWED_DOCS) are accepted by exact path and exact version only.
 Commit and tag messages are not checked.
 The script does NOT encrypt. First check that the disk is encrypted, then create
@@ -49,6 +52,7 @@ MIN_FREE = 2 * 1024**3
 MAX_AGE_DAYS = 180
 CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
 CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
+MAX_TEXT = 256 * 1024  # largest other text file
 MARKS = (b"ucfcmwyqt_oebvot4ckq42lq", b"youtube.com/feeds")  # Foufi channel and feed
 
 
@@ -110,9 +114,21 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
+def plain_text(data):
+    """A small UTF-8 text file that does not name Foufi."""
+    if len(data) > MAX_TEXT or b"\0" in data or EXCLUDED.encode() in data.lower():
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def check_content(repo, problems=()):
     """Check every file version. A failure lists all the problems, not only the first."""
-    files = lines = hashed = unhashed = unreadable = wrong = restricted = texts = unknown = 0
+    files = lines = hashed = legacy = unhashed = unreadable = wrong = restricted = texts = unknown = 0
+    others = set()
     problems = list(problems)
     found = blobs(repo)
     # Path and git id only, no text: the owner can then check these versions.
@@ -129,7 +145,10 @@ def check_content(repo, problems=()):
             texts += 1
             continue
         if not rows:
-            unknown += 1
+            if name and plain_text(data):
+                others.add(name)
+            else:
+                unknown += 1
             continue
         files += 1
         for line in data.splitlines():
@@ -143,6 +162,9 @@ def check_content(repo, problems=()):
                 continue
             raw = row.get("raw_response") if isinstance(row, dict) else None
             if isinstance(raw, dict) and "days" in raw:
+                if row.get("days_sha256") is None:  # written before the collector stored it
+                    legacy += 1
+                    continue
                 hashed += 1
                 canon = json.dumps(raw["days"], sort_keys=True, separators=(",", ":"))
                 if hashlib.sha256(canon.encode()).hexdigest() != row.get("days_sha256"):
@@ -160,7 +182,7 @@ def check_content(repo, problems=()):
         problems.append(f"cannot check {unhashed} rows and {unknown} other files")
     if problems:
         raise Fail(" | ".join(problems))
-    return files, lines, hashed, texts
+    return files, lines, hashed, legacy, texts, sorted(others)
 
 
 def stamp(path):
@@ -281,7 +303,7 @@ def run(dest, url, mirror, takedown):
         files = inventory(clone, "refs/heads/main")
         if files != inventory(mirror, wanted["refs/heads/main"]):
             raise Fail("restored files differ from the source")
-        jsonl, lines, hashed, texts = check_content(clone)
+        jsonl, lines, hashed, legacy, texts, others = check_content(clone)
         digest = hashlib.sha256(part.read_bytes()).hexdigest()
         size = part.stat().st_size
         manifest = "".join(f"{sha} {ref}\n" for ref, sha in sorted(wanted.items()))
@@ -316,8 +338,9 @@ Refs restored and matching: {len(wanted)} (none excluded)
 Files on main matching: {len(files)}
 bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
-All refs checked. JSONL file versions: {jsonl}; rows: {lines}; all with a correct day hash: {hashed}
+All refs checked. JSONL file versions: {jsonl}; rows: {lines}; with a correct day hash: {hashed}; older rows with no stored day hash: {legacy}
 Code and document versions, searched for Foufi marks only: {texts}
+Other small text files: {len(others)} ({", ".join(others) or "none"})
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""
