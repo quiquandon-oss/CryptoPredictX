@@ -47,6 +47,17 @@ def test_the_page_reads_only_the_public_ledger():
     assert HTML.count("fetch(") == 1 and "fetch(DATA_URL" in HTML and 'name="viewport"' in HTML
 
 
+def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
+    site = Path(__file__).resolve().parents[1] / "site"
+    manifest = json.loads((site / "manifest.webmanifest").read_text())
+    icons = [(i["src"], i["sizes"]) for i in manifest["icons"]] + re.findall(r'sizes="(\d+x\d+)" href="([^"]+)"', HTML)
+    icons = [(a, b) if a.startswith("icons/") else (b, a) for a, b in icons] + [("icons/apple-touch-icon.png", "180x180")]
+    assert len(icons) == 6 and 'rel="manifest" href="manifest.webmanifest"' in HTML and 'href="icons/apple-touch-icon.png"' in HTML
+    for path, size in icons:
+        data = (site / path).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n" and f"{int.from_bytes(data[16:20])}x{int.from_bytes(data[20:24])}" == size
+
+
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
