@@ -122,10 +122,10 @@ const asset=(d,c)=>c==="BTC"?d.page:d.page?.more?.[c];
 // The owner's rule: a forecast for a coin other than Bitcoin always has this mark.
 const TEST='<span class="pill a">Test</span>';
 const coinUsd=v=>usd(v,v>=1000?0:2);
-// The hourly prices, then the live price of each minute after them. Both come from Hyperliquid.
+// The hourly update has few points. Where the price of each minute exists, it takes their place. Both come from Hyperliquid.
 function withLive(list,live,now){
- const old=(list||[]).filter(x=>x[0]<=now),last=old.at(-1)?.[0]??-Infinity;
- return[...old,...(live||[]).filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])&&x[1]>0&&x[0]>last&&x[0]<=now)];
+ const L=(live||[]).filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])&&x[1]>0&&x[0]<=now),a=L[0]?.[0],z=L.at(-1)?.[0];
+ return[...(list||[]).filter(x=>x[0]<=now&&!(x[0]>=a&&x[0]<=z)),...L].sort((x,y)=>x[0]-y[0]);
 }
 function coinRow(d,on,now,live={}){
  const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.filter(x=>last[0]-x[0]>=23*HOUR&&last[0]-x[0]<=DAY)[0]||list[0];

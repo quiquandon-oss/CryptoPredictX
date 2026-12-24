@@ -225,5 +225,7 @@ const a=show("overview/forecast",d,{h:"1h"}),b=show("overview/forecast",d,{h:"1h
 // Without the live price there is one point. With it there is one for each of the 39 minutes until now, and none in the future.
 assert.equal(blue(a).length,0);assert.equal(blue(b).length,40);has(b,"As expected","$49,059");
 const X=blue(b).map(p=>Number(p.split(",")[0]));assert(X.every((x,i)=>!i||x>X[i-1])&&X.at(-1)<306);
+// The minutes take the place of few points, and a newer hourly point after them stays.
+assert.deepEqual(withLive([[1,5],[3,6],[9,7]],[[2,1],[3,2],[4,3]],20),[[1,5],[2,1],[3,2],[4,3],[9,7]]);
 // Broken live data changes nothing.
 for(const x of[[["a",1]],[[O+60000,NaN]],[[O+60000,-5]],[null],[[now+60000,5]]])assert.equal(show("overview/forecast",d,{h:"1h",live:{BTC:x}}),a);""")
