@@ -62,7 +62,7 @@ These numbers are too good: rules and weights were chosen on the same data, afte
 Fewer than 60 days with a call: it does not agree.
 
 **The number of separate cases limits every conclusion.** Results of 90 days overlap, so 1,000 days hold only about 11 separate cases, and fewer with a call.
-The script prints the smallest, middle and largest number of separate calls and of right calls over the 90 first days. These 90 small samples overlap with each other, so the script makes no chance of luck from them. This line is always shown next to the result.
+The script prints the smallest, middle and largest number of separate calls, number of right calls and share of right calls over the 90 first days. These 90 small samples overlap with each other, so the script makes no chance of luck from them. This line is always shown next to the result.
 On 240 old periods of the same length, the signal agreed in 60%, and in 4% with wrong dates. These periods overlap and the signal was chosen on them, so both numbers are rough.
 
 ## 4. What the app may show

@@ -121,7 +121,13 @@ def test_the_final_test_runs_only_once(tmp_path, monkeypatch, capsys):
 def test_overlapping_days_do_not_count_as_separate_cases():
     days = list(range(DAY0, DAY0 + 900))
     got = t3.separate(days, [1] * 900, [True] * 900, 0.5)
-    assert got == {"calls": [10, 10, 10], "right": [1, 1, 1], "starts_better_than_luck": 1}   # 900 days, but only 10 separate cases
+    assert got == {"calls": [10, 10, 10], "right_calls": [10, 10, 10], "right_share": [1, 1, 1], "starts_better_than_luck": 1}   # 900 days, but only 10 separate cases
+
+
+def test_right_calls_are_a_number_and_right_share_is_a_share():
+    days = list(range(900))
+    got = t3.separate(days, [1] * 900, [d < 360 for d in days], 0.5)   # each first day: 10 separate calls, the first 4 are right
+    assert (got["calls"], got["right_calls"], got["right_share"]) == ([10] * 3, [4] * 3, [0.4] * 3)
 
 
 def test_the_result_depends_on_the_separate_cases(monkeypatch):

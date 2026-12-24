@@ -114,10 +114,14 @@ def separate(days: list[int], calls: list[int], real: list[bool], luck: float) -
     for start in range(days[0], days[0] + HORIZON):
         i = [at[d] for d in range(start, days[-1] + 1, HORIZON) if d in at and calls[at[d]]]
         if i:
-            samples.append((len(i), sum((calls[j] > 0) == real[j] for j in i) / len(i)))
-    size, share = sorted(a for a, _ in samples), sorted(b for _, b in samples)
-    middle = len(samples) // 2
-    return {"calls": [size[0], size[middle], size[-1]], "right": [round(x, 3) for x in (share[0], share[middle], share[-1])],
+            samples.append((len(i), sum((calls[j] > 0) == real[j] for j in i)))
+    share = [r / n for n, r in samples]
+
+    def spread(values: list) -> list:
+        v = sorted(values)
+        return [round(x, 3) for x in (v[0], v[len(v) // 2], v[-1])]
+
+    return {"calls": spread([n for n, _ in samples]), "right_calls": spread([r for _, r in samples]), "right_share": spread(share),
             "starts_better_than_luck": round(sum(b > luck for b in share) / HORIZON, 3)}
 
 
