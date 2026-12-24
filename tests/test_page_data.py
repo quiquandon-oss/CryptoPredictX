@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from models import page_data as pd
+from models.etf_features import days_digest
 from models.challengers import HOUR_MS, INTERVAL_MS, iso
 
 NOW = dt.datetime(2026, 12, 24, 15, 11, tzinfo=dt.timezone.utc)
@@ -248,3 +249,57 @@ def test_a_cleanup_that_fails_keeps_the_new_ledger(tmp_path):
     done, left = run_coin_step(tmp_path, broken='rm case "$2" in *.old) exit 1;; esac; exec /bin/rm "$@"', whole=False)
     assert done.returncode == 0 and "ledger" in left and "no complete forecast" not in done.stdout
     assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "LINK\n" * 3 + "HYPE\n" * 3
+
+
+def store(tmp_path, days, seen="2026-12-24T13:00:00Z", asset="btc", **change):
+    """A private ETF store with invented values."""
+    s = {"asset_path": asset, "first_seen_utc": seen, "raw_response": {"days": [{"date": d, "netFlowUsdM": v} for d, v in days]}}
+    raw = tmp_path / "research/etf/raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    raw.joinpath(f"{asset}.jsonl").write_text(json.dumps({**s, "days_sha256": days_digest(s), **change}) + "\n")
+    return tmp_path / "research"
+
+
+def weekdays(first, last, value=lambda d: 1.5):
+    d, end, out = dt.date.fromisoformat(first), dt.date.fromisoformat(last), []
+    while d <= end:
+        out.append((d.isoformat(), value(d) if d.weekday() < 5 else 0))
+        d += dt.timedelta(days=1)
+    return out
+
+
+def test_etf_totals_have_only_finished_weeks_and_months(tmp_path):
+    e = pd.etf_part(store(tmp_path, weekdays("2026-04-15", "2026-12-23")), NOW)["BTC"]
+    assert len(e["weeks"]) == 8 and e["weeks"][-1] == ["2026-12-14", 7.5]                       # the week of 21 Dec still runs
+    assert [m[0] for m in e["months"]] == [f"2026-{m:02}-01" for m in range(6, 12)]             # December still runs
+    assert e["months"][-1][1] == 1.5 * 21
+
+
+def test_a_new_day_in_a_running_week_changes_nothing_in_public(tmp_path):
+    """The ledger keeps every version. If a running total was in it, the difference would be the value of one day."""
+    a = pd.etf_part(store(tmp_path, weekdays("2026-06-01", "2026-12-21"), "2026-12-22T13:00:00Z"), NOW)
+    b = pd.etf_part(store(tmp_path, weekdays("2026-06-01", "2026-12-23", lambda d: 99 if d >= dt.date(2026, 12, 22) else 1.5)), NOW)
+    assert a == b and set(a["BTC"]) == {"weeks", "months"}
+
+
+def test_a_week_waits_until_its_last_day_is_published(tmp_path):
+    days = weekdays("2026-06-01", "2026-12-20")
+    last = lambda seen: pd.etf_part(store(tmp_path, days, seen), NOW)["BTC"]["weeks"][-1][0]
+    assert last("2026-12-21T13:00:00Z") == "2026-12-07" and last("2026-12-22T00:10:00Z") == "2026-12-14"
+
+
+def test_a_holiday_is_normal_but_a_gap_removes_the_total(tmp_path):
+    def weeks(*missing):
+        days = [(d, None if d in missing else v) for d, v in weekdays("2026-06-01", "2026-12-23")]
+        return dict(pd.etf_part(store(tmp_path, days), NOW)["BTC"]["weeks"])
+    assert weeks("2026-11-26")["2026-11-23"] == 6.0
+    assert "2026-11-23" not in weeks("2026-11-26", "2026-11-27")
+
+
+def test_a_bad_or_missing_private_store_gives_no_etf_and_never_stops_the_page(tmp_path, capsys):
+    days = weekdays("2026-06-01", "2026-12-23", lambda d: 4321.5)
+    assert pd.etf_part(store(tmp_path, days, days_sha256="0" * 64), NOW) == {}
+    store(tmp_path, [("2026-12-22", "4321.5")], asset="eth")
+    page = pd.build(ledger(tmp_path), NOW, lambda: COINS, store(tmp_path, days))
+    assert set(page["etf"]) == {"BTC"} and "4321" not in capsys.readouterr().out
+    assert pd.build(tmp_path, NOW, lambda: COINS, tmp_path / "none")["etf"] == {} == pd.build(tmp_path, NOW, lambda: COINS)["etf"]

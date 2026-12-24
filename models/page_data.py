@@ -11,9 +11,12 @@ one public price call. It makes no forecast and changes no stored record.
              and one forecast per day
   updates    for each of the last 24 hours: is there a forecast?
   coins      price and 24-hour change of the other coins (Hyperliquid)
+  etf        for each coin with ETFs: our own totals of finished weeks and finished months, from the private store (owner decision 91).
+             Never a daily value, and never a week or month that still runs: the ledger keeps every version, so a running
+             total would give away each day.
   more       for each other coin with its own forecasts: `prices`, `forecasts` and `results`, as for Bitcoin
 
-    python -m models.page_data run <ledger>
+    python -m models.page_data run <ledger> [<private ETF store>]
 """
 from __future__ import annotations
 
@@ -24,6 +27,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from models.etf_features import daily_flows, features, read_snapshots, visible_snapshot
+from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
 
@@ -36,6 +41,8 @@ SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")
 DAILY_HOUR = 15                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
 DAY_MS = 24 * HOUR_MS
 RECENT_MS = 2 * HOUR_MS         # half of the 4-hour forecast
+ETF_WEEKS, ETF_MONTHS = 8, 6
+ETF_SETTLED = dt.timedelta(days=2)  # the money of a day is published on the next day
 Key = tuple[int, str, str]      # origin, horizon, model
 
 
@@ -112,6 +119,42 @@ def coins_part(body: Any) -> dict[str, dict[str, float]]:
     return out
 
 
+def etf_periods(flows: list[tuple[dt.date, float]], seen: dt.date, monthly: bool) -> list[list[Any]]:
+    """[first day, total in USD million] of each finished week (Monday to Sunday) or month, oldest first.
+    `seen` is the day of the data. A holiday has no value: one missing weekday in a week, or two in a month, is normal.
+    With more missing days the total can be wrong, so the period is left out."""
+    values, out = dict(flows), []
+    first = {d.replace(day=1) if monthly else d - dt.timedelta(days=d.weekday()) for d in values}
+    for start in sorted(first):
+        after = (start + dt.timedelta(days=32)).replace(day=1) if monthly else start + dt.timedelta(days=7)
+        days = [start + dt.timedelta(days=i) for i in range((after - start).days)]
+        missing = sum(d.weekday() < 5 and d not in values for d in days)
+        if days[-1] + ETF_SETTLED <= seen and missing <= (2 if monthly else 1):
+            out.append([start.isoformat(), round(sum(values.get(d, 0.0) for d in days), 1)])
+    return out[-(ETF_MONTHS if monthly else ETF_WEEKS):]
+
+
+def etf_part(research: Path, now: dt.datetime) -> dict[str, Any]:
+    """The same checks as the ETF model: a store with a wrong checksum gives nothing. A log line never has a value."""
+    out = {}
+    snapshots = read_snapshots(research / "etf" / "raw")
+    for coin in (ASSET, *COINS):
+        try:
+            status = features(snapshots, ASSET_PATH[coin], int(now.timestamp() * 1000))["status"]
+            if status != "OK":
+                print(f"page data: no {coin} ETF totals ({status})")
+                continue
+            snapshot = visible_snapshot(snapshots, ASSET_PATH[coin], now)
+            seen = min(now, dt.datetime.fromisoformat(snapshot["first_seen_utc"].replace("Z", "+00:00"))).astimezone(dt.timezone.utc).date()
+            flows = daily_flows(snapshot, now)
+            weeks, months = etf_periods(flows, seen, False), etf_periods(flows, seen, True)
+            if weeks or months:
+                out[coin] = {"weeks": weeks, "months": months}
+        except Exception as e:  # one coin never stops another coin
+            print(f"page data: no {coin} ETF totals ({type(e).__name__})")
+    return out
+
+
 def read_coins() -> Any:
     return json.loads(fetch(HYPERLIQUID, {"type": "metaAndAssetCtxs"}))
 
@@ -132,7 +175,7 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
             "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS}}, issued
 
 
-def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
+def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None) -> dict[str, Any]:
     main, issued = asset_part(root, ASSET)
     try:
         prices = coins_part(coins())
@@ -146,23 +189,29 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -
                 more[coin] = asset_part(root, coin)[0]
             except Exception as e:  # one coin never stops Bitcoin or another coin
                 print(f"page data: {coin} left out ({type(e).__name__})")
+    etf = {}
+    try:
+        etf = etf_part(research, now) if research else {}
+    except Exception as e:  # the ETF totals never stop the page
+        print(f"page data: no ETF totals ({type(e).__name__})")
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **main,
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
-            "coins": prices, "more": more}
+            "coins": prices, "etf": etf, "more": more}
 
 
-def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
+def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None) -> dict[str, Any]:
     path = root / "summary.json"
     summary = json.loads(path.read_text())
-    page = build(root, now, coins)
+    page = build(root, now, coins, research)
     path.write_text(json.dumps({**summary, "page": page}, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
     print(f"page data: {len(page['prices'])} prices, {page['results']['24h']['checks']} checks of 24 hours, coins {sorted(page['coins'])}, "
-          f"coin forecasts {sorted(page['more'])}")
+          f"coin forecasts {sorted(page['more'])}, ETF totals {sorted(page['etf'])}")
     return page
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "run":
-        sys.exit("usage: python -m models.page_data run <ledger>")
-    run(Path(sys.argv[2]), dt.datetime.now(dt.timezone.utc).replace(microsecond=0))
+    if len(sys.argv) not in (3, 4) or sys.argv[1] != "run":
+        sys.exit("usage: python -m models.page_data run <ledger> [<private ETF store>]")
+    run(Path(sys.argv[2]), dt.datetime.now(dt.timezone.utc).replace(microsecond=0),
+        research=Path(sys.argv[3]) if len(sys.argv) == 4 else None)
