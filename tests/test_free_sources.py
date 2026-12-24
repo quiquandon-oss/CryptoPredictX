@@ -81,6 +81,8 @@ def test_a_missing_bar_gives_no_value_and_a_double_bar_counts_once():
     data = bars(30)[:-1]
     assert len(fs.bars_24h(data, "btc_volume")) == 6
     assert fs.bars_24h(data[:15] + data[16:], "btc_volume") == []
+    moved = [{**b, "t": b["t"] + HOUR // 2} if i == 15 else b for i, b in enumerate(data)]      # one short and one long step
+    assert fs.bars_24h(moved, "btc_volume") == fs.bars_24h(moved, "btc_volatility") == []
     assert fs.bars_24h(data + data[-3:], "btc_volume") == fs.bars_24h(data, "btc_volume")
 
 

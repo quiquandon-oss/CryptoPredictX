@@ -56,7 +56,7 @@ def bars_24h(bars: list[dict[str, Any]], what: str) -> list[Row]:
     clean = sorted({int(b["t"]): (float(b["c"]), float(b["v"])) for b in bars}.items())
     out = []
     for i in range(24, len(clean)):
-        if clean[i][0] - clean[i - 24][0] != 24 * HOUR:
+        if any(b[0] - a[0] != HOUR for a, b in zip(clean[i - 24:i], clean[i - 23:i + 1])):
             continue
         part = [x for _, x in clean[i - 24:i + 1]]
         if what == "btc_volume":
