@@ -79,6 +79,18 @@ def test_takedown_removes_every_version_and_blocks_the_video(store):
     assert (store / f.BLOCKED).read_text() == "new\nold\n" and not (store / "foufi/2026-12.jsonl").exists()
 
 
+def test_block_list_is_on_every_branch_and_tag(store):
+    g(store, "switch", "-q", "--orphan", "empty")
+    commit(store, "docs/other.md", "text")  # no foufi folder on this branch
+    g(store, "switch", "-q", "main")
+    f.purge(store, ids=["old"])
+    f.purge(store, ids=["new"])
+    refs = g(store, "for-each-ref", "--format=%(refname)").split()
+    assert len(refs) == 4
+    for commit_id in [*refs, *g(store, "rev-list", "--all").split()]:
+        assert g(store, "show", f"{commit_id}:{f.BLOCKED}").split() == ["new", "old"]
+
+
 def test_video_id_that_starts_with_a_dash(store):
     commit(store, "foufi/2026-11.jsonl", rec("-x_1", 1) + rec("x_1", 1))
     f.purge(store, ids=["-x_1"])
@@ -182,7 +194,8 @@ def changed_titles():
     return "<entry>".join([head, *(e.replace("</title>", " v2</title>", 1) for e in entries)])
 
 
-def test_collector_records_the_date_and_never_stores_a_removed_video_again(store, collect, tmp_path):
+@pytest.mark.parametrize("ref", ["main", "side", "v1"])
+def test_collector_records_the_date_and_never_stores_a_removed_video_again(store, collect, tmp_path, ref):
     public = tmp_path / "public"
     for old in (store / "foufi").glob("*.jsonl"):
         old.unlink()
@@ -193,14 +206,15 @@ def test_collector_records_the_date_and_never_stores_a_removed_video_again(store
     g(store, "commit", "-qm", "collected")
     video = first[0]["video_id"]
     f.purge(store, ids=[video])
+    g(store, "switch", "-q", "-C", "collector", ref)  # the collector runs from this branch or tag
     kept_public = rows(public)
     run = collect(changed_titles(), store, public, "2026-12-22")
     assert run.returncode == 0, run.stderr
     after = rows(store)
     others = {r["video_id"] for r in first} - {video}
     # The changed titles of the other videos are stored; the removed video is not, anywhere.
-    assert others and {r["video_id"] for r in after} == others
-    assert len(after) == 2 * sum(r["video_id"] != video for r in first)
+    stored = {r["video_id"] for r in after}
+    assert others and others <= stored and video not in stored
     new_public = rows(public)
     assert len(new_public) > len(kept_public)
     assert [r for r in new_public if r["video_id"] == video] == [r for r in kept_public if r["video_id"] == video]

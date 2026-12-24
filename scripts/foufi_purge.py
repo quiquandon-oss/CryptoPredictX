@@ -7,8 +7,8 @@ takedown <repo> <video id> [<video id> ...]   every record of these videos, and 
 The tool never contacts a remote and never pushes: it refuses a copy that has a remote.
 It needs a full clone with a clean working tree and every branch as a local branch.
 Only the matching lines are removed; the other lines stay exactly the same. A takedown
-also adds the video IDs to foufi/blocked_ids.txt, so the collector does not store them
-again. If a line cannot be read, nothing is changed. Output: counts and commit IDs only.
+also adds the video IDs to foufi/blocked_ids.txt in every commit, thus on every branch
+and tag, so the collector does not store them again. If a line cannot be read, nothing is changed. Output: counts and commit IDs only.
 On GitHub, old objects can stay until GitHub Support removes them (see the runbook).
 """
 import argparse
@@ -124,12 +124,9 @@ def purge(repo, now=None, ids=()):
         for ref in git(repo, "for-each-ref", "--format=%(refname)", "refs/original/").decode().split():
             git(repo, "update-ref", "-d", ref)
     if ids:
-        path = repo / BLOCKED
-        listed = set(path.read_text(encoding="ascii").split()) if path.exists() else set()
-        if ids - listed:
-            path.write_text("".join(f"{i}\n" for i in sorted(ids | listed)), encoding="ascii")
-            git(repo, "add", "--", BLOCKED)
-            git(repo, "commit", "--quiet", "-m", "foufi: block removed video IDs")
+        for ref in git(repo, "for-each-ref", "--format=%(refname)").decode().split():
+            if ids - set(git(repo, "cat-file", "blob", f"{ref}:{BLOCKED}").decode().split()):
+                raise Fail("a branch or tag does not block a removed video: do not use this copy")
     git(repo, "reflog", "expire", "--expire=now", "--all")
     git(repo, "gc", "--quiet", "--prune=now")
     git(repo, "fsck", "--full", "--strict")
@@ -149,6 +146,11 @@ def strip(now, ids):
                 path.write_bytes(b"".join(keep))
             else:
                 path.unlink()
+    if ids:
+        path = Path(BLOCKED)
+        path.parent.mkdir(exist_ok=True)
+        listed = set(path.read_text(encoding="ascii").split()) if path.exists() else set()
+        path.write_text("".join(f"{i}\n" for i in sorted(ids | listed)), encoding="ascii")
 
 
 def main(argv=None):
