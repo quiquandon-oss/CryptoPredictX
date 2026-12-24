@@ -64,10 +64,13 @@ Fewer than 60 days with a call: it does not agree.
 The script prints this number, the right calls in it and the chance of luck. This line is always shown next to the result.
 On 240 old periods of the same length, the signal agreed in 63% and a signal with wrong dates in 10%. These periods overlap and the signal was chosen on them, so both numbers are rough.
 
-## 4. After the test
+## 4. What the app may show
 
-- It agrees: the app may show the trend with the marks "Test" and "not proven" and the number of separate cases, after a review and a separate owner yes. No text says that the signal is better than luck or proven.
-- It does not agree: the app does not show it. New rules need new data.
+The owner asks for a trend with a share of possibility, not for an exact proof (decision 96). So the final check does not decide alone.
+
+- Before the final check: the app may show the trend with the marks "Test" and "not proven", the shares of the old data and the number of separate cases. This needs a review and a separate owner yes. It uses today's values of the five sources and scores nothing.
+- After the final check: it agrees, the new result is shown next to the old one, with the same marks. It does not agree, the trend is removed from the app.
+- No text says that the signal is better than luck or proven.
 
 ## 5. The Bitcoin proof (G5) uses the same period
 
