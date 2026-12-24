@@ -74,6 +74,10 @@ def test_the_overview_shows_direction_percent_signal_and_both_models():
 const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet","8 chances in 10");not(h,"TimesFM disagrees");
 const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);has(show("overview",d),"TimesFM disagrees","Chronos says Down, but the second AI says Up");
 const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Up</div>',"Medium");
+{const m=make();for(const f of Object.values(m.page.forecasts))f.models.maths=f.models.timesfm;
+ const amber=x=>x.split('stroke="#ffc05c"').length-1,on=show("overview",m),off=show("overview",m,{hide:["maths"]});
+ assert(amber(on)===1&&amber(off)===0&&amber(show("overview"))===0); // one dashed line, hidden by its button, absent without data
+ has(on,'data-line="maths" aria-pressed="true"',"Maths (test)");has(off,'data-line="maths" aria-pressed="false"');not(show("overview"),"Maths (test)");}
 const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),"No TimesFM now");
 """)
 
