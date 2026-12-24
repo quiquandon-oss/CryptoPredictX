@@ -122,12 +122,17 @@ const asset=(d,c)=>c==="BTC"?d.page:d.page?.more?.[c];
 // The owner's rule: a forecast for a coin other than Bitcoin always has this mark.
 const TEST='<span class="pill a">Test</span>';
 const coinUsd=v=>usd(v,v>=1000?0:2);
-function coinRow(d,on,now){
- const list=d.page?.prices||[],last=list.at(-1),first=list[0];
+// The hourly prices, then the live price of each minute after them. Both come from Hyperliquid.
+function withLive(list,live,now){
+ const old=(list||[]).filter(x=>x[0]<=now),last=old.at(-1)?.[0]??-Infinity;
+ return[...old,...(live||[]).filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])&&x[1]>0&&x[0]>last&&x[0]<=now)];
+}
+function coinRow(d,on,now,live={}){
+ const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.filter(x=>last[0]-x[0]>=23*HOUR&&last[0]-x[0]<=DAY)[0]||list[0];
  const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
  return '<div class="four">'+COINS.map(c=>{
   const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
-  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+WORD[f.call][2]+'">'+WORD[f.call][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
+  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(c==="BTC"?x.price:live[c]?.at(-1)?.[1]??x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+WORD[f.call][2]+'">'+WORD[f.call][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
  }).join("")+'</div>';
 }
 function niceStep(range){const p=10**Math.floor(Math.log10(range/3));return[1,2,5,10].map(x=>x*p).find(s=>range/s<=4);}
@@ -171,7 +176,7 @@ function track(prices,part,h,now){
  return v>hi?'<b class="w">Higher than expected.</b> It is above the range.':v<lo?'<b class="w">Lower than expected.</b> It is below the range.':'<b class="u">As expected.</b> The price is inside the range.';
 }
 function overview(d,sub,ui,now){
- const coin=ui.coin,name=COIN[coin][0],a=asset(d,coin),row=coinRow(d,coin,now),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
+ const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=coinRow(d,coin,now,ui.live),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
   const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
   if(!y||!good(c)||!y.real||!WORD[y.real.result])return row+views+empty("No check today",coin==="BTC"?"The forecast of yesterday or its result is missing.":"We check a forecast 24 hours after it was made. The first check for "+name+" comes one day after its first forecast.")+test;
@@ -317,7 +322,7 @@ function view(d,r,ui,now){
 }
 
 /* The browser part */
-let data=null,loaded=false,backupRead=0,before="overview";const ui={backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
+let data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -333,8 +338,20 @@ async function loadBackup(){
  try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=runs.length?utcMs(runs[0].run_started_at):null;}catch(e){backupRead=Date.now()-HOUR+4*60000;}
  draw();
 }
+// The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
+const LIVE_URL="https://api.hyperliquid.xyz/info";
+async function loadLive(){
+ const coin=ui.coin;if(!COINS.includes(coin)||route(location.hash).page!=="overview")return;
+ try{
+  const now=Date.now(),res=await fetch(LIVE_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin,interval:"1m",startTime:now-3*HOUR,endTime:now}})});
+  if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!Array.isArray(x))throw new Error("no list");
+  // A bar counts at its end. The bar of this minute counts now.
+  ui.live[coin]=x.map(b=>[Math.min(b.t+60000,now),Number(b.c)]);
+ }catch(e){/* the last prices stay, each with its own time */}
+ draw();
+}
 async function load(){
- loadBackup();
+ loadBackup();loadLive();
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
 }
@@ -342,14 +359,14 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const s=b.dataset;
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();}else if(s.period){ui.period=s.period;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}
 });
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",draw);
+window.addEventListener("hashchange",()=>{draw();loadLive();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
-setInterval(draw,60000);
+setInterval(()=>{draw();if(document.visibilityState==="visible")loadLive();},60000);
 load();
 </script>
 </body>
