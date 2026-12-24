@@ -60,7 +60,7 @@ The source catalogue uses explicit dispositions: `raw_api_allowed`, `metadata_on
 ## 4. Authentication and secret boundary
 
 - PulseWorker V1 consumer secret name: `CPX_READ_TOKEN_V1`.
-- PulseWorkerV2 consumer secret name: `CPX_READ_TOKEN_V2`.
+- PulseWorkerV2 consumer secret name: `CPX_READ_TOKEN_V2`. Not used by CryptoPredictX since 24 Dec 2026 (owner decision 56): V1 serves the V2 sources too.
 - Use separate random tokens of at least 32 characters.
 - Keep upstream `FRED_API_KEY` inside the Worker; never return it to the client.
 - Never put bearer tokens in URLs, source files, logs, Actions output, public ledgers or PR artefacts.
@@ -119,7 +119,7 @@ Worker-side suites (`vitest run cpx-context-api.test.js`): 17/17 pass on each br
 
 **Prerequisites for live verification** (each an owner-authorised operational step, not part of this contract):
 1. Merge and deploy #13 and #272.
-2. Set `CPX_READ_TOKEN_V1` and `CPX_READ_TOKEN_V2` (32+ random characters, separate values) as Worker secrets, and the same values as CryptoPredictX GitHub secrets.
+2. Set `CPX_READ_TOKEN_V1` and `CPX_READ_TOKEN_V2` (32+ random characters, separate values) as Worker secrets, and the V1 value as a CryptoPredictX GitHub secret. CryptoPredictX does not need the V2 value since 24 Dec 2026.
 3. Configure a platform-level rate limit.
 4. Run one read-only call per route from CryptoPredictX and record a redacted result.
 
