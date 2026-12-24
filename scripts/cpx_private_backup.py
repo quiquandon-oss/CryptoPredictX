@@ -10,8 +10,9 @@ backup passes, so a failed run changes nothing earlier.
 copy after the new backup passes. You must run it within 7 days; the script cannot
 know when a record was removed, so it does not enforce that limit.
 Every file version on every ref must be a JSONL file of daily rows, a code or document
-file, or another text file of 10 MB or less; anything else is a FAIL, reported by type,
-size and reason, without its name. A row with a wrong day hash
+file, a Python cache file (1 MB or less, does not name Foufi), or another text file of
+10 MB or less; anything else is a FAIL, reported by type, size and reason, without its
+name. A row with a wrong day hash
 is a FAIL. An older row that has no stored day hash is accepted and counted: git still
 proves that it is copied exactly, but nothing proves the row itself.
 Code and document files are searched for the Foufi channel and feed only: this does not
@@ -54,6 +55,7 @@ MAX_AGE_DAYS = 180
 CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
 CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
 MAX_TEXT = 10 * 1024**2  # largest other text file
+MAX_CACHE = 1024**2  # largest Python cache file
 # The only file types that a public log may show; any other type is shown as "other".
 SHOWN_TYPES = ("bin", "cfg", "csv", "db", "gz", "html", "ini", "ipynb", "json", "lock", "parquet", "pdf", "pkl",
                "png", "pyc", "sh", "sqlite", "toml", "tsv", "txt", "xlsx", "xml", "zip")
@@ -118,13 +120,22 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
+def python_cache(name, data):
+    """A file that Python makes from code: __pycache__/<name>.pyc with the Python header."""
+    folder, _, file = name.rpartition("/")
+    return folder.rpartition("/")[2] == "__pycache__" and file.endswith(".pyc") and data[2:4] == b"\r\n"
+
+
 def refusal(name, data):
-    """Why another file is refused, or None for UTF-8 text of 10 MB or less that does not name Foufi."""
+    """Why another file is refused, or None if it can be copied."""
     reasons = []
     if not name:
         reasons.append("no path")
-    if len(data) > MAX_TEXT:
-        reasons.append("larger than 10 MB")
+    if len(data) > MAX_TEXT:  # do not decode or search a very large file
+        return " and ".join([*reasons, "larger than 10 MB"])
+    if python_cache(name, data) and len(data) <= MAX_CACHE:
+        # Text in these files is not compressed, so the same search finds it.
+        return "names Foufi" if EXCLUDED.encode() in data.lower() else None
     try:
         data.decode("utf-8")
         text = b"\0" not in data
@@ -359,7 +370,7 @@ bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
 All refs checked. JSONL file versions: {jsonl}; rows: {lines}; with a correct day hash: {hashed}; older rows with no stored day hash: {legacy}
 Code and document versions, searched for Foufi marks only: {texts}
-Other text files: {len(others)} ({", ".join(others) or "none"})
+Other checked files: {len(others)} ({", ".join(others) or "none"})
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""

@@ -159,6 +159,36 @@ def test_unchecked_data_file_fails(tmp_path,name,data,shown):
     assert str(e.value)=="cannot check 0 rows and 1 other files: "+shown
     clean(d)
 
+def compiled(tmp_path,text):
+    import py_compile
+    (tmp_path/"m.py").write_text(text,encoding="utf-8")
+    return Path(py_compile.compile(str(tmp_path/"m.py"),cfile=str(tmp_path/"m.pyc"),doraise=True)).read_bytes()
+
+def put_cache(s,name,data):
+    (s/name).parent.mkdir(parents=True,exist_ok=True); (s/name).write_bytes(data); g(s,"add","-f","."); g(s,"commit","-qm","c")
+
+def test_python_cache_file_is_copied_and_named_in_the_report(tmp_path):
+    s,d=source(tmp_path); put_cache(s,"scripts/__pycache__/m.cpython-312.pyc",compiled(tmp_path,"X='é' # Foufi in a comment is not kept"))
+    assert "Other checked files: 1 (scripts/__pycache__/m.cpython-312.pyc)" in b.backup(d,str(s))
+
+@pytest.mark.parametrize("name,text,reason",[
+    ("__pycache__/m.pyc","X='about FOUFI é'","names Foufi"), ("scripts/m.pyc","X=1","not plain text"),
+    ("not__pycache__/m.pyc","X=1","not plain text"), ("__pycache__/m.bin","X=1","not plain text"),
+    ("__pycache__/m.pyc",None,"not plain text"), ("__pycache__/m.pyc","X='"+"a"*b.MAX_CACHE+"'","not plain text")],
+    ids=["names-foufi","other-folder","similar-folder","other-type","no-python-header","too-large"])
+def test_other_python_cache_file_fails(tmp_path,name,text,reason):
+    s,d=source(tmp_path); put_cache(s,name,b"\0\0\0\0data" if text is None else compiled(tmp_path,text))
+    with pytest.raises(b.Fail) as e: b.backup(d,str(s))
+    assert str(e.value).startswith("cannot check 0 rows and 1 other files: ") and str(e.value).endswith("bytes, "+reason)
+    clean(d)
+
+def test_very_large_file_is_refused_before_it_is_read_as_text():
+    class Large(bytes):
+        def __len__(self): return b.MAX_TEXT+1
+        def decode(self,*a): raise AssertionError("decoded")
+        def lower(self): raise AssertionError("searched")
+    assert b.refusal("x.txt",Large())=="larger than 10 MB"
+
 def test_at_most_20_refused_files_are_listed(tmp_path):
     s,d=source(tmp_path)
     for i in range(25): (s/f"{i}.bin").write_bytes(b"\0"*(i+1))
@@ -168,7 +198,7 @@ def test_at_most_20_refused_files_are_listed(tmp_path):
 
 def test_text_file_is_copied_and_named_in_the_report(tmp_path):
     s,d=source(tmp_path); (s/"x.csv").write_bytes(b"a"*b.MAX_TEXT); (s/"y.toml").write_text(""); g(s,"add","."); g(s,"commit","-qm","c")
-    assert "Other text files: 2 (x.csv, y.toml)" in b.backup(d,str(s))
+    assert "Other checked files: 2 (x.csv, y.toml)" in b.backup(d,str(s))
 
 @pytest.mark.parametrize("step",["clone","fsck","publish"])
 def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):
