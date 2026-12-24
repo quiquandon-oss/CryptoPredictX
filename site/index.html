@@ -6,7 +6,9 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#040b1a">
 <title>CryptoPredict X</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,13 +20,14 @@ body{margin:0 auto;max-width:480px;background:#040b1a;color:var(--text);font:15p
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 header{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 14px}h1{font-size:20px;margin:0;font-weight:750}h1 b{background:linear-gradient(90deg,#22d9f5,#a44dff);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:23px}
+.hd{display:flex;align-items:center;gap:9px}.hd img{border-radius:10px}
 .help{border:1.5px solid #3a5078;border-radius:99px;padding:8px 14px;font-size:13px;color:#cfe0ff}
 h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(--soft);margin:0}.s{font-size:12.5px;color:var(--dim)}.mid{text-align:center;margin-bottom:10px}
 .u{color:var(--up)}.d{color:var(--down)}.w{color:var(--amber)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}.down{border-color:#7a2f48;background:linear-gradient(160deg,#2a1026,#081428 65%)}.up{border-color:#1f6b52;background:linear-gradient(160deg,#0c2a22,#081428 65%)}.warn{border-color:#75582a;background:linear-gradient(160deg,#2a2010,#081428 65%)}
 .k{font-size:14px;color:var(--soft)}.k strong,.h{color:#fff;font-weight:700}
 .four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
-.coin{border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}.coin .cs b{display:block;font-size:14px}
+.coin{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}.coin .cs b{display:block;font-size:14px}
 .chip{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 4px;min-height:44px;text-align:center;font-size:13px;font-weight:700}.chip.on{border:2px solid var(--cyan);box-shadow:0 0 12px #22d9f540}.chip em{display:block;font-style:normal;font-size:11.5px;font-weight:600;margin-top:2px}.chip.off{color:#8c9cc0}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--in);border-radius:12px;padding:3px;font-size:13.5px;margin-bottom:10px;color:#a9b9d8}.tabs button{padding:10px 2px;border-radius:10px;text-align:center}.tabs .on{background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}.tabs.in{background:none;border:1px solid var(--line)}.tabs.in .on{background:#0f3a4d;color:var(--cyan)}
 .vr{display:flex;align-items:center;gap:13px;margin:9px 0 10px}.ar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none;color:#07101f;background:#a9b9d8}.ar svg{width:36px;height:36px;stroke-width:3}.ar.UP{background:var(--up)}.ar.DOWN{background:#ff536a}.ar.no{background:var(--amber)}
@@ -61,7 +64,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 </style>
 </head>
 <body>
-<header><h1 id="title">CryptoPredict <b>X</b></h1><button class="help" id="help" data-go="help">? Help</button></header>
+<header><div class="hd"><img src="icons/icon-96.png" width="38" height="38" alt=""><h1 id="title">CryptoPredict <b>X</b></h1></div><button class="help" id="help" data-go="help">? Help</button></header>
 <main id="app" aria-live="polite"><p class="card">Loading…</p></main>
 <nav id="nav" aria-label="Main menu"></nav>
 <noscript><p class="card">This app needs JavaScript.</p></noscript>
