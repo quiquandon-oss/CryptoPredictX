@@ -85,7 +85,10 @@ const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),
 def test_an_old_ended_or_broken_forecast_is_never_shown():
     node(r"""
 has(show("overview",make(),{},O+3*HOUR),"No forecast now");not(show("overview",make(),{},O+3*HOUR),"Slightly down");
-has(show("overview",make(),{h:"1h"},O+HOUR),"This forecast has ended");
+{const live=v=>({h:"1h",live:{BTC:[[O+30*60000,v],[O+HOUR,v]]}}),p=make().page.forecasts.latest.models.chronos["1h"].prices,at=O+HOUR+7*60000;
+ for(const[v,t]of[[p[4],"The price was inside the range."],[p[8]*1.01,"It was above the range."],[p[0]*.99,"It was below the range."]]){const h=show("overview",make(),live(v),at);has(h,"How did the last hour end?",t,"The new forecast comes at about","<svg viewBox=\"0 0 372");not(h,"next hour<","Signal","undefined","NaN");}
+ const none=show("overview",make(),{h:"1h"},at);has(none,"The last forecast has ended");not(none,"How did","range.");
+ has(show("overview",make(),live(p[4]),O+HOUR+25*60000),"The new forecast is late.");}
 for(const t of ["2026-12-24T17:00:00Z","2026-02-30T00:00:00Z","bad",null]){const d=make();d.page.forecasts.latest.origin_utc=t;has(show("overview",d),"No forecast now");}
 for(const f of [{probs:[.9,.9,.9]},{prices:[1]},{move_pct:null},{call:"<img>"}]){const d=make();Object.assign(d.page.forecasts.latest.models.chronos["24h"],f);has(show("overview",d),"No forecast for 24 hours");}
 for(const d of [{},{page:null},{page:{}}]){for(const p of ["overview/forecast","overview/yesterday","news/today","news/etf","results/week","results/all","status/summary","status/sources"]){const h=show(p,d);assert(h.length>50);not(h,"undefined","NaN","all good");}}
@@ -244,3 +247,25 @@ assert.equal(backupEnd([R()]),T("2026-12-20T03:51:00Z"));
 assert.equal(backupEnd([R({conclusion:"failure"}),R({status:"in_progress"}),null]),null);assert.equal(backupEnd([]),null);
 // A run that GitHub changed days later does not make the backup look new.
 assert.equal(backupEnd([R({updated_at:"2026-12-24T03:51:00Z"})]),T("2026-12-20T03:43:00Z"));assert(Number.isNaN(backupEnd([R({run_started_at:"x"})])));""")
+
+
+def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_forecast_is_due():
+    read = SCRIPT[SCRIPT.index("let reading=null;"):SCRIPT.index('document.addEventListener("click"')]
+    timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
+    node(r"""
+let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
+Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
+const rest=()=>new Promise(r=>setImmediate(r));
+""" + read + timers + r"""
+(async()=>{
+ const old=make(),fresh_=make();old.n=1;fresh_.n=2;
+ load();clock_=O+HOUR+12*60000;each[60000]();each[300000]();shown();await rest();
+ assert.strictEqual(open.length,1);            // the first answer is slow: no second download starts
+ data=make();each[60000]();assert.strictEqual(open.length,1);
+ open[0].ok(old);await rest();await rest();assert.strictEqual(data.n,1);
+ const s=side;each[60000]();assert(open.length===2&&side===s); // a new download, without the backup and the portfolio
+ open[1].no(new Error("slow"));await rest();await rest();assert.strictEqual(data.n,1); // the last good data stays
+ each[60000]();assert.strictEqual(open.length,3);open[2].ok(fresh_);await rest();await rest();assert.strictEqual(data.n,2);
+ for(const[m,n]of[[11,3],[30,3],[45,3],[29,4]]){clock_=O+HOUR+m*60000;each[60000]();assert.strictEqual(open.length,n,"minute "+m);}
+})();""")
