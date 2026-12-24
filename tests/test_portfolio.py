@@ -150,6 +150,18 @@ const a=rev(`SOL,Buy,1,€80.00,€80.00,,${D}\nSOL,Send,1,$100.00,$100.00,,"May
 near(E.SOL.q,1);near(E.SOL.cost,80);""")
 
 
+def test_the_euro_cost_uses_the_day_of_the_file_in_every_time_zone():
+    node(r"""
+// Neverless writes UTC: 23:30 on 11 May uses the rate of 11 May, also where it is already 12 May.
+const fx={...rates,"2026-05-12":{USD:1.5,IDR:22000}},cost=f=>allApps(inEuros([f],fx),"2026-05-20");
+process.env.TZ="Europe/Madrid";
+const n=nev("a,Trade,2026-05-11T23:30:00Z,,1,SOL,100,USDC,,,100"),r=rev(`SOL,Buy,1,€66.00,€66.00,,"May 12, 2026, 12:30:00 AM"`,fx);
+assert.equal(r.rows[0][0].slice(0,10),"2026-05-11");                 // the UTC day is another day
+const old={...r,rows:r.rows.map(x=>x.slice(0,4))},moved=JSON.parse(JSON.stringify(withDays(old,"revolut")));
+for(const zone of["Europe/Madrid","Asia/Tokyo","America/Los_Angeles","UTC"]){process.env.TZ=zone;near(cost(n).SOL.cost,80);near(cost(r).SOL.cost,66);near(cost(JSON.parse(JSON.stringify(r))).SOL.cost,66);near(cost(moved).SOL.cost,66);}
+assert.equal(withDays(n,"neverless"),n);assert.deepEqual(withDays(moved,"revolut"),moved);""")
+
+
 def test_a_sale_before_the_other_app_writes_the_transfer_does_not_stop_the_page():
     node(r"""
 const a=rev(`SOL,Buy,2,€75.00,€150.00,,${D}\nSOL,Send,2,$100.00,$200.00,,"May 11, 2026, 1:00:00 PM"`),dep="a,Deposit,2026-05-11T12:00:00Z,,2,SOL,,,,,100";

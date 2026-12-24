@@ -243,7 +243,8 @@ function nearMarket(market,coin,day,price,line){
  if(!near.length)stop("Line "+line+": there is no market price of "+coin+" for "+day+".");
  if(!(price>=Math.min(...near.map(x=>x.l))*.88&&price<=Math.max(...near.map(x=>x.h))*1.12))stop("Line "+line+": the "+coin+" price "+usd(price,2)+" is far from the market price of "+day+". The currency can be wrong.");
 }
-// One result row: [UTC time, coin, change of the quantity, dollars paid, move]. Dollars are null for a sale.
+// One result row: [UTC time, coin, change of the quantity, dollars paid, move, day]. Dollars are null for a sale.
+// "day" is the day of the payment as Revolut writes it. The euro rate uses it, so a new time zone changes nothing. Neverless writes UTC: no "day" is needed.
 // "move" is "in" or "out" when the coins only change place: that is not a purchase or a sale.
 // Revolut writes the time of the phone. Without this, a purchase of this evening could be on the wrong side of now.
 const utcOf=local=>new Date(local).toISOString().slice(0,19);
@@ -266,7 +267,7 @@ function readRevolut(list,rates,market){
   if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+got;return;}
   nearMarket(market,coin,day,p.v*rate,n);
   const move=/^Receive/.test(type)?"in":/^Send/.test(type)?"out":"";
-  rows.push([t,coin,got,buy?v.v*rate:null,...(move?[move]:[])]);
+  rows.push([t,coin,got,buy?v.v*rate:null,move,day]);
  });
  return{rows,other};
 }
@@ -362,9 +363,11 @@ function evoChart(all,range){
 /* My average price (DCA). It uses the same rows and the same rule as the portfolio. */
 const BUY={"50":"€50","100":"€100","250":"€250","500":"€500"};
 const allApps=(files,time)=>{const H={};counter(files).until(time).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));return H;};
-// The same rows with the cost in euros: each payment at the official rate of its own day, on the clock of this device.
+// A Revolut file saved before the day was stored gets it one time, from the clock of this device.
 const localDay=t=>{const x=new Date(t+"Z"),two=n=>String(n).padStart(2,"0");return x.getFullYear()+"-"+two(x.getMonth()+1)+"-"+two(x.getDate());};
-const inEuros=(files,rates)=>files.map(f=>({...f,rows:f.rows.map(x=>[x[0],x[1],x[2],x[3]?x[3]/rateOf(rates,localDay(x[0]),"EUR"):x[3],...x.slice(4)])}));
+const withDays=(file,type)=>type==="revolut"?{...file,rows:file.rows.map(x=>x[5]||!x[3]?x:[x[0],x[1],x[2],x[3],x[4]||"",localDay(x[0])])}:file;
+// The same rows with the cost in euros: each payment at the official rate of its own day.
+const inEuros=(files,rates)=>files.map(f=>({...f,rows:f.rows.map(x=>[x[0],x[1],x[2],x[3]?x[3]/rateOf(rates,x[5]||x[0].slice(0,10),"EUR"):x[3],...x.slice(4)])}));
 // What one more purchase of "euros" does to the average cost, at the price of now. Fees are not in it.
 const afterBuy=(q,cost,price,money)=>(cost+money)/(q+money/price);
 function dcaChart(files,c,ui,now,rates,eur,m){
@@ -597,7 +600,7 @@ async function loadLive(){
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
 const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
 const keep=()=>{if(Object.values(ui.pf).some(Boolean))localStorage.setItem(PF_KEY,JSON.stringify(ui.pf));else localStorage.removeItem(PF_KEY);};
-try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=x[k];}}catch(e){/* no saved portfolio */}
+try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=withDays(x[k],k);}keep();}catch(e){/* no saved portfolio */}
 async function getJson(url,body,tries=2){
  let res;try{res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x===null)throw new Error("empty answer");return x;}
  catch(e){if(!tries)throw e;await new Promise(r=>setTimeout(r,3000));return getJson(url,body,tries-1);} // a busy price service refuses, or answers "null"
