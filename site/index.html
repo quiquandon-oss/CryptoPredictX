@@ -321,6 +321,12 @@ function view(d,r,ui,now){
  try{return PAGES[r.page](d,r.sub,ui,now);}catch(e){return empty("This page has a problem","The last update has data that the app cannot read. The other pages can still work.");}
 }
 
+// The end of the last good backup. GitHub can change an old run later, so an end more than an hour after the start is not used.
+function backupEnd(runs){
+ const r=runs.find(x=>x?.status==="completed"&&x.conclusion==="success");if(!r)return null;
+ const a=utcMs(r.run_started_at),z=utcMs(r.updated_at);return z>=a&&z-a<=HOUR?z:a;
+}
+
 /* The browser part */
 let data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
 const el=id=>document.getElementById(id);
@@ -335,7 +341,7 @@ function draw(){
 // The time of the last good backup, read once an hour. A failed read keeps the last answer: its age is checked.
 async function loadBackup(){
  if(Date.now()-backupRead<HOUR)return;backupRead=Date.now();
- try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=runs.length?utcMs(runs[0].run_started_at):null;}catch(e){backupRead=Date.now()-HOUR+4*60000;}
+ try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=backupEnd(runs);}catch(e){backupRead=Date.now()-HOUR+4*60000;}
  draw();
 }
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
