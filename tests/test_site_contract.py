@@ -1,136 +1,150 @@
-from html.parser import HTMLParser
-from pathlib import Path
+"""The app page: what it reads, its menu, and that it never shows old, broken or unsafe data as good."""
+import json
 import re
 import shutil
 import subprocess
-import unittest
+from pathlib import Path
 
+import pytest
 
-class SiteContractParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.ids = set()
-        self.info_targets = []
-        self.info_panels = set()
-        self.views = set()
-        self.nav_views = set()
+from models.raw_sources import FREE_SIGNALS, SIGNALS
 
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if "id" in attrs:
-            self.ids.add(attrs["id"])
-        if "data-info" in attrs:
-            self.info_targets.append(attrs["data-info"])
-        if "info-panel" in attrs.get("class", "").split():
-            self.info_panels.add(attrs.get("id"))
-        if "view" in attrs.get("class", "").split() and attrs.get("id", "").startswith("view-"):
-            self.views.add(attrs["id"].removeprefix("view-"))
-        if "data-view" in attrs:
-            self.nav_views.add(attrs["data-view"])
+HTML = (Path(__file__).resolve().parents[1] / "site/index.html").read_text()
+SCRIPT = HTML.split("<script>")[1].split("</script>")[0]
+LOGIC = SCRIPT.split("/* The browser part */")[0]
+V1_NEW = ("vix", "credit_stress", "dollar_liquidity", "usdc_supply", "econ_calendar")
 
-
-class SiteContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.html = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text()
-        cls.parser = SiteContractParser()
-        cls.parser.feed(cls.html)
-
-    def test_mobile_navigation_and_five_views_exist(self):
-        expected = {"overview", "forecasts", "evidence", "system", "sources"}
-        self.assertTrue('name="viewport"' in self.html)
-        self.assertEqual(self.parser.views, expected)
-        self.assertEqual(self.parser.nav_views, expected)
-        self.assertIn("@media(max-width:720px)", self.html)
-        self.assertIn(".mobile-nav{display:grid", self.html)
-
-    def test_every_information_button_has_a_collapsed_panel(self):
-        self.assertTrue(self.parser.info_targets)
-        self.assertTrue(all(target in self.parser.ids for target in self.parser.info_targets))
-        self.assertTrue(set(self.parser.info_targets).issubset(self.parser.info_panels))
-        self.assertIn(".info-panel{display:none", self.html)
-        self.assertIn(".info-panel.open{display:block}", self.html)
-        self.assertIn('aria-expanded="false"', self.html)
-
-    def test_only_approved_independent_models_are_displayed(self):
-        self.assertIn('"C1-chronos3-tiny":"Chronos"', self.html)
-        self.assertIn('"C2-timesfm2.5":"TimesFM 2.5"', self.html)
-        self.assertNotIn("C3-chronos+timesfm-equal", self.html)
-        self.assertIn("NO_PREDICTION", self.html)
-
-    def test_page_reads_only_the_public_ledger_branch(self):
-        self.assertEqual(self.html.count("https://"), 1)
-        self.assertIn("raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", self.html)
-        self.assertNotIn("api.openai.com", self.html)
-        self.assertNotIn("api.anthropic.com", self.html)
-        self.assertNotIn("cloudflareworkers.com", self.html)
-
-    @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_source_statuses(self):
-        script = self.html.split("<script>")[1].split("</script>")[0]
-        logic = script[: script.index("function selectView")]
-        checks = r"""
-const assert=require("assert"),now=Date.parse("2026-12-23T18:00:00Z");
-const row=o=>({state:"row",row:{status:"OK",created_at:"2026-12-23T17:30:00Z",last_flow_date:"2026-12-22",snapshot_first_seen_utc:"2026-12-23T13:00:00Z",flow_1d_usd_m:12345.678,...o}});
-const st=o=>etfSource("BTC",row(o),now).status;
-assert.equal(st({}),"Received");
-assert.equal(st({status:"SNAPSHOT_STALE"}),"Late");
-assert.equal(st({created_at:"2026-12-23T15:59:00Z"}),"Late");
-assert.equal(st({created_at:"2026-12-23T16:00:00Z"}),"Received");
-assert.equal(st({last_flow_date:"2026-12-19"}),"Received");
-assert.equal(st({last_flow_date:"2026-12-18"}),"Late");
-assert.equal(st({created_at:"bad"}),"Unknown");
-assert.equal(st({created_at:"2026-12-23T18:05:00Z"}),"Received");
-assert.equal(st({created_at:"2026-12-23T18:05:01Z"}),"Unknown");
-assert.equal(st({created_at:"2026-12-23T17:30:00"}),"Unknown");
-assert.equal(st({created_at:"2026-12-23T17:30:00+00:00"}),"Unknown");
-assert.equal(st({last_flow_date:"2026-12-23"}),"Received");
-for(const d of ["2026-12-24","2026-02-30","2026-13-01","2026-2-3",20261222,null])assert.equal(st({last_flow_date:d}),"Unknown",String(d));
-assert.equal(st({snapshot_first_seen_utc:"2026-12-24T00:00:00Z"}),"Unknown");
-assert.equal(st({snapshot_first_seen_utc:null}),"Unknown");
-for(const v of ["2026-02-30T00:00:00Z","2026-12-23T24:00:00Z","2026-12-23T18:05:01Z"])assert.equal(marketSource({last_bar:{end_utc:v}},now).status,"Unknown",v);
-assert.equal(etfSource("LINK",{state:"none"},now).status,"No data yet");
-assert.equal(etfSource("LINK",undefined,now).status,"Unknown");
-assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T16:00:00Z"}},now).status,"Received");
-assert.equal(marketSource({last_bar:{end_utc:"2026-12-23T15:59:00Z"}},now).status,"Late");
-assert.equal(marketSource(null,now).status,"Unknown");
-const raw=o=>({id:"oil",provider:"Hyperliquid",group:"Macro",status:"ok",reason:"",last_data_utc:"2026-12-23T17:00:00Z",weight:0.4,...o});
-const sum=(rows,o={})=>({last_bar:{end_utc:"2026-12-23T17:45:00Z"},sources:{checked_at:"2026-12-23T17:40:00Z",weights_at:"2026-12-23T00:10:00Z",etf_weight:0.1,rows,...o}});
-const shown=(s,t=now)=>sourceRows(s,{BTC:row({})},t);
-const rows=shown(sum([raw({}),raw({id:"sosovalue",status:"stale",reason:"No API key",last_data_utc:null,weight:null})]));
-assert.deepStrictEqual(rows.map(r=>r.status),["OK","OK","STALE","STALE","OK","STALE"]);
-assert.equal(rows[4].name,"Oil · Hyperliquid");
-assert.equal(rows[5].note,"No API key");
-assert(sourceCard(rows[4]).includes("Weight today: 40%")&&sourceCard(rows[1]).includes("Weight today: 10%")&&!sourceCard(rows[5]).includes("Weight"));
-assert(sourceList(rows,sum([])).includes("3 OK · 3 stale"));
-// A status that stops coming, is broken, or has an unexpected word is never OK.
-assert.equal(shown(sum([raw({})]),now+2*HOUR)[4].status,"STALE");
-for(const s of [null,{},{sources:{checked_at:"2026-12-23T17:40:00Z",error:"HTTP 503",rows:[]}},sum([raw({status:"fine"})]),sum([raw({})],{checked_at:"bad"}),sum([raw({})],{checked_at:"2026-12-23T18:05:01Z"})])assert.equal(shown(s)[4].status,"STALE");
-assert(shown({sources:{error:"HTTP 503"}})[4].note==="HTTP 503");
-assert(!sourceCard(shown(sum([raw({id:"<img>",reason:"<img>",status:"stale"})]))[4]).includes("<img>"));
-assert(!rows.map(sourceCard).join("").includes("12345"));
-assert(!sourceCard(etfSource("BTC",row({status:"<img>"}),now)).includes("<img>"));
-assert.deepStrictEqual(ledgerMonths(Date.parse("2027-01-01T00:10:00Z")),["2027-01","2026-12"]);
-(async()=>{
- const reply=(status,text)=>({status,ok:status<300,text:async()=>text});
- const run=async f=>{global.fetch=f;return(await latestEtfRow("BTC",now)).state;};
- assert.equal(await run(async()=>reply(404,"")),"none");
- assert.equal(await run(async()=>reply(500,"")),"unknown");
- assert.equal(await run(async()=>reply(200,"not json\n")),"unknown");
- assert.equal(await run(async()=>{throw new Error("offline")}),"unknown");
- assert.equal(await run(async u=>u.includes("2026-12")?reply(404,""):reply(200,'{"a":1}\n')),"row");
-})().catch(e=>{console.error(e);process.exit(1)});
+SETUP = r"""
+const assert=require("assert"),now=Date.parse("2026-12-24T15:40:00Z"),O=Date.parse("2026-12-24T15:00:00Z");
+const F=(call,m=-.6)=>({call,probs:call==="UP"?[.5,.3,.2]:call==="DOWN"?[.3,.47,.23]:[.2,.2,.6],move_pct:m,prices:[46,47,47.5,48,48.7,49.3,50,51,52].map(x=>x*1000)});
+const all=(call,m)=>({"1h":F(call,m),"4h":F(call,m),"24h":F(call,m)});
+const recap=(source,o={})=>{const s={score:.5,weight:25,confidence:.5,links:["https://example.com/a"],facts:["A long fact."]};
+ return{source,status:"ok",reason:"",recap:{status:"ok",posted_at:"2026-12-24T09:06:00Z",totals:{BTC:.3,ETH:0,LINK:0,HYPE:0},sections:{crypto:{...s,...o},macro:s,micro:s,geopolitics:s},coins:{ETH:s,SOL:s,LINK:s,HYPE:s},events:[{time_utc:"2026-12-25T08:00:00Z",name:"Options end",importance:2}]}};};
+const day=(t,ok)=>({origin_utc:t,real:"UP",real_pct:2,chronos:{call:ok?"UP":"DOWN",move_pct:.1,right:ok},timesfm:{call:"UP",move_pct:.1,right:true}});
+const res={checks:100,right:{chronos:60,timesfm:50,simple:40},in_range:90,days_checked:2,days:[day("2026-12-22T15:00:00Z",true),day("2026-12-23T15:00:00Z",false)]};
+const src=(id,o={})=>({id,provider:"P",group:"G",status:"ok",reason:"",last_data_utc:null,weight:0,...o});
+const make=()=>({generated_at:"2026-12-24T15:11:00Z",last_bar:{end_utc:"2026-12-24T15:00:00Z",close:"49000"},
+ sources:{checked_at:"2026-12-24T15:11:00Z",rows:[src("btc"),src("oil")]},news:{rows:[recap("chatgpt"),recap("grok")]},
+ page:{prices:Array.from({length:97},(_,i)=>[O-(96-i)*900000,48000+i*10]),coins:{ETH:{price:1500,change_24h_pct:-1}},updates:Array(24).fill(true),
+  forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48960,models:{chronos:all("DOWN"),timesfm:all("DOWN")}},yesterday:{origin_utc:"2026-12-23T15:00:00Z",price:48000,models:{chronos:all("UP",.2),timesfm:all("DOWN")},real:{result:"UP",move_pct:2}}},
+  results:{"1h":res,"4h":res,"24h":res}}});
+const UI={h:"24h",coin:"BTC",period:"days",open:[]};
+const show=(hash,d=make(),ui={},t=now)=>view(d,route(hash),{...UI,...ui},t);
+const has=(h,...x)=>x.forEach(y=>assert(h.includes(y),"missing: "+y)),not=(h,...x)=>x.forEach(y=>assert(!h.includes(y),"unexpected: "+y));
 """
-        stub = "global.document={getElementById:()=>({})};\n"
-        done = subprocess.run(["node", "-"], input=stub + logic + checks, capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_every_signal_source_has_a_name(self):
-        from models.raw_sources import SIGNALS
-
-        names = self.html[self.html.index("const SOURCE_NAMES={") :].split("}", 1)[0]
-        self.assertEqual([s for s in SIGNALS if f"{s}:" not in names], [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+def node(checks: str) -> None:
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    done = subprocess.run(["node", "-"], input=LOGIC + SETUP + checks, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-1500:]
+
+
+def test_the_page_reads_only_the_public_ledger():
+    assert set(re.findall(r'https://[^"\'\s<]+', HTML)) == {
+        "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today"}
+    assert HTML.count("fetch(") == 1 and "fetch(DATA_URL" in HTML and 'name="viewport"' in HTML
+
+
+def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
+    node(r"""
+for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
+assert.deepStrictEqual(Object.keys(MENU),["overview","news","results","status"]);
+for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
+""")
+
+
+def test_the_overview_shows_direction_percent_signal_and_both_models():
+    node(r"""
+const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet");not(h,"TimesFM disagrees");
+const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);has(show("overview",d),"TimesFM disagrees","Chronos says Down, but the second AI says Up");
+const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Up</div>',"Medium");
+const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),"No TimesFM now");
+""")
+
+
+def test_an_old_ended_or_broken_forecast_is_never_shown():
+    node(r"""
+has(show("overview",make(),{},O+3*HOUR),"No forecast now");not(show("overview",make(),{},O+3*HOUR),"Slightly down");
+has(show("overview",make(),{h:"1h"},O+HOUR),"This forecast has ended");
+for(const t of ["2026-12-24T17:00:00Z","2026-02-30T00:00:00Z","bad",null]){const d=make();d.page.forecasts.latest.origin_utc=t;has(show("overview",d),"No forecast now");}
+for(const f of [{probs:[.9,.9,.9]},{prices:[1]},{move_pct:null},{call:"<img>"}]){const d=make();Object.assign(d.page.forecasts.latest.models.chronos["24h"],f);has(show("overview",d),"No forecast for 24 hours");}
+for(const d of [{},{page:null},{page:{}}]){for(const p of ["overview/forecast","overview/yesterday","news/today","news/etf","results/week","results/all","status/summary","status/sources"]){const h=show(p,d);assert(h.length>50);not(h,"undefined","NaN","all good");}}
+has(show("overview",null),"No data now");
+""")
+
+
+def test_yesterday_uses_the_same_rule_as_the_results():
+    node(r"""
+const h=show("overview/yesterday");has(h,">Yes<","Forecast: Up · Real: Up","+0.2%","+2.0%","$48,960","inside that range");
+const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">No<","Forecast: Up · Real: Flat");
+const e=make();delete e.page.forecasts.yesterday.real;has(show("overview/yesterday",e),"No check today");
+""")
+
+
+def test_news_uses_simple_text_and_falls_back_to_the_facts():
+    node(r"""
+const h=show("news");has(h,"Two AIs read the news","Good for Bitcoin","A long fact.","does <b>not</b> change the forecast");
+const d=make();d.news.rows=[recap("chatgpt"),recap("grok",{title:"Easy title",simple:"Easy text."})];has(show("news",d),"<strong>Easy title</strong>","Easy text.");
+d.news.rows[0].status="stale";has(show("news",d),"Only Grok sent a recap today");d.news.rows[1].status="stale";has(show("news",d),"No news recap now");
+has(show("news",make(),{coin:"ETH"}),"News mood for Ethereum today","Good for Ethereum");
+has(show("news/calendar"),"In 16 hours","Options end","Medium","US interest rate decision");
+""")
+
+
+def test_etf_numbers_for_each_coin_and_period():
+    node(r"""
+has(show("news/etf"),"No BTC ETF numbers yet");
+const d=make();d.page.etf={ETH:{last_day:"2026-12-23",days:[["2026-12-22",-77.4],["2026-12-23",19.8]],weeks:[["2026-12-21",-274.3]],months:[["2026-12-01",-1500]]}};
+has(show("news/etf",d,{coin:"ETH"}),"+$20M","Money came in on the last day","1 of the last 2 days","−$274M","−$1.5B",'href="https://cryptoetf.today"',"23 Dec");
+has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left this month");has(show("news/etf",d),"No BTC ETF numbers yet");
+""")
+
+
+def test_results_never_claim_that_the_forecast_works():
+    node(r"""
+has(show("results"),"1 of 2 right","2 of 2");const h=show("results/all");has(h,"Too early to say","only 2 days","60%","40%","ahead","90 of 100 times");
+const d=make();d.page.results["24h"].days_checked=40;d.page.results["1h"]={...res,right:{chronos:30,timesfm:1,simple:40}};
+has(show("results/all",d),"the forecast is not proven","behind");not(show("results/all",d),"Too early");
+""")
+
+
+def test_status_shows_every_problem():
+    node(r"""
+has(show("status"),"Yes, all good","24 of 24");
+const c=(f,t=now)=>{const d=make();f(d);return show("status",d,{},t);};
+has(c(()=>{},O+3*HOUR),"No, something stopped","Bitcoin price, Chronos forecast");
+has(c(d=>{d.page.forecasts.latest.models.chronos={};}),"No, something stopped","Look at: Chronos forecast.");
+has(c(d=>{d.news.rows[1].status="stale";}),"with a small problem","Look at: Grok news recap.");
+has(c(d=>{d.sources.rows.push(src("gold",{status:"stale",reason:"Too old"}));}),"with a small problem","1 with a problem");
+has(c(d=>{d.sources.rows.push(src("vix",{status:"stale",reason:"No data yet"}));}),"Yes, all good","1 wait for first data");
+has(c(d=>{d.page.updates[3]=false;}),"23 of 24");
+""")
+
+
+def test_sources_are_grouped_by_type_and_a_broken_check_is_never_good():
+    node(r"""
+const d=make();d.sources.rows=[src("oil"),src("gold",{status:"stale",reason:"Too old"}),src("geopolitics"),src("brand_new"),src("sosovalue",{status:"stale"})];
+const h=show("status/sources",d,{open:["Macroeconomy"]});has(h,"3 of 4 work","Macroeconomy","1 of 2","P · Too old","Geopolitics","Other","brand_new",'data-grp="Macroeconomy" open');not(h,"sosovalue",'data-grp="Geopolitics" open');
+for(const f of [d=>{d.sources.checked_at="2026-12-24T12:00:00Z";},d=>{d.sources.checked_at="bad";},d=>{d.sources.error="HTTP 503";},d=>d.sources.rows.forEach(r=>{r.status="fine";})]){const d=make();f(d);const h=show("status/sources",d);has(h,"0 of 2 work");not(h,">Works<");}
+""")
+
+
+def test_text_from_outside_cannot_add_html_or_unsafe_links():
+    node(r"""
+const x='<img src=x onerror=alert(1)>',d=make();d.news.rows=[recap("chatgpt",{title:x,simple:x,links:["javascript:alert(1)","https://ok.example/\"><img>","http://a.example"]})];
+d.news.rows[0].recap.events[0].name=x;d.sources.rows=[src(x,{provider:x,status:"stale",reason:x})];
+for(const p of ["news/today","news/calendar","status/summary","status/sources"]){const h=show(p,d);not(h,"<img","javascript:","http://");}
+has(show("news",d),"https://ok.example/");
+""")
+
+
+def test_every_source_has_a_name_and_exactly_one_type():
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    out = subprocess.run(["node", "-"], input=LOGIC + "console.log(JSON.stringify([Object.keys(SOURCE_NAMES),Object.values(SOURCE_TYPES).flat(),RETIRED]))",
+                         capture_output=True, text=True, timeout=60).stdout
+    names, typed, retired = json.loads(out)
+    assert sorted(names) == sorted(typed) and len(typed) == len(set(typed)) and not set(retired) & set(typed)
+    assert {*SIGNALS, *FREE_SIGNALS, *V1_NEW} - set(retired) <= set(typed)
