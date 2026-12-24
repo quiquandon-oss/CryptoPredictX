@@ -334,7 +334,7 @@ function importFile(type,list,rates,market,old,now=Date.now()){
  const[from,to]=fileDays(type,list);
  if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  if(old&&(from>old.from||to<old.to))stop("This "+PF_NAME[type]+" file starts later or ends earlier than the one you have ("+old.from+" to "+old.to+"). Export all dates.");
- const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market),file={from,to,n:list.length,...got};
+ const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market),file={type,from,to,n:list.length,...got};
  holdings(file);return file;
 }
 const pfFiles=ui=>Object.values(ui.pf||{}).filter(Boolean);
@@ -363,10 +363,9 @@ function evoChart(all,range){
 /* My average price (DCA). It uses the same rows and the same rule as the portfolio. */
 const BUY={"50":"€50","100":"€100","250":"€250","500":"€500"};
 const allApps=(files,time)=>{const H={};counter(files).until(time).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));return H;};
-// A Revolut file saved before the day was stored gets it one time, from the clock of this device.
-const localDay=t=>{const x=new Date(t+"Z"),two=n=>String(n).padStart(2,"0");return x.getFullYear()+"-"+two(x.getMonth()+1)+"-"+two(x.getDate());};
-const withDays=(file,type)=>type==="revolut"?{...file,rows:file.rows.map(x=>x[5]||!x[3]?x:[x[0],x[1],x[2],x[3],x[4]||"",localDay(x[0])])}:file;
 // The same rows with the cost in euros: each payment at the official rate of its own day.
+// A Revolut file saved by an older version has no days. The app never guesses them: the file must be added again.
+const oldFile=f=>f.type!=="neverless"&&f.rows.some(x=>x[3]&&!x[5]);
 const inEuros=(files,rates)=>files.map(f=>({...f,rows:f.rows.map(x=>[x[0],x[1],x[2],x[3]?x[3]/rateOf(rates,x[5]||x[0].slice(0,10),"EUR"):x[3],...x.slice(4)])}));
 // What one more purchase of "euros" does to the average cost, at the price of now. Fees are not in it.
 const afterBuy=(q,cost,price,money)=>(cost+money)/(q+money/price);
@@ -392,21 +391,22 @@ function dcaChart(files,c,ui,now,rates,eur,m){
 function dca(ui,now){
  const files=pfFiles(ui),live=ui.px?.live||{},U=allApps(files,second(now)),mine=HELD.filter(c=>U[c]?.q>0);
  if(!mine.length||now-ui.px?.at>LATE_MS||mine.some(c=>!live[c]))return""; // the portfolio card above says why
- let rate=0,E=null,euro=null;try{rate=rateOf(ui.px.fx||{},dayOf(now),"EUR");euro=inEuros(files,ui.px.fx);E=allApps(euro,second(now));}catch(e){rate=0;}
- const eur=ui.cur==="EUR"&&rate>0,g=eur?"€":"$",H=eur?E:U,m=v=>g+v.toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2});
+ let rate=0,E=null,euro=null;const old=files.some(oldFile);try{rate=rateOf(ui.px.fx||{},dayOf(now),"EUR");if(!old){euro=inEuros(files,ui.px.fx);E=allApps(euro,second(now));}}catch(e){rate=0;E=null;}
+ const eur=ui.cur==="EUR"&&!!E,g=eur?"€":"$",H=eur?E:U,m=v=>g+v.toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2});
  mine.sort((a,b)=>U[b].q*live[b][0]-U[a].q*live[a][0]);
  const c=mine.includes(ui.dca)?ui.dca:mine[0],av=k=>H[k].cost/H[k].q,px=k=>live[k][0]/(eur?rate:1),a=av(c),p=px(c),est=mine.reduce((s,k)=>s+U[k].est,0);
  const head='<details class="card pf" data-grp="dca"'+(ui.open.includes("dca")?" open":"")+'><summary><div class="k pk"><strong>My average price (DCA)</strong><span class="more">Details</span></div></summary>';
- const rows='<div class="pk" style="margin:9px 0 6px"><span class="s">Tap a coin to see its graph</span>'+(rate?tabs({USD:"$",EUR:"€"},eur?"EUR":"USD","data-cur","in cu"):"")+'</div><div class="pt"><span>Coin</span><span>Average</span><span>Now</span><span>Difference</span></div>'+
+ const rows='<div class="pk" style="margin:9px 0 6px"><span class="s">Tap a coin to see its graph</span>'+(E?tabs({USD:"$",EUR:"€"},eur?"EUR":"USD","data-cur","in cu"):"")+'</div><div class="pt"><span>Coin</span><span>Average</span><span>Now</span><span>Difference</span></div>'+
   mine.map(k=>{const i=PF_ICON[k],d=av(k)>0?(px(k)/av(k)-1)*100:NaN;return'<button class="pt ln'+(k===c?" sel":"")+'" data-dca="'+k+'" aria-pressed="'+(k===c)+'"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+k+'</span><b class="w">'+m(av(k))+'</b><b>'+m(px(k))+'</b><b class="'+(d>0?"u":d<0?"d":"")+'">'+pct(d)+'</b></button>';}).join("");
  const graph='<div class="k" style="margin:13px 0 4px"><strong>'+PF_ICON[c][0]+'</strong> <span class="s">price and my average</span></div>'+dcaChart(eur?euro:files,c,ui,now,ui.px.fx,eur,m);
  let more='<p class="s" style="margin:9px 0 0">The euro rate is not available now, so you see dollars only.</p>';
  if(rate){
   const money=Number(ui.buy),next=afterBuy(H[c].q,H[c].cost,p,money*(eur?1:rate)),rise=x=>pct((x/p-1)*100);
-  const paid=k=>mine.reduce((s,x)=>s+k[x].cost,0),mean=paid(U)/paid(E),value=mine.reduce((s,x)=>s+U[x].q*live[x][0],0),effect=value/rate-value/mean,flat=!(Math.abs(effect)>=.5);
+  const paid=k=>mine.reduce((s,x)=>s+k[x].cost,0),mean=E?paid(U)/paid(E):NaN,value=mine.reduce((s,x)=>s+U[x].q*live[x][0],0),effect=value/rate-value/mean,flat=!(Math.abs(effect)>=.5);
   more='<div class="ex buy"><div class="pk"><b>If I buy more '+c+'</b><span class="s">at the price of now</span></div>'+tabs(BUY,ui.buy,"data-buy","in")+'<div class="av2 w">'+m(a)+' <span>→</span> <b class="'+(next<a?"u":"w")+'">'+m(next)+'</b></div>'+
    (next>p?'To be at zero, '+c+' must rise <b>'+rise(next)+'</b> <span class="s">(without this purchase '+rise(a)+')</span>':c+' is now above your average. A purchase now makes your average higher.')+'</div>'+
    (finite(mean)?'<div class="ex"><div class="pk"><b>Euro and dollar</b><span class="s">€1 =</span></div><div class="fx2"><div><span>When I paid (average)</span><b>$'+(Math.round(mean*1000)/1000).toFixed(3)+'</b></div><div><span>Now</span><b>$'+(Math.round(rate*1000)/1000).toFixed(3)+'</b></div></div>'+(flat?'The rate is almost the same. It changes nothing for you.':effect>0?'The dollar is stronger now. This adds about <b class="u">+€'+Math.round(effect).toLocaleString("en-US")+'</b> to my portfolio.':'The dollar is weaker now. This takes about <b class="d">−€'+Math.round(-effect).toLocaleString("en-US")+'</b> from my portfolio.')+'</div>':"")+
+   (old?'<button class="ts" data-go="settings" style="margin:10px 0 0"><span>To see your average in euros, add your Revolut file again one time.</span><u>Settings</u></button>':"")+
    '<p class="s" style="margin:9px 0 0">Official euro rate of each day, not the exact rate of your app. Fees of a new purchase are not included.'+(Math.round(est)>0?' A part of the cost is not exact: these coins came from another place, so we use their price of that day.':"")+'</p>';
  }
  return head+rows+graph+more+'</details>';
@@ -600,7 +600,7 @@ async function loadLive(){
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
 const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
 const keep=()=>{if(Object.values(ui.pf).some(Boolean))localStorage.setItem(PF_KEY,JSON.stringify(ui.pf));else localStorage.removeItem(PF_KEY);};
-try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=withDays(x[k],k);}keep();}catch(e){/* no saved portfolio */}
+try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]={...x[k],type:k};}}catch(e){/* no saved portfolio */}
 async function getJson(url,body,tries=2){
  let res;try{res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x===null)throw new Error("empty answer");return x;}
  catch(e){if(!tries)throw e;await new Promise(r=>setTimeout(r,3000));return getJson(url,body,tries-1);} // a busy price service refuses, or answers "null"

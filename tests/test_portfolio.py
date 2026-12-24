@@ -157,9 +157,20 @@ const fx={...rates,"2026-05-12":{USD:1.5,IDR:22000}},cost=f=>allApps(inEuros([f]
 process.env.TZ="Europe/Madrid";
 const n=nev("a,Trade,2026-05-11T23:30:00Z,,1,SOL,100,USDC,,,100"),r=rev(`SOL,Buy,1,€66.00,€66.00,,"May 12, 2026, 12:30:00 AM"`,fx);
 assert.equal(r.rows[0][0].slice(0,10),"2026-05-11");                 // the UTC day is another day
-const old={...r,rows:r.rows.map(x=>x.slice(0,4))},moved=JSON.parse(JSON.stringify(withDays(old,"revolut")));
-for(const zone of["Europe/Madrid","Asia/Tokyo","America/Los_Angeles","UTC"]){process.env.TZ=zone;near(cost(n).SOL.cost,80);near(cost(r).SOL.cost,66);near(cost(JSON.parse(JSON.stringify(r))).SOL.cost,66);near(cost(moved).SOL.cost,66);}
-assert.equal(withDays(n,"neverless"),n);assert.deepEqual(withDays(moved,"revolut"),moved);""")
+for(const zone of["Europe/Madrid","Asia/Tokyo","America/Los_Angeles","UTC"]){process.env.TZ=zone;near(cost(n).SOL.cost,80);near(cost(r).SOL.cost,66);near(cost(JSON.parse(JSON.stringify(r))).SOL.cost,66);}
+""")
+
+
+def test_an_old_revolut_file_without_days_gives_dollars_and_never_a_guess():
+    node(r"""
+const now=Date.parse("2026-05-11T18:00:00Z"),C=Object.fromEntries(HELD.map(c=>[c,market[c]])),f=rev(`LINK,Buy,2,€8.33,€16.66,,${D}`),old={...f,rows:f.rows.map(x=>x.slice(0,4))};
+const see=file=>dca({open:[],cur:"EUR",buy:"100",dca:"",pf:{revolut:file},px:{at:now,live:{LINK:[5,5]},candles:C,fx:rates}},now),seen=new Set();
+for(const zone of["Asia/Tokyo","America/Los_Angeles"]){process.env.TZ=zone;seen.add(see(JSON.parse(JSON.stringify(old))).replace(/<svg.*?<\/svg>/s,""));}
+assert.equal(seen.size,1);const h=[...seen][0];
+assert(h.includes("add your Revolut file again"));assert(h.includes("$"+(16.66*1.2/2).toFixed(2)));assert.equal(/€8|When I paid|data-cur|NaN/.test(h),false);
+assert(h.includes("If I buy more LINK"));                                                       // the next purchase still works, in dollars
+assert.equal(see(f).includes("add your Revolut file again"),false);assert(see(f).includes("€8.33"));
+assert.equal(oldFile(nev("a,Trade,2026-05-08T10:00:00Z,,1,SOL,100,USDC,,,100")),false);""")
 
 
 def test_a_sale_before_the_other_app_writes_the_transfer_does_not_stop_the_page():
