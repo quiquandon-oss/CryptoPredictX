@@ -5,7 +5,7 @@ one public price call. It makes no forecast and changes no stored record.
 
   prices     Bitcoin closes every 15 minutes, for the last 24 hours
   forecasts  Chronos and TimesFM: chances and range, for four origins: `latest`, `yesterday` (24 hours before, with the
-             real result), `today` (the first of the UTC day) and `recent` (2 hours before). The page draws the real price
+             real result), `today` (the first of the latest origin's UTC day) and `recent` (2 hours before). The page draws the real price
              inside the ranges of `today` and `recent`.
   results    for each horizon: how often Chronos, TimesFM and the best simple model were right on the same origins,
              and one forecast per day

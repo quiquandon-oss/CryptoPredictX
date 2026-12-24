@@ -38,7 +38,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -186,18 +186,25 @@ jobs:
           CPX_LINEAR_READ_KEY: ${{ secrets.CPX_LINEAR_READ_KEY }}
         run: python -m models.news_recap run ledger
       # ETH, LINK and HYPE (owner request, 24 Dec 2026): the same collection, simple forecasts, Chronos and TimesFM
-      # as Bitcoin, each in its own ledger folders. One coin never stops another coin or Bitcoin.
+      # as Bitcoin, each in its own ledger folders. Each coin works on a copy, for 90 seconds at most. Only a complete
+      # result goes into the ledger, so a slow or failed coin never stops another coin or Bitcoin.
       - name: Forecasts for ETH, LINK and HYPE
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 5
         env:
           HF_HUB_DISABLE_TELEMETRY: "1"
           TOKENIZERS_PARALLELISM: "false"
         run: |
           failed=0
           for coin in ETH LINK HYPE; do
-            { ./target/release/cpx-collect ledger "$coin" && ./target/release/cpx-forecast ledger "$coin" \
-              && timeout 150 python -m models.challengers ledger "$coin"; } || { echo "::warning::$coin: no complete forecast this hour"; failed=1; }
+            copy="$(mktemp -d)"
+            cp -R ledger/candles ledger/events ledger/features ledger/forecasts ledger/outcomes "$copy/"
+            if timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin"; then
+              cp -R "$copy/." ledger/
+            else
+              echo "::warning::$coin: no complete forecast this hour"
+              failed=1
+            fi
           done
           exit "$failed"
       # Data for the new app pages (owner decision 71, 24 Dec 2026): the ledger and public coin prices,

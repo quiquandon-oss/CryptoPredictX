@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 import math
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -178,10 +180,32 @@ def test_a_broken_or_new_coin_never_stops_bitcoin(tmp_path):
     assert page["more"] == {} and page["forecasts"]["latest"]["price"] == 50000
 
 
-def test_the_coin_step_runs_after_bitcoin_and_cannot_block_it():
-    steps = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]["steps"]
-    names = [s.get("name") or s.get("run", "") for s in steps]
-    i, step = next((i, s) for i, s in enumerate(steps) if s.get("name") == "Forecasts for ETH, LINK and HYPE")
-    assert step["continue-on-error"] is True and step["timeout-minutes"] <= 10 and "secrets" not in json.dumps(step)
-    assert names.index("./target/release/cpx-report ledger BTC") < i < names.index("Data for the app pages")
-    assert "cpx-report" not in step["run"]  # the report of Bitcoin stays the only summary
+def coin_step():
+    job = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]
+    return job, next(s for s in job["steps"] if s.get("name") == "Forecasts for ETH, LINK and HYPE")
+
+
+def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
+    job, step = coin_step()
+    names = [s.get("name") or s.get("run", "") for s in job["steps"]]
+    assert step["continue-on-error"] is True and "secrets" not in json.dumps(step) and "cpx-report" not in step["run"]
+    assert names.index("./target/release/cpx-report ledger BTC") < names.index(step["name"]) < names.index("Data for the app pages")
+    assert sum(s.get("timeout-minutes", 0) for s in job["steps"]) < job["timeout-minutes"]
+
+
+def test_a_failed_coin_leaves_nothing_in_the_ledger_and_the_others_continue(tmp_path):
+    step = coin_step()[1]
+    for d in ("candles", "events", "features", "forecasts", "outcomes"):
+        (tmp_path / "ledger" / d).mkdir(parents=True)
+    (tmp_path / "ledger/events/2026-12.jsonl").write_text("old\n")
+    # Each fake program writes one line. For LINK, the last one stops in the middle of a line.
+    fake = '#!/bin/bash\n[ "$1" = -m ] && shift 2\necho "$2" >> "$1/events/2026-12.jsonl"\n'
+    for name in ("target/release/cpx-collect", "target/release/cpx-forecast", "bin/python"):
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(fake + ('[ "$2" = LINK ] && { printf half >> "$1/events/2026-12.jsonl"; exit 1; }\nexit 0\n' if name == "bin/python" else ""))
+        f.chmod(0o755)
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True,
+                          env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
+    assert done.returncode == 1 and "LINK: no complete forecast" in done.stdout and "ETH:" not in done.stdout
+    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3
