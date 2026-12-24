@@ -38,7 +38,11 @@ def ms(t: dt.datetime) -> int:
 # ---------------------------------------------------------------- prices
 
 def load(primary: Path, check: Path, start: dt.datetime, end: dt.datetime, sealed: bool = False) -> tuple[np.ndarray, float]:
-    """Closes of the bars that open in [start, end), NaN where missing, and the missing share."""
+    """Closes of the bars that open in [start, end), NaN where missing, and the missing share.
+
+    A bar counts only if both exchanges have a traded bar for the same interval and the closes agree within MAX_DIFF.
+    A row is (open time in ms, close[, volume]); volume 0 is a filled-in bar without a trade, so it confirms nothing.
+    """
     if end > SEALED_START and not sealed:
         raise PermissionError("the sealed period is closed")
 
@@ -47,13 +51,12 @@ def load(primary: Path, check: Path, start: dt.datetime, end: dt.datetime, seale
         with open(path, newline="") as f:
             for row in csv.reader(f):
                 i, rest = divmod(int(row[0]) - ms(start), BAR)
-                if rest == 0 and 0 <= i < len(out):
+                if rest == 0 and 0 <= i < len(out) and (len(row) < 3 or float(row[2]) > 0):
                     out[i] = float(row[1])
         return out
     a, b = read(primary), read(check)
     with np.errstate(invalid="ignore"):
-        a[np.abs(a / b - 1) > MAX_DIFF] = np.nan
-    a[~(a > 0)] = np.nan
+        a[~((a > 0) & (b > 0) & (np.abs(a / b - 1) <= MAX_DIFF))] = np.nan
     return a, float(np.isnan(a).mean())
 
 
