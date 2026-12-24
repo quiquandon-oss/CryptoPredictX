@@ -70,29 +70,57 @@ def test_a_useful_source_gets_the_weight_and_noise_does_not(tmp_path):
     assert set(row) == {*SIGNALS, "etfflows"}
 
 
-def noise_pairs(seed, n=640, true=0.0):
-    """Overlapping 24 h targets (4 steps) and an independent, slow-moving forecast."""
-    rng = random.Random(seed)
+def noise_rows(seed, n=640, true=0.0, keep=lambda i, rng: True):
+    """Overlapping 24 h targets (4 steps) and an independent, slow-moving forecast. `keep` removes origins."""
+    rng, gaps = random.Random(seed), random.Random(-1 - seed)
     move, x, out = [rng.gauss(0, 1) for _ in range(n + sw.OVERLAP)], 0.0, []
     for i in range(n):
         y = sum(move[i:i + sw.OVERLAP]) / 2
         x = 0.8 * x + 0.6 * rng.gauss(0, 1)
-        out.append((x + true * y, y))
+        if keep(i, gaps):
+            out.append((i * sw.STEP, x + true * y, y))
     return out
 
 
 def test_skill_is_a_pearson_correlation_with_a_correct_false_pass_rate():
-    pairs = noise_pairs(1, true=0.3)
-    r, p = sw.skill_test(pairs)
-    n = len(pairs)
-    mx, my = sum(a for a, _ in pairs) / n, sum(b for _, b in pairs) / n
-    pearson = sum((a - mx) * (b - my) for a, b in pairs) / math.sqrt(sum((a - mx) ** 2 for a, _ in pairs) * sum((b - my) ** 2 for _, b in pairs))
+    rows = noise_rows(1, true=0.3)
+    r, p = sw.skill_test(rows)
+    n = len(rows)
+    mx, my = sum(a for _, a, _ in rows) / n, sum(b for _, _, b in rows) / n
+    pearson = sum((a - mx) * (b - my) for _, a, b in rows) / math.sqrt(sum((a - mx) ** 2 for _, a, _ in rows) * sum((b - my) ** 2 for _, _, b in rows))
     assert r == pytest.approx(pearson) and p < 0.01
     # Adding a constant to all forecasts must change nothing (it did with the old formula).
-    assert sw.skill_test([(a + 5, b) for a, b in pairs]) == pytest.approx((r, p))
-    assert sw.skill_test([(1.0, b) for _, b in pairs]) == (0.0, 1.0)
-    passes = sum(sw.skill_test(noise_pairs(seed))[1] < 0.05 for seed in range(400))
-    assert 6 <= passes <= 36                                # 5% of 400 is 20
+    assert sw.skill_test([(t, a + 5, b) for t, a, b in rows]) == pytest.approx((r, p))
+    assert sw.skill_test([(t, 1.0, b) for t, _, b in rows]) == (0.0, 1.0)
+
+
+GAPS = {"complete": lambda i, rng: True, "random 30% missing": lambda i, rng: rng.random() > 0.3, "random 70% missing": lambda i, rng: rng.random() > 0.7,
+        "weekends missing": lambda i, rng: i // 4 % 7 < 5, "one a day": lambda i, rng: i % 4 == 0, "three weeks missing": lambda i, rng: not 200 <= i < 284,
+        "4 days on, 10 days off": lambda i, rng: i // 4 % 14 < 4}
+
+
+@pytest.mark.parametrize("name", GAPS)
+def test_useless_sources_pass_about_5_percent_of_the_time_also_with_missing_origins(name):
+    passes = sum(sw.skill_test(noise_rows(seed, keep=GAPS[name]))[1] < 0.05 for seed in range(400))
+    assert passes <= 36                                     # 5% of 400 is 20; 36 is far outside chance
+    assert passes >= 2                                      # and the test is not blind
+
+
+def test_the_distance_between_samples_is_real_time_and_not_the_place_in_the_list():
+    # Same values twice. In `far`, every sample is more than LAGS steps from the next: no pair may be treated as overlapping.
+    near = noise_rows(5, n=80, true=0.5)
+    far = [(t * (sw.LAGS + 1), a, b) for t, a, b in near]
+    r, p = sw.skill_test(far)
+    n = len(far)
+    ma, mb = sum(a for _, a, _ in far) / n, sum(b for _, _, b in far) / n
+    sa, sb = math.sqrt(sum((a - ma) ** 2 for _, a, _ in far) / n), math.sqrt(sum((b - mb) ** 2 for _, _, b in far) / n)
+    e = [(a - ma) / sa * (b - mb) / sb - r * (((a - ma) / sa) ** 2 + ((b - mb) / sb) ** 2) / 2 for _, a, b in far]
+    t = r / math.sqrt(max(sum(x * x for x in e) / n, 1 - r * r) / n)
+    df = n / sw.OVERLAP - 2
+    assert p == pytest.approx(math.erfc(t * (1 - 1 / (4 * df)) / math.sqrt(1 + t * t / (2 * df)) / math.sqrt(2)) / 2)
+    assert sw.skill_test(near)[0] == pytest.approx(r) and sw.skill_test(near)[1] != pytest.approx(p)
+    # A shift in time changes nothing, and one missing origin leaves all other distances as they are.
+    assert sw.skill_test([(t + 7 * sw.STEP, a, b) for t, a, b in near]) == pytest.approx(sw.skill_test(near))
 
 
 def test_a_pass_gets_harder_when_more_sources_are_tested():
@@ -110,12 +138,12 @@ def test_the_test_forecasts_never_learn_from_unfinished_ones():
     for t in sorted(z):
         done = [(z[u], y[u]) for u in z if u + sw.TARGET <= t]
         if len(done) >= sw.MIN_TRAIN:
-            slow.append((sw.fit(done) * z[t], y[t]))
-    assert sw.walk(z, y) == [(pytest.approx(a), b) for a, b in slow]
+            slow.append((t, sw.fit(done) * z[t], y[t]))
+    assert sw.walk(z, y) == [(t, pytest.approx(a), b) for t, a, b in slow]
     # An outcome that was still open at the last test origin changes no forecast.
     last = max(z)
     changed = {t: v if t + sw.TARGET <= last else 99.0 for t, v in y.items()}
-    assert [a for a, _ in sw.walk(z, changed)] == [a for a, _ in sw.walk(z, y)]
+    assert [a for _, a, _ in sw.walk(z, changed)] == [a for _, a, _ in sw.walk(z, y)]
 
 
 def test_changing_the_future_changes_no_past_signal():
