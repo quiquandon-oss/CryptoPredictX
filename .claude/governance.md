@@ -32,7 +32,9 @@ Ask these questions in order. Stop at the first yes.
 Use `.claude/task-sheet.md`. A helper knows nothing about earlier discussions, so the sheet must be complete.
 Two helpers never change the same file at the same time.
 Helpers have no command tool and no connected service. The lead saves logs or data as files for `assistant`, and runs the tests for `builder`.
-After each build, the lead runs `git status` and `git diff`, removes any change that is not on the sheet, and reads the code before it runs the test.
+`builder` works in its own copy of the main branch. Claude Code refuses its edits in the project folder.
+The lead compares the copy with the sheet, takes only the files on the sheet, and reads the code before it runs the test. Then the lead deletes the copy.
+If the work needs changes that are not on the main branch yet, the lead does it or merges them first.
 Only the lead commits, pushes and posts.
 After two failed attempts, the lead takes the task back.
 
@@ -52,7 +54,12 @@ After two failed attempts, the lead takes the task back.
 4. Money: a paid service or a new cost
 5. A schedule, or a switch from off to on
 6. What users see: a new page, a removed page, a new design
-7. These rules
+7. A production release, or a change to how the app is deployed
+8. The structure of a database, or a move of its data
+9. Backup, restore and recovery
+10. The format of a public API or of the stored forecast record
+11. The border between public and private data
+12. These rules
 
 `CLAUDE.md` can add items to this list. It cannot remove one.
 If the level is not clear, use the higher one. A PR with one high-risk part is high risk.
