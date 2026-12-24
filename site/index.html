@@ -66,12 +66,14 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 .pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
 .tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 2px}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
 .pt{display:grid;grid-template-columns:1.2fr .7fr 1fr 1fr;align-items:center;font-size:12px;color:var(--dim);padding-bottom:3px}.pt.c3{grid-template-columns:1fr 1fr 1fr}.pt>*+*{text-align:right}.pt.ln{border-top:1px solid var(--line);padding:5px 0;font-size:14px}.pt.ln span:first-child{color:#fff;font-weight:700}.pt i{width:19px;height:19px;border-radius:50%;display:inline-grid;place-items:center;font:700 11px sans-serif;color:#fff;margin-right:7px}
-.up2{display:block;position:relative;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);cursor:pointer}.up2 input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.up2:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+.up2{display:block;width:100%;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff}
 </style>
 </head>
 <body>
 <header><div class="hd"><img src="icons/icon-96.png" width="38" height="38" alt=""><h1 id="title">CryptoPredict <b>X</b></h1></div><div class="hr"><button class="help gear" id="gear" data-go="settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="help" id="help" data-go="help">? Help</button></div></header>
 <main id="app" aria-live="polite"><p class="card">Loading…</p></main>
+<!-- Outside the part that is drawn again: a phone redraws the page when it comes back from the file list. No file type filter: some phones hide CSV files with it. -->
+<input type="file" id="pf" multiple hidden>
 <nav id="nav" aria-label="Main menu"></nav>
 <noscript><p class="card">This app needs JavaScript.</p></noscript>
 <script>
@@ -372,7 +374,7 @@ function settings(d,sub,ui,now=Date.now()){
  const q=v=>v?v.toLocaleString("en-US",{maximumFractionDigits:v>=1?4:6}):"—",H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k],second(now))])),mine=HELD.filter(c=>Object.values(H).some(h=>h[c]?.q>0));
  const file=(k,i)=>{const f=ui.pf?.[k];return line(PF_NAME[k],f?f.n+" lines, "+date(Date.parse(f.from))+" "+f.from.slice(0,4)+" to "+date(Date.parse(f.to))+" "+f.to.slice(0,4):"Crypto statement, CSV file",f?"gd":"wt",f?"Added":"No file",i?"":"f0");};
  const more=Object.entries(PF_NAME).map(([k,n])=>{const o=Object.entries(ui.pf?.[k]?.other||{}).filter(x=>x[1]>1e-6).map(x=>esc(x[0]));return o.length?n+": "+o.join(", "):"";}).filter(Boolean).join(". ");
- return card('<h2>My portfolio</h2><p class="p">Add your Revolut and Neverless files. Export them in English, with all dates. A new file replaces the old one.</p>'+file("revolut",0)+file("neverless",1)+'<label class="up2">'+(ui.busy?"Reading…":"Add files")+'<input type="file" id="pf" accept=".csv,text/csv" multiple'+(ui.busy?" disabled":"")+'></label>'+(ui.msg||[]).map(m=>'<p class="ex" style="margin-top:9px"><b class="'+(m[0]?"u":"w")+'">'+(m[0]?"Done. ":"Not added. ")+'</b>'+esc(m[1])+'</p>').join(""))+
+ return card('<h2>My portfolio</h2><p class="p">Add your Revolut and Neverless files. Export them in English, with all dates. A new file replaces the old one.</p>'+file("revolut",0)+file("neverless",1)+'<button class="up2" data-pick="1"'+(ui.busy?" disabled":"")+'>'+(ui.busy?"Reading…":"Add files")+'</button>'+(ui.msg||[]).map(m=>'<p class="ex" style="margin-top:9px"><b class="'+(m[0]?"u":"w")+'">'+(m[0]?"Done. ":"Not added. ")+'</b>'+esc(m[1])+'</p>').join(""))+
   (mine.length?card('<div class="k"><strong>Check: is this the same in your two apps?</strong></div><div class="pt c3"><span>Coin</span><span>Revolut</span><span>Neverless</span></div>'+mine.map(c=>'<div class="pt ln c3"><span><i style="background:'+PF_ICON[c][1]+'">'+PF_ICON[c][2]+'</i>'+c+'</span>'+["revolut","neverless"].map(k=>'<b>'+q(H[k][c]?.q)+'</b>').join("")+'</div>').join("")+(more?'<p class="s" style="margin:9px 0 0">Not counted, very small or no price: '+more+'.</p>':""))+'<button class="card del" data-pfdel="1">'+(ui.del?"Tap again to delete":"Delete my portfolio from this device")+'</button>':"")+
   '<div class="note">The app never sends your files. Your portfolio is saved only in this browser, on this device. On another device, add the files again.</div>';
 }
@@ -512,12 +514,12 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
  const r=route(location.hash),html=view(data,r,ui,Date.now());
- if(el("app").innerHTML!==html)el("app").innerHTML=html;
+ if(html!==shown)el("app").innerHTML=shown=html;
  if(!["help","settings"].includes(r.page))before=r.page+"/"+r.sub;
  const side=["help","settings"].includes(r.page);el("title").innerHTML=side?(r.page==="help"?"Help":"Settings"):"CryptoPredict <b>X</b>";el("help").textContent=side?"✕ Close":"? Help";el("help").dataset.go=side?before:"help";
  el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
@@ -590,9 +592,10 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
  else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}
+ else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
-document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length)addFiles([...e.target.files]);});
+document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
 window.addEventListener("hashchange",()=>{draw();loadLive();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});

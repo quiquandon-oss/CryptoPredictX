@@ -147,3 +147,10 @@ near(sum([n])[2],150);assert(h.includes("$150 of “You paid” is not exact"));
 def test_a_revolut_time_is_the_time_of_the_phone():
     node(r"""
 process.env.TZ="Europe/Madrid";const f=rev('LINK,Buy,1,$10.00,$10.00,$0.00,"May 9, 2026, 1:30:00 AM"');assert.equal(f.rows[0][0],"2026-05-08T23:30:00");assert.equal(f.from,"2026-05-09");""")
+
+
+def test_the_file_field_is_not_thrown_away_when_the_page_is_drawn_again():
+    page, body = LOGIC, HTML.split("<script>")[0]
+    assert body.count('type="file"') == 1 and 'type="file"' not in SCRIPT and "accept=" not in body
+    assert body.index('type="file"') > body.index("</main>") > body.index('id="app"')
+    assert 'data-pick="1"' in page
