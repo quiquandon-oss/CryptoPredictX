@@ -148,8 +148,9 @@ def test_etf_numbers_for_each_coin_and_period():
     node(r"""
 has(show("news/etf"),"No BTC ETF numbers yet");
 const d=make();d.page.etf={ETH:{weeks:[["2026-12-07",77.4],["2026-12-14",-274.3]],months:[["2026-11-01",-1500]]}};
-has(show("news/etf",d,{coin:"ETH",period:"weeks"}),"Money left in the week of 14 Dec","1 of the last 2 weeks","−$274M","−$1.5B",'href="https://cryptoetf.today"');
-has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left in November");has(show("news/etf",d,{period:"weeks"}),"No BTC ETF numbers yet");
+has(show("news/etf",d,{coin:"ETH",period:"weeks"}),"Money left during the week of 14 Dec","1 of the last 2 weeks","−$274M","−$1.5B",'href="https://cryptoetf.today"');
+has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left during November");has(show("news/etf",d,{period:"weeks"}),"No BTC ETF numbers yet");
+d.page.etf.ETH.months=[["2026-11-01",95.5]];has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money came in during November");
 d.page.etf.ETH.months=[];has(show("news/etf",d,{coin:"ETH",period:"months"}),"the week of 14 Dec");const h=show("news/etf",d,{coin:"ETH",period:"weeks"});assert.equal(/NaN|undefined|—/.test(h),false);
 """)
 
