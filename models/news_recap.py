@@ -26,9 +26,12 @@ COINS = ("ETH", "SOL", "LINK", "HYPE")
 SOURCES = ("chatgpt", "grok")
 GITHUB_URL = "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/issues/76/comments"
 CHATGPT_APP = "chatgpt-codex-connector"
+# A ChatGPT recap must come from its GitHub app. The Grok page is reserved for Grok by a rule, not by a technical proof:
+# until its app id is known and set here, a Grok recap is stored with origin "page only".
+TRUSTED_APP: dict[str, str | None] = {"chatgpt": CHATGPT_APP, "grok": None}
 LINEAR_URL = "https://api.linear.app/graphql"
 LINEAR_QUERY = """query($since: DateTimeOrDuration!) { issue(id: "QUI-83") {
-  comments(first: 50, filter: {createdAt: {gte: $since}}) { nodes { id body createdAt editedAt } } } }"""
+  comments(first: 50, filter: {createdAt: {gte: $since}}) { nodes { id body createdAt editedAt botActor { type id } } } } }"""
 FRESH = dt.timedelta(hours=26)
 LOOKBACK = dt.timedelta(days=3)
 UTC = dt.timezone.utc
@@ -150,14 +153,14 @@ def _http(url: str, headers: dict[str, str], payload: Any = None, opener: Callab
         raise RuntimeError(type(e).__name__) from None
 
 
-def read_chatgpt(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str]]:
+def read_chatgpt(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
     token = env.get("GITHUB_TOKEN", "")
     rows = http(f"{GITHUB_URL}?per_page=100&since={iso(now - LOOKBACK)}", {"Authorization": "Bearer " + token} if token else {})
-    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "") for c in rows
+    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "", CHATGPT_APP) for c in rows
             if (c.get("performed_via_github_app") or {}).get("slug") == CHATGPT_APP and c["created_at"] == c["updated_at"]]
 
 
-def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str]]:
+def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
     key = env.get("CPX_LINEAR_READ_KEY", "").strip()
     if not key:
         raise RuntimeError("Linear key is not set")
@@ -165,9 +168,17 @@ def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] 
     issue = (r.get("data") or {}).get("issue") if isinstance(r, dict) and not r.get("errors") else None
     if not issue:
         raise RuntimeError("Linear did not return the page")
-    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "") for c in issue["comments"]["nodes"] if not c["editedAt"]]
+    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor")))
+            for c in issue["comments"]["nodes"] if not c["editedAt"]]
 
 
+def _app(bot: Any) -> str | None:
+    """The app that wrote a Linear comment, if Linear gives it. Never the name of a person."""
+    parts = [bot.get("type"), bot.get("id")] if isinstance(bot, dict) else []
+    return ":".join(parts) if len(parts) == 2 and all(isinstance(x, str) and re.fullmatch(r"[\w-]{1,80}", x, re.ASCII) for x in parts) else None
+
+
+# (id, time of posting, text, writing app or None)
 READERS = {"chatgpt": read_chatgpt, "grok": read_grok}
 
 
@@ -178,33 +189,38 @@ def stored(ledger: Path) -> list[dict[str, Any]]:
 def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] = READERS) -> dict[str, Any]:
     rows, status = stored(ledger), []
     for source in SOURCES:
-        error = ""
+        failed, rejected = "", ""           # the read of this run failed / the newest recap is not valid
         try:
-            for ref, posted, body in sorted(readers[source](now), key=lambda c: (c[1], c[0])):
+            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: (c[1], c[0])):
                 if posted > now + dt.timedelta(minutes=5) or "cpx-news-recap" not in body:
                     continue
                 try:
                     recap = parse(body, posted)
                 except Rejected as e:
-                    error = f"Recap not accepted: {e}"
+                    # A second, broken comment on a day that already has a valid recap changes nothing.
+                    if not any(r["source"] == source and r["date"] == iso(posted)[:10] for r in rows):
+                        rejected = f"Recap not accepted: {e}"
                     continue
-                error = ""
+                rejected = ""
                 if any(r["source"] == source and r["date"] == recap["date"] for r in rows):
                     continue
-                row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), **recap}
+                row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), "app": app,
+                       "origin": "verified" if app and app == TRUSTED_APP[source] else "page only", **recap}
                 path = ledger / "context/news" / f"{now:%Y-%m}.jsonl"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
                 rows.append(row)
         except Exception as e:  # one source never stops the other
-            error = str(e) if isinstance(e, RuntimeError) else type(e).__name__
+            failed = str(e) if isinstance(e, RuntimeError) else type(e).__name__
         last = max((r for r in rows if r["source"] == source), key=lambda r: r["posted_at"], default=None)
-        fresh = last is not None and now - parse_time(last["posted_at"]) <= FRESH
-        ok = fresh and last["status"] == "ok"
-        reason = "" if ok else error or ("The writer could not read the news" if fresh else "No recap in the last 26 hours")
-        status.append({"source": source, "status": "ok" if ok else "stale", "reason": reason, "recap": last})
-        print(f"news {source}: {status[-1]['status']} {reason}".rstrip())
+        reason = failed or rejected
+        if not reason and (last is None or now - parse_time(last["posted_at"]) > FRESH):
+            reason = "No recap in the last 26 hours"
+        if not reason and last["status"] != "ok":
+            reason = "The writer could not read the news"
+        status.append({"source": source, "status": "stale" if reason else "ok", "reason": reason, "recap": last})
+        print(f"news {source}: {status[-1]['status']} {reason}".rstrip(), f"app={last['app']}" if last else "")
     news = {"checked_at": iso(now), "rows": status}
     path = ledger / "summary.json"
     if path.exists():

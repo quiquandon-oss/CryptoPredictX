@@ -39,7 +39,7 @@ def readers(chatgpt=(), grok=()):
         def read(now):
             if isinstance(v, Exception):
                 raise v
-            return list(v)
+            return [(*c, None) if len(c) == 3 else c for c in v]
         return read
     return {"chatgpt": make(chatgpt), "grok": make(grok)}
 
@@ -95,6 +95,36 @@ def test_a_failure_is_visible_and_never_stops_the_other_writer(tmp_path):
     assert nr.run(tmp_path / "b", NOW, readers(bad))["rows"][0]["reason"] == "Recap not accepted: section weights do not add up to 100"
     failed = {"schema": nr.SCHEMA, "date": "2026-12-25", "cutoff_utc": "2026-12-25T06:30:00Z", "status": "failed", "sections": {}, "coins": {}}
     assert nr.run(tmp_path / "c", NOW, readers([("1", POSTED, body(failed))]))["rows"][0]["reason"] == "The writer could not read the news"
+
+
+@pytest.mark.parametrize("problem,reason", [
+    (RuntimeError("Linear key is not set"), "Linear key is not set"), (RuntimeError("HTTP 502"), "HTTP 502"), (TimeoutError(), "TimeoutError")])
+def test_a_failed_read_is_stale_also_when_a_fresh_recap_is_stored(tmp_path, problem, reason):
+    good = [("1", POSTED, body())]
+    assert [x["status"] for x in nr.run(tmp_path, NOW, readers(good, good))["rows"]] == ["ok", "ok"]
+    rows = nr.run(tmp_path, NOW + dt.timedelta(hours=1), readers(good, problem))["rows"]
+    assert [(x["status"], x["reason"]) for x in rows] == [("ok", ""), ("stale", reason)]
+    assert rows[1]["recap"]["ref"] == "1"                    # the last recap stays visible
+    assert [x["status"] for x in nr.run(tmp_path, NOW + dt.timedelta(hours=2), readers(good, good))["rows"]] == ["ok", "ok"]
+
+
+def test_a_broken_new_recap_is_stale_but_a_second_comment_of_the_same_day_is_not(tmp_path):
+    good, broken = ("1", POSTED, body()), body(changed(("status",), "fine"))
+    same_day = ("2", POSTED + dt.timedelta(minutes=5), broken)
+    assert nr.run(tmp_path, NOW, readers([good, same_day]))["rows"][0]["status"] == "ok"
+    next_day = ("3", POSTED + dt.timedelta(days=1), broken.replace("2026-12-25", "2026-12-26"))
+    row = nr.run(tmp_path, POSTED + dt.timedelta(hours=25), readers([good, next_day]))["rows"][0]
+    assert (row["status"], row["reason"]) == ("stale", "Recap not accepted: bad status")
+
+
+def test_the_origin_is_verified_only_for_the_known_app(tmp_path, monkeypatch):
+    r = readers([("1", POSTED, body(), nr.CHATGPT_APP)], [("g", POSTED, body(), "oauthClient:abc")])
+    nr.run(tmp_path / "a", NOW, r)
+    assert [(x["origin"], x["app"]) for x in nr.stored(tmp_path / "a")] == [("verified", nr.CHATGPT_APP), ("page only", "oauthClient:abc")]
+    monkeypatch.setitem(nr.TRUSTED_APP, "grok", "oauthClient:abc")
+    nr.run(tmp_path / "b", NOW, r)
+    assert [x["origin"] for x in nr.stored(tmp_path / "b")] == ["verified", "verified"]
+    assert nr._app({"type": "oauthClient", "id": "a b@c.d"}) is None and nr._app(None) is None
 
 
 def test_chatgpt_only_from_its_app_and_not_edited():
