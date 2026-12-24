@@ -53,7 +53,7 @@ def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
     manifest = json.loads((site / "manifest.webmanifest").read_text())
     icons = [(i["src"], i["sizes"]) for i in manifest["icons"]] + re.findall(r'sizes="(\d+x\d+)" href="([^"]+)"', HTML)
     icons = [(a, b) if a.startswith("icons/") else (b, a) for a, b in icons] + [("icons/apple-touch-icon.png", "180x180")]
-    assert len(icons) == 7 and 'rel="manifest" href="manifest.webmanifest"' in HTML and 'href="icons/apple-touch-icon.png"' in HTML
+    assert len(icons) == 7 and 'rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials"' in HTML and 'href="icons/apple-touch-icon.png"' in HTML
     ico = (site / "favicon.ico").read_bytes()
     assert ico[:4] == b"\0\0\1\0" and ico[4] == 3 and 'rel="icon" href="favicon.ico"' in HTML and 'src="icons/icon-96.png"' in HTML
     for path, size in icons:
