@@ -5,7 +5,8 @@ one public price call. It makes no forecast and changes no stored record.
 
   prices     Bitcoin closes every 15 minutes, for the last 24 hours
   forecasts  Chronos and TimesFM for the latest origin and for the origin 24 hours before: chances and range
-  results    for each horizon: how often each model was right on the same origins, and one forecast per day
+  results    for each horizon: how often Chronos, TimesFM and the best simple model were right on the same origins,
+             and one forecast per day
   updates    for each of the last 24 hours: is there a forecast?
   coins      price and 24-hour change of the other coins (Hyperliquid)
 
@@ -17,11 +18,11 @@ import datetime as dt
 import json
 import math
 import sys
-import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
+from models.free_sources import HYPERLIQUID, fetch
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
@@ -31,7 +32,6 @@ AI = {"chronos": "C1-chronos3-tiny", "timesfm": "C2-timesfm2.5"}
 SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")
 DAILY_HOUR = 15                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
 DAY_MS = 24 * HOUR_MS
-PRICE_URL = "https://api.hyperliquid.xyz/info"
 Key = tuple[int, str, str]      # origin, horizon, model
 
 
@@ -41,8 +41,8 @@ def move(log_return: float) -> float:
 
 
 def call(forecast: dict[str, Any]) -> str:
-    """The most likely class, as in the report. On a tie the first class counts."""
-    return CLASSES[max(range(3), key=lambda i: forecast["probs"][i])]
+    """The most likely class, as in the report. On a tie the last class counts."""
+    return CLASSES[max(range(3), key=lambda i: (forecast["probs"][i], i))]
 
 
 def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], origin: int) -> dict[str, Any] | None:
@@ -96,10 +96,7 @@ def coins_part(body: Any) -> dict[str, dict[str, float]]:
 
 
 def read_coins() -> Any:
-    request = urllib.request.Request(PRICE_URL, data=b'{"type":"metaAndAssetCtxs"}',
-                                     headers={"Content-Type": "application/json", "User-Agent": "cryptopredictx"})
-    with urllib.request.urlopen(request, timeout=20) as r:
-        return json.loads(r.read())
+    return json.loads(fetch(HYPERLIQUID, {"type": "metaAndAssetCtxs"}))
 
 
 def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:

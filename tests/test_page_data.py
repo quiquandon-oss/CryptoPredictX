@@ -13,6 +13,7 @@ from models.challengers import HOUR_MS, INTERVAL_MS, iso
 NOW = dt.datetime(2026, 12, 24, 15, 11, tzinfo=dt.timezone.utc)
 LAST = int(NOW.timestamp() * 1000) // HOUR_MS * HOUR_MS
 UP, DOWN, FLAT = [0.6, 0.3, 0.1], [0.2, 0.5, 0.3], [0.1, 0.2, 0.7]
+REST = {"asset": "BTC", "sources": {"rows": [1]}, "news": {"rows": [2]}}
 Q = [x / 100 for x in range(-4, 5)]
 COINS = [{"universe": [{"name": n} for n in ("BTC", "ETH", "LINK", "HYPE")]},
          [{"markPx": "110", "prevDayPx": "100"}, {"markPx": "110", "prevDayPx": "100"},
@@ -39,7 +40,7 @@ def ledger(tmp_path, skip=()):
     d.mkdir(parents=True)
     d.joinpath("2026-12.csv").write_text("open_time_ms,close\n" + "".join(
         f"{LAST - (i + 1) * INTERVAL_MS},{50000 - i}\n" for i in range(200)))
-    (tmp_path / "summary.json").write_text('{"asset": "BTC"}')
+    (tmp_path / "summary.json").write_text(json.dumps(REST))
     return tmp_path
 
 
@@ -47,7 +48,7 @@ def test_the_part_is_added_and_the_rest_of_the_ledger_stays(tmp_path):
     root = ledger(tmp_path)
     before = {p: p.read_bytes() for p in root.rglob("*.*l*") if p.is_file() and p.name != "summary.json"}
     page = pd.run(root, NOW, lambda: COINS)
-    assert json.loads((root / "summary.json").read_text()) == {"asset": "BTC", "page": page}
+    assert json.loads((root / "summary.json").read_text()) == {**REST, "page": page}
     assert before and all(p.read_bytes() == b for p, b in before.items())
 
 
@@ -79,6 +80,19 @@ def test_prices_cover_24_hours_and_a_missed_update_is_visible(tmp_path):
     assert len(p["updates"]) == 24 and p["updates"].count(False) == 1 and p["updates"][-4] is False
 
 
+def test_equal_chances_give_the_same_class_as_the_report():
+    # crates/cpx-ledger/src/report.rs uses Rust `max_by`: the last of equal values wins.
+    assert [pd.call({"probs": p}) for p in ([0.4, 0.4, 0.2], [0.4, 0.2, 0.4], [0.2, 0.4, 0.4])] == ["DOWN", "NEUTRAL", "NEUTRAL"]
+
+
+def test_a_missing_price_is_left_out(tmp_path):
+    root = ledger(tmp_path)
+    csv = root / "candles/hyperliquid-perp/BTC/15m/2026-12.csv"
+    csv.write_text("".join(x for x in csv.read_text().splitlines(True) if not x.startswith((f"{LAST - 5 * INTERVAL_MS},", f"{LAST - pd.DAY_MS - INTERVAL_MS},"))))
+    p = pd.build(root, NOW, lambda: COINS)
+    assert len(p["prices"]) == 95 and p["forecasts"]["yesterday"] is None and p["forecasts"]["latest"]["price"] == 50000
+
+
 def test_a_missing_ai_forecast_is_left_out(tmp_path):
     f = pd.build(ledger(tmp_path, skip={(0, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]["latest"]
     assert f["models"]["chronos"] == {} and "24h" in f["models"]["timesfm"]
@@ -104,3 +118,4 @@ def test_the_workflow_step_never_blocks_and_has_no_key():
     i, = [n for n, r in enumerate(runs) if "models.page_data" in r]
     assert steps[i]["continue-on-error"] is True and "env" not in steps[i]
     assert any("cpx-report" in r for r in runs[:i]) and not any("cpx-report" in r for r in runs[i:])
+    assert all(any(x in r for r in runs[:i]) for x in ("models.source_weights status", "models.news_recap run"))
