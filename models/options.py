@@ -4,7 +4,8 @@ Owner decision 36, 24 Dec 2026. Deribit refuses the V1 Worker since 4 Dec and ha
 call. Its option list still has the same information, so this file calculates it:
 
   deribit_dvol     expected volatility in % a year for the next 30 days, from the at-the-money options.
-                   OKX is the second provider when Deribit fails. It is not the Deribit index itself: that one also
+                   OKX is the second provider when Deribit fails: for the source status only, never in the
+                   history that is tested or used by a model. It is not the Deribit index itself: that one also
                    uses options far from the price.
   deribit_options  open puts and open calls in BTC (Deribit only)
 
@@ -180,13 +181,20 @@ class WithOptions:
     def __init__(self, api: Api, ledger: Path, clock: Callable[[], int] = lambda: int(time.time() * 1000)):
         self.api, self.rows, self.clock = api, stored(ledger), clock
 
-    def own(self, source: str) -> list[Row]:
+    def own(self, source: str, provider: str | None = None) -> list[Row]:
+        """`provider`: only volatility values of this provider. Puts and calls always come from Deribit."""
         keys = FIELDS[source]
-        return [{"t": r["t"], "observed_at": r["t"], "values": {k: r[k] for k in keys}} for r in self.rows if all(k in r for k in keys)]
+        return [{"t": r["t"], "observed_at": r["t"], "values": {k: r[k] for k in keys}} for r in self.rows
+                if all(k in r for k in keys) and (provider is None or source != "deribit_dvol" or r.get("provider") == provider)]
 
     def history(self, source: str, start: int, end: int) -> list[Row]:
-        rows = self.api.history(source, start, end)
-        return rows + [r for r in self.own(source) if start <= r["t"] <= end] if source in FIELDS else rows
+        """One provider and one method at a time. OKX rows stay out: a change from Deribit to OKX is not a market move.
+
+        From our first row on, only our rows count, also when V1 can read Deribit again. V1 stopped on 4 Dec and our rows
+        start on 24 Dec, so no 24-hour change goes from the old series to the new one.
+        """
+        rows, own = self.api.history(source, start, end), self.own(source, "Deribit") if source in FIELDS else []
+        return [r for r in rows if r["t"] < own[0]["t"]] + [r for r in own if start <= r["t"] <= end] if own else rows
 
     def latest(self) -> list[dict[str, Any]]:
         out = []

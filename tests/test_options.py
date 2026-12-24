@@ -164,3 +164,49 @@ def test_the_hourly_run_reads_the_options_before_the_weights():
     i = next(n for n, r in enumerate(runs) if "models.options run" in r)
     assert i < next(n for n, r in enumerate(runs) if "models.source_weights run" in r)
     assert steps[i]["continue-on-error"] is True and "env" not in steps[i]
+
+
+class Raw:
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+
+    def history(self, source, start, end):
+        return [r for r in self.rows if start <= r["t"] <= end]
+
+    def latest(self):
+        return [{"id": "deribit_dvol", "provider": "Deribit", "status": "stale", "observed_at": 0}]
+
+
+def hourly(tmp_path, providers, first=NOW - 60 * HOUR):
+    """One stored row an hour; a Deribit value is 50 and an OKX value is 80."""
+    folder = tmp_path / "context" / "options"
+    folder.mkdir(parents=True)
+    rows = [{"t": first + i * HOUR, "errors": {}, "provider": p, "value": 50.0 if p == "Deribit" else 80.0} for i, p in enumerate(providers)]
+    (folder / "2026-12.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return rows
+
+
+@pytest.mark.parametrize("providers", [["Deribit"] * 40 + ["OKX"] * 20, ["OKX"] * 20 + ["Deribit"] * 40, ["Deribit", "OKX"] * 30])
+def test_a_provider_switch_makes_no_change_in_the_signal(tmp_path, providers):
+    rows = hourly(tmp_path, providers)
+    api = o.WithOptions(Raw(), tmp_path, lambda: NOW)
+    got = Signal("deribit_dvol", api.history("deribit_dvol", 0, NOW))
+    assert set(got.x) == {got.x[0]} and len(got.x) == providers.count("Deribit")
+    changes = [got.at(r["t"]) for r in rows]
+    assert {c for c in changes if c is not None} == {0} and got.at(rows[-1]["t"]) == (None if providers[-5:] == ["OKX"] * 5 else 0)
+
+
+def test_the_status_still_shows_okx_when_it_is_the_newest(tmp_path):
+    hourly(tmp_path, ["Deribit", "OKX"], first=NOW - HOUR)
+    s = o.WithOptions(Raw(), tmp_path, lambda: NOW).latest()[0]
+    assert (s["provider"], s["status"]) == ("OKX", "ok")
+
+
+def test_old_rows_and_our_rows_never_overlap(tmp_path):
+    rows = hourly(tmp_path, ["OKX"] + ["Deribit"] * 5)
+    old = [{"t": r["t"] + d, "observed_at": r["t"] + d, "values": {"value": 90.0}} for r in rows for d in (-9 * HOUR, 60_000)]
+    got = o.WithOptions(Raw(old), tmp_path, lambda: NOW).history("deribit_dvol", 0, NOW)
+    first = rows[1]["t"]
+    assert all((r["values"]["value"] == 50.0) == (r["t"] >= first) for r in got) and len(got) > 6
+    late = o.WithOptions(Raw(old), tmp_path, lambda: NOW).history("deribit_dvol", rows[3]["t"], NOW)
+    assert {r["values"]["value"] for r in late} == {50.0}
