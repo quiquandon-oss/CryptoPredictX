@@ -296,6 +296,15 @@ def test_a_holiday_is_normal_but_a_gap_removes_the_total(tmp_path):
     assert "2026-11-23" not in weeks("2026-11-26", "2026-11-27")
 
 
+def test_a_period_that_starts_before_the_data_is_left_out(tmp_path):
+    def first(day):
+        e = pd.etf_part(store(tmp_path, weekdays(day, "2026-12-23")), NOW)["BTC"]
+        return [e[k][0][0] if e[k] else None for k in ("weeks", "months")]
+    assert first("2026-11-03") == ["2026-11-09", None]                        # Tuesday: one weekday late
+    assert first("2026-11-04") == ["2026-11-09", None]                        # two weekdays late
+    assert first("2026-11-02") == ["2026-11-02", "2026-11-01"]                # 1 Nov is a Sunday: Monday is the first trading day
+
+
 def test_a_bad_or_missing_private_store_gives_no_etf_and_never_stops_the_page(tmp_path, capsys):
     days = weekdays("2026-06-01", "2026-12-23", lambda d: 4321.5)
     assert pd.etf_part(store(tmp_path, days, days_sha256="0" * 64), NOW) == {}

@@ -122,14 +122,16 @@ def coins_part(body: Any) -> dict[str, dict[str, float]]:
 def etf_periods(flows: list[tuple[dt.date, float]], seen: dt.date, monthly: bool) -> list[list[Any]]:
     """[first day, total in USD million] of each finished week (Monday to Sunday) or month, oldest first.
     `seen` is the day of the data. A holiday has no value: one missing weekday in a week, or two in a month, is normal.
-    With more missing days the total can be wrong, so the period is left out."""
+    With more missing days the total can be wrong, so the period is left out. A period that starts before the data does
+    is left out too: its missing days are not holidays."""
     values, out = dict(flows), []
     first = {d.replace(day=1) if monthly else d - dt.timedelta(days=d.weekday()) for d in values}
     for start in sorted(first):
         after = (start + dt.timedelta(days=32)).replace(day=1) if monthly else start + dt.timedelta(days=7)
         days = [start + dt.timedelta(days=i) for i in range((after - start).days)]
         missing = sum(d.weekday() < 5 and d not in values for d in days)
-        if days[-1] + ETF_SETTLED <= seen and missing <= (2 if monthly else 1):
+        covered = min(values) <= next(d for d in days if d.weekday() < 5)
+        if covered and days[-1] + ETF_SETTLED <= seen and missing <= (2 if monthly else 1):
             out.append([start.isoformat(), round(sum(values.get(d, 0.0) for d in days), 1)])
     return out[-(ETF_MONTHS if monthly else ETF_WEEKS):]
 
