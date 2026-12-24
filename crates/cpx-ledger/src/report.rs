@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
 const DAY: EpochMs = 86_400_000;
-const REPORT_MODELS: [&str; 7] = [
+const REPORT_MODELS: [&str; 8] = [
     "B0-always-neutral",
     "B1-class-prior",
     "B2-persistence",
@@ -16,6 +16,7 @@ const REPORT_MODELS: [&str; 7] = [
     "C2-timesfm2.5",
     "C3-chronos+timesfm-equal",
     "E1-etf-flow",
+    "S1-raw-sources",
 ];
 
 fn argmax(p: &[Value]) -> Option<usize> {
@@ -319,7 +320,7 @@ mod tests {
         assert!((row["all"]["log_loss"].as_f64().unwrap() - 2.31).abs() < 1e-9);
         assert_eq!(row["last_7d"]["n"], 1);
         assert_eq!(row["last_7d"]["accuracy"], 0.0);
-        assert_eq!(s["metrics"].as_array().unwrap().len(), 21); // 7 models x 3 horizons
+        assert_eq!(s["metrics"].as_array().unwrap().len(), 24); // 8 models x 3 horizons
         assert_eq!(s["last_bar"]["close"], "100.5");
     }
 

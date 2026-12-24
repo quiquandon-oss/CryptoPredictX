@@ -42,7 +42,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
 <div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
 <div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
-<div class="info-panel" id="overview-help">Each horizon shows independently recorded baseline, Chronos and TimesFM outputs; the separate ETF-flow E1 challenger is shown at 24h when available. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
+<div class="info-panel" id="overview-help">Each horizon shows independently recorded baseline, Chronos and TimesFM outputs; the separate ETF-flow E1 and all-sources S1 challengers are shown at 24h when available. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
 <div id="overview-forecasts"></div>
 </section>
 <section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
@@ -65,7 +65,7 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <section class="view" id="view-sources" aria-labelledby="sources-title">
 <div class="view-title" id="sources-title">Sources</div>
 <div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
-<div class="info-panel" id="sources-help">Received and Late come from the public ledger. Late means: market bars older than 2 hours, or an ETF record older than 2 hours, a failed ETF check, or a last flow date more than 4 days old. For ETF flows this page cannot tell an unchanged publisher from a stopped private collector until the flow date gets old. Unknown means the ledger file could not be read. The status is as of the time shown; press Check again to refresh it. DeFiLlama and Foufi are measured only once their collection is switched on; until then they show Off. For DeFiLlama, Problem means that the last run failed or left no result. If the whole collection run fails, nothing new is published, so the rows change to Late only after 2 hours. A quiet Foufi channel and a stopped Foufi collector look the same until 7 days pass. The list under Not measured holds fixed labels, not live checks.</div>
+<div class="info-panel" id="sources-help">OK: the source sends data in time. STALE: its data is too old, missing, or its collection is not running; the reason is shown. Weight today is the influence of the source in the experimental S1 forecast. Every source is tested again once a day on its own history, and a source that has not been shown to help gets 0%. A stale source is never used, even if it has a weight.</div>
 <div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
 <div id="source-list"></div>
 </section>
@@ -75,43 +75,12 @@ button{font:inherit}.app-header{display:flex;align-items:center;justify-content:
 <script>
 "use strict";
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
-const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1"};
-const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow"];
-const HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
+const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1","S1-raw-sources":"All sources · S1 (experimental)"};
+const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow","S1-raw-sources"];
+const DAY_ONLY=["E1-etf-flow","S1-raw-sources"],HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
 const LEDGER_BASE=DATA_URL.replace("summary.json","");
 const ETF_ASSETS=["BTC","HYPE","LINK"],HOUR=3600000,LATE_MS=2*HOUR,LATE_FLOW_DAYS=4;
-// Turn `enabled` on in the same change that switches a collection on. Off sources are not measured.
-const RECEIPT_SOURCES=[
- {key:"defillama",name:"DeFiLlama stablecoins",enabled:false,off:"Collection is paused",path:"context/defillama-stablecoins/metadata/",runPath:"context/defillama-stablecoins/status/",expected:"Once a day",lateMs:36*HOUR,
-  time:r=>r.retrieved_at,failed:r=>r.validation?.status==="OK"?"":"Snapshot check: "+String(r.validation?.status||"missing")},
- {key:"foufi",name:"Foufi channel",enabled:false,off:"Collection is disabled",path:"context/foufi/",expected:"When the channel publishes; late after 7 days with nothing new",lateMs:168*HOUR,
-  time:r=>r.first_seen_utc,failed:()=>""}];
-// Fixed labels: an owner decision or a source that is not collected. Nothing here is measured.
-const FIXED_SOURCES=[
- ["ECB","Not collected","Candidate; reuse terms not verified",[]],
- ["US Treasury","Not collected","Candidate; reuse terms not verified",[]],
- ["ReliefWeb","Not collected","Gate not passed",[]],
- ["UN News","Not collected","Candidate; terms not documented",[]],
- ["Binance candles and Kraken candles","Not collected","Secondary venue candidates",[]],
- ["Hyperliquid funding, long/short, oil, dollar, gold and other market data","Catalogue only","Listed, not collected",["hyperliquid_market","funding","longshort","hypefunding","oil","usd","gold"]],
- ["mempool.space on-chain","Catalogue only","Listed, not collected",["onchain"]],
- ["Yahoo Finance equities","Catalogue only","Listed, not collected",["ninemag","strc"]],
- ["News and regulatory publishers","Catalogue only","Listed, not collected",["cryptonews","macrogeo","geopolitics","regulatory","decrypt","cryptoslate","sec_press","cftc_press","fed_press","ecb_press"]],
- ["SEC EDGAR filings","Catalogue only","Listed, not collected",["sec_edgar","mstr_8k"]],
- ["ETF flow routes on PulseWorker","Catalogue only","ETF data comes from the private collector, shown above",["etfflows","cryptoetf","v1_etfflows"]],
- ["PulseWorker V1 and V2 references","Catalogue only","Listed, not used as a data feed",["v1_funding","v1_hloi","v1_macro_proxies","v1_onchain"]],
- ["PulseWorker derived outputs","Excluded","Derived data is not used",["hloi","riskregime","v1_composite","foufi_digest","source_weights","v1_riskregime","v2_sentiment_evidence","v2_event_classifications","v2_glm_outputs","v2_forecasts_and_learning"]],
- ["Sentiment sources (CryptoPulse, Fear and Greed, GLM, Gemini, SoSoValue)","Excluded","Not used",["fng","sosovalue"]],
- ["OKX","Excluded","Terms do not allow public redistribution",["okx_liquidations"]],
- ["Deribit","Excluded","Not used",["deribit_dvol","deribit_options","deribit_options_oi"]],
- ["CoinMarketCap","Excluded","Licence does not allow redistribution",["coinmarketcap"]],
- ["GDELT","Disabled","Candidate; not collected",["gdelt_geo_shock"]],
- ["Bitcoin Magazine feed","Disabled","Not used",["bitcoinmagazine"]],
- ["Binance liquidation sample","Disabled","Not used",["binance_liquidation_sample"]],
- ["FRED","Dropped","Not used",["yield10y","nasdaq","sp500","fred_dgs2","fred_dgs10","fred_release_calendar","macro_fred","fred_release_dates"]],
- ["CoinGecko","Dropped","Not used",["global","coingecko_markets","coingecko_market_chart"]]];
-// Register ids covered by a measured row.
-const MEASURED_IDS=["defillama_usdt_supply","foufi"];
+const SOURCE_NAMES={btc:"Bitcoin price",funding:"Funding rates",longshort:"Long/short",hypefunding:"HYPE funding",open_interest:"Bitcoin open interest",okx_liquidations:"Liquidations",deribit_dvol:"Bitcoin volatility index",deribit_options:"Options open interest",oil:"Oil",usd:"US dollar",gold:"Gold",yield10y:"US 10-year yield",yield2y:"US 2-year yield",nasdaq:"Nasdaq",sp500:"S&P 500",ninemag:"Nine big tech stocks",strc:"STRC",global:"Crypto market size",coinmarketcap:"Crypto market size",onchain:"Bitcoin network difficulty",usdt_supply:"USDT supply",fng:"Fear & Greed",foufi:"Foufi",cryptonews:"Crypto news",macrogeo:"Economy news",geopolitics:"World news",regulatory:"Regulation news",decrypt:"Crypto news",cryptoslate:"Crypto news",sec_press:"Press releases",cftc_press:"Press releases",fed_press:"Press releases",ecb_press:"Press releases",mstr_8k:"MicroStrategy filings",sosovalue:"Crypto news",bitcoinmagazine:"Crypto news",gdelt_geo_shock:"World events",binance_liquidation_sample:"Liquidations"};
 let etfLatest={};
 // Strict UTC times: an impossible or future date is never "Received". 5 minutes of clock difference is allowed.
 const SKEW_MS=5*60000;
@@ -142,53 +111,34 @@ function etfSource(asset,entry,nowMs){
  if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
  return{...out,status:"Received",note:"Checked "+age(r.created_at)};
 }
-// Result of the last collection run. The time of the last good data stays visible.
-// Every run record is written after summary.json in the same run, so a newer summary means that
-// the last run left no record. The 10 minutes cover files that reach the page at different times.
-const RECORD_GRACE_MS=10*60000;
-function runProblem(entry,src,nowMs,collectedMs){
- const run=entry.run,good=entry.state==="row"?utcMs(src.time(entry.row)):NaN;
- const last=Number.isFinite(good)&&!inFuture(good,nowMs)?localTime(src.time(entry.row))+" · "+age(src.time(entry.row)):"—";
- if(run?.state==="none"&&entry.state==="none")return null;
- if(run?.state!=="row")return{status:"Unknown",last,note:"No usable run record"};
- const at=utcMs(run.row.at);
- if(!Number.isFinite(at)||inFuture(at,nowMs))return{status:"Unknown",last,note:"Run record has no usable time"};
- if(run.row.status==="failed")return{status:"Problem",last,note:"Last run failed: "+localTime(run.row.at)};
- if(run.row.status!=="ok")return{status:"Unknown",last,note:"Run record has no usable result"};
- if(collectedMs>at&&nowMs-collectedMs>RECORD_GRACE_MS)return{status:"Problem",last,note:"The last collection left no result for this source"};
- if(nowMs-at>LATE_MS)return{status:"Late",last,note:"No run record for more than 2 hours"};
- return null;
+// V1 and V2 sources: the hourly run writes one status per source into summary.json (models/source_weights.py).
+function rawSources(s,nowMs){
+ const c=s?.sources,at=utcMs(c?.checked_at),blank={last:"—",group:"V1 and V2 sources",weight:null};
+ if(!c)return[{...blank,name:"V1 and V2 sources",status:"STALE",note:"No status received yet"}];
+ if(c.error||!Array.isArray(c.rows)||!c.rows.length)return[{...blank,name:"V1 and V2 sources",status:"STALE",note:c.error||"No status received"}];
+ const late=!Number.isFinite(at)||inFuture(at,nowMs)||nowMs-at>LATE_MS;
+ return c.rows.map(x=>({name:(SOURCE_NAMES[x.id]||x.id)+" · "+x.provider,group:x.group,weight:x.weight,
+  last:x.last_data_utc?localTime(x.last_data_utc)+" · "+age(x.last_data_utc):"—",
+  status:x.status==="ok"&&!late?"OK":"STALE",note:late?"No check for more than 2 hours":x.status==="ok"?"":x.reason||"No reason given"}));
 }
-function receiptSource(src,entry,nowMs,collectedMs=NaN){
- const row={name:src.name,expected:src.expected,last:"—",note:""};
- if(!src.enabled)return{...row,status:"Off",note:src.off};
- if(entry&&src.runPath){const bad=runProblem(entry,src,nowMs,collectedMs);if(bad)return{...row,...bad};}
- if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
- if(entry.state==="none")return{...row,status:"No data yet",note:"No receipt in this month or the last one"};
- const at=utcMs(src.time(entry.row));
- if(!Number.isFinite(at))return{...row,status:"Unknown",note:"Receipt has no usable time"};
- if(inFuture(at,nowMs))return{...row,status:"Unknown",note:"Receipt time is in the future"};
- const out={...row,last:localTime(src.time(entry.row))+" · "+age(src.time(entry.row))},failed=src.failed(entry.row);
- if(failed)return{...out,status:"Problem",note:failed};
- if(nowMs-at>src.lateMs)return{...out,status:"Late",note:"No new receipt within the expected time"};
- return{...out,status:"Received"};
+function sourceRows(s,etf,nowMs=Date.now()){
+ const simple=(row,group,weight=null)=>({...row,group,weight,status:row.status==="Received"?"OK":"STALE",note:row.status==="Received"?"":row.note||row.status});
+ return[simple(marketSource(s,nowMs),"Prices and ETF"),
+  ...ETF_ASSETS.map(a=>simple(etfSource(a,etf[a],nowMs),"Prices and ETF",a==="BTC"?s?.sources?.etf_weight:null)),...rawSources(s,nowMs)];
 }
-function sourceRows(s,etf,nowMs=Date.now(),receipts={}){
- return[marketSource(s,nowMs),...ETF_ASSETS.map(a=>etfSource(a,etf[a],nowMs)),
-  ...RECEIPT_SOURCES.map(src=>receiptSource(src,receipts[src.key],nowMs,utcMs(s?.generated_at)))];
-}
-function fixedList(){
- return '<div class="section-head"><h2>Not measured · fixed labels</h2></div><article class="card">'+FIXED_SOURCES.map(([name,status,note])=>'<div class="model-row"><div class="model-top"><span class="model-name">'+esc(name)+'</span><span class="status-pill off">'+esc(status.toUpperCase())+'</span></div><div class="small">'+esc(note)+'</div></div>').join('')+'</article>';
+function sourceList(rows,s){
+ const stale=rows.filter(r=>r.status!=="OK").length,groups=[...new Set(rows.map(r=>r.group))],w=s?.sources?.weights_at;
+ return '<div class="card"><strong>'+(rows.length-stale)+' OK · '+stale+' stale</strong><div class="small">Source weights: '+(w?'assessed '+esc(localTime(w)):'not assessed yet')+'</div></div>'+
+  groups.map(g=>'<div class="section-head"><h2>'+esc(g)+'</h2></div><article class="card">'+rows.filter(r=>r.group===g).map(sourceCard).join('')+'</article>').join('');
 }
 function sourceCard(r){
- const tone=r.status==="Received"?"":["Late","Unknown","No data yet","Problem"].includes(r.status)?" warn":" off";
- return '<article class="card"><div class="horizon-title"><strong>'+esc(r.name)+'</strong><span class="status-pill'+tone+'">'+esc(r.status.toUpperCase())+'</span></div><div class="small">Last data: '+esc(r.last)+'<br>Expected: '+esc(r.expected)+(r.note?'<br>'+esc(r.note):'')+'</div></article>';
+ return '<div class="model-row"><div class="model-top"><span class="model-name">'+esc(r.name)+'</span><span class="status-pill'+(r.status==="OK"?"":" warn")+'">'+esc(r.status)+'</span></div><div class="small">Last data: '+esc(r.last)+(finite(r.weight)?' · Weight today: '+(r.weight*100).toFixed(0)+'%':'')+(r.note?'<br>'+esc(r.note):'')+'</div></div>';
 }
-let sourcesSummary=null,sourcesCheckedAt=null,receiptLatest={};
+let sourcesSummary=null,sourcesCheckedAt=null;
 function renderSources(){
  if(sourcesCheckedAt===null){setHtmlIfChanged("source-list",'<div class="empty">Checking sources…</div>');return;}
  $("sources-checked").textContent="Status as of "+localTime(new Date(sourcesCheckedAt).toISOString());
- setHtmlIfChanged("source-list",sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt,receiptLatest).map(sourceCard).join('')+fixedList());
+ setHtmlIfChanged("source-list",sourceList(sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt),sourcesSummary));
 }
 function ledgerMonths(nowMs){const d=new Date(nowMs);return[0,1].map(back=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1)).toISOString().slice(0,7));}
 async function latestRow(dir,nowMs=Date.now()){
@@ -203,18 +153,12 @@ async function latestRow(dir,nowMs=Date.now()){
   return{state:"none"};
  }catch(e){return{state:"unknown"};}
 }
-async function latestReceipt(src,nowMs){
- const [entry,run]=await Promise.all([latestRow(src.path,nowMs),src.runPath?latestRow(src.runPath,nowMs):null]);
- return run?{...entry,run}:entry;
-}
 const latestEtfRow=(asset,nowMs)=>latestRow("features/etf/"+asset+"/",nowMs);
 async function latestSummary(nowMs=Date.now()){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
 }
 async function loadSources(){
- const on=RECEIPT_SOURCES.filter(src=>src.enabled);
- const [summary,receipts,...rows]=await Promise.all([latestSummary(),Promise.all(on.map(src=>latestReceipt(src))),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
- on.forEach((src,i)=>{receiptLatest[src.key]=receipts[i];});
+ const [summary,...rows]=await Promise.all([latestSummary(),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
  sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -230,12 +174,12 @@ function validProbabilities(probs){
 }
 function eligibleForecast(f,nowMs=Date.now()){
  return MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&
-  (f.model!=="E1-etf-flow"||f.horizon==="24h")&&
+  (!DAY_ONLY.includes(f.model)||f.horizon==="24h")&&
   typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&
   Date.parse(f.target_utc)>nowMs&&validProbabilities(f.probs);
 }
 function eligible(s,nowMs=Date.now()){return(s.latest||[]).filter(f=>eligibleForecast(f,nowMs));}
-function eligibleMetrics(s){return(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon)&&(r.model!=="E1-etf-flow"||r.horizon==="24h"));}
+function eligibleMetrics(s){return(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon)&&(!DAY_ONLY.includes(r.model)||r.horizon==="24h"));}
 function modelRow(f){
  const p=f.probs.map(Number),sum=p.reduce((a,b)=>a+b,0);if(Math.abs(sum-1)>.00001)return"";
  const call=CLASSES[p.indexOf(Math.max(...p))];

@@ -150,7 +150,25 @@ jobs:
         if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
         continue-on-error: true
         run: python -m models.etf_flows ledger research HYPE LINK
+      # Raw V1/V2 sources (owner decision 24 Dec 2026). The first run of each UTC day
+      # tests every source on its own history and writes one weight per source; the S1
+      # model then uses only those weights. Raw values stay in memory and are never
+      # printed or written. A failure here never blocks the baselines.
+      - name: Daily source weights and S1 forecast
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          CPX_RAW_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
+          CPX_RAW_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
+        run: python -m models.source_weights run ledger BTC
       - run: ./target/release/cpx-report ledger BTC
+      - name: Source status for the monitor (ok or stale)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          CPX_RAW_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
+          CPX_RAW_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
+        run: python -m models.source_weights status ledger BTC
 
       - name: Package ledger changes for publish job
         id: stage
