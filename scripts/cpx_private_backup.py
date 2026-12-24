@@ -33,13 +33,17 @@ from pathlib import Path
 URL = "https://github.com/cryptopredictx-org/CryptoPredictX-research.git"
 MARKER = "ENCRYPTED-DISK-CONFIRMED"
 EXCLUDED = "foufi"  # has its own 180-day and takedown rules: never copy it here
-# Owner decision, 23 Dec 2026: only these two documents may be copied, and only the
-# versions read and found to hold no collected title or description (git blob ids).
+# Owner decisions, 23 and 24 Dec 2026: only these two documents may be copied, and only
+# these versions (git blob ids). The first two of each were read by the builder; the
+# others exist only in the private store and were approved by the owner (proposal 18).
 ALLOWED_DOCS = {
     "docs/foufi-legal-review.md": (
-        "61d9f87c2a89356ecc48b8d8a3e1c37efd766d92", "720c673265f8aec05c4df390ecc867ed72d3c86d"),
+        "61d9f87c2a89356ecc48b8d8a3e1c37efd766d92", "720c673265f8aec05c4df390ecc867ed72d3c86d",
+        "420e8febc693eefc916e87b1fe3362cdd74757e3", "4e2d1aee855e8e1261bd1da1bcaec2692fec7af2",
+        "9fc709891e92904a87c1e995a8430ce440e5b78a"),
     "docs/foufi-takedown-runbook.md": (
-        "b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc", "2ccb67b3c0d0ce500d0afaeb97ef772b36478fca"),
+        "b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc", "2ccb67b3c0d0ce500d0afaeb97ef772b36478fca",
+        "4db69ae6c67aa335f67bd34410765a8b4329750b"),
 }
 MIN_FREE = 2 * 1024**3
 MAX_AGE_DAYS = 180
@@ -106,27 +110,27 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
-def check_content(repo):
-    files = lines = hashed = bad = restricted = texts = 0
-    unknown = []
+def check_content(repo, problems=()):
+    """Check every file version. A failure lists all the problems, not only the first."""
+    files = lines = hashed = unhashed = unreadable = wrong = restricted = texts = unknown = 0
+    problems = list(problems)
     found = blobs(repo)
     # Path and git id only, no text: the owner can then check these versions.
     unread = [f"{name} {sha}" for sha, name in found if name in ALLOWED_DOCS and sha not in ALLOWED_DOCS[name]]
     if unread:
-        raise Fail("Foufi document version not reviewed: " + "; ".join(unread))
+        problems.append("Foufi document version not reviewed: " + "; ".join(unread))
     for sha, name in found:
         data = git("cat-file", "blob", sha, cwd=repo, binary=True)
         low = data.lower()
-        if not_allowed(name) or any(mark in low for mark in MARKS):
+        rows = name.endswith(".jsonl")
+        if not_allowed(name) or any(mark in low for mark in MARKS) or (rows and EXCLUDED.encode() in low):
             restricted += 1
         if name.endswith(CODE_SUFFIXES) or name.rsplit("/", 1)[-1] in CODE_NAMES:
             texts += 1
             continue
-        if not name.endswith(".jsonl"):
-            unknown.append(name)
+        if not rows:
+            unknown += 1
             continue
-        if EXCLUDED.encode() in low:
-            restricted += 1
         files += 1
         for line in data.splitlines():
             if not line.strip():
@@ -135,22 +139,27 @@ def check_content(repo):
             try:
                 row = json.loads(line)
             except ValueError:
-                bad += 1
+                unreadable += 1
                 continue
             raw = row.get("raw_response") if isinstance(row, dict) else None
             if isinstance(raw, dict) and "days" in raw:
                 hashed += 1
                 canon = json.dumps(raw["days"], sort_keys=True, separators=(",", ":"))
                 if hashlib.sha256(canon.encode()).hexdigest() != row.get("days_sha256"):
-                    bad += 1
+                    wrong += 1
+            else:
+                unhashed += 1
+    # Counts only: the log can be public.
     if restricted:
-        raise Fail(f"Foufi content found in {restricted} file versions: out of backup scope")
-    if bad:
-        raise Fail(f"{bad} unreadable rows or wrong day hashes")
+        problems.append(f"Foufi content found in {restricted} file versions: out of backup scope")
+    if unreadable or wrong:
+        problems.append(f"{unreadable} unreadable rows and {wrong} wrong day hashes")
     if not hashed:
-        raise Fail("no row with a day hash was found: nothing proves the ETF data")
-    if lines != hashed or unknown:
-        raise Fail(f"cannot check {lines - hashed} rows and {len(unknown)} other files")
+        problems.append("no row with a day hash was found: nothing proves the ETF data")
+    if unhashed or unknown:
+        problems.append(f"cannot check {unhashed} rows and {unknown} other files")
+    if problems:
+        raise Fail(" | ".join(problems))
     return files, lines, hashed, texts
 
 
@@ -250,8 +259,9 @@ def run(dest, url, mirror, takedown):
     paths = sum(not_allowed(name) for name in set(history.splitlines()))
     refs = sum(EXCLUDED in ref.lower() for ref in wanted)
     if paths or refs:  # counts only: the log can be public
-        raise Fail(f"Foufi path or ref found ({paths} files, {refs} branches or tags): out of backup scope; "
-                   "no bundle made, earlier copies unchanged")
+        check_content(mirror, [  # always fails: the list is not empty
+            f"Foufi path or ref found ({paths} files, {refs} branches or tags): out of backup scope; "
+            "no bundle made, earlier copies unchanged"])
 
     now = datetime.now(timezone.utc)
     bundle = dest / f"cpx-{now:%Y%m%dT%H%M%SZ}.bundle"
