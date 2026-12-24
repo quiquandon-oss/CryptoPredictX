@@ -1,7 +1,8 @@
 # Shared governance
 
 This file is the same in all projects. Project facts go in `CLAUDE.md`.
-If an older governance page disagrees with this file, this file applies.
+The Notion governance page stays the main source. This file is its working copy for Claude.
+If the two disagree, follow the stricter rule and tell the owner. Change both together, after the owner approves.
 
 ## 1. Roles
 
@@ -30,7 +31,9 @@ Ask these questions in order. Stop at the first yes.
 
 Use `.claude/task-sheet.md`. A helper knows nothing about earlier discussions, so the sheet must be complete.
 Two helpers never change the same file at the same time.
-The lead reads the change and runs the test again before the result is used.
+Helpers have no command tool and no connected service. The lead saves logs or data as files for `assistant`, and runs the tests for `builder`.
+After each build, the lead runs `git status` and `git diff`, removes any change that is not on the sheet, and reads the code before it runs the test.
+Only the lead commits, pushes and posts.
 After two failed attempts, the lead takes the task back.
 
 ## 4. Risk levels
