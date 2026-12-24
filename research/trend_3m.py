@@ -108,19 +108,23 @@ def edge(pairs: list[tuple[int, bool]]) -> tuple[float, float]:
 
 
 def separate(days: list[int], calls: list[int], real: list[bool], luck: float) -> dict:
-    """The honest size of the test: only days that are 90 days apart, for each of the 90 possible first days."""
-    at, tables = {d: i for i, d in enumerate(days)}, []
+    """The honest size of the test: only days that are 90 days apart. There are 90 possible first days, so 90 small
+    samples. They overlap with each other: this shows how much the result depends on the first day, not a chance."""
+    at, samples = {d: i for i, d in enumerate(days)}, []
     for start in range(days[0], days[0] + HORIZON):
         i = [at[d] for d in range(start, days[-1] + 1, HORIZON) if d in at and calls[at[d]]]
-        tables.append((len(i), sum((calls[j] > 0) == real[j] for j in i)))
-    n = round(sum(a for a, _ in tables) / len(tables))
-    right = round(sum(b for _, b in tables) / len(tables))
-    by_luck = sum(math.comb(n, k) * luck ** k * (1 - luck) ** (n - k) for k in range(right, n + 1))
-    return {"calls": n, "right": right, "chance_by_luck": round(by_luck, 3)}
+        if i:
+            samples.append((len(i), sum((calls[j] > 0) == real[j] for j in i) / len(i)))
+    size, share = sorted(a for a, _ in samples), sorted(b for _, b in samples)
+    middle = len(samples) // 2
+    return {"calls": [size[0], size[middle], size[-1]], "right": [round(x, 3) for x in (share[0], share[middle], share[-1])],
+            "starts_better_than_luck": round(sum(b > luck for b in share) / HORIZON, 3)}
 
 
 def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) -> dict:
-    """An exploratory check, never a proof. It "agrees" with the old data when all three are true: 5 points better than luck; better than 80% of the date shifts; better than luck in most years."""
+    """An exploratory check, never a proof. It "agrees" with the old data when all four are true: 5 points
+    better than luck; better than 80% of the date shifts; better than luck for 80% of the 90 first days, counting only separate
+    cases; better than luck in most years."""
     rng = rng or random.Random(SEED)
     days = sorted(d for d in up if d in score)
     calls, real = [call(score[d]) for d in days], [up[d] for d in days]
@@ -139,11 +143,12 @@ def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) ->
         if c:
             years.setdefault(dt.date.fromordinal(d).year, []).append((c, u))
     good = {y: (lambda e: e[0] > e[1])(edge(v)) for y, v in years.items() if len(v) >= 20}
+    alone = separate(days, calls, real, luck)
     higher = {n: [u for c, u in zip(calls, real) if c == w] for n, w in (("up", 1), ("not clear", 0), ("down", -1))}
     chance = below / tries
     return {"days": len(days), "shown": len(shown), "right": round(right, 3), "luck": round(luck, 3), "chance": round(chance, 3),
-            "separate_cases": separate(days, calls, real, luck), "years": good, "bitcoin_higher_after": {n: (round(sum(v) / len(v), 3) if v else None, len(v)) for n, v in higher.items()},
-            "status": "exploratory: no proof that the signal forecasts better", "agrees": right - luck >= 0.05 and chance >= 0.8 and 2 * sum(good.values()) > len(good)}
+            "separate_cases": alone, "years": good, "bitcoin_higher_after": {n: (round(sum(v) / len(v), 3) if v else None, len(v)) for n, v in higher.items()},
+            "status": "exploratory: no proof that the signal forecasts better", "agrees": right - luck >= 0.05 and chance >= 0.8 and alone["starts_better_than_luck"] >= 0.8 and 2 * sum(good.values()) > len(good)}
 
 
 def main(argv: list[str]) -> int:

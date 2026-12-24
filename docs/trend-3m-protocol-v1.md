@@ -34,7 +34,7 @@ Owner decision 98, 24 Dec 2026: design and the five weights approved, rules froz
 
 3,133 days in total: the last 90 days have no result inside the period, and the first 64 days of 2015 have too little USDT history.
 Right in 77% of the days with a call; luck gives 59%. Better than luck in 2018 to 2023, **not** in 2015 to 2017.
-**Days that are 90 days apart are the honest count: 18 separate calls, 14 right. Luck alone gives that in 8% of cases.**
+**Days that are 90 days apart are the honest count.** There are 90 possible first days. They give 14 to 22 separate calls (middle: 18), and 56% to 100% of them are right (middle: 75%).
 These numbers are too good: rules and weights were chosen on the same data, after 42 single tests (QUI-81, 24 Dec 2026).
 
 | File | First day | Lines | SHA-256 |
@@ -52,17 +52,18 @@ These numbers are too good: rules and weights were chosen on the same data, afte
 - The script writes `docs/trend-3m-final-result.json` with the result and the SHA-256 of the script and of each data file. It refuses to run when this file exists. The file is committed at once, pass or fail.
 - A script cannot check the review or section 5. The lead does this before the run and writes it on QUI-81.
 
-**The result "agrees with the old data" when all three are true:**
+**The result "agrees with the old data" when all four are true:**
 
 1. Right calls at least 5 points above luck. Luck = the share that the same number of "up" and "down" calls would get without any link.
 2. Better than at least 80% of 2,000 date shifts of the signal (seed 20261224).
-3. Better than luck in more than half of the years with at least 20 calls.
+3. Separate cases: with only days that are 90 days apart, better than luck for at least 80% of the 90 possible first days.
+4. Better than luck in more than half of the years with at least 20 calls.
 
 Fewer than 60 days with a call: it does not agree.
 
 **The number of separate cases limits every conclusion.** Results of 90 days overlap, so 1,000 days hold only about 11 separate cases, and fewer with a call.
-The script prints this number, the right calls in it and the chance of luck. This line is always shown next to the result.
-On 240 old periods of the same length, the signal agreed in 63% and a signal with wrong dates in 10%. These periods overlap and the signal was chosen on them, so both numbers are rough.
+The script prints the smallest, middle and largest number of separate calls and of right calls over the 90 first days. These 90 small samples overlap with each other, so the script makes no chance of luck from them. This line is always shown next to the result.
+On 240 old periods of the same length, the signal agreed in 60%, and in 4% with wrong dates. These periods overlap and the signal was chosen on them, so both numbers are rough.
 
 ## 4. What the app may show
 
