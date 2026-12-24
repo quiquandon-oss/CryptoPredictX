@@ -41,7 +41,7 @@ def store(tmp_path, monkeypatch):
     s.mkdir()
     g(s, "init", "-qb", "main")
     commit(s, "docs/readme.md", "text")
-    commit(s, "foufi/2026-06.jsonl", rec("old", 181) + rec("keep", 10) + rec("edge", 180))
+    commit(s, "foufi/2026-06.jsonl", rec("old", 171) + rec("keep", 10) + rec("edge", 170))
     g(s, "branch", "side")
     g(s, "tag", "-a", "v1", "-m", "v1")
     commit(s, "foufi/2026-12.jsonl", rec("new", 1) + rec("old", 2, 2))
@@ -52,7 +52,7 @@ def everything(repo):
     return b"\0".join(f.objects(repo)).decode()
 
 
-def test_expired_removes_only_records_of_180_days_or_more(store):
+def test_expired_removes_only_records_of_170_days_or_more(store):
     out = f.purge(store, now=NOW)
     assert out["records_removed"] == 2 and out["before"] != out["after"]
     assert (store / "foufi/2026-06.jsonl").read_text(encoding="utf-8") == rec("keep", 10)
@@ -64,7 +64,7 @@ def test_expired_removes_only_records_of_180_days_or_more(store):
     assert not (store / f.BLOCKED).exists() and g(store, "status", "--porcelain") == ""
 
 
-def test_one_second_before_180_days_is_kept(store):
+def test_one_second_before_170_days_is_kept(store):
     assert f.purge(store, now=NOW - timedelta(seconds=1))["records_removed"] == 1
     assert "SECRET-edge-1" in everything(store)
 

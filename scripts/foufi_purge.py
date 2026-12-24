@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Remove single Foufi records from every version in a local copy of the private store.
 
-expired <repo> --now 2026-12-24T00:00:00Z     records first seen 180 days ago or earlier
+expired <repo> --now 2026-12-24T00:00:00Z     records first seen 170 days ago or earlier (run it weekly: the limit is 180)
 takedown <repo> <video id> [<video id> ...]   every record of these videos, and block them
 
 The tool never contacts a remote and never pushes: it refuses a copy that has a remote.
@@ -21,7 +21,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-MAX_AGE = timedelta(days=180)
+MAX_AGE = timedelta(days=170)  # with a weekly run, no record stays longer than 177 days
 DATA = re.compile(r"foufi/[^/]+\.jsonl")
 BLOCKED = "foufi/blocked_ids.txt"
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]+")
