@@ -193,7 +193,7 @@ def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
     assert sum(s.get("timeout-minutes", 0) for s in job["steps"]) < job["timeout-minutes"]
 
 
-def run_coin_step(tmp_path, link_program="", broken=""):
+def run_coin_step(tmp_path, link_program="", broken="", whole=True):
     """Runs the real step text with fake programs. Each program writes one line. Returns the step result and the ledger."""
     for d in ("candles", "events", "features", "forecasts", "outcomes"):
         (tmp_path / "ledger" / d).mkdir(parents=True)
@@ -211,6 +211,8 @@ def run_coin_step(tmp_path, link_program="", broken=""):
     done = subprocess.run(["bash", "-e", "-c", coin_step()[1]["run"]], cwd=tmp_path, capture_output=True, text=True,
                           env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
     left = sorted(p.name for p in tmp_path.iterdir())
+    if not whole:
+        return done, left
     assert left == ["bin", "ledger", "target"] and (tmp_path / "ledger/.git").read_text() == "gitdir: x\n", left
     return done, (tmp_path / "ledger/events/2026-12.jsonl").read_text(), sorted(p.name for p in (tmp_path / "ledger/candles").iterdir())
 
@@ -232,3 +234,17 @@ def test_a_copy_or_rename_that_fails_never_leaves_a_part_of_a_coin(tmp_path, bro
     done, events, candles = run_coin_step(tmp_path, broken=broken)
     assert done.returncode == 1 and "ETH: no complete forecast" in done.stdout and "LINK:" not in done.stdout
     assert events == "old\n" + "LINK\n" * 3 + "HYPE\n" * 3 and candles == ["HYPE", "LINK"]
+
+
+def test_the_old_ledger_is_never_deleted_when_both_renames_fail(tmp_path):
+    # ETH: the new ledger cannot take its place, and the old one cannot come back.
+    done, left = run_coin_step(tmp_path, broken='mv [ "$3" = ledger ] && exit 1; exec /bin/mv "$@"', whole=False)
+    old = [p for p in left if p.endswith(".old")]
+    assert done.returncode != 0 and "ledger" not in left and len(old) == 1 and "LINK:" not in done.stdout
+    assert (tmp_path / old[0] / "events/2026-12.jsonl").read_text() == "old\n" and (tmp_path / old[0] / ".git").exists()
+
+
+def test_a_cleanup_that_fails_keeps_the_new_ledger(tmp_path):
+    done, left = run_coin_step(tmp_path, broken='rm case "$2" in *.old) exit 1;; esac; exec /bin/rm "$@"', whole=False)
+    assert done.returncode == 0 and "ledger" in left and "no complete forecast" not in done.stdout
+    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "LINK\n" * 3 + "HYPE\n" * 3

@@ -201,13 +201,18 @@ jobs:
             copy="$(mktemp -d -p .)"
             if cp -a ledger/. "$copy/" &&
               timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin" &&
-              mv -T ledger "$copy.old" && { mv -T "$copy" ledger || ! mv -T "$copy.old" ledger; }; then
-              rm -rf "$copy.old"
-            else
-              rm -rf "$copy"
-              echo "::warning::$coin: no complete forecast this hour"
-              failed=1
+              mv -T ledger "$copy.old"; then
+              if mv -T "$copy" ledger; then
+                # Only now is the old ledger not needed. A copy that stays behind does no harm.
+                rm -rf "$copy.old" || echo "::warning::$coin: the old copy was not removed"
+                continue
+              fi
+              # The old ledger comes back. If that fails too, stop and delete nothing.
+              mv -T "$copy.old" ledger || { echo "::error::The ledger is in $copy.old"; exit 1; }
             fi
+            rm -rf "$copy"
+            echo "::warning::$coin: no complete forecast this hour"
+            failed=1
           done
           exit "$failed"
       # Data for the new app pages (owner decision 71, 24 Dec 2026): the ledger and public coin prices,
