@@ -169,6 +169,16 @@ jobs:
           CPX_RAW_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
           CPX_RAW_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
         run: python -m models.source_weights status ledger BTC
+      # Daily news recaps from ChatGPT and Grok (owner decisions 37 and 40, 24 Dec 2026).
+      # Collection and the News page only: no model reads them. Without the Linear key,
+      # Grok is shown as stale. A failure here never blocks the baselines.
+      - name: Daily news recaps
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CPX_LINEAR_READ_KEY: ${{ secrets.CPX_LINEAR_READ_KEY }}
+        run: python -m models.news_recap run ledger
 
       - name: Package ledger changes for publish job
         id: stage
