@@ -197,11 +197,14 @@ jobs:
         run: |
           failed=0
           for coin in ETH LINK HYPE; do
-            copy="$(mktemp -d)"
-            cp -R ledger/candles ledger/events ledger/features ledger/forecasts ledger/outcomes "$copy/"
-            if timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin"; then
-              cp -R "$copy/." ledger/
+            # The copy is on the same disk, so the two renames at the end are all or nothing: no file is copied back.
+            copy="$(mktemp -d -p .)"
+            if cp -a ledger/. "$copy/" &&
+              timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin" &&
+              mv -T ledger "$copy.old" && { mv -T "$copy" ledger || ! mv -T "$copy.old" ledger; }; then
+              rm -rf "$copy.old"
             else
+              rm -rf "$copy"
               echo "::warning::$coin: no complete forecast this hour"
               failed=1
             fi

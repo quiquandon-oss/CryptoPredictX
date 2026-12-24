@@ -193,19 +193,42 @@ def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
     assert sum(s.get("timeout-minutes", 0) for s in job["steps"]) < job["timeout-minutes"]
 
 
-def test_a_failed_coin_leaves_nothing_in_the_ledger_and_the_others_continue(tmp_path):
-    step = coin_step()[1]
+def run_coin_step(tmp_path, link_program="", broken=""):
+    """Runs the real step text with fake programs. Each program writes one line. Returns the step result and the ledger."""
     for d in ("candles", "events", "features", "forecasts", "outcomes"):
         (tmp_path / "ledger" / d).mkdir(parents=True)
     (tmp_path / "ledger/events/2026-12.jsonl").write_text("old\n")
-    # Each fake program writes one line. For LINK, the last one stops in the middle of a line.
-    fake = '#!/bin/bash\n[ "$1" = -m ] && shift 2\necho "$2" >> "$1/events/2026-12.jsonl"\n'
-    for name in ("target/release/cpx-collect", "target/release/cpx-forecast", "bin/python"):
+    (tmp_path / "ledger/.git").write_text("gitdir: x\n")
+    fake = '#!/bin/bash\n[ "$1" = -m ] && shift 2\necho "$2" >> "$1/events/2026-12.jsonl"\n[ "$1/candles" ] && echo "$2" > "$1/candles/$2"\n'
+    programs = {"target/release/cpx-collect": fake, "target/release/cpx-forecast": fake, "bin/python": fake + link_program + "\nexit 0\n"}
+    if broken:
+        programs[f"bin/{broken.split()[0]}"] = "#!/bin/bash\n" + broken.split(" ", 1)[1]
+    for name, text in programs.items():
         f = tmp_path / name
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(fake + ('[ "$2" = LINK ] && { printf half >> "$1/events/2026-12.jsonl"; exit 1; }\nexit 0\n' if name == "bin/python" else ""))
+        f.write_text(text)
         f.chmod(0o755)
-    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True,
+    done = subprocess.run(["bash", "-e", "-c", coin_step()[1]["run"]], cwd=tmp_path, capture_output=True, text=True,
                           env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
+    left = sorted(p.name for p in tmp_path.iterdir())
+    assert left == ["bin", "ledger", "target"] and (tmp_path / "ledger/.git").read_text() == "gitdir: x\n", left
+    return done, (tmp_path / "ledger/events/2026-12.jsonl").read_text(), sorted(p.name for p in (tmp_path / "ledger/candles").iterdir())
+
+
+def test_a_failed_coin_leaves_nothing_in_the_ledger_and_the_others_continue(tmp_path):
+    # For LINK, the last program stops in the middle of a line.
+    done, events, candles = run_coin_step(tmp_path, '[ "$2" = LINK ] && { printf half >> "$1/events/2026-12.jsonl"; exit 1; }')
     assert done.returncode == 1 and "LINK: no complete forecast" in done.stdout and "ETH:" not in done.stdout
-    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3
+    assert events == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3 and candles == ["ETH", "HYPE"]
+
+
+# A full disk: the copy stops after some files, or one of the two renames fails. The first try is ETH.
+@pytest.mark.parametrize("broken", [
+    'cp n=$(cat n 2>/dev/null); echo x$n > n; [ "$n" ] || { mkdir "${@: -1}/events"; printf half > "${@: -1}/events/2026-12.jsonl"; exit 1; }; [ "$n" = xx ] && rm n; exec /bin/cp "$@"',
+    'mv [ "$3" = ledger ] && [ ! -e ledger/candles/ETH ] && [ -e "$2/candles/ETH" ] && exit 1; exec /bin/mv "$@"',
+    'mv [ "$2" = ledger ] && [ -e "${3%.old}/candles/ETH" ] && [ ! -e "${3%.old}/candles/LINK" ] && exit 1; exec /bin/mv "$@"',
+])
+def test_a_copy_or_rename_that_fails_never_leaves_a_part_of_a_coin(tmp_path, broken):
+    done, events, candles = run_coin_step(tmp_path, broken=broken)
+    assert done.returncode == 1 and "ETH: no complete forecast" in done.stdout and "LINK:" not in done.stdout
+    assert events == "old\n" + "LINK\n" * 3 + "HYPE\n" * 3 and candles == ["HYPE", "LINK"]
