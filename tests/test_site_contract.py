@@ -269,3 +269,28 @@ const rest=()=>new Promise(r=>setImmediate(r));
  each[60000]();assert.strictEqual(open.length,3);open[2].ok(fresh_);await rest();await rest();assert.strictEqual(data.n,2);
  for(const[m,n]of[[11,3],[30,3],[45,3],[29,4]]){clock_=O+HOUR+m*60000;each[60000]();assert.strictEqual(open.length,n,"minute "+m);}
 })();""")
+
+
+def test_the_3_month_trend_is_marked_as_a_test_and_uses_the_numbers_of_the_protocol():
+    from research import trend_3m
+    weights = {k: int(w) for k, w in re.findall(r"(\w+):\[(\d+),", HTML.split("const PUSH={")[1].split("};")[0])}
+    assert weights == {k: round(100 * v[0]) for k, v in trend_3m.SOURCES.items()}
+    text = (Path(__file__).resolve().parents[1] / "docs/trend-3m-protocol-v1.md").read_text()
+    up, flat, down = (tuple(int(x.replace(",", "")) for x in re.search(rf"\| {n} \| ([\d,]+) \| (\d+)% \|", text).groups()) for n in ("Probably up", "Not clear", "Probably down"))
+    normal = 61  # the script gives 61.3% (1,920 of 3,133 days); from the rounded shares of the text it is 61.6%
+    assert abs(sum(n * p for n, p in (up, flat, down)) / sum(n for n, _ in (up, flat, down)) - normal) < 1
+    for want in (f'"higher",{up[1]},{normal},', f'"lower",{100 - down[1]},{100 - normal},', f'"higher",{flat[1]},{normal},'):
+        assert want in HTML
+    node(r"""
+const T=(call,score,push={},day="2026-12-23")=>{const d=make();d.page.trend={day,score,call,push:{dollar:0,rate2y:0,tension:0,usdt:0,btc:0,...push}};return d;},P="overview/trend";
+const down=T("DOWN",-.45,{dollar:-1,btc:-1}),h=show(P,down);
+has(h,"Probably down","Signal: weak","lower</b> 3 months later in <b>70%","Normal is 39%","Goes up strongly","Goes down strongly","not proven yet","18 separate cases",">Test<","Coin Metrics","Data up to 23 Dec");
+assert(h.match(/<i><\/i>/g).length===7&&h.match(/<i class="o">/g).length===3);
+const m=show("overview",down);has(m,'data-go="overview/trend"',"Probably down","Dollar and Bitcoin trend",">Test<");
+const up=show(P,T("UP",.7,{dollar:1,rate2y:1,tension:1}));has(up,"Probably up","Signal: strong","79%","Normal is 61%","Much lower than usual");
+const flat=show(P,T("NONE",0));has(flat,"Not clear","55%");not(flat,"Signal:",'class="dn"');has(show("overview",T("NONE",0)),"no common direction");
+not(show("overview",down,{coin:"ETH"}),"next 3 months");
+// Missing, too old, from the future or broken: no trend on both pages.
+for(const d of [make(),T("DOWN",-.45,{},"2026-12-19"),T("DOWN",-.45,{},"2026-12-25"),T("DOWN",-.45,{},"bad"),T("<img>",-.45),T("DOWN","x"),T("DOWN",-2),T("DOWN",-.45,{usdt:"<img>"})]){has(show(P,d),"No 3-month trend now","not proven yet");not(show(P,d),"<img>");not(show("overview",d),"next 3 months","This page has a problem");}
+has(show(P,T("DOWN",-.45,{},"2026-12-21")),"Probably down");
+""")
