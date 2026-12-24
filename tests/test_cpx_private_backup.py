@@ -275,8 +275,11 @@ def permitted(monkeypatch):
 
 def test_permitted_list_is_the_reviewed_one():
     assert b.ALLOWED_DOCS=={
-        LEGAL:("61d9f87c2a89356ecc48b8d8a3e1c37efd766d92","720c673265f8aec05c4df390ecc867ed72d3c86d"),
-        RUNBOOK:("b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc","2ccb67b3c0d0ce500d0afaeb97ef772b36478fca")}
+        LEGAL:("61d9f87c2a89356ecc48b8d8a3e1c37efd766d92","720c673265f8aec05c4df390ecc867ed72d3c86d",
+            "420e8febc693eefc916e87b1fe3362cdd74757e3","4e2d1aee855e8e1261bd1da1bcaec2692fec7af2",
+            "9fc709891e92904a87c1e995a8430ce440e5b78a"),
+        RUNBOOK:("b27537bd0e2c4158ac4ba3674a9b6d2b1aa577dc","2ccb67b3c0d0ce500d0afaeb97ef772b36478fca",
+            "4db69ae6c67aa335f67bd34410765a8b4329750b")}
 
 def test_the_two_permitted_documents_pass(tmp_path,permitted):
     s,d=source(tmp_path); put(s,LEGAL,"ok"); put(s,RUNBOOK,"ok")
@@ -315,3 +318,19 @@ def test_foufi_file_added_only_in_a_merge_is_refused(tmp_path):
     g(s,"merge","-q","--no-commit","--no-ff","side"); (s/"foufi.md").write_text("x"); g(s,"add","."); g(s,"commit","-qm","m")
     with pytest.raises(b.Fail,match="Foufi"): b.backup(d,str(s))
     clean(d)
+
+@pytest.mark.parametrize("foufi_path",[False,True])
+def test_all_problems_are_reported_together_as_counts(tmp_path,permitted,foufi_path):
+    s,d=source(tmp_path,content=row()+row(False)+"private-text\n"+'{"a":"private-text"}\n')
+    put(s,LEGAL,"private-text"); put(s,"private-name.csv","private-text"); put(s,"doc.md","https://www.youtube.com/feeds/private-text")
+    if foufi_path: put(s,"foufi-private-name.md","private-text")
+    with pytest.raises(b.Fail) as e: b.backup(d,str(s))
+    out=str(e.value)
+    for part in ("version not reviewed: "+LEGAL,"1 unreadable rows and 1 wrong day hashes","cannot check 1 rows and 1 other files",
+                 f"Foufi content found in {1+foufi_path} file versions"): assert part in out
+    assert ("Foufi path or ref found (1 files" in out)==foufi_path
+    assert "private" not in out; clean(d); assert not (d/"mirror.git").exists()
+
+def test_wrong_hash_only(tmp_path):
+    s,d=source(tmp_path,content=row(False))
+    with pytest.raises(b.Fail,match="^0 unreadable rows and 1 wrong day hashes$"): b.backup(d,str(s))
