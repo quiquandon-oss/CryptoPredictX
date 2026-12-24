@@ -196,7 +196,11 @@ function overview(d,sub,ui,now){
  }
  const f=a?.forecasts?.latest,c=f?.models?.chronos?.[h],t=f?.models?.timesfm?.[h],o=utcMs(f?.origin_utc),end=o+parseInt(h)*HOUR,hz=tabs(HZ,h,"data-h","in");
  if(!f||!fresh(f.origin_utc,now))return row+views+empty(f||coin==="BTC"?"No forecast now":"No "+name+" forecast yet",f||coin==="BTC"?"The last update is too old, so we do not show a forecast.":"It comes with one of the next hourly updates.")+test;
- if(!good(c)||end<=now)return row+views+hz+empty("No forecast for "+HZ[h],end<=now?"This forecast has ended. The next update comes at about "+clock(o+HOUR+10*60000)+".":"Chronos gave no forecast in the last update.")+test;
+ if(!good(c))return row+views+hz+empty("No forecast for "+HZ[h],"Chronos gave no forecast in the last update.")+test;
+ if(end<=now){ // between the end of the 1-hour forecast and the next update: show how it ended
+  const p=(a.prices||[]).filter(([t])=>t>o&&t<=end).at(-1),known=p&&end-p[0]<=5*60000;
+  return row+card(views+hz+'<div class="k"><strong>'+(known?"How did the last hour end?":"The last forecast has ended")+'</strong></div>'+(known?'<div class="ex" style="margin:7px 0">'+track(a.prices,f,h,end).replace(" is "," was ")+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(o,now)+" at "+clock(o)+'</div>'+chart(a.prices,f,h,now,coin)+'<div class="ex" style="margin:9px 0 0">'+(now<end+20*60000?'The new forecast comes at about <b>'+clock(end+14*60000)+'</b>.':'The new forecast is late.')+'</div>')+test;
+ }
  const[sig,n]=signal(c.probs),share=c.probs.map(p=>Math.round(p*100)),same=good(t)&&t.call===c.call,g=graphPart(a,h,now),ok=track(a.prices,g,h,now),tone=c.call==="UP"?"up":c.call==="DOWN"?"down":"";
  return row+card('<div class="k">'+name+' in the next '+HZ[h].replace("1 hour","hour")+(coin==="BTC"?"":" "+TEST)+'</div><div class="vr"><div class="ar '+c.call+'">'+icon(ARROW[c.call])+'</div><div><div class="big '+WORD[c.call][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+coinUsd(f.price)+' at '+clock(o)+' → <b>'+coinUsd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div><div class="fr" style="margin:11px 0 0">8 chances in 10: between <b>'+coinUsd(c.prices[0])+'</b> and <b>'+coinUsd(c.prices[8])+'</b></div>',tone)+
   (good(t)&&!same?card('<b class="w">TimesFM disagrees</b><p class="p">Chronos says '+WORD[c.call][1]+', but the second AI says '+WORD[t.call][1]+'. Be more careful with this forecast.</p>',"warn"):"")+
@@ -665,7 +669,8 @@ window.addEventListener("hashchange",()=>{draw();loadLive();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
-setInterval(()=>{draw();if(document.visibilityState==="visible")loadLive();},60000);
+setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();
+ const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)load();},60000); // the new forecast is due: look for it each minute
 load();
 </script>
 </body>
