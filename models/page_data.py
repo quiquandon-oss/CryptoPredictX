@@ -4,12 +4,14 @@ Runs after the report in each hourly run and adds one part, `page`, to `summary.
 one public price call. It makes no forecast and changes no stored record.
 
   prices     Bitcoin closes every 15 minutes, for the last 24 hours
-  forecasts  Chronos and TimesFM for the latest origin and for the origin 24 hours before (with the real
-             result): chances and range
+  forecasts  Chronos and TimesFM: chances and range, for four origins: `latest`, `yesterday` (24 hours before, with the
+             real result), `today` (the first of the latest origin's UTC day) and `recent` (2 hours before). The page draws the real price
+             inside the ranges of `today` and `recent`.
   results    for each horizon: how often Chronos, TimesFM and the best simple model were right on the same origins,
              and one forecast per day
   updates    for each of the last 24 hours: is there a forecast?
   coins      price and 24-hour change of the other coins (Hyperliquid)
+  more       for each other coin with its own forecasts: `prices`, `forecasts` and `results`, as for Bitcoin
 
     python -m models.page_data run <ledger>
 """
@@ -33,6 +35,7 @@ AI = {"chronos": "C1-chronos3-tiny", "timesfm": "C2-timesfm2.5"}
 SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")
 DAILY_HOUR = 15                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
 DAY_MS = 24 * HOUR_MS
+RECENT_MS = 2 * HOUR_MS         # half of the 4-hour forecast
 Key = tuple[int, str, str]      # origin, horizon, model
 
 
@@ -46,6 +49,11 @@ def call(forecast: dict[str, Any]) -> str:
     return CLASSES[max(range(3), key=lambda i: (forecast["probs"][i], i))]
 
 
+def digits(price: float) -> int:
+    """Decimals that keep a small price exact enough: 8.0331, 69.115, 1582.4."""
+    return 1 if price >= 1000 else 3 if price >= 10 else 4 if price >= 1 else 6
+
+
 def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], origin: int) -> dict[str, Any] | None:
     if origin not in bars:
         return None
@@ -53,7 +61,7 @@ def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], 
     for name, model in AI.items():
         rows = {h: forecasts.get((origin, h, model)) for h in HORIZONS}
         models[name] = {h: {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
-                            "prices": [round(price * math.exp(q), 1) for q in f["quantiles"]]} for h, f in rows.items() if f}
+                            "prices": [round(price * math.exp(q), digits(price)) for q in f["quantiles"]]} for h, f in rows.items() if f}
     return {"origin_utc": iso(origin), "price": price, "models": models}
 
 
@@ -108,25 +116,40 @@ def read_coins() -> Any:
     return json.loads(fetch(HYPERLIQUID, {"type": "metaAndAssetCtxs"}))
 
 
-def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
-    bars = read_bars(root, ASSET)
-    forecasts = {(f["origin_ms"], f["horizon"], f["model"]): f for f in read_jsonl(root / "forecasts" / ASSET)}
-    outcomes = {(o["origin_ms"], o["horizon"], o["model"]): o for o in read_jsonl(root / "outcomes" / ASSET) if o["status"] == "RESOLVED"}
+def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
+    """Prices, forecasts and results of one coin from the ledger, and all its forecast origins."""
+    bars = read_bars(root, asset)
+    forecasts = {(f["origin_ms"], f["horizon"], f["model"]): f for f in read_jsonl(root / "forecasts" / asset)}
+    outcomes = {(o["origin_ms"], o["horizon"], o["model"]): o for o in read_jsonl(root / "outcomes" / asset) if o["status"] == "RESOLVED"}
     issued = {k[0] for k in forecasts}
-    last = max(issued)
+    last, end = max(issued), max(bars)
+    first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
+    return {"prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
+            "forecasts": {"latest": forecast_part(forecasts, bars, last),
+                          "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
+                          "today": forecast_part(forecasts, bars, first),
+                          "recent": forecast_part(forecasts, bars, last - RECENT_MS)},
+            "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS}}, issued
+
+
+def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
+    main, issued = asset_part(root, ASSET)
     try:
         prices = coins_part(coins())
     except Exception as e:  # the coin prices never stop the Bitcoin part
         print(f"page data: no coin prices ({type(e).__name__})")
         prices = {}
-    end = max(bars)
+    more = {}
+    for coin in COINS:
+        if (root / "forecasts" / coin).is_dir():
+            try:
+                more[coin] = asset_part(root, coin)[0]
+            except Exception as e:  # one coin never stops Bitcoin or another coin
+                print(f"page data: {coin} left out ({type(e).__name__})")
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
-    return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
-            "forecasts": {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS)},
-            "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS},
+    return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **main,
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
-            "coins": prices}
+            "coins": prices, "more": more}
 
 
 def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
@@ -134,7 +157,8 @@ def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> 
     summary = json.loads(path.read_text())
     page = build(root, now, coins)
     path.write_text(json.dumps({**summary, "page": page}, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
-    print(f"page data: {len(page['prices'])} prices, {page['results']['24h']['checks']} checks of 24 hours, coins {sorted(page['coins'])}")
+    print(f"page data: {len(page['prices'])} prices, {page['results']['24h']['checks']} checks of 24 hours, coins {sorted(page['coins'])}, "
+          f"coin forecasts {sorted(page['more'])}")
     return page
 
 

@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 import math
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -130,3 +132,119 @@ def test_the_workflow_step_never_blocks_and_has_no_key():
     assert steps[i]["continue-on-error"] is True and "env" not in steps[i]
     assert any("cpx-report" in r for r in runs[:i]) and not any("cpx-report" in r for r in runs[i:])
     assert all(any(x in r for r in runs[:i]) for x in ("models.source_weights status", "models.news_recap run"))
+
+
+def copy_as(root, coin, price=None):
+    """The same ledger rows as another coin."""
+    for name in ("forecasts", "outcomes"):
+        (root / name / coin).mkdir()
+        (root / name / coin / "2026-12.jsonl").write_text((root / name / "BTC/2026-12.jsonl").read_text())
+    d = root / f"candles/hyperliquid-perp/{coin}/15m"
+    d.mkdir(parents=True)
+    text = (root / "candles/hyperliquid-perp/BTC/15m/2026-12.csv").read_text()
+    d.joinpath("2026-12.csv").write_text(text if price is None else "open_time_ms,close\n" + "".join(
+        f"{line.split(',')[0]},{price}\n" for line in text.splitlines()[1:]))
+
+
+def test_the_graph_has_the_forecasts_of_the_start_of_the_day_and_of_2_hours_ago(tmp_path):
+    f = pd.build(ledger(tmp_path), NOW, lambda: COINS)["forecasts"]
+    assert (f["today"]["origin_utc"], f["recent"]["origin_utc"]) == ("2026-12-24T00:00:00Z", iso(LAST - 2 * HOUR_MS))
+    assert f["today"]["price"] == 50000 - 60 and len(f["today"]["models"]["chronos"]["24h"]["prices"]) == 9
+
+
+def test_a_missed_first_hour_of_the_day_takes_the_next_forecast(tmp_path):
+    f = pd.build(ledger(tmp_path, skip={(15, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]
+    assert f["today"]["origin_utc"] == "2026-12-24T01:00:00Z"
+
+
+def test_other_coins_have_the_same_parts_as_bitcoin(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "ETH")
+    page = pd.build(root, NOW, lambda: COINS)
+    assert list(page["more"]) == ["ETH"] and page["more"]["ETH"] == {k: page[k] for k in ("prices", "forecasts", "results")}
+
+
+def test_a_small_price_keeps_its_decimals(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "LINK", 8.0331)
+    got = pd.build(root, NOW, lambda: COINS)["more"]["LINK"]["forecasts"]["latest"]["models"]["chronos"]["24h"]["prices"]
+    assert got[4] == 8.0331 and got[0] == round(8.0331 * math.exp(-0.04), 4)
+
+
+def test_a_broken_or_new_coin_never_stops_bitcoin(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "ETH")
+    (root / "forecasts/HYPE").mkdir()  # no forecast yet
+    (root / "candles/hyperliquid-perp/ETH/15m/2026-12.csv").write_text("broken")
+    page = pd.build(root, NOW, lambda: COINS)
+    assert page["more"] == {} and page["forecasts"]["latest"]["price"] == 50000
+
+
+def coin_step():
+    job = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]
+    return job, next(s for s in job["steps"] if s.get("name") == "Forecasts for ETH, LINK and HYPE")
+
+
+def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
+    job, step = coin_step()
+    names = [s.get("name") or s.get("run", "") for s in job["steps"]]
+    assert step["continue-on-error"] is True and "secrets" not in json.dumps(step) and "cpx-report" not in step["run"]
+    assert names.index("./target/release/cpx-report ledger BTC") < names.index(step["name"]) < names.index("Data for the app pages")
+    assert sum(s.get("timeout-minutes", 0) for s in job["steps"]) < job["timeout-minutes"]
+
+
+def run_coin_step(tmp_path, link_program="", broken="", whole=True):
+    """Runs the real step text with fake programs. Each program writes one line. Returns the step result and the ledger."""
+    for d in ("candles", "events", "features", "forecasts", "outcomes"):
+        (tmp_path / "ledger" / d).mkdir(parents=True)
+    (tmp_path / "ledger/events/2026-12.jsonl").write_text("old\n")
+    (tmp_path / "ledger/.git").write_text("gitdir: x\n")
+    fake = '#!/bin/bash\n[ "$1" = -m ] && shift 2\necho "$2" >> "$1/events/2026-12.jsonl"\n[ "$1/candles" ] && echo "$2" > "$1/candles/$2"\n'
+    programs = {"target/release/cpx-collect": fake, "target/release/cpx-forecast": fake, "bin/python": fake + link_program + "\nexit 0\n"}
+    if broken:
+        programs[f"bin/{broken.split()[0]}"] = "#!/bin/bash\n" + broken.split(" ", 1)[1]
+    for name, text in programs.items():
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        f.chmod(0o755)
+    done = subprocess.run(["bash", "-e", "-c", coin_step()[1]["run"]], cwd=tmp_path, capture_output=True, text=True,
+                          env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
+    left = sorted(p.name for p in tmp_path.iterdir())
+    if not whole:
+        return done, left
+    assert left == ["bin", "ledger", "target"] and (tmp_path / "ledger/.git").read_text() == "gitdir: x\n", left
+    return done, (tmp_path / "ledger/events/2026-12.jsonl").read_text(), sorted(p.name for p in (tmp_path / "ledger/candles").iterdir())
+
+
+def test_a_failed_coin_leaves_nothing_in_the_ledger_and_the_others_continue(tmp_path):
+    # For LINK, the last program stops in the middle of a line.
+    done, events, candles = run_coin_step(tmp_path, '[ "$2" = LINK ] && { printf half >> "$1/events/2026-12.jsonl"; exit 1; }')
+    assert done.returncode == 1 and "LINK: no complete forecast" in done.stdout and "ETH:" not in done.stdout
+    assert events == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3 and candles == ["ETH", "HYPE"]
+
+
+# A full disk: the copy stops after some files, or one of the two renames fails. The first try is ETH.
+@pytest.mark.parametrize("broken", [
+    'cp n=$(cat n 2>/dev/null); echo x$n > n; [ "$n" ] || { mkdir "${@: -1}/events"; printf half > "${@: -1}/events/2026-12.jsonl"; exit 1; }; [ "$n" = xx ] && rm n; exec /bin/cp "$@"',
+    'mv [ "$3" = ledger ] && [ ! -e ledger/candles/ETH ] && [ -e "$2/candles/ETH" ] && exit 1; exec /bin/mv "$@"',
+    'mv [ "$2" = ledger ] && [ -e "${3%.old}/candles/ETH" ] && [ ! -e "${3%.old}/candles/LINK" ] && exit 1; exec /bin/mv "$@"',
+])
+def test_a_copy_or_rename_that_fails_never_leaves_a_part_of_a_coin(tmp_path, broken):
+    done, events, candles = run_coin_step(tmp_path, broken=broken)
+    assert done.returncode == 1 and "ETH: no complete forecast" in done.stdout and "LINK:" not in done.stdout
+    assert events == "old\n" + "LINK\n" * 3 + "HYPE\n" * 3 and candles == ["HYPE", "LINK"]
+
+
+def test_the_old_ledger_is_never_deleted_when_both_renames_fail(tmp_path):
+    # ETH: the new ledger cannot take its place, and the old one cannot come back.
+    done, left = run_coin_step(tmp_path, broken='mv [ "$3" = ledger ] && exit 1; exec /bin/mv "$@"', whole=False)
+    old = [p for p in left if p.endswith(".old")]
+    assert done.returncode != 0 and "ledger" not in left and len(old) == 1 and "LINK:" not in done.stdout
+    assert (tmp_path / old[0] / "events/2026-12.jsonl").read_text() == "old\n" and (tmp_path / old[0] / ".git").exists()
+
+
+def test_a_cleanup_that_fails_keeps_the_new_ledger(tmp_path):
+    done, left = run_coin_step(tmp_path, broken='rm case "$2" in *.old) exit 1;; esac; exec /bin/rm "$@"', whole=False)
+    assert done.returncode == 0 and "ledger" in left and "no complete forecast" not in done.stdout
+    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "LINK\n" * 3 + "HYPE\n" * 3
