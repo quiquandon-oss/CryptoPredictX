@@ -120,10 +120,19 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
-def python_cache(name, data):
-    """A file that Python makes from code: __pycache__/<name>.pyc with the Python header."""
+def cache_refusal(name, data):
+    """Why a .pyc file is refused, or None. It is never treated as ordinary text."""
     folder, _, file = name.rpartition("/")
-    return folder.rpartition("/")[2] == "__pycache__" and file.endswith(".pyc") and data[2:4] == b"\r\n"
+    if folder.rpartition("/")[2] != "__pycache__" or not file.endswith(".pyc"):
+        return "Python cache file outside __pycache__"
+    if len(data) > MAX_CACHE:
+        return "Python cache file larger than 1 MB"
+    # 16-byte header: version number of Python 3.7 or later, CR LF, flags 0, 1 or 3; then a code object.
+    if (len(data) <= 16 or not 3390 <= int.from_bytes(data[:2], "little") < 3700 or data[2:4] != b"\r\n"
+            or int.from_bytes(data[4:8], "little") not in (0, 1, 3) or data[16] & 0x7F != ord("c")):
+        return "Python cache file with an unknown header"
+    # Text in these files is not compressed, so the same search finds it.
+    return "names Foufi" if EXCLUDED.encode() in data.lower() else None
 
 
 def refusal(name, data):
@@ -133,9 +142,8 @@ def refusal(name, data):
         reasons.append("no path")
     if len(data) > MAX_TEXT:  # do not decode or search a very large file
         return " and ".join([*reasons, "larger than 10 MB"])
-    if python_cache(name, data) and len(data) <= MAX_CACHE:
-        # Text in these files is not compressed, so the same search finds it.
-        return "names Foufi" if EXCLUDED.encode() in data.lower() else None
+    if name.lower().endswith(".pyc"):
+        return cache_refusal(name, data)
     try:
         data.decode("utf-8")
         text = b"\0" not in data

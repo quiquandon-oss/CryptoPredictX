@@ -171,16 +171,35 @@ def test_python_cache_file_is_copied_and_named_in_the_report(tmp_path):
     s,d=source(tmp_path); put_cache(s,"scripts/__pycache__/m.cpython-312.pyc",compiled(tmp_path,"X='é' # Foufi in a comment is not kept"))
     assert "Other checked files: 1 (scripts/__pycache__/m.cpython-312.pyc)" in b.backup(d,str(s))
 
+CACHE="__pycache__/m.pyc"
 @pytest.mark.parametrize("name,text,reason",[
-    ("__pycache__/m.pyc","X='about FOUFI é'","names Foufi"), ("scripts/m.pyc","X=1","not plain text"),
-    ("not__pycache__/m.pyc","X=1","not plain text"), ("__pycache__/m.bin","X=1","not plain text"),
-    ("__pycache__/m.pyc",None,"not plain text"), ("__pycache__/m.pyc","X='"+"a"*b.MAX_CACHE+"'","not plain text")],
-    ids=["names-foufi","other-folder","similar-folder","other-type","no-python-header","too-large"])
+    (CACHE,"X='about FOUFI é'","names Foufi"), ("scripts/m.pyc","X=1","Python cache file outside __pycache__"),
+    ("not__pycache__/m.pyc","X=1","Python cache file outside __pycache__"), ("__pycache__/a/m.pyc","X=1","Python cache file outside __pycache__"),
+    ("__pycache__/m.bin","X=1","not plain text"), (CACHE,"X='"+"a"*b.MAX_CACHE+"'","Python cache file larger than 1 MB")],
+    ids=["names-foufi","other-folder","similar-folder","folder-below","other-type","too-large"])
 def test_other_python_cache_file_fails(tmp_path,name,text,reason):
-    s,d=source(tmp_path); put_cache(s,name,b"\0\0\0\0data" if text is None else compiled(tmp_path,text))
+    s,d=source(tmp_path); put_cache(s,name,compiled(tmp_path,text))
     with pytest.raises(b.Fail) as e: b.backup(d,str(s))
-    assert str(e.value).startswith("cannot check 0 rows and 1 other files: ") and str(e.value).endswith("bytes, "+reason)
-    clean(d)
+    assert str(e.value).startswith("cannot check 0 rows and 1 other files: pyc, " if name.endswith("pyc") else "cannot check 0 rows and 1 other files: bin, ")
+    assert str(e.value).endswith("bytes, "+reason); clean(d)
+
+@pytest.mark.parametrize("name,data,reason",[
+    (CACHE,b"plain text","unknown header"), (CACHE,b"","unknown header"), (CACHE,b"o\r\r\n"+b"c"*100,"unknown header"),
+    (CACHE,b"o\r\r\n"+b"c"*b.MAX_CACHE,"larger than 1 MB"), ("m.pyc",b"plain text","outside __pycache__"),
+    ("__pycache__/m.PYC",b"plain text","outside __pycache__")],
+    ids=["no-header","empty","bad-flags","text-too-large","text-other-folder","upper-case"])
+def test_cache_file_that_is_plain_text_never_passes_as_text(tmp_path,name,data,reason):
+    assert b.refusal("x.txt",data) is None  # the same bytes are accepted as a text file
+    s,d=source(tmp_path); put_cache(s,name,data)
+    with pytest.raises(b.Fail) as e: b.backup(d,str(s))
+    assert str(e.value).endswith(reason); clean(d)
+
+@pytest.mark.parametrize("at,value",[(0,b"\0\0"),(0,b"\xff\xff"),(2,b"\n\n"),(4,b"\x02"),(7,b"\1"),(16,b"s")])
+def test_each_part_of_the_cache_header_is_checked(tmp_path,at,value):
+    good=compiled(tmp_path,"X=1"); assert b.refusal(CACHE,good) is None
+    bad=good[:at]+value+good[at+len(value):]
+    assert b.refusal(CACHE,bad)=="Python cache file with an unknown header"
+    assert b.refusal(CACHE,good[:16])=="Python cache file with an unknown header"
 
 def test_very_large_file_is_refused_before_it_is_read_as_text():
     class Large(bytes):
