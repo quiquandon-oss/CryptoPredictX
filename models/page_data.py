@@ -59,8 +59,9 @@ def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], 
 
 def yesterday_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], bars: dict[int, float],
                    origin: int) -> dict[str, Any] | None:
-    """The forecast of 24 hours ago with its real result, or without `real` when the result is not in the ledger yet."""
-    part, result = forecast_part(forecasts, bars, origin), outcomes.get((origin, "24h", AI["chronos"]))
+    """The forecast of 24 hours ago with its real result, or without `real` when the result is not in the ledger yet.
+    The real result is the same for every model, so any model's outcome gives it."""
+    part, result = forecast_part(forecasts, bars, origin), next((o for k, o in outcomes.items() if k[:2] == (origin, "24h")), None)
     return {**part, "real": {"result": result["label"], "move_pct": move(result["log_return"])}} if part and result else part
 
 

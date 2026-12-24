@@ -61,9 +61,14 @@ def test_forecasts_give_the_most_likely_class_and_the_range_in_dollars(tmp_path)
     assert f["yesterday"]["real"] == {"result": "UP", "move_pct": 2.02} and "real" not in f["latest"]
 
 
-def test_yesterday_without_a_result_has_no_real_value(tmp_path):
+def test_the_real_result_of_yesterday_does_not_depend_on_one_model(tmp_path):
     f = pd.build(ledger(tmp_path, skip={(24, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]["yesterday"]
-    assert "real" not in f and f["models"]["chronos"] == {}
+    assert f["real"] == {"result": "UP", "move_pct": 2.02} and f["models"]["chronos"] == {} and "24h" in f["models"]["timesfm"]
+
+
+def test_yesterday_without_any_result_has_no_real_value(tmp_path):
+    f = pd.build(ledger(tmp_path, skip={(24, m) for m in (*pd.AI.values(), *pd.SIMPLE)}), NOW, lambda: COINS)["forecasts"]["yesterday"]
+    assert "real" not in f and f["models"] == {"chronos": {}, "timesfm": {}}
 
 
 def test_results_compare_all_models_on_the_same_origins(tmp_path):
