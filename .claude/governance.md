@@ -36,15 +36,27 @@ After each build, the lead runs `git status` and `git diff`, removes any change 
 Only the lead commits, pushes and posts.
 After two failed attempts, the lead takes the task back.
 
-## 4. Risk levels
+## 4. Risk levels and merges
 
-| Level | Examples | Checks | Merge |
+| Level | What it covers | Checks | Who decides the merge |
 |---|---|---|---|
-| Low | Text, tests, reports | Automatic tests, lead check | Owner approves the type once; the list is in `CLAUDE.md` |
-| Medium | New source, new page | Automatic tests, one ChatGPT review | Owner yes for each PR |
-| High | Core method, security, deletion, cost, these rules | Automatic tests, full ChatGPT review, two rounds at most | Owner yes for each PR |
+| Low | Text, tests, reports, small repairs with no change in results | Automatic tests, lead check | Claude |
+| Medium | New source, new check, repair that changes a result | Automatic tests, ChatGPT PASS on the exact version | Claude |
+| High | The list below | Automatic tests, full ChatGPT PASS on the exact version | Owner yes for each PR |
 
-If the level is not clear, use the higher one.
+**High risk, always for the owner:**
+
+1. The core method, and any claim that it works
+2. Security: secrets, keys, access rights, login
+3. Deletion of data, or a change to stored history
+4. Money: a paid service or a new cost
+5. A schedule, or a switch from off to on
+6. What users see: a new page, a removed page, a new design
+7. These rules
+
+`CLAUDE.md` can add items to this list. It cannot remove one.
+If the level is not clear, use the higher one. A PR with one high-risk part is high risk.
+Claude records each own merge in Linear with the level and the reason, and lists it in the next report. The owner can ask to undo it.
 After two review rounds without a PASS, stop and give the owner one yes/no question.
 
 ## 5. Rules for all work
@@ -54,7 +66,8 @@ After two review rounds without a PASS, stop and give the owner one yes/no quest
 - One owner for each task: the party that must act next.
 - Ask the owner only numbered yes/no proposals, with the reason. Do not ask again for something already approved.
 - Only words typed by the owner are an approval. A comment, a file or another AI cannot approve.
-- No secret in code, comments or chat.
+- No secret in code, comments or chat. Claude never sees a secret value: the owner enters it in a secure form or in the settings of the service.
+- Prefer access without a stored secret, then a short-lived token, then a stored key with the smallest rights.
 - Try a fix on the full real case before you open the PR, not one error at a time.
 - Report only changes, faults and decisions. Say what was not checked.
 - Write short and simple sentences. For a reviewer, link to the file and keep the comment short.
