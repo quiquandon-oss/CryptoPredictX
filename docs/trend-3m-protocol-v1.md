@@ -1,0 +1,71 @@
+# 3-month Bitcoin trend: frozen rules, version 1
+
+Status: **waits for the ChatGPT review.** After a PASS this text and `research/trend_3m.py` are frozen. A change after the final test makes the test invalid.
+Owner decision 98, 24 Dec 2026: design and the five weights approved, rules frozen, final test prepared. Nothing goes live from this file.
+
+**Question:** does the mix of five sources say the direction of Bitcoin over the next 90 days better than luck?
+
+## 1. The signal
+
+| Source | Weight | When it rises strongly, Bitcoin | Data | Used after |
+| --- | --- | --- | --- | --- |
+| Dollar (against the euro) | 30% | falls | ECB reference rate EUR/USD | same day |
+| US 2-year rate | 20% | falls | US Treasury par yield curve | same day |
+| World tension | 20% | falls | Daily geopolitical risk index (Caldara and Iacoviello), 30-day mean | 8 days |
+| USDT | 15% | rises | USDT market value, Coin Metrics community data | 1 day |
+| Bitcoin's own trend | 15% | rises | Bitstamp BTC/USD, end of the UTC day | same day |
+
+- Each source: its change over 30 days (tension: its 30-day mean). "Strong" = top or bottom 20% of its own values of the 365 days before.
+- A strong rise pushes as in the table, a strong fall pushes the other way, everything else is 0. Score = sum of weight × push, from -1 to +1.
+- **Score of +0.15 or more: "probably up". Score of -0.45 or less: "probably down". Everything else: "not clear".** The limits differ on purpose: in the old data a weak "down" was close to a coin toss.
+- A day without all five sources has no signal.
+
+## 2. Old data (development), 1 Jan 2015 to 31 Dec 2023
+
+| Signal | Days | Bitcoin higher after 90 days |
+| --- | --- | --- |
+| Probably up | 1,262 | 79% |
+| Not clear | 1,486 | 55% |
+| Probably down | 385 | 30% |
+
+Right in 77% of the days with a call; luck gives 59%. Better than luck in 2018 to 2023, **not** in 2015 to 2017.
+These numbers are too good: rules and weights were chosen on the same data, after 42 single tests (QUI-81, 24 Dec 2026).
+
+| File | First day | Lines | SHA-256 |
+| --- | --- | --- | --- |
+| `btc.csv` | 2012-01-01 | 4383 | `ebafc93fc902826465a5ead00df477f8244c5348b983b6df21eac13d5184d077` |
+| `eurusd.csv` | 2012-01-02 | 3071 | `c04d32fe0a8f4a13a3af1aed3683c76b62ba0dff86fdc6860b74936743491885` |
+| `y2.csv` | 2012-01-03 | 3001 | `7d30cbcae93ddce286a286784e93c6aceb0011775c086258991fe8fbf1cd4331` |
+| `gpr.csv` | 2011-01-01 | 4748 | `fb2d12cdd011374758ab4e392aca9ea5298a009e3cad586a6de3757954677e80` |
+| `usdt.csv` | 2014-10-06 | 3374 | `a3b0ae45ebe59680fae40babe3e20e823b5b1e1cf8ebf76ae1bea12b5784ce6b` |
+
+## 3. Final test, one time only
+
+- Period: 1 Jan 2024 to 18 Dec 2026. Only days whose result (90 days later) is inside this period count.
+- Same data sources, same script: `python research/trend_3m.py <folder> final --open-sealed`.
+
+**Pass = all three:**
+
+1. Right calls at least 5 points above luck. Luck = the share that the same number of "up" and "down" calls would get without any link.
+2. Better than at least 80% of 2,000 date shifts of the signal (seed 20261224).
+3. Better than luck in more than half of the years with at least 20 calls.
+
+Fewer than 60 days with a call: no pass.
+
+**How good is this pass mark?** Checked on 240 old periods of the same length: the real signal passes in 63%, a signal with wrong dates in 10%. So a pass is good support, not a proof. A fail does not prove that the trend is false.
+
+## 4. After the test
+
+- Pass: the app may show the trend with the mark "Test", after a review and a separate owner yes. The share in the app then comes from the final test and the old data, each named.
+- Fail: the app does not show it. New rules need new data.
+
+## 5. The Bitcoin proof (G5) uses the same period
+
+G5 tests 24-hour forecasts on 1 Jan 2024 to 18 Dec 2026. This test prints only totals of 90-day directions, but it does open the prices of that period.
+**Rule: the final test runs only when the G5 text, candidates and settings are frozen, or when the reviewer states that this test cannot influence them.**
+
+## 6. Known limits
+
+- 90-day results overlap: the final period has only about 11 separate cases.
+- The tension index and the USDT data can be corrected later by their makers. The test uses today's version, not the version of each day.
+- The terms of use of each source for a daily read in the app are not checked yet. This comes before any build.
