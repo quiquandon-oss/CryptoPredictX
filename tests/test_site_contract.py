@@ -43,8 +43,9 @@ def node(checks: str) -> None:
 def test_the_page_reads_only_the_public_ledger():
     assert set(re.findall(r'https://[^"\'\s<]+', HTML)) == {
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
-        "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1"}
-    assert HTML.count("fetch(") == 2 and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+        "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
+        "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/"}
+    assert HTML.count("fetch(") == 3 and "await fetch(url,body?" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
