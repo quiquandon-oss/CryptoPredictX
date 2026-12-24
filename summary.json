@@ -6,26 +6,26 @@
     "NEUTRAL"
   ],
   "counts": {
-    "forecasts": 2407,
-    "outcomes": 2209,
+    "forecasts": 2426,
+    "outcomes": 2228,
     "pending": 198,
-    "resolved": 2209,
+    "resolved": 2228,
     "unresolved": 0
   },
-  "generated_at": "2026-12-24T17:39:47Z",
+  "generated_at": "2026-12-24T18:12:01Z",
   "last_bar": {
-    "close": "49684.0",
-    "end_utc": "2026-12-24T17:30:00Z"
+    "close": "49577.0",
+    "end_utc": "2026-12-24T18:00:00Z"
   },
   "latest": [
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "1h",
       "model": "B0-always-neutral",
       "model_artifact_sha256": null,
@@ -40,28 +40,28 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T18:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T19:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "1h",
       "model": "B1-class-prior",
       "model_artifact_sha256": null,
@@ -70,34 +70,34 @@
       "model_runtime_version": null,
       "model_version": "baseline-v1-c4-slice-a-1",
       "probs": [
-        0.33195020746887965,
-        0.334716459197787,
+        0.330567081604426,
+        0.3360995850622407,
         0.3333333333333333
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T18:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T19:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "1h",
       "model": "B2-persistence",
       "model_artifact_sha256": null,
@@ -106,28 +106,28 @@
       "model_runtime_version": null,
       "model_version": "baseline-v1-c4-slice-a-1",
       "probs": [
-        0.98,
         0.01,
+        0.98,
         0.01
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T18:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T19:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -142,21 +142,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.4106312066810245,
-        0.33974798713281423,
-        0.24962080618616128
+        0.37904816122451784,
+        0.3816227514996253,
+        0.23932908727585683
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T18:00:00Z",
+      "target_utc": "2026-12-24T19:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -171,21 +171,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.31198498028999805,
-        0.3649279449036909,
-        0.323087074806311
+        0.34788629432856133,
+        0.3770894410481391,
+        0.2750242646232996
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T18:00:00Z",
+      "target_utc": "2026-12-24T19:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.0018514353351631232,
+      "band": 0.0018573981512391912,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -200,27 +200,27 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.3613080934855113,
-        0.35233796601825257,
-        0.28635394049623614
+        0.3634672277765396,
+        0.3793560962738822,
+        0.2571766759495782
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T18:00:00Z",
+      "target_utc": "2026-12-24T19:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "24h",
       "model": "B0-always-neutral",
       "model_artifact_sha256": null,
@@ -235,28 +235,28 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-25T17:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-25T18:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "24h",
       "model": "B1-class-prior",
       "model_artifact_sha256": null,
@@ -265,34 +265,34 @@
       "model_runtime_version": null,
       "model_version": "baseline-v1-c4-slice-a-1",
       "probs": [
-        0.3028571428571429,
-        0.3628571428571429,
+        0.30428571428571427,
+        0.36142857142857143,
         0.3342857142857143
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-25T17:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-25T18:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "24h",
       "model": "B2-persistence",
       "model_artifact_sha256": null,
@@ -307,22 +307,22 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-25T17:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-25T18:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -337,21 +337,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.4098268567350419,
-        0.419455543704421,
-        0.1707175995605371
+        0.34995073154335327,
+        0.45768972985505185,
+        0.19235953860159488
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-25T17:00:00Z",
+      "target_utc": "2026-12-25T18:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -366,21 +366,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.2628421438584658,
-        0.3422645047983645,
-        0.39489335134316966
+        0.25863401784341433,
+        0.3506712030300353,
+        0.3906947791265504
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-25T17:00:00Z",
+      "target_utc": "2026-12-25T18:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -395,21 +395,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.3363345002967538,
-        0.38086002425139276,
-        0.28280547545185336
+        0.30429237469338377,
+        0.4041804664425436,
+        0.29152715886407266
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-25T17:00:00Z",
+      "target_utc": "2026-12-25T18:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.011535071937696942,
+      "band": 0.011572222310211919,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -424,27 +424,27 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.276095,
-        0.389619,
+        0.277524,
+        0.388191,
         0.334286
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-25T17:00:00Z",
+      "target_utc": "2026-12-25T18:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "4h",
       "model": "B0-always-neutral",
       "model_artifact_sha256": null,
@@ -459,28 +459,28 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T21:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T22:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "4h",
       "model": "B1-class-prior",
       "model_artifact_sha256": null,
@@ -495,28 +495,28 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T21:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T22:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": "ACCEPTED",
       "feature_set_version": "none-baseline",
-      "feature_snapshot_record_id": "dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=dedf5fe42745452f1c494a6b83a616532b76af0374927e4e85c7d5f761f0b961",
-      "feature_snapshot_sha256": "ad7903e3a4693597c961342ccc2e72da8a37d377e8a2007cce5368258f97f8b1",
+      "feature_snapshot_record_id": "f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_ref": "features/BTC/2026-12.jsonl#record_id=f795155d0c69d49fba361be1ca201f0ac72ef88ed4d5e94b1a420f66d41e3090",
+      "feature_snapshot_sha256": "f3020f9973837c89ef5725e3c4d34ba1e13ae7c1d885f2526f40cab85851c738",
       "horizon": "4h",
       "model": "B2-persistence",
       "model_artifact_sha256": null,
@@ -531,22 +531,22 @@
       ],
       "regime_calibration_status": "RULE_BASED_UNCALIBRATED",
       "regime_version": "technical-regime-v1",
-      "run_id": "51631672116",
-      "target_utc": "2026-12-24T21:00:00Z",
-      "transition_score": 0.9994328299200166,
+      "run_id": "51641118493",
+      "target_utc": "2026-12-24T22:00:00Z",
+      "transition_score": 0.9944989528101711,
       "trend_regime_probabilities": [
-        0.3478478616936982,
-        0.31902650497816853,
-        0.3331256333281333
+        0.28949127012616127,
+        0.37918990132225544,
+        0.33131882855158334
       ],
       "volatility_regime_probabilities": [
-        0.22537762549055412,
-        0.7746223745094458
+        0.22641422024663616,
+        0.7735857797533638
       ],
       "workflow_commit_sha": "c37046c7a78fae23306951e4f079b7175ba55b0d"
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -561,21 +561,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.44577666504280417,
-        0.3395577682069065,
-        0.2146655667502894
+        0.4002329576262524,
+        0.3754109007991851,
+        0.22435614157456255
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T21:00:00Z",
+      "target_utc": "2026-12-24T22:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -590,21 +590,21 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.2309854396229936,
-        0.4207954186332144,
-        0.34821914174379204
+        0.26018558604979675,
+        0.41652436940551485,
+        0.3232900445446884
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T21:00:00Z",
+      "target_utc": "2026-12-24T22:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     },
     {
-      "band": 0.00411349269772089,
+      "band": 0.004126740797679292,
       "feature_quality_reason": null,
       "feature_quality_status": null,
       "feature_set_version": null,
@@ -619,115 +619,115 @@
       "model_runtime_version": null,
       "model_version": null,
       "probs": [
-        0.3383810523328989,
-        0.38017659342006044,
-        0.2814423542470407
+        0.33020927183802457,
+        0.39596763510235,
+        0.2738230930596255
       ],
       "regime_calibration_status": null,
       "regime_version": null,
       "run_id": null,
-      "target_utc": "2026-12-24T21:00:00Z",
+      "target_utc": "2026-12-24T22:00:00Z",
       "transition_score": null,
       "trend_regime_probabilities": null,
       "volatility_regime_probabilities": null,
       "workflow_commit_sha": null
     }
   ],
-  "latest_origin_utc": "2026-12-24T17:00:00Z",
+  "latest_origin_utc": "2026-12-24T18:00:00Z",
   "metrics": [
     {
       "all": {
-        "accuracy": 0.34375,
-        "brier": 1.273724999999999,
-        "log_loss": 3.0290876151950816,
-        "n": 128
+        "accuracy": 0.34108527131782945,
+        "brier": 1.2788945736434099,
+        "log_loss": 3.041305309542314,
+        "n": 129
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.34375,
-        "brier": 1.273724999999999,
-        "log_loss": 3.0290876151950816,
-        "n": 128
+        "accuracy": 0.34108527131782945,
+        "brier": 1.2788945736434099,
+        "log_loss": 3.041305309542314,
+        "n": 129
       },
       "model": "B0-always-neutral"
     },
     {
       "all": {
-        "accuracy": 0.28125,
-        "brier": 0.6683581708430366,
-        "log_loss": 1.1011346640158304,
-        "n": 128
+        "accuracy": 0.2868217054263566,
+        "brier": 0.6683236442551997,
+        "log_loss": 1.1010830115506076,
+        "n": 129
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.28125,
-        "brier": 0.6683581708430366,
-        "log_loss": 1.1011346640158304,
-        "n": 128
+        "accuracy": 0.2868217054263566,
+        "brier": 0.6683236442551997,
+        "log_loss": 1.1010830115506076,
+        "n": 129
       },
       "model": "B1-class-prior"
     },
     {
       "all": {
-        "accuracy": 0.3984375,
-        "brier": 1.16763125,
-        "log_loss": 2.778347206205285,
-        "n": 128
+        "accuracy": 0.3953488372093023,
+        "brier": 1.1736232558139532,
+        "log_loss": 2.7925086246532134,
+        "n": 129
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.3984375,
-        "brier": 1.16763125,
-        "log_loss": 2.778347206205285,
-        "n": 128
+        "accuracy": 0.3953488372093023,
+        "brier": 1.1736232558139532,
+        "log_loss": 2.7925086246532134,
+        "n": 129
       },
       "model": "B2-persistence"
     },
     {
       "all": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6549856094007691,
-        "log_loss": 1.0806433022022561,
-        "n": 126
+        "accuracy": 0.3543307086614173,
+        "brier": 0.6550791184234128,
+        "log_loss": 1.080634702582729,
+        "n": 127
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6549856094007691,
-        "log_loss": 1.0806433022022561,
-        "n": 126
+        "accuracy": 0.3543307086614173,
+        "brier": 0.6550791184234128,
+        "log_loss": 1.080634702582729,
+        "n": 127
       },
       "model": "C1-chronos3-tiny"
     },
     {
       "all": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6769221734421513,
-        "log_loss": 1.1129833816226902,
-        "n": 126
+        "accuracy": 0.36220472440944884,
+        "brier": 0.6763561437378643,
+        "log_loss": 1.1121571766973979,
+        "n": 127
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6769221734421513,
-        "log_loss": 1.1129833816226902,
-        "n": 126
+        "accuracy": 0.36220472440944884,
+        "brier": 0.6763561437378643,
+        "log_loss": 1.1121571766973979,
+        "n": 127
       },
       "model": "C2-timesfm2.5"
     },
     {
       "all": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6636392316912672,
-        "log_loss": 1.0933051481933038,
-        "n": 126
+        "accuracy": 0.3543307086614173,
+        "brier": 0.6633901686694242,
+        "log_loss": 1.092910339414467,
+        "n": 127
       },
       "horizon": "1h",
       "last_7d": {
-        "accuracy": 0.35714285714285715,
-        "brier": 0.6636392316912672,
-        "log_loss": 1.0933051481933038,
-        "n": 126
+        "accuracy": 0.3543307086614173,
+        "brier": 0.6633901686694242,
+        "log_loss": 1.092910339414467,
+        "n": 127
       },
       "model": "C3-chronos+timesfm-equal"
     },
@@ -753,97 +753,97 @@
     },
     {
       "all": {
-        "accuracy": 0.312,
-        "brier": 1.3353199999999985,
-        "log_loss": 3.174660332642872,
-        "n": 125
+        "accuracy": 0.30952380952380953,
+        "brier": 1.340123809523808,
+        "log_loss": 3.186013585447199,
+        "n": 126
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.312,
-        "brier": 1.3353199999999985,
-        "log_loss": 3.174660332642872,
-        "n": 125
+        "accuracy": 0.30952380952380953,
+        "brier": 1.340123809523808,
+        "log_loss": 3.186013585447199,
+        "n": 126
       },
       "model": "B0-always-neutral"
     },
     {
       "all": {
-        "accuracy": 0.36,
-        "brier": 0.6678668601676546,
-        "log_loss": 1.100401878923471,
-        "n": 125
+        "accuracy": 0.35714285714285715,
+        "brier": 0.6681491055945035,
+        "log_loss": 1.1008296512695444,
+        "n": 126
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.36,
-        "brier": 0.6678668601676546,
-        "log_loss": 1.100401878923471,
-        "n": 125
+        "accuracy": 0.35714285714285715,
+        "brier": 0.6681491055945035,
+        "log_loss": 1.1008296512695444,
+        "n": 126
       },
       "model": "B1-class-prior"
     },
     {
       "all": {
-        "accuracy": 0.36,
-        "brier": 1.2421999999999993,
-        "log_loss": 2.9545818936666857,
-        "n": 125
+        "accuracy": 0.36507936507936506,
+        "brier": 1.232346031746031,
+        "log_loss": 2.931293169965502,
+        "n": 126
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.36,
-        "brier": 1.2421999999999993,
-        "log_loss": 2.9545818936666857,
-        "n": 125
+        "accuracy": 0.36507936507936506,
+        "brier": 1.232346031746031,
+        "log_loss": 2.931293169965502,
+        "n": 126
       },
       "model": "B2-persistence"
     },
     {
       "all": {
-        "accuracy": 0.44715447154471544,
-        "brier": 0.6462984485106047,
-        "log_loss": 1.0666275328342651,
-        "n": 123
+        "accuracy": 0.45161290322580644,
+        "brier": 0.6444749430949693,
+        "log_loss": 1.0640729011142125,
+        "n": 124
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.44715447154471544,
-        "brier": 0.6462984485106047,
-        "log_loss": 1.0666275328342651,
-        "n": 123
+        "accuracy": 0.45161290322580644,
+        "brier": 0.6444749430949693,
+        "log_loss": 1.0640729011142125,
+        "n": 124
       },
       "model": "C1-chronos3-tiny"
     },
     {
       "all": {
-        "accuracy": 0.37398373983739835,
-        "brier": 0.679528954083288,
-        "log_loss": 1.1186456079621354,
-        "n": 123
+        "accuracy": 0.3709677419354839,
+        "brier": 0.6822217984517032,
+        "log_loss": 1.1233836069474543,
+        "n": 124
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.37398373983739835,
-        "brier": 0.679528954083288,
-        "log_loss": 1.1186456079621354,
-        "n": 123
+        "accuracy": 0.3709677419354839,
+        "brier": 0.6822217984517032,
+        "log_loss": 1.1233836069474543,
+        "n": 124
       },
       "model": "C2-timesfm2.5"
     },
     {
       "all": {
-        "accuracy": 0.45528455284552843,
-        "brier": 0.6588794980028962,
-        "log_loss": 1.0845209058942726,
-        "n": 123
+        "accuracy": 0.45161290322580644,
+        "brier": 0.6590874046801095,
+        "log_loss": 1.0847892707603242,
+        "n": 124
       },
       "horizon": "4h",
       "last_7d": {
-        "accuracy": 0.45528455284552843,
-        "brier": 0.6588794980028962,
-        "log_loss": 1.0845209058942726,
-        "n": 123
+        "accuracy": 0.45161290322580644,
+        "brier": 0.6590874046801095,
+        "log_loss": 1.0847892707603242,
+        "n": 124
       },
       "model": "C3-chronos+timesfm-equal"
     },
@@ -869,113 +869,113 @@
     },
     {
       "all": {
-        "accuracy": 0.29523809523809524,
-        "brier": 1.3678380952380962,
-        "log_loss": 3.2515131208567776,
-        "n": 105
+        "accuracy": 0.29245283018867924,
+        "brier": 1.3732415094339634,
+        "log_loss": 3.264283470527827,
+        "n": 106
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.29523809523809524,
-        "brier": 1.3678380952380962,
-        "log_loss": 3.2515131208567776,
-        "n": 105
+        "accuracy": 0.29245283018867924,
+        "brier": 1.3732415094339634,
+        "log_loss": 3.264283470527827,
+        "n": 106
       },
       "model": "B0-always-neutral"
     },
     {
       "all": {
-        "accuracy": 0.38095238095238093,
-        "brier": 0.6834694363809412,
-        "log_loss": 1.1249273235113182,
-        "n": 105
+        "accuracy": 0.37735849056603776,
+        "brier": 0.6841925009972935,
+        "log_loss": 1.1260394491163266,
+        "n": 106
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.38095238095238093,
-        "brier": 0.6834694363809412,
-        "log_loss": 1.1249273235113182,
-        "n": 105
+        "accuracy": 0.37735849056603776,
+        "brier": 0.6841925009972935,
+        "log_loss": 1.1260394491163266,
+        "n": 106
       },
       "model": "B1-class-prior"
     },
     {
       "all": {
-        "accuracy": 0.2761904761904762,
-        "brier": 1.4047904761904766,
-        "log_loss": 3.338845834736217,
-        "n": 105
+        "accuracy": 0.2830188679245283,
+        "brier": 1.3915433962264154,
+        "log_loss": 3.3075378807039657,
+        "n": 106
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.2761904761904762,
-        "brier": 1.4047904761904766,
-        "log_loss": 3.338845834736217,
-        "n": 105
+        "accuracy": 0.2830188679245283,
+        "brier": 1.3915433962264154,
+        "log_loss": 3.3075378807039657,
+        "n": 106
       },
       "model": "B2-persistence"
     },
     {
       "all": {
-        "accuracy": 0.5825242718446602,
-        "brier": 0.614806875735625,
-        "log_loss": 1.0300070737122449,
-        "n": 103
+        "accuracy": 0.5769230769230769,
+        "brier": 0.6179919072298599,
+        "log_loss": 1.0352925882887354,
+        "n": 104
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.5825242718446602,
-        "brier": 0.614806875735625,
-        "log_loss": 1.0300070737122449,
-        "n": 103
+        "accuracy": 0.5769230769230769,
+        "brier": 0.6179919072298599,
+        "log_loss": 1.0352925882887354,
+        "n": 104
       },
       "model": "C1-chronos3-tiny"
     },
     {
       "all": {
-        "accuracy": 0.44660194174757284,
-        "brier": 0.6410615300523625,
-        "log_loss": 1.0549166230346405,
-        "n": 103
+        "accuracy": 0.4423076923076923,
+        "brier": 0.6427249714972068,
+        "log_loss": 1.0562578946289796,
+        "n": 104
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.44660194174757284,
-        "brier": 0.6410615300523625,
-        "log_loss": 1.0549166230346405,
-        "n": 103
+        "accuracy": 0.4423076923076923,
+        "brier": 0.6427249714972068,
+        "log_loss": 1.0562578946289796,
+        "n": 104
       },
       "model": "C2-timesfm2.5"
     },
     {
       "all": {
-        "accuracy": 0.5922330097087378,
-        "brier": 0.6252197517146679,
-        "log_loss": 1.0396564852673253,
-        "n": 103
+        "accuracy": 0.5865384615384616,
+        "brier": 0.6274613838690029,
+        "log_loss": 1.0428195206965898,
+        "n": 104
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.5922330097087378,
-        "brier": 0.6252197517146679,
-        "log_loss": 1.0396564852673253,
-        "n": 103
+        "accuracy": 0.5865384615384616,
+        "brier": 0.6274613838690029,
+        "log_loss": 1.0428195206965898,
+        "n": 104
       },
       "model": "C3-chronos+timesfm-equal"
     },
     {
       "all": {
-        "accuracy": 0.27848101265822783,
-        "brier": 0.7176604145216074,
-        "log_loss": 1.1788754425565648,
-        "n": 79
+        "accuracy": 0.275,
+        "brier": 0.7189561117846623,
+        "log_loss": 1.1809227057107357,
+        "n": 80
       },
       "horizon": "24h",
       "last_7d": {
-        "accuracy": 0.27848101265822783,
-        "brier": 0.7176604145216074,
-        "log_loss": 1.1788754425565648,
-        "n": 79
+        "accuracy": 0.275,
+        "brier": 0.7189561117846623,
+        "log_loss": 1.1809227057107357,
+        "n": 80
       },
       "model": "E1-etf-flow"
     },
@@ -991,7 +991,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-24T17:39:49Z",
+    "checked_at": "2026-12-24T18:12:02Z",
     "weights_at": "2026-12-24T10:14:04Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1001,7 +1001,7 @@
         "group": "Market",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:00Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": null
       },
       {
@@ -1010,7 +1010,7 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1019,7 +1019,7 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1028,7 +1028,7 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1037,15 +1037,15 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:00Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": 0.0
       },
       {
         "id": "okx_liquidations",
         "provider": "OKX",
         "group": "Derivatives",
-        "status": "ok",
-        "reason": "",
+        "status": "stale",
+        "reason": "Provider data is too old",
         "last_data_utc": "2026-12-24T12:00:00Z",
         "weight": 0.0
       },
@@ -1055,7 +1055,7 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:11:44Z",
+        "last_data_utc": "2026-12-24T18:12:00Z",
         "weight": 0.0
       },
       {
@@ -1064,7 +1064,7 @@
         "group": "Derivatives",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:11:44Z",
+        "last_data_utc": "2026-12-24T18:12:00Z",
         "weight": 0.0
       },
       {
@@ -1073,7 +1073,7 @@
         "group": "Macro",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T16:00:13Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1082,7 +1082,7 @@
         "group": "Macro",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T16:00:13Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1091,7 +1091,7 @@
         "group": "Macro",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T16:00:13Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1136,7 +1136,7 @@
         "group": "Equities",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:06Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": 0.0
       },
       {
@@ -1145,7 +1145,7 @@
         "group": "Equities",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:09Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": 0.0
       },
       {
@@ -1172,7 +1172,7 @@
         "group": "On-chain",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1181,7 +1181,7 @@
         "group": "On-chain",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:00Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": 0.0
       },
       {
@@ -1253,7 +1253,7 @@
         "group": "News",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1262,7 +1262,7 @@
         "group": "News",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1271,7 +1271,7 @@
         "group": "News",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1280,7 +1280,7 @@
         "group": "News",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:12Z",
+        "last_data_utc": "2026-12-24T18:00:13Z",
         "weight": 0.0
       },
       {
@@ -1388,7 +1388,7 @@
         "group": "Market",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:00Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": null
       },
       {
@@ -1397,7 +1397,7 @@
         "group": "Market",
         "status": "ok",
         "reason": "",
-        "last_data_utc": "2026-12-24T17:00:00Z",
+        "last_data_utc": "2026-12-24T18:00:00Z",
         "weight": null
       },
       {
@@ -1412,7 +1412,7 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-24T17:39:52Z",
+    "checked_at": "2026-12-24T18:12:05Z",
     "rows": [
       {
         "source": "chatgpt",
@@ -1668,16 +1668,8 @@
   },
   "page": {
     "schema": "cpx-page/1",
-    "generated_at": "2026-12-24T17:39:53Z",
+    "generated_at": "2026-12-24T18:12:06Z",
     "prices": [
-      [
-        1798047000000,
-        46919.0
-      ],
-      [
-        1798047900000,
-        47052.0
-      ],
       [
         1798048800000,
         46938.0
@@ -2057,72 +2049,80 @@
       [
         1798133400000,
         49684.0
+      ],
+      [
+        1798134300000,
+        49751.0
+      ],
+      [
+        1798135200000,
+        49577.0
       ]
     ],
     "forecasts": {
       "latest": {
-        "origin_utc": "2026-12-24T17:00:00Z",
-        "price": 49783.0,
+        "origin_utc": "2026-12-24T18:00:00Z",
+        "price": 49577.0,
         "models": {
           "chronos": {
             "1h": {
-              "call": "UP",
+              "call": "DOWN",
               "probs": [
-                0.4106,
-                0.3397,
-                0.2496
+                0.379,
+                0.3816,
+                0.2393
               ],
-              "move_pct": 0.03,
+              "move_pct": -0.02,
               "prices": [
-                49386.0,
-                49548.7,
-                49660.6,
-                49736.6,
-                49799.9,
-                49886.6,
-                49963.2,
-                50061.0,
-                50218.8
+                49141.1,
+                49301.0,
+                49416.2,
+                49499.0,
+                49567.8,
+                49653.9,
+                49732.2,
+                49831.0,
+                49985.3
               ]
             },
             "4h": {
               "call": "UP",
               "probs": [
-                0.4458,
-                0.3396,
-                0.2147
+                0.4002,
+                0.3754,
+                0.2244
               ],
-              "move_pct": 0.18,
+              "move_pct": 0.01,
               "prices": [
-                48822.1,
-                49230.3,
-                49504.9,
-                49690.5,
-                49870.2,
-                50103.0,
-                50315.7,
-                50594.0,
-                51090.6
+                48607.8,
+                48983.1,
+                49235.0,
+                49414.8,
+                49581.6,
+                49786.7,
+                49970.6,
+                50212.2,
+                50622.0
               ]
             },
             "24h": {
               "call": "DOWN",
               "probs": [
-                0.4098,
-                0.4195,
-                0.1707
+                0.35,
+                0.4577,
+                0.1924
               ],
-              "move_pct": -0.24,
+              "move_pct": -0.76,
               "prices": [
-                46351.2,
-                47632.4,
-                48461.2,
-                49084.0,
-                49665.5,
-                50457.9,
-                51264.8,
-                52488.7,
-                55027.4
+                46248.0,
+                47410.9,
+                48144.6,
+                48696.7,
+                49201.3,
+                49838.9,
+                50477.2,
+                51430.9,
+                53398.1
               ]
             }
           },
@@ -2130,129 +2130,129 @@
             "1h": {
               "call": "DOWN",
               "probs": [
-                0.312,
-                0.3649,
-                0.3231
+                0.3479,
+                0.3771,
+                0.275
               ],
-              "move_pct": -0.04,
+              "move_pct": -0.03,
               "prices": [
-                49352.5,
-                49566.5,
-                49647.5,
-                49713.4,
-                49765.3,
-                49845.3,
-                49879.1,
-                49943.7,
-                50060.8
+                49165.2,
+                49359.2,
+                49430.2,
+                49500.1,
+                49562.0,
+                49643.0,
+                49693.6,
+                49768.1,
+                49889.5
               ]
             },
             "4h": {
               "call": "DOWN",
               "probs": [
-                0.231,
-                0.4208,
-                0.3482
+                0.2602,
+                0.4165,
+                0.3233
               ],
-              "move_pct": -0.23,
+              "move_pct": -0.18,
               "prices": [
-                48803.2,
-                49197.9,
-                49411.4,
-                49550.7,
-                49669.7,
-                49781.0,
-                49877.8,
-                50030.8,
-                50242.6
+                48609.0,
+                48992.6,
+                49206.7,
+                49346.3,
+                49485.4,
+                49611.7,
+                49717.9,
+                49870.5,
+                50083.1
               ]
             },
             "24h": {
               "call": "NEUTRAL",
               "probs": [
-                0.2628,
-                0.3423,
-                0.3949
+                0.2586,
+                0.3507,
+                0.3907
               ],
-              "move_pct": -0.13,
+              "move_pct": -0.19,
               "prices": [
-                47541.8,
-                48492.6,
-                49036.6,
-                49450.1,
-                49718.2,
-                49972.5,
-                50237.8,
-                50550.6,
-                51086.6
+                47351.7,
+                48266.9,
+                48796.4,
+                49207.7,
+                49482.0,
+                49753.7,
+                50019.6,
+                50328.0,
+                50813.1
               ]
             }
           }
         }
       },
       "yesterday": {
-        "origin_utc": "2026-12-23T17:00:00Z",
-        "price": 46746.0,
+        "origin_utc": "2026-12-23T18:00:00Z",
+        "price": 46938.0,
         "models": {
           "chronos": {
             "1h": {
               "call": "NEUTRAL",
               "probs": [
-                0.2736,
-                0.3488,
-                0.3775
+                0.2762,
+                0.3289,
+                0.3949
               ],
-              "move_pct": -0.06,
+              "move_pct": -0.04,
               "prices": [
-                46361.3,
-                46494.3,
-                46583.8,
-                46653.6,
-                46717.0,
-                46783.4,
-                46850.1,
-                46935.2,
-                47060.3
+                46574.4,
+                46703.6,
+                46791.1,
+                46858.7,
+                46918.7,
+                46982.6,
+                47045.3,
+                47125.5,
+                47245.0
               ]
             },
             "4h": {
-              "call": "NEUTRAL",
+              "call": "DOWN",
               "probs": [
-                0.2473,
-                0.3759,
-                0.3769
+                0.2382,
+                0.3927,
+                0.3691
               ],
-              "move_pct": -0.22,
+              "move_pct": -0.28,
               "prices": [
-                45870.0,
-                46155.3,
-                46348.6,
-                46500.5,
-                46644.7,
-                46784.7,
-                46924.8,
-                47111.1,
-                47405.4
+                46033.8,
+                46323.6,
+                46517.0,
+                46667.2,
+                46805.8,
+                46950.9,
+                47094.1,
+                47286.8,
+                47598.9
               ]
             },
             "24h": {
               "call": "NEUTRAL",
               "probs": [
-                0.2213,
-                0.373,
-                0.4058
+                0.206,
+                0.3814,
+                0.4125
               ],
-              "move_pct": -0.74,
+              "move_pct": -0.83,
               "prices": [
-                44210.7,
-                45164.6,
-                45675.5,
-                46048.0,
-                46400.1,
-                46742.0,
-                47110.8,
-                47650.7,
-                48673.5
+                44432.6,
+                45349.2,
+                45843.7,
+                46208.0,
+                46546.2,
+                46875.5,
+                47229.2,
+                47755.1,
+                48773.9
               ]
             }
           },
@@ -2260,80 +2260,80 @@
             "1h": {
               "call": "NEUTRAL",
               "probs": [
-                0.2853,
-                0.3433,
-                0.3714
+                0.2928,
+                0.3127,
+                0.3946
               ],
-              "move_pct": -0.05,
+              "move_pct": -0.02,
               "prices": [
-                46360.6,
-                46504.6,
-                46589.5,
-                46655.4,
-                46724.5,
-                46801.7,
+                46580.8,
+                46717.1,
+                46803.8,
                 46859.7,
-                46949.1,
-                47096.9
+                46927.3,
+                47005.1,
+                47058.5,
+                47144.2,
+                47278.6
               ]
             },
             "4h": {
               "call": "NEUTRAL",
               "probs": [
-                0.2959,
-                0.286,
-                0.4181
+                0.3008,
+                0.2656,
+                0.4336
               ],
-              "move_pct": -0.02,
+              "move_pct": 0.03,
               "prices": [
-                46075.2,
-                46330.9,
-                46490.6,
-                46614.6,
-                46737.3,
-                46896.1,
-                47018.3,
-                47203.3,
-                47442.6
+                46311.3,
+                46558.1,
+                46716.9,
+                46838.3,
+                46953.5,
+                47103.2,
+                47218.4,
+                47405.9,
+                47641.1
               ]
             },
             "24h": {
               "call": "NEUTRAL",
               "probs": [
-                0.3156,
-                0.1641,
-                0.5204
+                0.3029,
+                0.1423,
+                0.5548
               ],
-              "move_pct": 0.79,
+              "move_pct": 0.8,
               "prices": [
-                45573.3,
-                46218.0,
-                46579.8,
-                46891.5,
-                47114.9,
-                47344.5,
-                47591.3,
-                47864.1,
-                48288.3
+                45932.3,
+                46521.0,
+                46842.0,
+                47120.1,
+                47315.0,
+                47517.3,
+                47748.5,
+                48009.5,
+                48409.7
               ]
             }
           }
         },
         "real": {
           "result": "UP",
-          "move_pct": 6.5
+          "move_pct": 5.62
         }
       }
     },
     "results": {
       "1h": {
-        "checks": 126,
+        "checks": 127,
         "right": {
           "chronos": 45,
-          "timesfm": 45,
+          "timesfm": 46,
           "simple": 51
         },
-        "in_range": 104,
+        "in_range": 105,
         "days_checked": 6,
         "days": [
           {
@@ -2429,9 +2429,9 @@
         ]
       },
       "4h": {
-        "checks": 123,
+        "checks": 124,
         "right": {
-          "chronos": 55,
+          "chronos": 56,
           "timesfm": 46,
           "simple": 45
         },
@@ -2516,7 +2516,7 @@
         ]
       },
       "24h": {
-        "checks": 103,
+        "checks": 104,
         "right": {
           "chronos": 60,
           "timesfm": 46,
@@ -2631,16 +2631,16 @@
     ],
     "coins": {
       "ETH": {
-        "price": 1584.2,
-        "change_24h_pct": 4.48
+        "price": 1568.3,
+        "change_24h_pct": 3.73
       },
       "LINK": {
-        "price": 8.0177,
-        "change_24h_pct": 4.41
+        "price": 7.9173,
+        "change_24h_pct": 2.93
       },
       "HYPE": {
-        "price": 69.532,
-        "change_24h_pct": 2.31
+        "price": 68.8741,
+        "change_24h_pct": 0.71
       }
     }
   }
