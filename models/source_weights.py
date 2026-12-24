@@ -14,13 +14,13 @@ How a weight is made (nothing here looks ahead):
   3. walk-forward, every 6 h: the link between z and y is learned ONLY from forecasts already finished at that
      time, then used on the next one. This gives forecasts the source could really have made.
   4. skill = Pearson correlation of those forecasts with what happened. Its p-value is one-sided and allows for
-     overlapping targets (Newey-West, LAGS steps) and for a short history (Student t).
+     overlapping targets (Newey-West by real time distance, so gaps are safe) and for a short history (Student t).
   5. many sources are tested, so a source passes only if it survives Benjamini-Hochberg at FALSE_RATE over all
      sources tested that day. When no source helps, the chance that any passes that day is about FALSE_RATE.
   6. weight of a source that passes = its skill, scaled to a sum of 1; one source never has more than MAX_WEIGHT.
 All limits are fixed before use. `scripts/source_weights_noise_check.py` measures how often useless sources pass,
-also when the test is repeated every day (24 Dec 2026: any useless source passes on 5% of days, and at least once
-in 30 days in 20% of cases). S1 limits the damage: it moves at most TILT_MAX.
+also when the test is repeated every day (24 Dec 2026: any useless source passes on 0.5% of days, and at least once
+in 30 days in 4% of cases; also when sources miss many origins). S1 limits the damage: it moves at most TILT_MAX.
 
 Usage: python -m models.source_weights run|status <ledger-root> [asset]
 `run` goes before cpx-report, `status` after it (it adds the Sources monitor data to summary.json).
@@ -39,7 +39,7 @@ from models.challengers import CLASSES, PROTOCOL, SOURCE, append, iso, read_json
 from models.raw_sources import DAY, HOUR, SIGNALS, Api, ApiError, Signal
 
 MODEL = "S1-raw-sources"
-METHOD = "source-weights-v2"
+METHOD = "source-weights-v3"
 HORIZON = "24h"
 BASE_MODEL = "B1-class-prior"
 STEP = 6 * HOUR
@@ -111,8 +111,8 @@ def fit(pairs: list[tuple[float, float]]) -> float:
     return sum(z * y for z, y in pairs) / (sum(z * z for z, _ in pairs) + RIDGE)
 
 
-def walk(z: dict[int, float], y: dict[int, float]) -> list[tuple[float, float]]:
-    """(forecast, outcome) at each origin, learned only from targets that had ended by that origin."""
+def walk(z: dict[int, float], y: dict[int, float]) -> list[tuple[int, float, float]]:
+    """(origin, forecast, outcome), learned only from targets that had ended by that origin."""
     times, out = sorted(z), []
     zy = zz = 0.0
     done = 0
@@ -121,27 +121,32 @@ def walk(z: dict[int, float], y: dict[int, float]) -> list[tuple[float, float]]:
             u = times[done]
             zy, zz, done = zy + z[u] * y[u], zz + z[u] ** 2, done + 1
         if done >= MIN_TRAIN:
-            out.append((zy / (zz + RIDGE) * z[t], y[t]))
+            out.append((t, zy / (zz + RIDGE) * z[t], y[t]))
     return out
 
 
-def skill_test(pairs: list[tuple[float, float]]) -> tuple[float, float]:
-    """Pearson correlation and its one-sided p-value (null: the forecasts do not help)."""
-    n = len(pairs)
-    mp, my = sum(p for p, _ in pairs) / n, sum(v for _, v in pairs) / n
-    sp, sy = math.sqrt(sum((p - mp) ** 2 for p, _ in pairs) / n), math.sqrt(sum((v - my) ** 2 for _, v in pairs) / n)
+def skill_test(rows: list[tuple[int, float, float]]) -> tuple[float, float]:
+    """Pearson correlation and its one-sided p-value (null: the forecasts do not help). Rows: (origin, forecast, outcome)."""
+    n = len(rows)
+    mp, my = sum(p for _, p, _ in rows) / n, sum(v for _, _, v in rows) / n
+    sp, sy = math.sqrt(sum((p - mp) ** 2 for _, p, _ in rows) / n), math.sqrt(sum((v - my) ** 2 for _, _, v in rows) / n)
     if sp < 1e-12 or sy < 1e-12:
         return 0.0, 1.0
-    a, b = [(p - mp) / sp for p, _ in pairs], [(v - my) / sy for _, v in pairs]
+    a, b = [(p - mp) / sp for _, p, _ in rows], [(v - my) / sy for _, _, v in rows]
     r = sum(x * w for x, w in zip(a, b)) / n
     if r <= 0:
         return r, 1.0
     # Influence values of a correlation, so that the variance is right for r itself and not only for a covariance.
-    e = [x * w - r * (x * x + w * w) / 2 for x, w in zip(a, b)]
-    var = sum(x * x for x in e) / n
-    var += 2 * sum((1 - k / (LAGS + 1)) * sum(e[i] * e[i - k] for i in range(k, n)) / n for k in range(1, LAGS + 1))
-    # Never smaller than for independent samples: a lucky low estimate must not create a pass.
-    t = r / math.sqrt(max(var, 1 - r * r) / n)
+    e = {t: x * w - r * (x * x + w * w) / 2 for (t, _, _), x, w in zip(rows, a, b)}
+    var = sum(x * x for x in e.values()) / n
+    # Pairs are matched by their real distance in time. A missing origin adds nothing and never moves the others closer.
+    var += 2 * sum((1 - k / (LAGS + 1)) * sum(x * e[t - k * STEP] for t, x in e.items() if t - k * STEP in e) / n for k in range(1, LAGS + 1))
+    # Never smaller than the known overlap of the targets gives by itself for these forecasts: this estimate is steadier,
+    # and a lucky low variance must not create a pass. For samples without overlap it is the variance of independent samples.
+    f = {t: x for (t, _, _), x in zip(rows, a)}
+    near = [sum(x * f[t - k * STEP] for t, x in f.items() if t - k * STEP in f) / n for k in range(1, OVERLAP)]
+    floor = (1 - r * r) * (1 + 2 * sum((1 - k / OVERLAP) * max(0.0, c) for k, c in enumerate(near, 1)))
+    t = r / math.sqrt(max(var, floor) / n)
     df = n / OVERLAP - 2
     normal = t * (1 - 1 / (4 * df)) / math.sqrt(1 + t * t / (2 * df))     # Student t to normal
     return r, math.erfc(normal / math.sqrt(2)) / 2
