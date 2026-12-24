@@ -54,7 +54,7 @@ now+=3*3600000;timers[300000]();await settle();assert(app().includes("No forecas
 def test_the_backup_is_read_once_an_hour_and_a_failed_read_never_looks_good():
     run(r"""answer=good;backup=500;box.location.hash="#status/summary";START
 assert(app().includes("Not known"));assert.equal(reads,1);
-backup={workflow_runs:[{run_started_at:"2026-12-24T07:13:59Z"}]};now+=300000;timers[300000]();await settle();assert(app().includes("Last good backup: 24 Dec")&&!app().includes("Not known"));assert.equal(reads,2);
+backup={workflow_runs:[{status:"completed",conclusion:"success",run_started_at:"2026-12-23T23:50:00Z",updated_at:"2026-12-24T00:10:00Z"}]};now+=300000;timers[300000]();await settle();assert(app().includes("Last good backup: 24 Dec")&&!app().includes("Not known"));assert.equal(reads,2);
 timers[300000]();await settle();assert.equal(reads,2);
 backup=500;now+=3600000;timers[300000]();await settle();assert.equal(reads,3);assert(app().includes("Last good backup: 24 Dec"));
 backup={workflow_runs:[]};now+=3600000;timers[300000]();await settle();assert.equal(reads,4);assert(app().includes("No good backup found")&&app().includes("Missing"));""")

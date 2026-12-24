@@ -229,3 +229,12 @@ const X=blue(b).map(p=>Number(p.split(",")[0]));assert(X.every((x,i)=>!i||x>X[i-
 assert.deepEqual(withLive([[1,5],[3,6],[9,7]],[[2,1],[3,2],[4,3]],20),[[1,5],[2,1],[3,2],[4,3],[9,7]]);
 // Broken live data changes nothing.
 for(const x of[[["a",1]],[[O+60000,NaN]],[[O+60000,-5]],[null],[[now+60000,5]]])assert.equal(show("overview/forecast",d,{h:"1h",live:{BTC:x}}),a);""")
+
+
+def test_the_backup_time_is_the_end_of_a_good_run():
+    node(r"""
+const R=(o={})=>({status:"completed",conclusion:"success",run_started_at:"2026-12-20T03:43:00Z",updated_at:"2026-12-20T03:51:00Z",...o}),T=x=>Date.parse(x);
+assert.equal(backupEnd([R()]),T("2026-12-20T03:51:00Z"));
+assert.equal(backupEnd([R({conclusion:"failure"}),R({status:"in_progress"}),null]),null);assert.equal(backupEnd([]),null);
+// A run that GitHub changed days later does not make the backup look new.
+assert.equal(backupEnd([R({updated_at:"2026-12-24T03:51:00Z"})]),T("2026-12-20T03:43:00Z"));assert(Number.isNaN(backupEnd([R({run_started_at:"x"})])));""")
