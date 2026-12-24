@@ -67,7 +67,7 @@ for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrict
 
 def test_the_overview_shows_direction_percent_signal_and_both_models():
     node(r"""
-const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet");not(h,"TimesFM disagrees");
+const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet","8 chances in 10");not(h,"TimesFM disagrees");
 const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);has(show("overview",d),"TimesFM disagrees","Chronos says Down, but the second AI says Up");
 const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Up</div>',"Medium");
 const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),"No TimesFM now");
@@ -95,11 +95,48 @@ const e=make();delete e.page.forecasts.yesterday.real;has(show("overview/yesterd
 
 def test_news_uses_simple_text_and_falls_back_to_the_facts():
     node(r"""
-const h=show("news");has(h,"Two AIs read the news","Good for Bitcoin","A long fact.","does <b>not</b> change the forecast");
-const d=make();d.news.rows=[recap("chatgpt"),recap("grok",{title:"Easy title",simple:"Easy text."})];has(show("news",d),"<strong>Easy title</strong>","Easy text.");
+const h=show("news");has(h,"Two AIs read the news","What moves Bitcoin today?","A long fact.","does <b>not</b> change the forecast");
+const d=make();d.news.rows=[recap("chatgpt"),recap("grok",{title:"Easy title",simple:"Easy text."})];has(show("news",d),"Easy title","Easy text.");
 d.news.rows[0].status="stale";has(show("news",d),"Only Grok sent a recap today");d.news.rows[1].status="stale";has(show("news",d),"No news recap now");
-has(show("news",make(),{coin:"ETH"}),"News mood for Ethereum today","Good for Ethereum");
+has(show("news",make(),{coin:"ETH"}),"News mood for Ethereum today","Ethereum only");
 has(show("news/calendar"),"In 16 hours","Options end","Medium","US interest rate decision");
+""")
+
+
+def test_the_real_price_moves_inside_the_forecast_of_the_start_of_the_day():
+    node(r"""
+const made=(t,p)=>({origin_utc:t,price:p,models:{chronos:all("DOWN"),timesfm:all("DOWN")}}),d=make();
+d.page.forecasts.today=made("2026-12-24T00:00:00Z",48400);d.page.forecasts.recent=made("2026-12-24T13:00:00Z",48800);
+const h=show("overview",d);has(h,"today's forecast on track?","As expected.","Real price");
+const xs=h.match(/points="([^"]+)" fill="none" stroke="#22d9f5"/)[1].split(" ").map(x=>+x.split(",")[0]);
+assert(xs[0]===6&&xs.length===61&&xs.at(-1)<306&&xs.at(-1)>180); // it starts with the cone and ends at the last price
+has(show("overview",d,{h:"4h"}),"the last forecast on track?");has(show("overview",d,{h:"1h"}),"Forecast for the next hour");
+d.page.prices.at(-1)[1]=60000;has(show("overview",d),"Higher than expected.");d.page.prices.at(-1)[1]=40000;has(show("overview",d),"Lower than expected.");
+// A broken or ended forecast of the day is replaced by the latest one.
+d.page.forecasts.today.models.chronos["24h"].prices=[1];has(show("overview",d),"Forecast for the next 24 hours");
+const e=make();e.page.forecasts.today=made("2026-12-23T00:00:00Z",48400);has(show("overview",e),"Forecast for the next 24 hours");
+""")
+
+
+def test_each_coin_shows_only_its_own_forecast():
+    node(r"""
+const d=make();d.page.more={ETH:{prices:d.page.prices.map(([t,v])=>[t,v/30]),forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:1600,models:{chronos:{"24h":{...F("UP",1.5),prices:[1500,1520,1540,1560,1624,1650,1660,1680,1700]}}}}},results:{"1h":{...res,checks:0},"4h":res,"24h":{...res,right:{chronos:77,timesfm:50,simple:40}}}}};
+const h=show("overview",d,{coin:"ETH"});has(h,"Ethereum in the next 24 hours","+1.5%","$1,600","$1,624","$1,700");not(h,"$48,960 at");
+has(show("overview",d,{coin:"LINK"}),"No Chainlink forecast yet");has(show("overview/yesterday",d,{coin:"ETH"}),"The first check for Ethereum");
+has(show("results/all",d,{coin:"ETH"}),"77%");has(show("results",d,{coin:"ETH",h:"1h"}),"No results yet");has(show("results",d,{coin:"HYPE"}),"No Hyperliquid results yet");
+d.page.more.ETH.forecasts.latest.origin_utc="2026-12-24T09:00:00Z";has(show("overview",d,{coin:"ETH"}),"No forecast now");
+""")
+
+
+def test_the_push_of_each_type_adds_up_to_the_mood_of_each_ai():
+    node(r"""
+const d=make(),r=recap("grok",{score:-2,weight:40}).recap;r.sections={crypto:{score:-2,weight:40},macro:{score:1,weight:30},micro:{score:0,weight:20},geopolitics:{score:2,weight:10}};r.coins.ETH={score:1,own_weight:50};
+const sum=(c,ks)=>ks.reduce((a,k)=>a+push(r,k,c),0),K=Object.keys(TYPES);
+assert(Math.abs(sum("BTC",K)+.3)<1e-9&&Math.abs(sum("ETH",[...K,"own"])-(-.15+.5))<1e-9);
+for(const k of K)Object.assign(d.news.rows[0].recap.sections[k],{});
+d.news.rows[0].recap.sections={...d.news.rows[0].recap.sections,macro:{score:-2,weight:80,links:[],facts:["Rates rise."]}};
+const h=show("news",d,{open:["news-macro"]});has(h,"Macro pushes the price down","Strong push down","the AIs disagree","Rates rise.",'data-grp="news-macro" open','class="who ChatGPT"','class="who Grok"');
+for(const n of ["Macro","Geopolitics","Coins","Micro"])has(h,"<b>"+n+"</b>");
 """)
 
 

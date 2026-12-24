@@ -23,8 +23,8 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .u{color:var(--up)}.d{color:var(--down)}.w{color:var(--amber)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}.down{border-color:#7a2f48;background:linear-gradient(160deg,#2a1026,#081428 65%)}.up{border-color:#1f6b52;background:linear-gradient(160deg,#0c2a22,#081428 65%)}.warn{border-color:#75582a;background:linear-gradient(160deg,#2a2010,#081428 65%)}
 .k{font-size:14px;color:var(--soft)}.k strong,.h{color:#fff;font-weight:700}
-.four{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
-.coin{border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:2px}.coin.on .cs{color:var(--cyan)}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.coin{border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}.coin .cs b{display:block;font-size:14px}
 .chip{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 4px;min-height:44px;text-align:center;font-size:13px;font-weight:700}.chip.on{border:2px solid var(--cyan);box-shadow:0 0 12px #22d9f540}.chip em{display:block;font-style:normal;font-size:11.5px;font-weight:600;margin-top:2px}.chip.off{color:#8c9cc0}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--in);border-radius:12px;padding:3px;font-size:13.5px;margin-bottom:10px;color:#a9b9d8}.tabs button{padding:10px 2px;border-radius:10px;text-align:center}.tabs .on{background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}.tabs.in{background:none;border:1px solid var(--line)}.tabs.in .on{background:#0f3a4d;color:var(--cyan)}
 .vr{display:flex;align-items:center;gap:13px;margin:9px 0 10px}.ar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none;color:#07101f;background:#a9b9d8}.ar svg{width:36px;height:36px;stroke-width:3}.ar.UP{background:var(--up)}.ar.DOWN{background:#ff536a}.ar.no{background:var(--amber)}
@@ -34,14 +34,17 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .box{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.box div{background:var(--in);border-radius:12px;padding:9px 12px}.box span{font-size:12.5px;color:var(--dim);display:block}.box b{font-size:19px}
 .ax{font-size:10.5px;fill:#8fa2c7}.tg{font-size:11px;font-weight:700}.lb{font-size:11px;fill:#c5d3ef;font-weight:650}
 .lg{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--soft);margin:6px 2px 9px}.lg.c{justify-content:center;gap:24px}.lg i{display:inline-block;width:13px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
-.ex{font-size:13.5px;color:var(--soft);background:var(--in);border-radius:12px;padding:9px 12px}.ex b{color:#fff}
+.ex{font-size:13.5px;color:var(--soft);background:var(--in);border-radius:12px;padding:9px 12px}.ex b{color:#fff}.ex b.u{color:var(--up)}.ex b.w{color:var(--amber)}
 .fx{display:grid;grid-template-columns:repeat(3,1fr);padding:11px 6px;text-align:center}.fx div+div{border-left:1px solid var(--line)}.fx span,.fx em{display:block;font-size:12px;color:var(--dim);font-style:normal}.fx b{font-size:17px}
 .ts{width:100%;font-size:13px;color:#ffd899;border:1px solid #5b4727;background:#1c170f;border-radius:14px;padding:12px 13px;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}.ts u{white-space:nowrap}
 .note{font-size:13px;color:#cfe0ff;background:var(--in);border:1px solid #24406d;border-radius:14px;padding:10px 13px;margin-bottom:10px}
 .gauge{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#ff5470,#6b3650 35%,#3a4a6d 50%,#1f6b52 65%,#2ee68a)}.gauge i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff;margin-left:-2px}.gl{display:flex;justify-content:space-between;font-size:12px}.gn{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-top:12px}
 .t{display:grid;grid-template-columns:42px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.t:first-child{border-top:0;padding-top:4px}.t h3{margin:0;font-size:12.5px;color:var(--dim);font-weight:650;display:flex;justify-content:space-between;gap:8px}.t strong{display:block;font-size:15.5px;line-height:1.28;margin:2px 0 3px}
 .bd{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:800}.g{background:#0f3a2c;color:var(--up)}.r{background:#47192a;color:var(--down)}.n{background:#24324f;color:var(--soft)}.a{background:#43320f;color:var(--amber)}
-details.src summary{color:var(--cyan);font-size:12.5px;padding:6px 0;cursor:pointer}details.src a{display:block;color:#cfe0ff;font-size:13px;padding:6px 0;overflow-wrap:anywhere}
+.who{border-radius:99px;padding:3px 11px;font-size:12.5px;font-weight:700}.ChatGPT{background:#0f3a4d;color:var(--cyan)}.Grok{background:#33275c;color:var(--violet)}
+.im{border-top:1px solid var(--line)}.im:first-of-type{margin-top:12px}.im summary{list-style:none;cursor:pointer;padding:12px 0}.im summary::-webkit-details-marker{display:none}.ih{display:flex;justify-content:space-between;font-size:16px}.ih span{font-size:13.5px;font-weight:700}.ih span::after{content:" ⌄";color:var(--dim)}.im[open] .ih span::after{content:" ⌃"}
+.ib{position:relative;height:12px;border-radius:6px;background:#142444;margin:8px 0 6px;overflow:hidden}.ib::after{content:"";position:absolute;left:50%;top:0;width:2px;height:100%;background:#8fa2c7;margin-left:-1px}.ib i{position:absolute;top:0;height:100%}.ib .g{background:var(--up)}.ib .r{background:#ff5470}
+.ai{background:var(--in);border-radius:12px;padding:11px 12px;margin-bottom:10px}.ai h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;font-size:13px}.ai p+p{margin-top:7px}.ai a{display:inline-block;color:var(--cyan);font-size:13px;padding:8px 14px 2px 0;overflow-wrap:anywhere}
 .date{width:54px;height:54px;border-radius:14px;background:var(--in);display:grid;place-items:center;align-content:center;font-weight:800;font-size:19px;line-height:1.05}.date em{font-style:normal;font-size:11px;color:var(--dim);font-weight:650}.ev{grid-template-columns:54px 1fr}.pill{border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:700}
 .dots{display:flex;gap:8px;margin:12px 0 4px}.dots i{flex:1;height:40px;border-radius:11px;display:grid;place-items:center;font:800 19px sans-serif}.dots .e{border:1.5px dashed #2b4169;color:#8c9cc0;font-size:12px;font-weight:600}
 .row{display:grid;grid-template-columns:58px 1fr 1fr 40px;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}.row.h0{border:0;padding:0 0 7px;font-size:12px;color:var(--dim)}.row small{display:block;font-size:12px;color:var(--dim)}.ok{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px}
@@ -110,54 +113,73 @@ function moveWord(f){
  const m=f.move_pct,agrees=(f.call==="UP"&&m>=.05)||(f.call==="DOWN"&&m<=-.05);
  return f.call==="NEUTRAL"?"Flat, a small move":(agrees&&Math.abs(m)<1?"Slightly "+WORD[f.call][1].toLowerCase():WORD[f.call][1]);
 }
-function coinRow(d){
+// Bitcoin is the main part of the page data; the other coins are in "more".
+const asset=(d,c)=>c==="BTC"?d.page:d.page?.more?.[c];
+const coinUsd=v=>usd(v,v>=1000?0:2);
+function coinRow(d,on,now){
  const list=d.page?.prices||[],last=list.at(-1),first=list[0];
  const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
  return '<div class="four">'+COINS.map(c=>{
-  const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct;
-  return '<div class="coin'+(c==="BTC"?" on":"")+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+usd(x.price,c==="BTC"?0:2)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(c==="BTC"?"Forecast on":"Forecast later")+'</div></div>';
+  const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
+  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?'Next 24h<b class="'+WORD[f.call][2]+'">'+WORD[f.call][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
  }).join("")+'</div>';
 }
 function niceStep(range){const p=10**Math.floor(Math.log10(range/3));return[1,2,5,10].map(x=>x*p).find(s=>range/s<=4);}
-function chart(d,part,h,past,now){
- const o=utcMs(part.origin_utc),p0=part.price,end=o+parseInt(h)*HOUR,start=past?o:o-Math.max(2,parseInt(h)/2)*HOUR;
- const steps=Object.keys(HZ).filter(x=>parseInt(x)<=parseInt(h));
- const line=(name,i)=>[[o,p0],...steps.filter(x=>good(part.models[name]?.[x])).map(x=>[o+parseInt(x)*HOUR,part.models[name][x].prices[i]])];
- const L=[0,2,4,6,8].map(i=>line("chronos",i)),tf=good(part.models.timesfm?.[h])?line("timesfm",4):[];
- const act=(d.page.prices||[]).filter(([t])=>t>=start&&t<=(past?end:now)),all=[...L.flat(),...tf,...act].map(x=>x[1]);
+const STEPS=(part,h,name)=>Object.keys(HZ).filter(x=>parseInt(x)<=parseInt(h)&&good(part.models?.[name]?.[x]));
+const rangeLine=(part,h,name,i)=>[[utcMs(part.origin_utc),part.price],...STEPS(part,h,name).map(x=>[utcMs(part.origin_utc)+parseInt(x)*HOUR,part.models[name][x].prices[i]])];
+// The value of a line at a time between two of its points.
+function valueAt(a,t){const j=a.findIndex(x=>x[0]>=t);if(j<1)return a[Math.max(j,0)][1];const[p,q]=[a[j-1],a[j]];return p[1]+(q[1]-p[1])*(t-p[0])/(q[0]-p[0]);}
+// One forecast from its start to its end, with the real price inside it.
+function chart(prices,part,h,now,coin){
+ const o=utcMs(part.origin_utc),end=o+parseInt(h)*HOUR,start=o;
+ const L=[0,2,4,6,8].map(i=>rangeLine(part,h,"chronos",i)),tf=good(part.models.timesfm?.[h])?rangeLine(part,h,"timesfm",4):[];
+ const act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now)),all=[...L.flat(),...tf,...act].map(x=>x[1]);
  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
  const W=372,H=250,l=6,r=66,t0=12,b=24,X=t=>l+(t-start)/(end-start)*(W-l-r),Y=v=>t0+(hi-v)/(hi-lo)*(H-t0-b),P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
  const poly=(a,c,col,op)=>'<polygon points="'+P(a)+" "+P([...c].reverse())+'" fill="'+col+'" opacity="'+op+'"/>',path=(a,col,w,dash="")=>a.length>1?'<polyline points="'+P(a)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+' stroke-linejoin="round" stroke-linecap="round"/>':"";
- let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Bitcoin price and forecast range for '+HZ[h]+'">';
- const st=niceStep(hi-lo);for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">$'+(v/1000).toFixed(st>=1000?0:st>=100?1:2)+'k</text>';
- const up="#2ee68a",dn="#ff5470";
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+COIN[coin][0]+' forecast range for '+HZ[h]+' and the real price">';
+ const st=niceStep(hi-lo),dec=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),ax=v=>v>=10000?"$"+(v/1000).toFixed(st>=1000?0:st>=100?1:2)+"k":usd(v,dec);
+ for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">'+ax(v)+'</text>';
+ const up="#2ee68a",dn="#ff5470",last=act.at(-1),running=now<end&&last&&X(last[0])-l>40&&W-r-X(last[0])>40;
  s+=poly(L[4],L[3],up,.2)+poly(L[3],L[2],up,.38)+poly(L[2],L[1],dn,.38)+poly(L[1],L[0],dn,.2)+path(L[4],up,1.3)+path(L[3],up,1.3)+path(L[1],dn,1.3)+path(L[0],dn,1.3)+path(L[2],"#fff",2.4,"6 4")+path(tf,"#b9a5ff",2.6,"2 4");
- s+='<line x1="'+X(o).toFixed(1)+'" x2="'+X(o).toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#6b7fa6" stroke-dasharray="2 3"/>'+path(act,"#22d9f5",2.4);
- const last=act.at(-1);if(last)s+='<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="5" fill="#22d9f5" stroke="#061022" stroke-width="2"/>';
- const tags=[[L[4],up],[L[3],up],[L[2],"#fff"],[L[1],dn],[L[0],dn],[tf,"#b9a5ff"],[past?act:[],"#22d9f5"]].filter(x=>x[0].length>1).map(([a,c])=>[a.at(-1)[1],c]).sort((a,c)=>c[0]-a[0]);
+ if(running)s+='<line x1="'+X(last[0]).toFixed(1)+'" x2="'+X(last[0]).toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#6b7fa6" stroke-dasharray="2 3"/>';
+ s+=path(act,"#22d9f5",2.6);
+ if(last)s+='<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="5.5" fill="#22d9f5" stroke="#061022" stroke-width="2"/>';
+ const tags=[[L[4],up],[L[3],up],[L[2],"#fff"],[L[1],dn],[L[0],dn],[tf,"#b9a5ff"],[act.length>1?act:[],"#22d9f5"]].filter(x=>x[0].length>1).map(([a,c])=>[a.at(-1)[1],c]).sort((a,c)=>c[0]-a[0]);
  // Labels keep a distance of 19 and stay inside the picture.
  const ys=[];tags.forEach(([v],i)=>ys.push(Math.max(Y(v),i?ys[i-1]+19:t0)));for(let i=ys.length-1,max=H-10;i>=0;i--,max-=19)ys[i]=Math.min(ys[i],max);
- tags.forEach(([v,c],i)=>{s+='<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="#081428" stroke="'+c+'"/><text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+c+'">'+usd(v)+'</text>';});
- if(!past)s+='<text x="'+(X(o)-6).toFixed(1)+'" y="'+(t0+4)+'" text-anchor="end" class="lb">Real price</text><text x="'+(X(o)+6).toFixed(1)+'" y="'+(t0+4)+'" class="lb">Forecast</text>';
- for(const[t,a]of past?[[o,"start"],[end,"end"]]:[[start,"start"],[o,"middle"],[end,"end"]])s+='<text x="'+X(t).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+a+'" class="ax">'+(t===o&&!past?"":esc(cap(dayWord(t,now)))+" ")+clock(t)+'</text>';
- return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span><span><i style="background:#2ee68a"></i>Higher</span><span><i style="background:#ff5470"></i>Lower</span></div>';
+ tags.forEach(([v,c],i)=>{const live=c==="#22d9f5";s+='<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="'+(live?c:"#081428")+'" stroke="'+c+'"/><text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+(live?"#04101f":c)+'">'+coinUsd(v)+'</text>';});
+ for(const[t,a]of[[start,"start"],[end,"end"]])s+='<text x="'+X(t).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+a+'" class="ax">'+esc(cap(dayWord(t,now)))+" "+clock(t)+'</text>';
+ if(running&&X(last[0])>105&&X(last[0])<195)s+='<text x="'+X(last[0]).toFixed(1)+'" y="'+(H-7)+'" text-anchor="middle" class="ax" style="fill:#22d9f5;font-weight:700">'+clock(last[0])+'</text>';
+ return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span><span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range</span></div>';
+}
+// The forecast on the graph: the one of the start of the day (24 hours), of 2 hours ago (4 hours), or the latest.
+function graphPart(a,h,now){
+ const f=a.forecasts,p=h==="24h"?f.today:h==="4h"?f.recent:null,o=utcMs(p?.origin_utc);
+ return p&&good(p.models?.chronos?.[h])&&o<=now&&o+parseInt(h)*HOUR>now?p:f.latest;
+}
+function track(prices,part,h,now){
+ const o=utcMs(part.origin_utc),last=(prices||[]).filter(([t])=>t>o&&t<=now).at(-1);
+ if(!last)return"";
+ const lo=valueAt(rangeLine(part,h,"chronos",0),last[0]),hi=valueAt(rangeLine(part,h,"chronos",8),last[0]),v=last[1];
+ return v>hi?'<b class="w">Higher than expected.</b> It is above the range.':v<lo?'<b class="w">Lower than expected.</b> It is below the range.':'<b class="u">As expected.</b> The price is inside the range.';
 }
 function overview(d,sub,ui,now){
- const views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
+ const coin=ui.coin,name=COIN[coin][0],a=asset(d,coin),row=coinRow(d,coin,now),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
-  const y=d.page?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
-  if(!y||!good(c)||!y.real||!WORD[y.real.result])return coinRow(d)+views+empty("No check today","The forecast of yesterday or its result is missing.")+test;
-  const ok=c.call===y.real.result,o=utcMs(y.origin_utc),lo=c.prices[0],hi=c.prices[8],p=(d.page.prices||[]).find(x=>x[0]===o+DAY)?.[1]??y.price*(1+y.real.move_pct/100),where=p>hi?"above that range":p<lo?"below that range":"inside that range";
-  return coinRow(d)+card('<div class="k">Was yesterday\'s forecast right?</div><div class="vr"><div class="ar '+(ok?"UP":"no")+'">'+icon(ok?ARROW.YES:ARROW.NO)+'</div><div><div class="big '+(ok?"u":"w")+'">'+(ok?"Yes":"No")+'</div><div class="wd">Forecast: '+WORD[c.call][1]+' · Real: '+WORD[y.real.result][1]+'</div></div></div><div class="box"><div><span>Chronos</span><b>'+pct(c.move_pct)+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+(good(t)?pct(t.move_pct):"—")+'</b></div><div><span>Real</span><b class="'+WORD[y.real.result][2]+'">'+pct(y.real.move_pct)+'</b></div></div>',ok?"up":"warn")+
-   card(views+chart(d,y,"24h",true,now)+'<div class="ex">On '+date(o)+' at '+clock(o)+', Chronos expected <b>'+usd(lo)+'</b> to <b>'+usd(hi)+'</b>. The real price ended at <b>'+usd(p)+'</b>, '+where+'.</div>')+test;
+  const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
+  if(!y||!good(c)||!y.real||!WORD[y.real.result])return row+views+empty("No check today",coin==="BTC"?"The forecast of yesterday or its result is missing.":"We check a forecast 24 hours after it was made. The first check for "+name+" comes one day after its first forecast.")+test;
+  const ok=c.call===y.real.result,o=utcMs(y.origin_utc),lo=c.prices[0],hi=c.prices[8],p=(a.prices||[]).find(x=>x[0]===o+DAY)?.[1]??y.price*(1+y.real.move_pct/100),where=p>hi?"above that range":p<lo?"below that range":"inside that range";
+  return row+card('<div class="k">Was yesterday\'s '+name+' forecast right?</div><div class="vr"><div class="ar '+(ok?"UP":"no")+'">'+icon(ok?ARROW.YES:ARROW.NO)+'</div><div><div class="big '+(ok?"u":"w")+'">'+(ok?"Yes":"No")+'</div><div class="wd">Forecast: '+WORD[c.call][1]+' · Real: '+WORD[y.real.result][1]+'</div></div></div><div class="box"><div><span>Chronos</span><b>'+pct(c.move_pct)+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+(good(t)?pct(t.move_pct):"—")+'</b></div><div><span>Real</span><b class="'+WORD[y.real.result][2]+'">'+pct(y.real.move_pct)+'</b></div></div>',ok?"up":"warn")+
+   card(views+chart(a.prices,y,"24h",now,coin)+'<div class="ex">On '+date(o)+' at '+clock(o)+', Chronos expected <b>'+coinUsd(lo)+'</b> to <b>'+coinUsd(hi)+'</b>. The real price ended at <b>'+coinUsd(p)+'</b>, '+where+'.</div>')+test;
  }
- const f=d.page?.forecasts?.latest,c=f?.models?.chronos?.[h],t=f?.models?.timesfm?.[h],o=utcMs(f?.origin_utc),end=o+parseInt(h)*HOUR,hz=tabs(HZ,h,"data-h","in");
- if(!f||!fresh(f.origin_utc,now))return coinRow(d)+views+empty("No forecast now","The last update is too old, so we do not show a forecast.")+test;
- if(!good(c)||end<=now)return coinRow(d)+views+hz+empty("No forecast for "+HZ[h],end<=now?"This forecast has ended. The next update comes at about "+clock(o+HOUR+10*60000)+".":"Chronos gave no forecast in the last update.")+test;
- const[sig,n]=signal(c.probs),share=c.probs.map(p=>Math.round(p*100)),same=good(t)&&t.call===c.call,tone=c.call==="UP"?"up":c.call==="DOWN"?"down":"";
- return coinRow(d)+card('<div class="k">Bitcoin in the next '+HZ[h].replace("1 hour","hour")+'</div><div class="vr"><div class="ar '+c.call+'">'+icon(ARROW[c.call])+'</div><div><div class="big '+WORD[c.call][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+usd(f.price)+' at '+clock(o)+' → <b>'+usd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div>',tone)+
+ const f=a?.forecasts?.latest,c=f?.models?.chronos?.[h],t=f?.models?.timesfm?.[h],o=utcMs(f?.origin_utc),end=o+parseInt(h)*HOUR,hz=tabs(HZ,h,"data-h","in");
+ if(!f||!fresh(f.origin_utc,now))return row+views+empty(f||coin==="BTC"?"No forecast now":"No "+name+" forecast yet",f||coin==="BTC"?"The last update is too old, so we do not show a forecast.":"It comes with one of the next hourly updates.")+test;
+ if(!good(c)||end<=now)return row+views+hz+empty("No forecast for "+HZ[h],end<=now?"This forecast has ended. The next update comes at about "+clock(o+HOUR+10*60000)+".":"Chronos gave no forecast in the last update.")+test;
+ const[sig,n]=signal(c.probs),share=c.probs.map(p=>Math.round(p*100)),same=good(t)&&t.call===c.call,g=graphPart(a,h,now),ok=track(a.prices,g,h,now),tone=c.call==="UP"?"up":c.call==="DOWN"?"down":"";
+ return row+card('<div class="k">'+name+' in the next '+HZ[h].replace("1 hour","hour")+'</div><div class="vr"><div class="ar '+c.call+'">'+icon(ARROW[c.call])+'</div><div><div class="big '+WORD[c.call][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+coinUsd(f.price)+' at '+clock(o)+' → <b>'+coinUsd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div><div class="fr" style="margin:11px 0 0">8 chances in 10: between <b>'+coinUsd(c.prices[0])+'</b> and <b>'+coinUsd(c.prices[8])+'</b></div>',tone)+
   (good(t)&&!same?card('<b class="w">TimesFM disagrees</b><p class="p">Chronos says '+WORD[c.call][1]+', but the second AI says '+WORD[t.call][1]+'. Be more careful with this forecast.</p>',"warn"):"")+
-  card(views+hz+chart(d,f,h,false,now)+'<div class="ex">Chronos gives 8 chances in 10 that the price '+(h==="24h"?dayWord(end,now):"at "+clock(end))+' is between <b>'+usd(c.prices[0])+'</b> and <b>'+usd(c.prices[8])+'</b>.</div>')+
+  card(views+hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin))+
   '<section class="card fx"><div><span>Second AI</span>'+(good(t)?'<b class="'+WORD[t.call][2]+'">'+WORD[t.call][0]+" "+pct(t.move_pct)+'</b><em class="'+(same?"":"w")+'">TimesFM '+(same?"agrees":"disagrees")+'</em>':'<b>—</b><em>No TimesFM now</em>')+'</div><div><span>Updated</span><b>'+clock(utcMs(d.generated_at))+'</b><em>'+dayWord(utcMs(d.generated_at),now)+'</em></div><div><span>Next update</span><b>'+clock(o+HOUR+10*60000)+'</b><em>every hour</em></div></section>'+test;
 }
 
@@ -166,19 +188,29 @@ function mood(x){return x>=.5?["▲","Good","g","u"]:x>=.2?["▲","A bit good","
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const recaps=d=>(d.news?.rows||[]).filter(r=>r.status==="ok"&&r.recap?.status==="ok").map(r=>({name:r.source==="grok"?"Grok":"ChatGPT",...r.recap}));
 const web=u=>{try{const x=new URL(u);return x.protocol==="https:"?x:null;}catch(e){return null;}};
-function topic(rs,get,label,who){
- const parts=rs.map(get).filter(Boolean);if(!parts.length)return"";
- const m=mood(mean(parts.map(p=>p.score))),best=parts.find(p=>p.title&&p.simple)||parts.find(p=>p.title||p.simple),fact=parts.flatMap(p=>p.facts||[])[0];
- const links=[...new Set(parts.flatMap(p=>p.links||[]))].map(web).filter(Boolean);
- return '<div class="t"><div class="bd '+m[2]+'">'+m[0]+'</div><div><h3><span>'+label+'</span><span class="'+m[3]+'">'+m[1]+' for '+who+'</span></h3>'+(best?.title?'<strong>'+esc(best.title)+'</strong>':"")+'<p class="p">'+esc(best?.simple||(best?"":fact||"No important news."))+'</p>'+(links.length?'<details class="src"><summary>Read the '+(links.length===1?"source":links.length+" sources")+'</summary>'+links.map(u=>'<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(u.hostname.replace(/^www\./,""))+' ›</a>').join("")+'</details>':"")+'</div></div>';
+// The four types of news, and one more for the news of a single coin.
+const TYPES={macro:["Macro","Interest rates, inflation, dollar"],geopolitics:["Geopolitics","Wars, trade, governments"],crypto:["Coins","Crypto market, ETFs, rules"],micro:["Micro","Companies and stocks"]};
+const part=(r,k,c)=>k==="own"?r.coins[c]:r.sections[k];
+// The push of one type on one coin in one recap: score (−2 to +2) times its share of the total. All types together give the mood.
+function push(r,k,c){const own=c==="BTC"?0:r.coins[c].own_weight,p=part(r,k,c);return p.score*(k==="own"?own:p.weight*(100-own)/100)/100;}
+function strength(x){const a=Math.abs(x),up=x>0;return a<.03?["●","No clear effect","n",""]:[up?"▲":"▼",(a<.12?"Small push ":a<.35?"Medium push ":"Strong push ")+(up?"up":"down"),up?"g":"r",up?"u":"d"];}
+function impact(rs,c,ui){
+ const who=COIN[c][0],rows=[...Object.keys(TYPES),...(c==="BTC"?[]:["own"])].map(k=>({k,x:mean(rs.map(r=>push(r,k,c)))})).sort((a,b)=>Math.abs(b.x)-Math.abs(a.x));
+ const top=rows[0],n=k=>k==="own"?who+" only":TYPES[k][0],w0=strength(top.x);
+ return card('<div class="k">What moves '+who+' today?</div><h2>'+(w0[2]==="n"?"Nothing big today":n(top.k)+" pushes the price "+(top.x>0?"up":"down"))+'</h2><p class="p">Tap a type to see why and to read the sources.</p>'+rows.map(({k,x})=>{
+  const w=strength(x),b=Math.min(50,Math.abs(x)*83),id="news-"+k,title=rs.map(r=>part(r,k,c).title).find(Boolean),signs=new Set(rs.map(r=>Math.sign(part(r,k,c).score)).filter(Boolean));
+  return '<details class="im" data-grp="'+id+'"'+(ui.open.includes(id)?" open":"")+'><summary><div class="ih"><b>'+n(k)+'</b><span class="'+w[3]+'">'+w[0]+" "+w[1]+'</span></div><div class="ib"><i class="'+w[2]+'" style="'+(x>0?"left:50%":"right:50%")+";width:"+(w[2]==="n"?0:b).toFixed(1)+'%"></i></div><div class="s">'+(title?esc(title):k==="own"?"News about "+who+" itself":TYPES[k][1])+(signs.size>1?' · <span class="w">the AIs disagree</span>':"")+'</div></summary>'+rs.map(r=>{
+   const p=part(r,k,c),m=mood(p.score),links=(p.links||[]).map(web).filter(Boolean),text=p.simple?[p.simple]:p.facts||[];
+   return '<div class="ai"><h3><span class="who '+r.name+'">'+r.name+'</span><span class="'+m[3]+'">'+m[0]+" "+m[1]+'</span></h3>'+(text.length?text.map(t=>'<p class="p">'+esc(t)+'</p>').join(""):'<p class="p">No important news.</p>')+links.map(u=>'<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(u.hostname.replace(/^www\./,""))+' ›</a>').join("")+'</div>';
+  }).join("")+'</details>';}).join("")+'<div class="gl s" style="margin-top:10px"><span>◀ Pushes down</span><span>Pushes up ▶</span></div>');
 }
 function today(d,ui,now){
  const rs=recaps(d),c=ui.coin,who=COIN[c][0];
  if(!rs.length)return empty("No news recap now","The AIs have not sent a new recap. They read the news every morning.");
  const at=x=>mean(rs.map(r=>r.totals[x])),m=mood(at(c)),scores=rs.map(r=>r.totals[c]),moods=scores.map(x=>mood(x)[2]),split=new Set(moods).size>1,pos=x=>Math.min(98,Math.max(2,50+x*25));
  return '<div class="four">'+COINS.map(x=>{const w=mood(at(x));return '<button class="chip'+(x===c?" on":"")+'" data-coin="'+x+'" aria-pressed="'+(x===c)+'">'+x+'<em class="'+w[3]+'">'+w[0]+" "+w[1]+'</em></button>';}).join("")+'</div>'+
-  card('<div class="k">News mood for '+who+' today</div><h2>'+(m[2]==="n"?"No clear direction":m[1]+" for "+who)+'</h2><p class="p">'+(rs.length>1?"Two AIs read the news every morning. Today they "+(split?"do not agree.":"agree."):"Only "+rs[0].name+" sent a recap today.")+'</p><div class="gn">'+rs.map(r=>({r,x:r.totals[c]})).sort((a,b)=>a.x-b.x).map(({r,x})=>'<span>'+r.name+': '+mood(x)[1].toLowerCase()+'</span>').join("")+'</div><div class="gauge">'+scores.map(x=>'<i style="left:'+pos(x).toFixed(1)+'%"></i>').join("")+'</div><div class="gl"><span class="d">Very bad</span><span class="s">Neutral</span><span class="u">Very good</span></div>')+
-  card((c==="BTC"?"":topic(rs,r=>r.coins[c],who,who))+topic(rs,r=>r.sections.macro,"Economy","Bitcoin")+topic(rs,r=>r.sections.geopolitics,"World","Bitcoin")+topic(rs,r=>r.sections.crypto,"Crypto","Bitcoin")+topic(rs,r=>r.sections.micro,"Companies","Bitcoin"))+
+  card('<div class="k">News mood for '+who+' today</div><h2>'+(m[2]==="n"?"No clear direction":m[1]+" for "+who)+'</h2><p class="p">'+(rs.length>1?"Two AIs read the news every morning. Today they "+(split?"do not agree.":"agree."):"Only "+rs[0].name+" sent a recap today.")+'</p>'+rs.map(r=>{const x=r.totals[c],w=mood(x);return '<div class="gn"><span class="who '+r.name+'">'+r.name+'</span><span class="'+w[3]+'">'+w[0]+" "+w[1]+'</span></div><div class="gauge"><i style="left:'+pos(x).toFixed(1)+'%"></i></div>';}).join("")+'<div class="gl"><span class="d">Very bad</span><span class="s">Neutral</span><span class="u">Very good</span></div>')+
+  impact(rs,c,ui)+
   '<div class="note">News helps you understand the day. It does <b>not</b> change the forecast yet.</div><div class="s mid">Read by AI: '+rs.map(r=>r.name+" "+dayWord(utcMs(r.posted_at),now)+" at "+clock(utcMs(r.posted_at))).join(" · ")+'</div>';
 }
 const PERIOD={days:"Day",weeks:"Week",months:"Month"};
@@ -210,12 +242,13 @@ const news=(d,sub,ui,now)=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):
 
 /* Results */
 function results(d,sub,ui){
- const h=ui.h,all=d.page?.results,r=all?.[h],head=tabs(SUB.results,sub,"data-sub")+'<div class="four">'+COINS.map(c=>'<div class="chip '+(c==="BTC"?"on":"off")+'">'+c+'<em style="color:'+(c==="BTC"?"var(--cyan)":"var(--dim)")+'">'+(c==="BTC"?"Results":"Later")+'</em></div>').join("")+'</div>',hz=tabs(HZ,h,"data-h","in");
- if(!r)return head+empty("No results now","The results are missing in the last update.");
+ const h=ui.h,coin=ui.coin,who=COIN[coin][0],all=asset(d,coin)?.results,r=all?.[h],head=tabs(SUB.results,sub,"data-sub")+'<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',hz=tabs(HZ,h,"data-h","in");
+ if(!r)return head+empty(coin==="BTC"?"No results now":"No "+who+" results yet",coin==="BTC"?"The results are missing in the last update.":"They start when the first forecasts end.");
+ if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>');
  if(sub==="week"){
   const D=r.days||[],n=D.length,right=m=>D.filter(x=>x[m]?.right).length;
   if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
-  return head+card('<div class="k">Chronos, '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast for Bitcoin</div><h2 style="font-size:31px">'+right("chronos")+' of '+n+' right</h2><p class="p">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.</p><div class="dots">'+D.map(x=>'<i class="'+(x.chronos.right?"g":"r")+'">'+(x.chronos.right?"✓":"✕")+'</i>').join("")+'<i class="e">soon</i>'.repeat(Math.max(0,7-n))+'</div>')+
+  return head+card('<div class="k">Chronos, '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast for '+who+'</div><h2 style="font-size:31px">'+right("chronos")+' of '+n+' right</h2><p class="p">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.</p><div class="dots">'+D.map(x=>'<i class="'+(x.chronos.right?"g":"r")+'">'+(x.chronos.right?"✓":"✕")+'</i>').join("")+'<i class="e">soon</i>'.repeat(Math.max(0,7-n))+'</div>')+
    card(hz+'<div class="row h0"><span>Day</span><span>Forecast</span><span>Real</span><span></span></div>'+[...D].reverse().map(x=>'<div class="row"><b>'+date(utcMs(x.origin_utc))+'</b><span>'+callOf(x.chronos.call)+'<small>'+pct(x.chronos.move_pct)+'</small></span><span>'+callOf(x.real)+'<small>'+pct(x.real_pct)+'</small></span>'+tick(x.chronos.right)+'</div>').join(""))+
    card('<div class="box"><div><span>Chronos</span><b>'+right("chronos")+' of '+n+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+right("timesfm")+' of '+n+'</b></div></div>')+
    '<div class="note"><b>Flat</b> means a small move. For 24 hours, this is less than about 1% to 2%. The limit changes with the market.</div>';
@@ -258,7 +291,7 @@ function status(d,sub,ui,now){
   card(parts.map((p,i)=>line(...p,i?"":"f0")).join(""))+'<div class="note">If something stops, this page turns orange or red and says what is wrong.</div>';
 }
 
-const HELP=[["What does this app do?","It estimates where the Bitcoin price can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."]];
+const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink and Hyperliquid can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."]];
 const help=()=>card(HELP.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join(""))+'<div class="note">This app is information only. It is not financial advice.</div>';
 const PAGES={overview,news,results,status,help};
 function route(hash){
