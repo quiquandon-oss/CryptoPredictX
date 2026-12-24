@@ -312,3 +312,21 @@ def test_a_bad_or_missing_private_store_gives_no_etf_and_never_stops_the_page(tm
     page = pd.build(ledger(tmp_path), NOW, lambda: COINS, store(tmp_path, days))
     assert set(page["etf"]) == {"BTC"} and "4321" not in capsys.readouterr().out
     assert pd.build(tmp_path, NOW, lambda: COINS, tmp_path / "none")["etf"] == {} == pd.build(tmp_path, NOW, lambda: COINS)["etf"]
+
+
+def test_the_maths_line_is_there_from_the_first_day_and_reads_no_later_price(monkeypatch):
+    """Only prices and the simple model exist: nothing was stored by the maths model itself."""
+    end = 1_798_149_600_000
+    bars = {end - i * INTERVAL_MS: 50000 + 300 * ((i * 7919) % 13) for i in range(31 * 96 + 97)}
+    old = end - 24 * HOUR_MS
+    base = {(o, h, "B1-class-prior"): {"origin_ms": o, "horizon": h, "k": 0.4, "sigma": 0.005, "band": 0.01} for o in (end, old) for h in pd.HORIZONS}
+    line = lambda b, o: (lambda part: (pd.add_maths(part, base, b), part["models"]["maths"])[1])({"origin_utc": iso(o), "price": b[o], "models": {}})
+    assert set(line(bars, end)) == {"1h", "4h", "24h"} and all(len(x["prices"]) == 9 for x in line(bars, end).values())
+    assert line({t: p for t, p in bars.items() if t <= old}, old) == line(bars, old)
+
+
+def test_no_maths_line_for_other_coins_and_a_fault_never_stops_the_page(tmp_path, monkeypatch, capsys):
+    assert pd.price_stats.MODEL not in pd.AI.values()                 # the results compare the same models as before
+    part = {"origin_utc": iso(1_798_149_600_000), "price": 1.0, "models": {}}
+    pd.add_maths(part, {}, {})
+    assert part["models"] == {}
