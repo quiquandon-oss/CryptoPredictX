@@ -119,7 +119,7 @@ Worker-side suites (`vitest run cpx-context-api.test.js`): 17/17 pass on each br
 
 **Prerequisites for live verification** (each an owner-authorised operational step, not part of this contract):
 1. Merge and deploy #13 and #272.
-2. Set `CPX_READ_TOKEN_V1` and `CPX_READ_TOKEN_V2` (32+ random characters, separate values) as Worker secrets, and the same values as CryptoPredictX GitHub secrets.
+2. Set `CPX_READ_TOKEN_V1` and `CPX_READ_TOKEN_V2` (32+ random characters, separate values) as Worker secrets, and the V1 value as a CryptoPredictX GitHub secret. CryptoPredictX does not need the V2 value since 24 Dec 2026.
 3. Configure a platform-level rate limit.
 4. Run one read-only call per route from CryptoPredictX and record a redacted result.
 
