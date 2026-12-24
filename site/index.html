@@ -11,7 +11,8 @@
 <link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
+<!-- The app is behind a login. Without "use-credentials" a browser asks for this file without the login, and the app cannot be installed. -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <meta name="apple-mobile-web-app-title" content="CryptoPredict X">
 <style>
 :root{--up:#2ee68a;--down:#ff6f87;--cyan:#22d9f5;--violet:#b9a5ff;--amber:#ffc05c;--text:#f2f6ff;--soft:#c5d3ef;--dim:#93a5c8;--card:#081428;--in:#0b1a33;--line:#1d2f50}
