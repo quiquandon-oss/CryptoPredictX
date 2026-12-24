@@ -5,6 +5,9 @@
 //! - `--public-out <dir>/foufi/<YYYY-MM>.jsonl`: `FoufiPublicRecord` only (no title/description/XML).
 //! - `--private-out <dir>/foufi/<YYYY-MM>.jsonl`: `FoufiPrivateRecord` only (private repo target).
 //!
+//! Video IDs listed in `<private-out>/foufi/blocked_ids.txt` (one per line, written by
+//! `scripts/foufi_purge.py` at a takedown) are skipped: nothing is stored for them again.
+//!
 //! Stdout and stderr NEVER include feed text, titles, descriptions, or raw parser errors.
 
 use cpx_ingest::foufi::{
@@ -137,6 +140,25 @@ fn load_private_keys(path: &Path) -> Result<BTreeSet<(String, String)>, &'static
     Ok(keys)
 }
 
+/// Video IDs removed by a takedown. No file means none; an invalid line is an error.
+fn load_blocked_ids(private_out: &Path) -> Result<BTreeSet<String>, &'static str> {
+    let path = private_out.join("foufi").join("blocked_ids.txt");
+    if !path.exists() {
+        return Ok(BTreeSet::new());
+    }
+    let content = fs::read_to_string(path).map_err(|_| "blocked_ids_unreadable")?;
+    content
+        .lines()
+        .map(|line| {
+            let valid = !line.is_empty()
+                && line
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+            valid.then(|| line.to_string()).ok_or("blocked_ids_invalid")
+        })
+        .collect()
+}
+
 fn run() -> Result<usize, &'static str> {
     let args = parse_args()?;
     let xml_bytes = fs::read(&args.input).map_err(|_| "input_read_failed")?;
@@ -159,8 +181,11 @@ fn run() -> Result<usize, &'static str> {
     };
 
     let cfg = FoufiConfig::default();
-    let entries = parse_foufi_feed(&xml_bytes, &cfg, wall_start, wall_after, elapsed, &existing)
-        .map_err(|_| "foufi_parse_failed")?;
+    let blocked = load_blocked_ids(&args.private_out)?;
+    let mut entries =
+        parse_foufi_feed(&xml_bytes, &cfg, wall_start, wall_after, elapsed, &existing)
+            .map_err(|_| "foufi_parse_failed")?;
+    entries.retain(|entry| !blocked.contains(&entry.public.video_id));
 
     if entries.is_empty() {
         return Ok(0);

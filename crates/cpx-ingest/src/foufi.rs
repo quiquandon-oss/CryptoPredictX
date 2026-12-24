@@ -124,6 +124,8 @@ pub struct FoufiPrivateRecord {
     pub video_id: String,
     pub version: u32,
     pub content_sha256: String,
+    /// Start of the 180-day retention limit. Required: a record without it is invalid.
+    pub first_seen_utc: String,
     pub title: String,
     pub description: String,
 }
@@ -250,6 +252,7 @@ pub fn parse_foufi_feed(
             video_id: raw.video_id,
             version,
             content_sha256: content_sha,
+            first_seen_utc: first_seen_utc.clone(),
             title: raw.title,
             description: raw.description,
         };
