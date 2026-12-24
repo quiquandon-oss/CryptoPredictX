@@ -1,0 +1,138 @@
+"""Data for the new app pages (owner decision 71, 24 Dec 2026).
+
+Runs after the report in each hourly run and adds one part, `page`, to `summary.json`. It reads the public ledger and
+one public price call. It makes no forecast and changes no stored record.
+
+  prices     Bitcoin closes every 15 minutes, for the last 24 hours
+  forecasts  Chronos and TimesFM for the latest origin and for the origin 24 hours before: chances and range
+  results    for each horizon: how often each model was right on the same origins, and one forecast per day
+  updates    for each of the last 24 hours: is there a forecast?
+  coins      price and 24-hour change of the other coins (Hyperliquid)
+
+    python -m models.page_data run <ledger>
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable
+
+from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
+
+SCHEMA = "cpx-page/1"
+ASSET = "BTC"
+COINS = ("ETH", "LINK", "HYPE")
+HORIZONS = ("1h", "4h", "24h")
+AI = {"chronos": "C1-chronos3-tiny", "timesfm": "C2-timesfm2.5"}
+SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")
+DAILY_HOUR = 15                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
+DAY_MS = 24 * HOUR_MS
+PRICE_URL = "https://api.hyperliquid.xyz/info"
+Key = tuple[int, str, str]      # origin, horizon, model
+
+
+def move(log_return: float) -> float:
+    """Log return to a change in %."""
+    return round((math.exp(log_return) - 1) * 100, 2)
+
+
+def call(forecast: dict[str, Any]) -> str:
+    """The most likely class, as in the report. On a tie the first class counts."""
+    return CLASSES[max(range(3), key=lambda i: forecast["probs"][i])]
+
+
+def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], origin: int) -> dict[str, Any] | None:
+    if origin not in bars:
+        return None
+    price, models = bars[origin], {}
+    for name, model in AI.items():
+        rows = {h: forecasts.get((origin, h, model)) for h in HORIZONS}
+        models[name] = {h: {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
+                            "prices": [round(price * math.exp(q), 1) for q in f["quantiles"]]} for h, f in rows.items() if f}
+    return {"origin_utc": iso(origin), "price": price, "models": models}
+
+
+def results_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], horizon: str) -> dict[str, Any]:
+    models = (*AI.values(), *SIMPLE)
+    # A comparison is fair only on origins that every model has.
+    origins = sorted(o for o in {k[0] for k in outcomes if k[1] == horizon}
+                     if all((o, horizon, m) in outcomes and (o, horizon, m) in forecasts for m in models))
+
+    def right(o: int, m: str) -> bool:
+        return call(forecasts[o, horizon, m]) == outcomes[o, horizon, m]["label"]
+
+    def inside(o: int) -> bool:
+        q = forecasts[o, horizon, AI["chronos"]]["quantiles"]
+        return q[0] <= outcomes[o, horizon, AI["chronos"]]["log_return"] <= q[8]
+
+    days = []
+    for o in origins:
+        if o % DAY_MS == DAILY_HOUR * HOUR_MS:
+            real = outcomes[o, horizon, AI["chronos"]]
+            days.append({"origin_utc": iso(o), "real": real["label"], "real_pct": move(real["log_return"]), **{
+                n: {"call": call(forecasts[o, horizon, m]), "move_pct": move(forecasts[o, horizon, m]["quantiles"][4]), "right": right(o, m)}
+                for n, m in AI.items()}})
+    counts = {m: sum(right(o, m) for o in origins) for m in models}
+    return {"checks": len(origins), "right": {**{n: counts[m] for n, m in AI.items()}, "simple": max(counts[m] for m in SIMPLE)},
+            "in_range": sum(map(inside, origins)), "days_checked": len(days), "days": days[-7:]}
+
+
+def coins_part(body: Any) -> dict[str, dict[str, float]]:
+    """A coin without two good prices is left out."""
+    out = {}
+    for u, c in zip(body[0]["universe"], body[1], strict=True):
+        if u.get("name") in COINS:
+            try:
+                now, before = float(c["markPx"]), float(c["prevDayPx"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if math.isfinite(now) and math.isfinite(before) and now > 0 and before > 0:
+                out[u["name"]] = {"price": now, "change_24h_pct": round((now / before - 1) * 100, 2)}
+    return out
+
+
+def read_coins() -> Any:
+    request = urllib.request.Request(PRICE_URL, data=b'{"type":"metaAndAssetCtxs"}',
+                                     headers={"Content-Type": "application/json", "User-Agent": "cryptopredictx"})
+    with urllib.request.urlopen(request, timeout=20) as r:
+        return json.loads(r.read())
+
+
+def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
+    bars = read_bars(root, ASSET)
+    forecasts = {(f["origin_ms"], f["horizon"], f["model"]): f for f in read_jsonl(root / "forecasts" / ASSET)}
+    outcomes = {(o["origin_ms"], o["horizon"], o["model"]): o for o in read_jsonl(root / "outcomes" / ASSET) if o["status"] == "RESOLVED"}
+    issued = {k[0] for k in forecasts}
+    last = max(issued)
+    try:
+        prices = coins_part(coins())
+    except Exception as e:  # the coin prices never stop the Bitcoin part
+        print(f"page data: no coin prices ({type(e).__name__})")
+        prices = {}
+    end = max(bars)
+    this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
+    return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
+            "forecasts": {"latest": forecast_part(forecasts, bars, last), "yesterday": forecast_part(forecasts, bars, last - DAY_MS)},
+            "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS},
+            "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
+            "coins": prices}
+
+
+def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -> dict[str, Any]:
+    path = root / "summary.json"
+    summary = json.loads(path.read_text())
+    page = build(root, now, coins)
+    path.write_text(json.dumps({**summary, "page": page}, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+    print(f"page data: {len(page['prices'])} prices, {page['results']['24h']['checks']} checks of 24 hours, coins {sorted(page['coins'])}")
+    return page
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "run":
+        sys.exit("usage: python -m models.page_data run <ledger>")
+    run(Path(sys.argv[2]), dt.datetime.now(dt.timezone.utc).replace(microsecond=0))

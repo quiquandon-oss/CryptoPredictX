@@ -185,6 +185,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CPX_LINEAR_READ_KEY: ${{ secrets.CPX_LINEAR_READ_KEY }}
         run: python -m models.news_recap run ledger
+      # Data for the new app pages (owner decision 71, 24 Dec 2026): the ledger and public coin prices,
+      # added to summary.json. A failure here never blocks the baselines.
+      - name: Data for the app pages
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m models.page_data run ledger
 
       - name: Package ledger changes for publish job
         id: stage
