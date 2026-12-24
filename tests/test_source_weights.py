@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from models import source_weights as sw
-from models.raw_sources import DAY, HOUR, NO_SIGNAL, SIGNALS, Api, ApiError, Signal, tone
+from models.raw_sources import DAY, FREE_SIGNALS, HOUR, NO_SIGNAL, SIGNALS, Api, ApiError, Signal, tone
 
 NOW = sw.ms("2026-12-24T08:09:00Z")
 END = NOW - NOW % HOUR
@@ -67,7 +67,7 @@ def test_a_useful_source_gets_the_weight_and_noise_does_not(tmp_path):
     assert row["oil"]["weight"] == sw.MAX_WEIGHT and row["oil"]["link"] > 0
     assert row["gold"]["weight"] == 0 and row["gold"]["reason"] == "no proven help"
     assert row["foufi"]["weight"] == 0 and row["foufi"]["reason"] == "not enough history yet"
-    assert set(row) == {*SIGNALS, "etfflows"}
+    assert set(row) == {*SIGNALS, *FREE_SIGNALS, "etfflows"}
 
 
 def noise_rows(seed, n=640, true=0.0, keep=lambda i, rng: True):

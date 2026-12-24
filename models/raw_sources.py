@@ -137,6 +137,12 @@ SIGNALS: dict[str, tuple[Callable[[Row], float | None], str, int, int]] = {
     # No filing is information too, so this one has no age limit here; S1 still needs the API to say "ok".
     "mstr_8k": (lambda v: float(len(v["titles"])) if v.get("titles") else None, "count", 3 * DAY, 0),
 }
+# Free sources that this project reads itself (models/free_sources.py). Same meaning as SIGNALS.
+FREE_SIGNALS: dict[str, tuple[Callable[[Row], float | None], str, int, int]] = {
+    "btc_volume": (_log("value"), "level", 0, 4 * HOUR),
+    "btc_volatility": (_log("value"), "level", 0, 4 * HOUR),
+    "btc_share": (_log("value"), "change", DAY, 8 * HOUR),
+}
 # In the raw API, but with no signal. Every other source of the API must be in SIGNALS.
 NO_SIGNAL = {
     "btc": "the price that is forecast; B1 and the assessment already use it",
@@ -151,7 +157,7 @@ class Signal:
     """One source over time. `at(T)` never reads a row that was not usable at T."""
 
     def __init__(self, source: str, rows: list[Row]):
-        value, self.how, self.window, self.max_age = SIGNALS[source]
+        value, self.how, self.window, self.max_age = (SIGNALS | FREE_SIGNALS)[source]
         seen: dict[Any, tuple[int, float, int]] = {}
         for r in rows:
             x = value(r.get("values") or {})

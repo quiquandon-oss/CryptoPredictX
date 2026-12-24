@@ -36,8 +36,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from models.challengers import CLASSES, PROTOCOL, SOURCE, append, iso, read_jsonl
+from models.free_sources import WithFree
 from models.options import WithOptions
-from models.raw_sources import DAY, HOUR, SIGNALS, Api, ApiError, Signal
+from models.raw_sources import DAY, FREE_SIGNALS, HOUR, SIGNALS, Api, ApiError, Signal
 
 MODEL = "S1-raw-sources"
 METHOD = "source-weights-v3"
@@ -197,7 +198,7 @@ def assess(root: Path, asset: str, api: Api, now: int) -> dict[str, Any]:
     if len(y) < MIN_TRAIN + MIN_TEST:
         raise ApiError("Bitcoin price history is too short for the assessment")
     found: dict[str, dict[str, Any]] = {}
-    for source in [*SIGNALS, ETF]:
+    for source in [*SIGNALS, *FREE_SIGNALS, ETF]:
         try:
             signal = LedgerSignal(root, asset) if source == ETF else Signal(source, api.history(source, start, end))
             found[source] = assess_source(signal, y, grid)
@@ -310,7 +311,7 @@ def record_status(root: Path, api: Api, weights: dict[str, Any] | None, now: int
 
 def main(argv: list[str], api: Api | None = None, clock: Callable[[], int] = lambda: int(time.time() * 1000)) -> int:
     command, root, asset = argv[1], Path(argv[2]), argv[3] if len(argv) > 3 else "BTC"
-    api = api or WithOptions(Api.from_env(), root, clock)
+    api = api or WithFree(WithOptions(Api.from_env(), root, clock), clock)
     folder = root / "features" / "source-weights" / asset
     stored = read_jsonl(folder)
     if command == "status":
