@@ -58,6 +58,12 @@ def test_forecasts_give_the_most_likely_class_and_the_range_in_dollars(tmp_path)
     assert (f["latest"]["origin_utc"], f["latest"]["price"]) == (iso(LAST), 50000) and (a["call"], b["call"]) == ("UP", "DOWN")
     assert a["move_pct"] == 0 and a["prices"][0] == round(50000 * math.exp(-0.04), 1) and len(a["prices"]) == 9
     assert f["yesterday"]["origin_utc"] == iso(LAST - pd.DAY_MS) and f["yesterday"]["price"] == 50000 - 96
+    assert f["yesterday"]["real"] == {"result": "UP", "move_pct": 2.02} and "real" not in f["latest"]
+
+
+def test_yesterday_without_a_result_has_no_real_value(tmp_path):
+    f = pd.build(ledger(tmp_path, skip={(24, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]["yesterday"]
+    assert "real" not in f and f["models"]["chronos"] == {}
 
 
 def test_results_compare_all_models_on_the_same_origins(tmp_path):

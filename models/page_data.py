@@ -4,7 +4,8 @@ Runs after the report in each hourly run and adds one part, `page`, to `summary.
 one public price call. It makes no forecast and changes no stored record.
 
   prices     Bitcoin closes every 15 minutes, for the last 24 hours
-  forecasts  Chronos and TimesFM for the latest origin and for the origin 24 hours before: chances and range
+  forecasts  Chronos and TimesFM for the latest origin and for the origin 24 hours before (with the real
+             result): chances and range
   results    for each horizon: how often Chronos, TimesFM and the best simple model were right on the same origins,
              and one forecast per day
   updates    for each of the last 24 hours: is there a forecast?
@@ -54,6 +55,13 @@ def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], 
         models[name] = {h: {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
                             "prices": [round(price * math.exp(q), 1) for q in f["quantiles"]]} for h, f in rows.items() if f}
     return {"origin_utc": iso(origin), "price": price, "models": models}
+
+
+def yesterday_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], bars: dict[int, float],
+                   origin: int) -> dict[str, Any] | None:
+    """The forecast of 24 hours ago with its real result, or without `real` when the result is not in the ledger yet."""
+    part, result = forecast_part(forecasts, bars, origin), outcomes.get((origin, "24h", AI["chronos"]))
+    return {**part, "real": {"result": result["label"], "move_pct": move(result["log_return"])}} if part and result else part
 
 
 def results_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], horizon: str) -> dict[str, Any]:
@@ -114,7 +122,7 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins) -
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
-            "forecasts": {"latest": forecast_part(forecasts, bars, last), "yesterday": forecast_part(forecasts, bars, last - DAY_MS)},
+            "forecasts": {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS)},
             "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS},
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
             "coins": prices}
