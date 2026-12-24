@@ -3,6 +3,7 @@
 Owner decisions 37 and 40, 24 Dec 2026. Each hourly run reads both places, checks the data block of a new recap,
 appends it once to the public ledger (`context/news/<YYYY-MM>.jsonl`) and puts the latest recap of each source with
 an ok/stale status into `summary.json` for the News page. Collection only: no model reads a recap.
+A section or coin may have a short `title` and `simple` text in easy words; an unusable one is left out.
 
     python -m models.news_recap run <ledger>
 """
@@ -34,6 +35,7 @@ LINEAR_QUERY = """query($since: DateTimeOrDuration!) { issue(id: "QUI-83") {
 FRESH = dt.timedelta(hours=26)
 LOOKBACK = dt.timedelta(days=3)
 UTC = dt.timezone.utc
+EASY = {"title": 80, "simple": 200}  # optional texts and their longest length
 
 
 class Rejected(ValueError):
@@ -67,7 +69,13 @@ def _part(v: Any, weight: str) -> dict[str, Any]:
         raise Rejected("bad links")
     return {"score": _number(v.get("score"), -2, 2, "score"), weight: _number(v.get(weight), 0, 100, weight),
             "confidence": _number(v.get("confidence"), 0, 1, "confidence"),
-            "links": [x for x in links if re.fullmatch(r"https://[^\s<>\"'\\]{4,400}", x)][:6]}
+            "links": [x for x in links if re.fullmatch(r"https://[^\s<>\"'\\]{4,400}", x)][:6], **_easy(v)}
+
+
+def _easy(v: dict[str, Any]) -> dict[str, str]:
+    """The usable optional texts. A bad one is left out: it is never cut and never rejects the recap."""
+    texts = {k: plain(v[k]) for k in EASY if isinstance(v.get(k), str)}
+    return {k: t for k, t in texts.items() if 0 < len(t) <= EASY[k] and t.isprintable() and not re.search(r"https?://|www\.", t, re.I)}
 
 
 def plain(text: str) -> str:
