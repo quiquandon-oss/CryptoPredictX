@@ -236,25 +236,26 @@ function nearMarket(market,coin,day,price,line){
 }
 // One result row: [time, coin, change of the quantity, dollars paid]. Dollars are null for a sale.
 function readRevolut(list,rates,market){
- const rows=[],other={};let fixed=0;
+ const rows=[],other={};
  list.forEach((x,i)=>{
   const n=i+2,coin=x.Symbol,type=x.Type,t=localTime(x.Date,n),day=t.slice(0,10);
   if(CASH.includes(coin)||type==="Stake"||type==="Unstake")return;           // money, or a move inside Revolut
-  let q=amount(x.Quantity,n).v;
+  const q=amount(x.Quantity,n).v;
   if(/ reward$/.test(type)){if(HELD.includes(coin))rows.push([t,coin,q,0]);else other[coin]=(other[coin]||0)+q;return;}
   const buy=/^(Buy|Receive)( - Revolut X)?$/.test(type),sell=/^(Sell|Send)( - Revolut X)?$/.test(type);
   if(!buy&&!sell)stop("Line "+n+": “"+type.slice(0,30)+"” is a new type. We do not know it yet.");
   const p=amount(x.Price,n),v=amount(x.Value,n),fee=x.Fees?amount(x.Fees,n):{v:0,cur:p.cur};
   if(!p.cur||p.cur!==v.cur||(fee.v&&!fee.cur))stop("Line "+n+": the currency is missing or not the same.");
   if(Math.abs(q*p.v-v.v)>Math.max(.011,v.v*.01)+p.v*1e-8)stop("Line "+n+": quantity × price is not the value.");
-  // Revolut writes the quantity and the value of a small rupiah purchase 1,000 times too small.
-  let paid=v.v;if(p.cur==="IDR"&&v.v<1000){q*=1000;paid*=1000;fixed++;}
   const rate=rateOf(rates,day,p.cur);
-  if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+(buy?q:-q);return;}
+  // Revolut takes the fee out of the coins: the value is all the money paid, and fewer coins arrive than the file says.
+  const got=buy?q-(fee.v?fee.v*rateOf(rates,day,fee.cur)/(p.v*rate):0):-q;
+  if(got<0&&buy)stop("Line "+n+": the fee is more than the purchase.");
+  if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+got;return;}
   nearMarket(market,coin,day,p.v*rate,n);
-  rows.push(buy?[t,coin,q,paid*rate+(fee.v?fee.v*rateOf(rates,day,fee.cur):0)]:[t,coin,-q,null]);
+  rows.push([t,coin,got,buy?v.v*rate:null]);
  });
- return{rows,other,fixed};
+ return{rows,other};
 }
 function readNeverless(list,rates,market){
  const rows=[],other={},ids=new Set();
@@ -273,7 +274,7 @@ function readNeverless(list,rates,market){
   if(out)add(t,out,-amount(x["Amount sent"],n).v,null);
   if(fee)add(t,fee,-amount(x.Fee,n).v,null);
  });
- return{rows,other,fixed:0};
+ return{rows,other};
 }
 const fileType=list=>{const x=list[0]||{};return"Symbol"in x&&"Quantity"in x&&"Fees"in x?"revolut":"Asset received"in x&&"USD price of asset received"in x&&"ID"in x?"neverless":stop("This is not a Revolut crypto statement or a Neverless statement.");};
 const fileDays=(type,list)=>{const d=list.map((x,i)=>(type==="revolut"?localTime(x.Date,i+2):x.Date).slice(0,10)).sort();return[d[0],d.at(-1)];};
@@ -336,9 +337,9 @@ function portfolio(d,ui,now){
 function settings(d,sub,ui){
  const q=v=>v?v.toLocaleString("en-US",{maximumFractionDigits:v>=1?4:6}):"—",H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k])])),mine=HELD.filter(c=>Object.values(H).some(h=>h[c]?.q>0));
  const file=(k,i)=>{const f=ui.pf?.[k];return line(PF_NAME[k],f?f.n+" lines, "+date(Date.parse(f.from))+" "+f.from.slice(0,4)+" to "+date(Date.parse(f.to))+" "+f.to.slice(0,4):"Crypto statement, CSV file",f?"gd":"wt",f?"Added":"No file",i?"":"f0");};
- const more=Object.entries(PF_NAME).map(([k,n])=>{const o=Object.entries(ui.pf?.[k]?.other||{}).filter(x=>x[1]>1e-6).map(x=>esc(x[0]));return o.length?n+": "+o.join(", "):"";}).filter(Boolean).join(". "),fixed=ui.pf?.revolut?.fixed;
+ const more=Object.entries(PF_NAME).map(([k,n])=>{const o=Object.entries(ui.pf?.[k]?.other||{}).filter(x=>x[1]>1e-6).map(x=>esc(x[0]));return o.length?n+": "+o.join(", "):"";}).filter(Boolean).join(". ");
  return card('<h2>My portfolio</h2><p class="p">Add your Revolut and Neverless files. Export them in English, with all dates. A new file replaces the old one.</p>'+file("revolut",0)+file("neverless",1)+'<label class="up2">'+(ui.busy?"Reading…":"Add files")+'<input type="file" id="pf" accept=".csv,text/csv" multiple'+(ui.busy?" disabled":"")+'></label>'+(ui.msg||[]).map(m=>'<p class="ex" style="margin-top:9px"><b class="'+(m[0]?"u":"w")+'">'+(m[0]?"Done. ":"Not added. ")+'</b>'+esc(m[1])+'</p>').join(""))+
-  (mine.length?card('<div class="k"><strong>Check: is this the same in your two apps?</strong></div><div class="pt c3"><span>Coin</span><span>Revolut</span><span>Neverless</span></div>'+mine.map(c=>'<div class="pt ln c3"><span><i style="background:'+PF_ICON[c][1]+'">'+PF_ICON[c][2]+'</i>'+c+'</span>'+["revolut","neverless"].map(k=>'<b>'+q(H[k][c]?.q)+'</b>').join("")+'</div>').join("")+(fixed?'<p class="s" style="margin:9px 0 0">Rupiah: '+fixed+' small purchases look 1,000 times too small in the Revolut file. We counted them × 1,000. Check your LINK quantity.</p>':"")+(more?'<p class="s" style="margin:9px 0 0">Not counted, very small or no price: '+more+'.</p>':""))+'<button class="card del" data-pfdel="1">'+(ui.del?"Tap again to delete":"Delete my portfolio from this device")+'</button>':"")+
+  (mine.length?card('<div class="k"><strong>Check: is this the same in your two apps?</strong></div><div class="pt c3"><span>Coin</span><span>Revolut</span><span>Neverless</span></div>'+mine.map(c=>'<div class="pt ln c3"><span><i style="background:'+PF_ICON[c][1]+'">'+PF_ICON[c][2]+'</i>'+c+'</span>'+["revolut","neverless"].map(k=>'<b>'+q(H[k][c]?.q)+'</b>').join("")+'</div>').join("")+(more?'<p class="s" style="margin:9px 0 0">Not counted, very small or no price: '+more+'.</p>':""))+'<button class="card del" data-pfdel="1">'+(ui.del?"Tap again to delete":"Delete my portfolio from this device")+'</button>':"")+
   '<div class="note">The app never sends your files. Your portfolio is saved only in this browser, on this device. On another device, add the files again.</div>';
 }
 
@@ -488,18 +489,26 @@ async function loadBackup(){
  draw();
 }
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
-const PF_KEY="cpx_portfolio_v1",HL_URL="https://api.hyperliquid.xyz/info",FX_URL="https://api.frankfurter.dev/v1/";
+const PF_KEY="cpx_portfolio_v2",HL_URL="https://api.hyperliquid.xyz/info",FX_URL="https://api.frankfurter.dev/v1/";
 const keep=()=>{if(Object.values(ui.pf).some(Boolean))localStorage.setItem(PF_KEY,JSON.stringify(ui.pf));else localStorage.removeItem(PF_KEY);};
-try{const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=x[k];}}catch(e){/* no saved portfolio */}
-async function getJson(url,body){const res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
+try{localStorage.removeItem("cpx_portfolio_v1");const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=x[k];}}catch(e){/* no saved portfolio */}
+async function getJson(url,body,tries=2){
+ let res;try{res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x===null)throw new Error("empty answer");return x;}
+ catch(e){if(!tries)throw e;await new Promise(r=>setTimeout(r,3000));return getJson(url,body,tries-1);} // a busy price service refuses, or answers "null"
+}
+// One download for all files and the graph, used for one hour. It starts in 2025, so it tells nothing about a file.
+const PF_OLD=Date.parse("2025-01-01T00:00:00Z");let history=null;
 async function dailyPrices(from,now){
+ if(history&&history.from<=from&&now-history.at<HOUR)return history.prices;
+ from=Math.min(from,PF_OLD);
  const all=await Promise.all(HELD.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:from,endTime:now}})));
- return Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
+ const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
+ history={from,at:now,prices};return prices;
 }
 async function loadPrices(){
  if(!pfFiles(ui).length)return;
  try{
-  const now=Date.now(),old=ui.px,[[meta,ctx],candles]=await Promise.all([getJson(HL_URL,{type:"metaAndAssetCtxs"}),old&&dayOf(old.at)===dayOf(now)?old.candles:dailyPrices(Date.parse(PF_FROM)-3*DAY,now)]);
+  const now=Date.now(),[[meta,ctx],candles]=await Promise.all([getJson(HL_URL,{type:"metaAndAssetCtxs"}),dailyPrices(Date.parse(PF_FROM)-3*DAY,now)]);
   const live={};for(const c of HELD){const x=ctx[meta.universe.findIndex(u=>u.name===c)],p=Number(x?.markPx);if(p>0)live[c]=[p,Number(x.prevDayPx)];}
   ui.px={at:now,live,candles};ui.pxError=false;
  }catch(e){ui.pxError=true;}
@@ -510,8 +519,8 @@ async function addFiles(files){
  for(const f of files){
   try{
    if(f.size>5e6)stop("The file is too big.");
-   const list=csvRows(await f.text()),type=fileType(list),[from,to]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
-   try{[rates,market]=await Promise.all([type==="revolut"?getJson(FX_URL+dayOf(a)+".."+to+"?base=EUR&symbols=USD,IDR").then(x=>x.rates):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
+   const list=csvRows(await f.text()),type=fileType(list),[from]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
+   try{[rates,market]=await Promise.all([type==="revolut"?getJson(FX_URL+dayOf(Math.min(a,PF_OLD))+".."+dayOf(Date.now())+"?base=EUR&symbols=USD,IDR").then(x=>x.rates):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
    const file=importFile(type,list,rates,market,ui.pf[type]),before=ui.pf[type];ui.pf[type]=file;
    try{keep();}catch(e){ui.pf[type]=before;stop("This browser does not let the app save data.");}
    ui.msg.push([true,PF_NAME[type]+": "+file.n+" lines read."]);

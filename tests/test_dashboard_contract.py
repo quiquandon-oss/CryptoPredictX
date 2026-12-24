@@ -58,3 +58,18 @@ backup={workflow_runs:[{run_started_at:"2026-12-24T07:13:59Z"}]};now+=300000;tim
 timers[300000]();await settle();assert.equal(reads,2);
 backup=500;now+=3600000;timers[300000]();await settle();assert.equal(reads,3);assert(app().includes("Last good backup: 24 Dec"));
 backup={workflow_runs:[]};now+=3600000;timers[300000]();await settle();assert.equal(reads,4);assert(app().includes("No good backup found")&&app().includes("Missing"));""")
+
+
+def test_the_price_services_are_asked_once_for_two_files_and_get_nothing_from_a_file():
+    run(r"""answer=good;const store={},asked=[],t0=Date.parse("2026-04-07T00:00:00Z"),day=86400000;let refuse=2;
+box.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}};box.setTimeout=c=>c();box.TextDecoder=TextDecoder;
+const first=box.fetch;box.fetch=async(url,o)=>{if(!/hyperliquid|frankfurter/.test(url))return first(url);asked.push(url+(o?.body||""));if(refuse-->0)return refuse?{ok:false,status:429}:{ok:true,json:async()=>null};const b=o&&o.body&&JSON.parse(o.body);
+ return{ok:true,json:async()=>!b?{rates:{"2026-05-08":{USD:1.2,IDR:20000}}}:b.type==="metaAndAssetCtxs"?[{universe:["BTC","ETH","LINK","HYPE","SOL"].map(name=>({name}))},Array(5).fill({markPx:"10",prevDayPx:"9"})]:Array.from({length:262},(_,i)=>({t:t0+i*day,h:"10.1",l:"9.9",c:"10"}))};};
+START
+const files=[{name:"r.csv",size:9,text:async()=>'Symbol,Type,Quantity,Price,Value,Fees,Date\nLINK,Buy,2,€8.40,€16.80,€0.84,"May 8, 2026, 1:02:03 PM"'},
+ {name:"n.csv",size:9,text:async()=>"ID,Type,Date,Description,Amount received,Asset received,Amount sent,Asset sent,Fee,Asset of the fee,USD price of asset received\na,Trade,2026-05-08T10:00:00Z,,3,LINK,30,EURC,,,10"}];
+listeners.change({target:{id:"pf",files}});for(let i=0;i<40;i++)await settle();
+const saved=JSON.parse(store.cpx_portfolio_v2);assert.equal(saved.revolut.n,1);assert.equal(saved.neverless.n,1);
+// Five coins, one rate list and one price list. Two answers were bad and were asked again.
+assert.equal(asked.length,9);assert(!asked.join().includes("2026-05-08")&&!/16\.8|8\.4/.test(asked.join()));
+assert(app().includes("$49"));""")

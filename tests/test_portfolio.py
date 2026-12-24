@@ -33,17 +33,23 @@ def test_each_currency_uses_the_official_rate_of_its_day():
     node(r"""
 // 10 dollars, 8.33 euros and 166,667 rupiah are the same money on this day.
 near(holdings(rev("LINK,Buy - Revolut X,2,$10.00,$20.00,$0.00,"+D)).LINK.cost,20);
-near(holdings(rev("LINK,Buy,2,€8.40,€16.80,€0.50,"+D)).LINK.cost,17.3*1.2);
-const i=rev('LINK,Buy,0.01,"165,000.00 IDR","1,650.00 IDR",0.00 IDR,'+D);near(holdings(i).LINK.q,.01);near(holdings(i).LINK.cost,1650*1.2/20000);assert.equal(i.fixed,0);
+near(holdings(rev("LINK,Buy,2,€8.40,€16.80,€0.00,"+D)).LINK.cost,16.8*1.2);
+const i=rev('LINK,Buy,0.01,"165,000.00 IDR","1,650.00 IDR",0.00 IDR,'+D);near(holdings(i).LINK.q,.01);near(holdings(i).LINK.cost,1650*1.2/20000);
 // Saturday uses Friday, and Monday uses its own rate.
 near(rateOf(rates,"2026-05-09","EUR"),1.2);near(rateOf(rates,"2026-05-11","EUR"),1.25);near(rateOf(rates,"2026-05-11","IDR"),1.25/21000);
 fails(()=>rateOf(rates,"2026-05-30","EUR"),/no EUR exchange rate/);fails(()=>rateOf({"2026-05-08":{USD:1.2}},"2026-05-08","IDR"),/no IDR/);""")
 
 
-def test_a_small_rupiah_purchase_is_corrected_and_counted():
+def test_a_fee_is_taken_out_of_the_coins_and_not_added_to_the_cost():
     node(r"""
-const f=rev('LINK,Buy,0.00003,"165,000.00 IDR",4.95 IDR,0.00 IDR,'+D);near(holdings(f).LINK.q,.03);near(holdings(f).LINK.cost,4950*1.2/20000);assert.equal(f.fixed,1);
-assert(settings({},"",{pf:{revolut:f}}).includes("1 small purchases look 1,000 times too small"));""")
+const e=holdings(rev("LINK,Buy,2,€8.40,€16.80,€0.84,"+D)).LINK;near(e.q,1.9);near(e.cost,16.8*1.2);
+const d=holdings(rev("LINK,Buy,2,€8.40,€16.80,$1.008,"+D)).LINK;near(d.q,1.9);near(d.cost,16.8*1.2);
+fails(()=>rev("LINK,Buy,2,€8.40,€16.80,€17.00,"+D),/fee is more/);""")
+
+
+def test_a_small_rupiah_purchase_is_used_as_written():
+    node(r"""
+const h=holdings(rev('LINK,Buy,0.00003,"165,000.00 IDR",4.95 IDR,0.00 IDR,'+D)).LINK;near(h.q,.00003);near(h.cost,4.95*1.2/20000);""")
 
 
 def test_a_wrong_currency_or_number_is_an_error_and_never_a_wrong_total():
@@ -105,7 +111,7 @@ assert(portfolio(d,{...ui,pf:{}},now).includes("+ Add"));""")
 def test_the_portfolio_never_leaves_the_browser():
     browser = SCRIPT.split("/* The browser part */")[1]
     calls = re.findall(r"getJson\((.*?)\)", browser)
-    assert len(calls) == 4 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    assert len(calls) == 5 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
-    assert json.dumps("cpx_portfolio_v1") in browser
+    assert json.dumps("cpx_portfolio_v2") in browser
