@@ -6,7 +6,8 @@ Usage: python -m models.price_stats <ledger-root> [asset]      (the workflow ste
   1h, 4h   small decision trees on volatility, time and the last price moves.
 
 The settings in `price_stats.json` were learned by `research/train_price_stats.py` from Bitcoin prices of 2017 to 2023 only
-and are frozen: nothing is learned here. Band, k and sigma come from the B1 forecast of the same origin, so the labels are
+and are frozen: nothing is learned here. The learning prices are from Bitstamp, the live prices from Hyperliquid;
+all inputs are ratios, but the live record must show if this works. Band, k and sigma come from the B1 forecast of the same origin, so the labels are
 the same as for every other model. Only closed bars that end at or before the origin are read. If too many bars are missing,
 a `no_prediction` event is written, never a guess.
 """
