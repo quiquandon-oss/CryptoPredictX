@@ -3,9 +3,8 @@ import json
 import re
 import shutil
 import subprocess
+import unittest
 from pathlib import Path
-
-import pytest
 
 from models.raw_sources import FREE_SIGNALS, SIGNALS
 
@@ -36,7 +35,7 @@ const has=(h,...x)=>x.forEach(y=>assert(h.includes(y),"missing: "+y)),not=(h,...
 
 def node(checks: str) -> None:
     if not shutil.which("node"):
-        pytest.skip("node is not installed")
+        raise unittest.SkipTest("node is not installed")
     done = subprocess.run(["node", "-"], input=LOGIC + SETUP + checks, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-1500:]
 
@@ -153,9 +152,14 @@ has(show("news",d),"https://ok.example/");
 
 def test_every_source_has_a_name_and_exactly_one_type():
     if not shutil.which("node"):
-        pytest.skip("node is not installed")
+        raise unittest.SkipTest("node is not installed")
     out = subprocess.run(["node", "-"], input=LOGIC + "console.log(JSON.stringify([Object.keys(SOURCE_NAMES),Object.values(SOURCE_TYPES).flat(),RETIRED]))",
                          capture_output=True, text=True, timeout=60).stdout
     names, typed, retired = json.loads(out)
     assert sorted(names) == sorted(typed) and len(typed) == len(set(typed)) and not set(retired) & set(typed)
     assert {*SIGNALS, *FREE_SIGNALS, *V1_NEW} - set(retired) <= set(typed)
+
+
+def load_tests(loader, tests, pattern):
+    """CI also runs this file with unittest, before pytest is installed."""
+    return unittest.TestSuite(unittest.FunctionTestCase(f) for n, f in sorted(globals().items()) if n.startswith("test_"))
