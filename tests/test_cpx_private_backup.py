@@ -1,3 +1,4 @@
+import tempfile
 import hashlib, json, subprocess, time
 from pathlib import Path
 import pytest
@@ -184,7 +185,7 @@ def test_other_python_cache_file_fails(tmp_path,name,text,reason):
     assert str(e.value).endswith("bytes, "+reason); clean(d)
 
 @pytest.mark.parametrize("name,data,reason",[
-    (CACHE,b"plain text","unknown header"), (CACHE,b"","unknown header"), (CACHE,b"o\r\r\n"+b"c"*100,"unknown header"),
+    (CACHE,b"plain text","unknown header or structure"), (CACHE,b"","unknown header or structure"), (CACHE,b"o\r\r\n"+b"c"*100,"unknown header or structure"),
     (CACHE,b"o\r\r\n"+b"c"*b.MAX_CACHE,"larger than 1 MB"), ("m.pyc",b"plain text","outside __pycache__"),
     ("__pycache__/m.PYC",b"plain text","outside __pycache__")],
     ids=["no-header","empty","bad-flags","text-too-large","text-other-folder","upper-case"])
@@ -194,12 +195,31 @@ def test_cache_file_that_is_plain_text_never_passes_as_text(tmp_path,name,data,r
     with pytest.raises(b.Fail) as e: b.backup(d,str(s))
     assert str(e.value).endswith(reason); clean(d)
 
-@pytest.mark.parametrize("at,value",[(0,b"\0\0"),(0,b"\xff\xff"),(2,b"\n\n"),(4,b"\x02"),(7,b"\1"),(16,b"s")])
+BAD_CACHE="Python cache file with an unknown header or structure"
+CODE="""class A:
+    'é text'
+    def f(self,*a,k=(1,2.5,3j,None,...,b'x',10**30,-5,True),**w):
+        return [x for x in a if x in {1,2,'long text é'*1}] or (lambda: self)
+"""+"LONG='"+"b"*300+"'\n"
+
+@pytest.mark.parametrize("at,value",[(0,b"\0\0"),(0,b"\xff\xff"),(0,(3500).to_bytes(2,"little")),(2,b"\n\n"),(4,b"\x02"),(7,b"\1"),(16,b"s")])
 def test_each_part_of_the_cache_header_is_checked(tmp_path,at,value):
-    good=compiled(tmp_path,"X=1"); assert b.refusal(CACHE,good) is None
-    bad=good[:at]+value+good[at+len(value):]
-    assert b.refusal(CACHE,bad)=="Python cache file with an unknown header"
-    assert b.refusal(CACHE,good[:16])=="Python cache file with an unknown header"
+    good=compiled(tmp_path,CODE); assert b.refusal(CACHE,good) is None
+    assert b.refusal(CACHE,good[:at]+value+good[at+len(value):])==BAD_CACHE
+
+def test_cache_file_must_be_exactly_one_code_object(tmp_path):
+    good=compiled(tmp_path,CODE)
+    # Every shorter file, extra data at the end, and a real header with other data after it.
+    for bad in [*(good[:n] for n in range(len(good))), good+b"x", good+good[16:], good[:16]+b"c"+b"private rows"*50,
+                good[:16]+b"\xe3"+b"\0"*500, good[:16]+b"c"+b"\0"*20+b"("*5000, good[:16]+b"c"+b"\0"*20+b"(\xff\xff\xff\xff"]:
+        assert b.refusal(CACHE,bad)==BAD_CACHE
+
+def test_every_library_cache_file_of_this_python_is_recognised():
+    import py_compile, importlib.util, json as j_, email.message, argparse as a_, typing, decimal
+    for module in (j_.decoder, email.message, a_, typing, decimal, subprocess, pytest):
+        source_file=Path(importlib.util.find_spec(module.__name__).origin)
+        data=Path(py_compile.compile(str(source_file),cfile=str(Path(tempfile.mkdtemp())/"m.pyc"),doraise=True)).read_bytes()
+        assert b.is_cached_code(data), module.__name__
 
 def test_very_large_file_is_refused_before_it_is_read_as_text():
     class Large(bytes):

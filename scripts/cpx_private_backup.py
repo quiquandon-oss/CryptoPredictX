@@ -56,6 +56,10 @@ CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, no
 CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
 MAX_TEXT = 10 * 1024**2  # largest other text file
 MAX_CACHE = 1024**2  # largest Python cache file
+# Version number in the cache file header -> layout of its code objects: "i" is a 4-byte
+# number, "o" is an object. Python 3.8, 3.9, 3.10, then 3.11, 3.12, 3.13, 3.14.
+CACHE_VERSIONS = {**dict.fromkeys((3413, 3425, 3439), "iiiiii" + "oooooooo" + "io"),
+                  **dict.fromkeys((3495, 3531, 3571, 3627), "iiiii" + "oooooooo" + "ioo")}
 # The only file types that a public log may show; any other type is shown as "other".
 SHOWN_TYPES = ("bin", "cfg", "csv", "db", "gz", "html", "ini", "ipynb", "json", "lock", "parquet", "pdf", "pkl",
                "png", "pyc", "sh", "sqlite", "toml", "tsv", "txt", "xlsx", "xml", "zip")
@@ -120,6 +124,58 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
+def is_cached_code(data):
+    """The whole file is a Python cache: known version, valid header, then exactly one code object.
+
+    The structure is read here, because marshal.loads is not safe for unknown data and
+    reads only the format of the Python version that runs it.
+    """
+    layout = CACHE_VERSIONS.get(int.from_bytes(data[:2], "little"))
+    if (not layout or data[2:4] != b"\r\n" or int.from_bytes(data[4:8], "little") not in (0, 1, 3)
+            or data[16:17] not in (b"c", b"\xe3")):
+        return False
+    pos = 16
+
+    def number(size):
+        return int.from_bytes(skip(size), "little")
+
+    def skip(size):
+        nonlocal pos
+        if pos + size > len(data):
+            raise ValueError
+        pos += size
+        return data[pos - size:pos]
+
+    def item(depth):
+        if depth > 100:
+            raise ValueError
+        kind = chr(number(1) & 0x7F)  # the high bit only marks an object that is used again
+        if kind in "NTF.S":
+            return
+        if kind in "iryg":  # number, reference, complex, float
+            skip({"i": 4, "r": 4, "y": 16, "g": 8}[kind])
+        elif kind == "l":  # large number: count with a sign, 2 bytes each
+            skip(2 * abs(int.from_bytes(skip(4), "little", signed=True)))
+        elif kind in "suaAt":  # bytes and text
+            skip(number(4))
+        elif kind in "zZ":  # short text
+            skip(number(1))
+        elif kind in ")([<>:":  # tuples, list, sets, slice
+            for _ in range(3 if kind == ":" else number(1 if kind == ")" else 4)):
+                item(depth + 1)
+        elif kind == "c":
+            for field in layout:
+                skip(4) if field == "i" else item(depth + 1)
+        else:
+            raise ValueError
+
+    try:
+        item(0)
+    except ValueError:
+        return False
+    return pos == len(data)
+
+
 def cache_refusal(name, data):
     """Why a .pyc file is refused, or None. It is never treated as ordinary text."""
     folder, _, file = name.rpartition("/")
@@ -127,10 +183,8 @@ def cache_refusal(name, data):
         return "Python cache file outside __pycache__"
     if len(data) > MAX_CACHE:
         return "Python cache file larger than 1 MB"
-    # 16-byte header: version number of Python 3.7 or later, CR LF, flags 0, 1 or 3; then a code object.
-    if (len(data) <= 16 or not 3390 <= int.from_bytes(data[:2], "little") < 3700 or data[2:4] != b"\r\n"
-            or int.from_bytes(data[4:8], "little") not in (0, 1, 3) or data[16] & 0x7F != ord("c")):
-        return "Python cache file with an unknown header"
+    if not is_cached_code(data):
+        return "Python cache file with an unknown header or structure"
     # Text in these files is not compressed, so the same search finds it.
     return "names Foufi" if EXCLUDED.encode() in data.lower() else None
 
