@@ -183,6 +183,11 @@ fn run() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as EpochMs;
+    run_at(root, asset, now)
+}
+
+/// One hourly run at a given time. `main` passes the clock; the tests pass a fixed time.
+fn run_at(root: PathBuf, asset: String, now: EpochMs) -> Result<(), String> {
     let at = iso_utc(now);
 
     let rows = Ledger::new(&root, SOURCE, &asset).load()?;
@@ -626,5 +631,186 @@ mod tests {
             "RESOLVED",
             "changed-snapshot-hash"
         ));
+    }
+
+    // ---- a missed hourly run (release gate check 3) ----
+    fn at(utc: &str) -> EpochMs {
+        parse_iso_utc(utc).unwrap()
+    }
+
+    fn price(open_time: EpochMs) -> f64 {
+        let x = (open_time / I) as f64;
+        40_000.0 + 900.0 * (x / 37.0).sin() + 350.0 * (x / 5.3).cos() + 120.0 * (x * 1.7).sin()
+    }
+
+    /// What one collect run adds: every closed bar that is not stored yet, first seen now.
+    fn collect(root: &std::path::Path, from: EpochMs, now: EpochMs) {
+        let ledger = Ledger::new(root, SOURCE, "BTC");
+        let start = ledger
+            .load()
+            .unwrap()
+            .keys()
+            .next_back()
+            .map_or(from, |last| last + I);
+        let rows: Vec<Row> = (0..)
+            .map(|i| start + i * I)
+            .take_while(|open| open + I <= now)
+            .map(|open| {
+                let c = price(open);
+                Row {
+                    open_time: open,
+                    open: format!("{c:.1}"),
+                    high: format!("{:.1}", c + 5.0),
+                    low: format!("{:.1}", c - 5.0),
+                    close: format!("{c:.1}"),
+                    volume: "10".into(),
+                    trades: "10".into(),
+                    first_seen_utc: iso_utc(now),
+                }
+            })
+            .collect();
+        ledger.append(&rows).unwrap();
+    }
+
+    struct Hourly(PathBuf);
+
+    impl Hourly {
+        fn new(name: &str) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("cpx-missed-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            Self(root)
+        }
+        fn run(&self, utc: &str) {
+            let now = at(utc);
+            collect(&self.0, at("2026-11-10T00:00:00Z"), now);
+            run_at(self.0.clone(), "BTC".into(), now).unwrap();
+        }
+        fn read(&self, dir: &str) -> Vec<Value> {
+            read_jsonl(&self.0.join(dir)).unwrap()
+        }
+        fn origins(&self) -> Vec<String> {
+            let set: std::collections::BTreeSet<EpochMs> = self
+                .read("forecasts/BTC")
+                .iter()
+                .map(|f| key(f).unwrap().0)
+                .collect();
+            set.into_iter().map(iso_utc).collect()
+        }
+        fn no_doubles(&self) {
+            for dir in ["forecasts/BTC", "outcomes/BTC"] {
+                let rows = self.read(dir);
+                let keys: HashSet<_> = rows.iter().map(|r| key(r).unwrap()).collect();
+                assert_eq!(keys.len(), rows.len(), "double record in {dir}");
+            }
+            for f in self.read("forecasts/BTC") {
+                let delay = f["created_at_ms"].as_i64().unwrap() - f["origin_ms"].as_i64().unwrap();
+                assert!(
+                    (0..=MAX_LAG).contains(&delay),
+                    "a forecast was written after the fact"
+                );
+            }
+        }
+    }
+
+    impl Drop for Hourly {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn missed_hours_get_no_late_forecast_and_no_double_record() {
+        let h = Hourly::new("gap");
+        h.run("2026-12-20T10:08:00Z");
+        assert_eq!(h.read("forecasts/BTC").len(), 9);
+        // 11:00, 12:00 and 13:00 are missed. The next run is at 14:08.
+        h.run("2026-12-20T14:08:00Z");
+        assert_eq!(
+            h.origins(),
+            ["2026-12-20T10:00:00Z", "2026-12-20T14:00:00Z"]
+        );
+        assert_eq!(h.read("forecasts/BTC").len(), 18);
+        h.no_doubles();
+        // The 1 h and 4 h forecasts of 10:00 are resolved with the price at their own target time.
+        let outcomes = h.read("outcomes/BTC");
+        assert_eq!(outcomes.len(), 6);
+        let origin = at("2026-12-20T10:00:00Z");
+        let close = |t: EpochMs| format!("{:.1}", price(t - I)).parse::<f64>().unwrap();
+        for o in &outcomes {
+            let hours = if o["horizon"] == "1h" { 1 } else { 4 };
+            assert_eq!(o["status"], "RESOLVED");
+            assert_eq!(o["target_utc"], iso_utc(origin + hours * HOUR));
+            let want = (close(origin + hours * HOUR) / close(origin)).ln();
+            assert!((o["log_return"].as_f64().unwrap() - want).abs() < 1e-12);
+        }
+        // The backup run of the same hour adds nothing.
+        h.run("2026-12-20T14:38:00Z");
+        assert_eq!(h.read("forecasts/BTC").len(), 18);
+        assert_eq!(h.read("outcomes/BTC").len(), 6);
+        // The hour after the recovery is normal again.
+        h.run("2026-12-20T15:08:00Z");
+        assert_eq!(h.origins().len(), 3);
+        h.no_doubles();
+    }
+
+    #[test]
+    fn a_run_that_starts_too_late_resolves_outcomes_but_makes_no_forecast() {
+        let h = Hourly::new("late");
+        h.run("2026-12-20T10:08:00Z");
+        h.run("2026-12-20T14:46:00Z");
+        assert_eq!(h.origins(), ["2026-12-20T10:00:00Z"]);
+        assert_eq!(h.read("outcomes/BTC").len(), 6);
+        assert!(h
+            .read("events")
+            .iter()
+            .any(|e| e["type"] == "forecast_skipped" && e["reason"] == "run started too late"));
+        h.no_doubles();
+    }
+
+    #[test]
+    fn more_than_a_day_without_runs_recovers_when_the_bars_can_still_be_read() {
+        let h = Hourly::new("days");
+        h.run("2026-12-20T10:08:00Z");
+        h.run("2026-12-22T16:08:00Z");
+        assert_eq!(
+            h.origins(),
+            ["2026-12-20T10:00:00Z", "2026-12-22T16:00:00Z"]
+        );
+        let outcomes = h.read("outcomes/BTC");
+        assert_eq!(outcomes.len(), 9);
+        assert!(outcomes.iter().all(|o| o["status"] == "RESOLVED"));
+        h.no_doubles();
+    }
+
+    #[test]
+    fn a_target_bar_that_never_arrives_is_unresolved_and_never_guessed() {
+        let h = Hourly::new("hole");
+        h.run("2026-12-20T10:08:00Z");
+        // The provider has no bars from 10:00 to 12:00: the 1 h target price does not exist.
+        let now = at("2026-12-21T12:08:00Z");
+        let ledger = Ledger::new(&h.0, SOURCE, "BTC");
+        let other = Hourly::new("hole-source");
+        collect(&other.0, at("2026-11-10T00:00:00Z"), now);
+        let hole = at("2026-12-20T10:00:00Z")..at("2026-12-20T12:00:00Z");
+        let rows: Vec<Row> = Ledger::new(&other.0, SOURCE, "BTC")
+            .load()
+            .unwrap()
+            .into_values()
+            .filter(|r| r.open_time >= hole.end)
+            .collect();
+        ledger.append(&rows).unwrap();
+        run_at(h.0.clone(), "BTC".into(), now).unwrap();
+        for o in h.read("outcomes/BTC") {
+            let want = if o["horizon"] == "1h" {
+                "UNRESOLVED"
+            } else {
+                "RESOLVED"
+            };
+            assert_eq!(o["status"], want);
+            assert_eq!(o["log_return"].is_null(), want == "UNRESOLVED");
+        }
+        assert_eq!(h.read("outcomes/BTC").len(), 9);
+        h.no_doubles();
     }
 }
