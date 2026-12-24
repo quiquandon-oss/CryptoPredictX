@@ -26,9 +26,8 @@ COINS = ("ETH", "SOL", "LINK", "HYPE")
 SOURCES = ("chatgpt", "grok")
 GITHUB_URL = "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/issues/76/comments"
 CHATGPT_APP = "chatgpt-codex-connector"
-# A ChatGPT recap must come from its GitHub app. The Grok page is reserved for Grok by a rule, not by a technical proof:
-# until its app id is known and set here, a Grok recap is stored with origin "page only".
-TRUSTED_APP: dict[str, str | None] = {"chatgpt": CHATGPT_APP, "grok": None}
+# Owner decision, 24 Dec 2026: a valid recap on the Grok page (Linear QUI-83) is Grok's recap.
+# The writing app is stored with it when Linear gives it.
 LINEAR_URL = "https://api.linear.app/graphql"
 LINEAR_QUERY = """query($since: DateTimeOrDuration!) { issue(id: "QUI-83") {
   comments(first: 50, filter: {createdAt: {gte: $since}}) { nodes { id body createdAt editedAt botActor { type id } } } } }"""
@@ -204,8 +203,7 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                 rejected = ""
                 if any(r["source"] == source and r["date"] == recap["date"] for r in rows):
                     continue
-                row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), "app": app,
-                       "origin": "verified" if app and app == TRUSTED_APP[source] else "page only", **recap}
+                row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), "app": app, **recap}
                 path = ledger / "context/news" / f"{now:%Y-%m}.jsonl"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("a", encoding="utf-8") as f:

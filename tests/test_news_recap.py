@@ -117,13 +117,9 @@ def test_a_broken_new_recap_is_stale_but_a_second_comment_of_the_same_day_is_not
     assert (row["status"], row["reason"]) == ("stale", "Recap not accepted: bad status")
 
 
-def test_the_origin_is_verified_only_for_the_known_app(tmp_path, monkeypatch):
-    r = readers([("1", POSTED, body(), nr.CHATGPT_APP)], [("g", POSTED, body(), "oauthClient:abc")])
-    nr.run(tmp_path / "a", NOW, r)
-    assert [(x["origin"], x["app"]) for x in nr.stored(tmp_path / "a")] == [("verified", nr.CHATGPT_APP), ("page only", "oauthClient:abc")]
-    monkeypatch.setitem(nr.TRUSTED_APP, "grok", "oauthClient:abc")
-    nr.run(tmp_path / "b", NOW, r)
-    assert [x["origin"] for x in nr.stored(tmp_path / "b")] == ["verified", "verified"]
+def test_the_page_gives_the_source_and_the_writing_app_is_stored(tmp_path):
+    nr.run(tmp_path, NOW, readers([("1", POSTED, body(), nr.CHATGPT_APP)], [("g", POSTED, body(), "oauthClient:abc")]))
+    assert [(x["source"], x["app"]) for x in nr.stored(tmp_path)] == [("chatgpt", nr.CHATGPT_APP), ("grok", "oauthClient:abc")]
     assert nr._app({"type": "oauthClient", "id": "a b@c.d"}) is None and nr._app(None) is None
 
 
