@@ -145,16 +145,30 @@ def test_unchecked_row_fails(tmp_path):
     with pytest.raises(b.Fail,match="cannot check 1 rows"): b.backup(d,str(s))
     clean(d)
 
-@pytest.mark.parametrize("data",[b"a\0b",b"\xff\xfe",b"about Foufi",b"a"*(b.MAX_TEXT+1)],
-    ids=["nul","not-utf8","names-foufi","too-large"])
-def test_unchecked_data_file_fails(tmp_path,data):
-    s,d=source(tmp_path); (s/"x.csv").write_bytes(data); g(s,"add","."); g(s,"commit","-qm","c")
-    with pytest.raises(b.Fail,match="^cannot check 0 rows and 1 other files$"): b.backup(d,str(s))
+@pytest.mark.parametrize("name,data,shown",[
+    ("private.csv",b"a\0b","csv, 3 bytes, not plain text"), ("private.GZ",b"\xff\xfe","gz, 2 bytes, not plain text"),
+    ("private.secretname",b"about Foufi","other, 11 bytes, names Foufi"), ("private",b"a\0","other, 2 bytes, not plain text"),
+    ("private.d/json",b"\0","other, 1 bytes, not plain text"),
+    ("private.json",b"a"*(b.MAX_TEXT+1),"json, 10485761 bytes, larger than 10 MB"),
+    ("private.bin",b"\0foufi","bin, 6 bytes, not plain text and names Foufi")],
+    ids=["nul","not-utf8","names-foufi","no-type","folder-with-dot","too-large","two-reasons"])
+def test_unchecked_data_file_fails(tmp_path,name,data,shown):
+    s,d=source(tmp_path); (s/name).parent.mkdir(exist_ok=True); (s/name).write_bytes(data); g(s,"add","."); g(s,"commit","-qm","c")
+    with pytest.raises(b.Fail) as e: b.backup(d,str(s))
+    # The whole message: type, size and reason only, never the name or the content.
+    assert str(e.value)=="cannot check 0 rows and 1 other files: "+shown
     clean(d)
 
-def test_small_text_file_is_copied_and_named_in_the_report(tmp_path):
+def test_at_most_20_refused_files_are_listed(tmp_path):
+    s,d=source(tmp_path)
+    for i in range(25): (s/f"{i}.bin").write_bytes(b"\0"*(i+1))
+    g(s,"add","."); g(s,"commit","-qm","c")
+    with pytest.raises(b.Fail,match="25 other files: ") as e: b.backup(d,str(s))
+    assert str(e.value).count("bytes")==20
+
+def test_text_file_is_copied_and_named_in_the_report(tmp_path):
     s,d=source(tmp_path); (s/"x.csv").write_bytes(b"a"*b.MAX_TEXT); (s/"y.toml").write_text(""); g(s,"add","."); g(s,"commit","-qm","c")
-    assert "Other small text files: 2 (x.csv, y.toml)" in b.backup(d,str(s))
+    assert "Other text files: 2 (x.csv, y.toml)" in b.backup(d,str(s))
 
 @pytest.mark.parametrize("step",["clone","fsck","publish"])
 def test_failed_takedown_keeps_mirror_and_copies(tmp_path,monkeypatch,step):

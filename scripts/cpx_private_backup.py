@@ -10,7 +10,8 @@ backup passes, so a failed run changes nothing earlier.
 copy after the new backup passes. You must run it within 7 days; the script cannot
 know when a record was removed, so it does not enforce that limit.
 Every file version on every ref must be a JSONL file of daily rows, a code or document
-file, or another small text file; anything else is a FAIL. A row with a wrong day hash
+file, or another text file of 10 MB or less; anything else is a FAIL, reported by type,
+size and reason, without its name. A row with a wrong day hash
 is a FAIL. An older row that has no stored day hash is accepted and counted: git still
 proves that it is copied exactly, but nothing proves the row itself.
 Code and document files are searched for the Foufi channel and feed only: this does not
@@ -52,7 +53,10 @@ MIN_FREE = 2 * 1024**3
 MAX_AGE_DAYS = 180
 CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
 CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
-MAX_TEXT = 256 * 1024  # largest other text file
+MAX_TEXT = 10 * 1024**2  # largest other text file
+# The only file types that a public log may show; any other type is shown as "other".
+SHOWN_TYPES = ("bin", "cfg", "csv", "db", "gz", "html", "ini", "ipynb", "json", "lock", "parquet", "pdf", "pkl",
+               "png", "pyc", "sh", "sqlite", "toml", "tsv", "txt", "xlsx", "xml", "zip")
 MARKS = (b"ucfcmwyqt_oebvot4ckq42lq", b"youtube.com/feeds")  # Foufi channel and feed
 
 
@@ -114,21 +118,34 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
-def plain_text(data):
-    """A small UTF-8 text file that does not name Foufi."""
-    if len(data) > MAX_TEXT or b"\0" in data or EXCLUDED.encode() in data.lower():
-        return False
+def refusal(name, data):
+    """Why another file is refused, or None for UTF-8 text of 10 MB or less that does not name Foufi."""
+    reasons = []
+    if not name:
+        reasons.append("no path")
+    if len(data) > MAX_TEXT:
+        reasons.append("larger than 10 MB")
     try:
         data.decode("utf-8")
+        text = b"\0" not in data
     except UnicodeDecodeError:
-        return False
-    return True
+        text = False
+    if not text:
+        reasons.append("not plain text")
+    if EXCLUDED.encode() in data.lower():
+        reasons.append("names Foufi")
+    return " and ".join(reasons) or None
+
+
+def shown_type(name):
+    kind = name.rsplit("/", 1)[-1].rpartition(".")[2].lower()
+    return kind if "." in name.rsplit("/", 1)[-1] and kind in SHOWN_TYPES else "other"
 
 
 def check_content(repo, problems=()):
     """Check every file version. A failure lists all the problems, not only the first."""
-    files = lines = hashed = legacy = unhashed = unreadable = wrong = restricted = texts = unknown = 0
-    others = set()
+    files = lines = hashed = legacy = unhashed = unreadable = wrong = restricted = texts = 0
+    others, unknown = set(), []
     problems = list(problems)
     found = blobs(repo)
     # Path and git id only, no text: the owner can then check these versions.
@@ -145,10 +162,11 @@ def check_content(repo, problems=()):
             texts += 1
             continue
         if not rows:
-            if name and plain_text(data):
-                others.add(name)
+            reason = refusal(name, data)
+            if reason:
+                unknown.append(f"{shown_type(name)}, {len(data)} bytes, {reason}")
             else:
-                unknown += 1
+                others.add(name)
             continue
         files += 1
         for line in data.splitlines():
@@ -179,7 +197,8 @@ def check_content(repo, problems=()):
     if not hashed:
         problems.append("no row with a day hash was found: nothing proves the ETF data")
     if unhashed or unknown:
-        problems.append(f"cannot check {unhashed} rows and {unknown} other files")
+        detail = f": {'; '.join(sorted(unknown)[:20])}" if unknown else ""
+        problems.append(f"cannot check {unhashed} rows and {len(unknown)} other files{detail}")
     if problems:
         raise Fail(" | ".join(problems))
     return files, lines, hashed, legacy, texts, sorted(others)
@@ -340,7 +359,7 @@ bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
 All refs checked. JSONL file versions: {jsonl}; rows: {lines}; with a correct day hash: {hashed}; older rows with no stored day hash: {legacy}
 Code and document versions, searched for Foufi marks only: {texts}
-Other small text files: {len(others)} ({", ".join(others) or "none"})
+Other text files: {len(others)} ({", ".join(others) or "none"})
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""
