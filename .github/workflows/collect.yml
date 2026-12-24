@@ -150,6 +150,12 @@ jobs:
         if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
         continue-on-error: true
         run: python -m models.etf_flows ledger research HYPE LINK
+      # Bitcoin options (owner decision 36, 24 Dec 2026): expected 30-day volatility and open
+      # puts/calls, public data without a key. Before the source weights, which read it.
+      - name: Bitcoin options
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python -m models.options run ledger
       # Raw V1/V2 sources (owner decision 24 Dec 2026). The first run of each UTC day
       # tests every source on its own history and writes one weight per source; the S1
       # model then uses only those weights. Raw values stay in memory and are never

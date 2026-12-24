@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from models.challengers import CLASSES, PROTOCOL, SOURCE, append, iso, read_jsonl
+from models.options import WithOptions
 from models.raw_sources import DAY, HOUR, SIGNALS, Api, ApiError, Signal
 
 MODEL = "S1-raw-sources"
@@ -309,7 +310,7 @@ def record_status(root: Path, api: Api, weights: dict[str, Any] | None, now: int
 
 def main(argv: list[str], api: Api | None = None, clock: Callable[[], int] = lambda: int(time.time() * 1000)) -> int:
     command, root, asset = argv[1], Path(argv[2]), argv[3] if len(argv) > 3 else "BTC"
-    api = api or Api.from_env()
+    api = api or WithOptions(Api.from_env(), root, clock)
     folder = root / "features" / "source-weights" / asset
     stored = read_jsonl(folder)
     if command == "status":
