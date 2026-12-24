@@ -147,9 +147,11 @@ for(const n of ["Macro","Geopolitics","Coins","Micro"])has(h,"<b>"+n+"</b>");
 def test_etf_numbers_for_each_coin_and_period():
     node(r"""
 has(show("news/etf"),"No BTC ETF numbers yet");
-const d=make();d.page.etf={ETH:{last_day:"2026-12-23",days:[["2026-12-22",-77.4],["2026-12-23",19.8]],weeks:[["2026-12-21",-274.3]],months:[["2026-12-01",-1500]]}};
-has(show("news/etf",d,{coin:"ETH"}),"+$20M","Money came in on the last day","1 of the last 2 days","−$274M","−$1.5B",'href="https://cryptoetf.today"',"23 Dec");
-has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left this month");has(show("news/etf",d),"No BTC ETF numbers yet");
+const d=make();d.page.etf={ETH:{weeks:[["2026-12-07",77.4],["2026-12-14",-274.3]],months:[["2026-11-01",-1500]]}};
+has(show("news/etf",d,{coin:"ETH",period:"weeks"}),"Money left during the week of 14 Dec","1 of the last 2 weeks","−$274M","−$1.5B",'href="https://cryptoetf.today"');
+has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left during November");has(show("news/etf",d,{period:"weeks"}),"No BTC ETF numbers yet");
+d.page.etf.ETH.months=[["2026-11-01",95.5]];has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money came in during November");
+d.page.etf.ETH.months=[];has(show("news/etf",d,{coin:"ETH",period:"months"}),"the week of 14 Dec");const h=show("news/etf",d,{coin:"ETH",period:"weeks"});assert.equal(/NaN|undefined|—/.test(h),false);
 """)
 
 

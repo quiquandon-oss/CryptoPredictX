@@ -220,7 +220,8 @@ jobs:
       - name: Data for the app pages
         continue-on-error: true
         timeout-minutes: 2
-        run: python -m models.page_data run ledger
+        # Finished weeks and months of ETF money (owner decision 91). Never a daily value.
+        run: python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'research' || '' }}
 
       - name: Package ledger changes for publish job
         id: stage
