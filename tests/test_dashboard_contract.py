@@ -69,7 +69,7 @@ START
 const files=[{name:"r.csv",size:9,text:async()=>'Symbol,Type,Quantity,Price,Value,Fees,Date\nLINK,Buy,2,€8.40,€16.80,€0.84,"May 8, 2026, 1:02:03 PM"'},
  {name:"n.csv",size:9,text:async()=>"ID,Type,Date,Description,Amount received,Asset received,Amount sent,Asset sent,Fee,Asset of the fee,USD price of asset received\na,Trade,2026-05-08T10:00:00Z,,3,LINK,30,EURC,,,10"}];
 listeners.change({target:{id:"pf",files}});for(let i=0;i<40;i++)await settle();
-const saved=JSON.parse(store.cpx_portfolio_v2);assert.equal(saved.revolut.n,1);assert.equal(saved.neverless.n,1);
+const saved=JSON.parse(store.cpx_portfolio_v3);assert.equal(saved.revolut.n,1);assert.equal(saved.neverless.n,1);
 // Five coins, one rate list and one price list. Two answers were bad and were asked again.
 assert.equal(asked.filter(x=>typeof x==="string").length,9);assert(!/2026-05-08|16\.8|8\.4/.test(JSON.stringify(asked)));
 assert(app().includes("$49"));""")

@@ -239,11 +239,14 @@ function nearMarket(market,coin,day,price,line){
  if(!near.length)stop("Line "+line+": there is no market price of "+coin+" for "+day+".");
  if(!(price>=Math.min(...near.map(x=>x.l))*.88&&price<=Math.max(...near.map(x=>x.h))*1.12))stop("Line "+line+": the "+coin+" price "+usd(price,2)+" is far from the market price of "+day+". The currency can be wrong.");
 }
-// One result row: [time, coin, change of the quantity, dollars paid]. Dollars are null for a sale.
+// One result row: [UTC time, coin, change of the quantity, dollars paid, move]. Dollars are null for a sale.
+// "move" is "in" or "out" when the coins only change place: that is not a purchase or a sale.
+// Revolut writes the time of the phone. Without this, a purchase of this evening could be on the wrong side of now.
+const utcOf=local=>new Date(local).toISOString().slice(0,19);
 function readRevolut(list,rates,market){
  const rows=[],other={};
  list.forEach((x,i)=>{
-  const n=i+2,coin=x.Symbol,type=x.Type,t=localTime(x.Date,n),day=t.slice(0,10);
+  const n=i+2,coin=x.Symbol,type=x.Type,local=localTime(x.Date,n),t=utcOf(local),day=local.slice(0,10);
   if(CASH.includes(coin)||type==="Stake"||type==="Unstake")return;           // money, or a move inside Revolut
   const q=amount(x.Quantity,n).v;
   if(/ reward$/.test(type)){if(HELD.includes(coin))rows.push([t,coin,q,0]);else other[coin]=(other[coin]||0)+q;return;}
@@ -258,13 +261,14 @@ function readRevolut(list,rates,market){
   if(got<0&&buy)stop("Line "+n+": the fee is more than the purchase.");
   if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+got;return;}
   nearMarket(market,coin,day,p.v*rate,n);
-  rows.push([t,coin,got,buy?v.v*rate:null]);
+  const move=/^Receive/.test(type)?"in":/^Send/.test(type)?"out":"";
+  rows.push([t,coin,got,buy?v.v*rate:null,...(move?[move]:[])]);
  });
  return{rows,other};
 }
 function readNeverless(list,rates,market){
  const rows=[],other={},ids=new Set();
- const add=(t,coin,q,paid)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
+ const add=(t,coin,q,paid,move)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,...(move?[move]:[])]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
  list.forEach((x,i)=>{
   const n=i+2,t=x.Date.slice(0,19),day=t.slice(0,10);
   if(!Number.isFinite(utcMs(x.Date)))stop("Line "+n+": we cannot read the date.");
@@ -274,41 +278,66 @@ function readNeverless(list,rates,market){
   if(inn){
    const q=amount(x["Amount received"],n).v,gift=x.Type==="Deposit"&&/interest|reward/i.test(x.Description);let paid=0;
    if(HELD.includes(inn)&&!gift){const p=amount(x["USD price of asset received"],n).v;nearMarket(market,inn,day,p,n);paid=q*p;}
-   add(t,inn,q,paid);
+   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"");
   }
-  if(out)add(t,out,-amount(x["Amount sent"],n).v,null);
+  if(out)add(t,out,-amount(x["Amount sent"],n).v,null,x.Type==="Withdrawal"?"out":"");
   if(fee)add(t,fee,-amount(x.Fee,n).v,null);
  });
  return{rows,other};
 }
 const fileType=list=>{const x=list[0]||{};return"Symbol"in x&&"Quantity"in x&&"Fees"in x?"revolut":"Asset received"in x&&"USD price of asset received"in x&&"ID"in x?"neverless":stop("This is not a Revolut crypto statement or a Neverless statement.");};
 const fileDays=(type,list)=>{const d=list.map((x,i)=>(type==="revolut"?localTime(x.Date,i+2):x.Date).slice(0,10)).sort();return[d[0],d.at(-1)];};
-// Average cost for each coin: a sale removes its part of the cost. "until" is a day, included.
-function pool(rows){
- const H={},step=([,c,q,paid])=>{
-  const h=H[c]??={q:0,cost:0};
-  if(q>=0){h.q+=q;h.cost+=paid;return;}
+// Average cost for each coin: a sale removes its part of the cost. "est" is the part of the cost that is a market price.
+function pool(){
+ const H={},step=([,c,q,paid],est=0)=>{
+  const h=H[c]??={q:0,cost:0,est:0};
+  if(q>=0){h.q+=q;h.cost+=paid;h.est+=est;return;}
   if(h.q+q<-1e-6*Math.max(1,h.q))stop("The file sells more "+c+" than it buys. Export it from your first purchase.");
-  h.cost*=Math.max(0,1+q/h.q)||0;h.q=Math.max(0,h.q+q);
+  const left=Math.max(0,1+q/h.q)||0;h.cost*=left;h.est*=left;h.q=Math.max(0,h.q+q);
  };
  return{H,step};
 }
-const inOrder=rows=>rows.map((x,i)=>[x,i]).sort((a,b)=>a[0][0]<b[0][0]?-1:a[0][0]>b[0][0]?1:a[1]-b[1]).map(x=>x[0]);
-function holdings(file){const p=pool();inOrder(file?.rows||[]).forEach(p.step);return p.H;}
+// All rows of all files in the order of time. Coins that leave one app and arrive in the other keep their cost:
+// the same coin, at most 10% less (fees), and at most 3 days later. An app clock can differ by some hours.
+function ledger(files){
+ const rows=files.flatMap((f,i)=>f.rows.map((x,k)=>({x,i,k,t:x[0]}))),ms=t=>Date.parse(t+"Z"),outs=rows.filter(r=>r.x[4]==="out"),by=(a,b)=>a.t<b.t?-1:a.t>b.t?1:0;
+ for(const r of rows.filter(r=>r.x[4]==="in").sort(by)){
+  const o=outs.filter(o=>!o.pair&&o.x[1]===r.x[1]&&-o.x[2]>=r.x[2]*(1-1e-9)&&-o.x[2]*.9<=r.x[2]&&ms(r.t)-ms(o.t)<=3*DAY&&ms(o.t)-ms(r.t)<=(o.i===r.i?0:14*HOUR)).sort((a,b)=>a.x[2]===b.x[2]?by(b,a):b.x[2]-a.x[2])[0];
+  if(o){o.pair=r.pair={cost:0,est:0};if(o.t>r.t)r.t=o.t;r.late=1;}
+ }
+ return rows.sort((a,b)=>by(a,b)||(a.late||0)-(b.late||0)||a.i-b.i||a.k-b.k);
+}
+// Counts the rows until a time. A row in the future waits.
+function counter(files){
+ const rows=ledger(files),P=files.map(()=>pool());let n=0;
+ const until=time=>{
+  for(;n<rows.length&&rows[n].t<=time;n++){
+   const{x,i,pair}=rows[n],h=P[i].H[x[1]],cost=h?.cost||0,est=h?.est||0;
+   if(pair&&x[4]==="in")P[i].step([x[0],x[1],x[2],pair.cost],pair.est);
+   else P[i].step(x,x[4]==="in"?x[3]:0);
+   if(pair&&x[4]==="out"){pair.cost=cost-P[i].H[x[1]].cost;pair.est=est-P[i].H[x[1]].est;}
+  }
+  return P.map(p=>p.H);
+ };
+ return{until};
+}
+const LAST="9999",second=now=>new Date(now).toISOString().slice(0,19);
+const holdings=(file,time=LAST)=>file?counter([file]).until(time)[0]:{};
 // A new file replaces the old one, so nothing is counted two times. It must cover the same time.
-function importFile(type,list,rates,market,old){
+function importFile(type,list,rates,market,old,now=Date.now()){
  const[from,to]=fileDays(type,list);
+ if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  if(old&&(from>old.from||to<old.to))stop("This "+PF_NAME[type]+" file starts later or ends earlier than the one you have ("+old.from+" to "+old.to+"). Export all dates.");
  const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market),file={from,to,n:list.length,...got};
  holdings(file);return file;
 }
 const pfFiles=ui=>Object.values(ui.pf||{}).filter(Boolean);
 function evolution(files,candles,live,now){
- const today=dayOf(now),pools=files.map(f=>({...pool(),rows:inOrder(f.rows),i:0})),last={},out=[];
+ const today=dayOf(now),count=counter(files),last={},out=[];
  for(let t=Date.parse(PF_FROM+"T00:00:00Z");dayOf(t)<=today;t+=DAY){
   const day=dayOf(t);let v=0,paid=0,ok=true;
   for(const c of HELD){const x=day===today?live[c]?.[0]:candles[c]?.[day]?.c;if(x)last[c]=x;}
-  for(const p of pools){while(p.i<p.rows.length&&(p.rows[p.i][0].slice(0,10)<=day||day===today))p.step(p.rows[p.i++]);for(const[c,h]of Object.entries(p.H)){if(h.q>0&&!last[c])ok=false;v+=h.q*(last[c]||0);paid+=h.cost;}}
+  for(const H of count.until(day===today?second(now):day+"T23:59:59")){for(const[c,h]of Object.entries(H)){if(h.q>0&&!last[c])ok=false;v+=h.q*(last[c]||0);paid+=h.cost;}}
   if(ok)out.push([t,v,paid]);
  }
  return out;
@@ -328,19 +357,19 @@ function evoChart(all,range){
 function portfolio(d,ui,now){
  const files=pfFiles(ui),head=x=>'<div class="k pk"><strong>My portfolio</strong><span class="s">'+x+'</span></div>';
  if(!files.length)return'<button class="card pf0" data-go="settings"><strong>My portfolio</strong><span>+ Add</span></button>';
- const live=ui.px?.live||{},H={};files.forEach(f=>Object.entries(holdings(f)).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0};x.q+=h.q;x.cost+=h.cost;}));
+ const live=ui.px?.live||{},H={};counter(files).until(second(now)).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));
  const mine=HELD.filter(c=>H[c]?.q>0);
  if(!ui.px||now-ui.px.at>LATE_MS||mine.some(c=>!live[c]))return card(head("")+'<p class="p">'+(ui.pxError||ui.px?"We cannot get the prices now. The app tries again.":"Loading prices…")+'</p>');
  const R=mine.map(c=>{const[p,prev]=live[c],q=H[c].q,f=asset(d,c)?.forecasts?.latest,m=f?.models?.chronos?.[ui.h],ok=good(m)&&finite(f.price)&&f.price>0&&fresh(f.origin_utc,now)&&utcMs(f.origin_utc)+parseInt(ui.h)*HOUR>now;return{c,v:q*p,cost:H[c].cost,day:prev>0?q*(p-prev):0,f:ok?[0,4,8].map(i=>q*p*(m.prices[i]/f.price-1)):null};}).sort((a,b)=>b.v-a.v);
- const sum=g=>R.reduce((s,x)=>s+g(x),0),v=sum(x=>x.v),day=sum(x=>x.day),paid=sum(x=>x.cost),gain=v-paid,any=R.some(x=>x.f),[lo,mid,hi]=[0,1,2].map(i=>sum(x=>x.f?x.f[i]:0));
+ const sum=g=>R.reduce((s,x)=>s+g(x),0),v=sum(x=>x.v),day=sum(x=>x.day),paid=sum(x=>x.cost),est=sum(x=>H[x.c].est),gain=v-paid,any=R.some(x=>x.f),[lo,mid,hi]=[0,1,2].map(i=>sum(x=>x.f?x.f[i]:0));
  return'<details class="card pf" data-grp="pf"'+(ui.open.includes("pf")?" open":"")+'><summary><div class="k pk"><strong>My portfolio</strong><span class="more">Details</span></div><div class="pfh"><div><span>Now</span><b>'+dollars(v)+'</b><em class="'+tint(day)+'">'+dollars(day,1)+' in 24h</em></div><div><span>Forecast effect, '+HZ[ui.h]+'</span>'+(any?'<b class="'+tint(mid)+'">'+dollars(mid,1)+'</b><em>'+dollars(v+lo)+' to '+dollars(v+hi)+'</em>':'<b>—</b><em>No forecast now</em>')+'</div></div></summary>'+
   tabs(PF_RANGE,ui.range,"data-range","in pr")+evoChart(evolution(files,ui.px.candles||{},live,now),ui.range)+
   '<div class="pg2"><span>You paid <b>'+dollars(paid)+'</b></span><span>Gain or loss <b class="'+tint(gain)+'">'+dollars(gain,1)+(paid>0?" ("+pct(gain/paid*100)+")":"")+'</b></span></div>'+
   '<div class="pt"><span>Coin</span><span>Share</span><span>Now</span><span>Next '+HZ[ui.h].replace(" hours","h").replace(" hour","h")+'</span></div>'+R.map(x=>{const i=PF_ICON[x.c];return'<div class="pt ln"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+x.c+'</span><span>'+Math.round(x.v/v*100)+'%</span><b>'+dollars(x.v)+'</b><b class="'+(x.f?tint(x.f[1]):"")+'">'+(x.f?dollars(x.f[1],1):"—")+'</b></div>';}).join("")+
-  '<p class="s" style="margin:9px 0 0">Test phase: the forecasts are not proven yet. The range counts all coins at their low or their high together. <button data-go="settings"><u>Update my files</u></button></p></details>';
+  '<p class="s" style="margin:9px 0 0">'+(Math.round(est)>0?dollars(est)+' of “You paid” is not exact: these coins came from another place, so we use their price of that day. ':"")+'Test phase: the forecasts are not proven yet. The range counts all coins at their low or their high together. <button data-go="settings"><u>Update my files</u></button></p></details>';
 }
-function settings(d,sub,ui){
- const q=v=>v?v.toLocaleString("en-US",{maximumFractionDigits:v>=1?4:6}):"—",H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k])])),mine=HELD.filter(c=>Object.values(H).some(h=>h[c]?.q>0));
+function settings(d,sub,ui,now=Date.now()){
+ const q=v=>v?v.toLocaleString("en-US",{maximumFractionDigits:v>=1?4:6}):"—",H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k],second(now))])),mine=HELD.filter(c=>Object.values(H).some(h=>h[c]?.q>0));
  const file=(k,i)=>{const f=ui.pf?.[k];return line(PF_NAME[k],f?f.n+" lines, "+date(Date.parse(f.from))+" "+f.from.slice(0,4)+" to "+date(Date.parse(f.to))+" "+f.to.slice(0,4):"Crypto statement, CSV file",f?"gd":"wt",f?"Added":"No file",i?"":"f0");};
  const more=Object.entries(PF_NAME).map(([k,n])=>{const o=Object.entries(ui.pf?.[k]?.other||{}).filter(x=>x[1]>1e-6).map(x=>esc(x[0]));return o.length?n+": "+o.join(", "):"";}).filter(Boolean).join(". ");
  return card('<h2>My portfolio</h2><p class="p">Add your Revolut and Neverless files. Export them in English, with all dates. A new file replaces the old one.</p>'+file("revolut",0)+file("neverless",1)+'<label class="up2">'+(ui.busy?"Reading…":"Add files")+'<input type="file" id="pf" accept=".csv,text/csv" multiple'+(ui.busy?" disabled":"")+'></label>'+(ui.msg||[]).map(m=>'<p class="ex" style="margin-top:9px"><b class="'+(m[0]?"u":"w")+'">'+(m[0]?"Done. ":"Not added. ")+'</b>'+esc(m[1])+'</p>').join(""))+
@@ -470,7 +499,7 @@ function route(hash){
 }
 function view(d,r,ui,now){
  if(r.page==="help")return help();
- if(r.page==="settings")return settings(d,"",ui);
+ if(r.page==="settings")return settings(d,"",ui,now);
  if(!d)return empty("No data now","The app cannot read its data. Check your internet connection. It tries again by itself.");
  // A broken value on one page never leaves an empty screen.
  try{return PAGES[r.page](d,r.sub,ui,now);}catch(e){return empty("This page has a problem","The last update has data that the app cannot read. The other pages can still work.");}
@@ -512,9 +541,9 @@ async function loadLive(){
  draw();
 }
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
-const PF_KEY="cpx_portfolio_v2",FX_URL="https://api.frankfurter.dev/v1/";
+const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
 const keep=()=>{if(Object.values(ui.pf).some(Boolean))localStorage.setItem(PF_KEY,JSON.stringify(ui.pf));else localStorage.removeItem(PF_KEY);};
-try{localStorage.removeItem("cpx_portfolio_v1");const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=x[k];}}catch(e){/* no saved portfolio */}
+try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]=x[k];}}catch(e){/* no saved portfolio */}
 async function getJson(url,body,tries=2){
  let res;try{res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x===null)throw new Error("empty answer");return x;}
  catch(e){if(!tries)throw e;await new Promise(r=>setTimeout(r,3000));return getJson(url,body,tries-1);} // a busy price service refuses, or answers "null"

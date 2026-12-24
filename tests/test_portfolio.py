@@ -114,4 +114,36 @@ def test_the_portfolio_never_leaves_the_browser():
     assert len(calls) == 5 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
-    assert json.dumps("cpx_portfolio_v2") in browser
+    assert json.dumps("cpx_portfolio_v3") in browser
+
+
+def test_a_later_or_future_purchase_is_not_counted_before_its_time():
+    node(r"""
+const now=Date.parse("2026-05-12T15:40:00Z"),R=(q,d)=>`LINK,Buy,${q},$10.00,$${q}0.00,$0.00,"${d}"`,rows=[R(1,"May 11, 2026, 1:00:00 PM"),R(2,"May 12, 2026, 3:39:00 PM"),R(4,"May 12, 2026, 3:41:00 PM")].join("\n");
+const f=importFile("revolut",csvRows(RH+rows),rates,market,undefined,now),live={LINK:[10,10]},C={LINK:days(9.9,10.1,10),BTC:{},ETH:{},HYPE:{},SOL:{}},ui={h:"24h",range:"all",open:[],pf:{revolut:f},px:{at:now,live,candles:C}};
+near(evolution([f],C,live,now).at(-1)[1],30);assert(portfolio({page:{}},ui,now).includes("$30"));assert(settings({},"",ui,now).includes("<b>3</b>"));
+near(evolution([f],C,live,now+2*60000).at(-1)[1],70);
+fails(()=>importFile("revolut",csvRows(RH+R(1,"May 14, 2026, 1:00:00 PM")),rates,market,undefined,now),/in the future/);""")
+
+
+def test_coins_moved_between_the_two_apps_keep_their_cost():
+    node(r"""
+const now=Date.parse("2026-05-20T00:00:00Z"),sum=fs=>counter(fs).until(second(now)).reduce((a,P)=>{const h=P.SOL||{q:0,cost:0,est:0};return[a[0]+h.q,a[1]+h.cost,a[2]+h.est];},[0,0,0]);
+market.SOL["2026-05-08"]={l:49,h:51,c:50};market.SOL["2026-05-09"]={l:49,h:101,c:100};
+const buy='SOL,Buy,4,$50.00,$200.00,$0.00,"May 8, 2026, 1:02:03 PM"\n',send=(q,d="May 10, 2026, 1:00:00 PM")=>`SOL,Send,${q},$100.00,$${q}00.00,$0.00,"${d}"`,dep=(q,t="2026-05-10T14:00:00Z",id="a")=>`${id},Deposit,${t},,${q},SOL,,,,,100`;
+// Half of the coins move, and a network fee takes a small part. The cost stays 200 dollars.
+let a=sum([rev(buy+send(2)),nev(dep(1.99))]);near(a[0],3.99);near(a[1],200);near(a[2],0);
+// In both directions, and when the clock of one app is some hours behind.
+const back=sum([rev('SOL,Receive,2,$100.00,$200.00,$0.00,"May 10, 2026, 1:00:00 PM"'),nev("a,Trade,2026-05-08T10:00:00Z,,2,SOL,100,EURC,,,50\nb,Withdrawal,2026-05-10T12:00:00Z,,,,2,SOL,,,")]);near(back[0],2);near(back[1],100);near(back[2],0);
+a=sum([rev(buy+send(2,"May 10, 2026, 5:00:00 PM")),nev(dep(2))]);near(a[0],4);near(a[1],200);
+// One exit is used one time only. The other coins came from an unknown place: their price of that day, and it is shown.
+a=sum([rev(buy+send(2)),nev(dep(2)+"\n"+dep(2,"2026-05-10T15:00:00Z","b"))]);near(a[0],6);near(a[1],400);near(a[2],200);
+// Too late, too many or another coin is not the same move.
+for(const f of[nev(dep(2,"2026-05-14T14:00:00Z")),nev(dep(2.5)),nev(dep(1))])assert(sum([rev(buy+send(2)),f])[2]>0);
+const n=nev(dep(2)+"\nc,Trade,2026-05-11T10:00:00Z,,50,USDC,0.5,SOL,,,1"),C=Object.fromEntries(HELD.map(c=>[c,market[c]])),h=portfolio({page:{}},{h:"24h",range:"all",open:[],pf:{neverless:n},px:{at:now,live:{SOL:[100,100]},candles:C}},now);
+near(sum([n])[2],150);assert(h.includes("$150 of “You paid” is not exact"));""")
+
+
+def test_a_revolut_time_is_the_time_of_the_phone():
+    node(r"""
+process.env.TZ="Europe/Madrid";const f=rev('LINK,Buy,1,$10.00,$10.00,$0.00,"May 9, 2026, 1:30:00 AM"');assert.equal(f.rows[0][0],"2026-05-08T23:30:00");assert.equal(f.from,"2026-05-09");""")
