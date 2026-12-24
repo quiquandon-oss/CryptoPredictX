@@ -130,3 +130,58 @@ def test_the_workflow_step_never_blocks_and_has_no_key():
     assert steps[i]["continue-on-error"] is True and "env" not in steps[i]
     assert any("cpx-report" in r for r in runs[:i]) and not any("cpx-report" in r for r in runs[i:])
     assert all(any(x in r for r in runs[:i]) for x in ("models.source_weights status", "models.news_recap run"))
+
+
+def copy_as(root, coin, price=None):
+    """The same ledger rows as another coin."""
+    for name in ("forecasts", "outcomes"):
+        (root / name / coin).mkdir()
+        (root / name / coin / "2026-12.jsonl").write_text((root / name / "BTC/2026-12.jsonl").read_text())
+    d = root / f"candles/hyperliquid-perp/{coin}/15m"
+    d.mkdir(parents=True)
+    text = (root / "candles/hyperliquid-perp/BTC/15m/2026-12.csv").read_text()
+    d.joinpath("2026-12.csv").write_text(text if price is None else "open_time_ms,close\n" + "".join(
+        f"{line.split(',')[0]},{price}\n" for line in text.splitlines()[1:]))
+
+
+def test_the_graph_has_the_forecasts_of_the_start_of_the_day_and_of_2_hours_ago(tmp_path):
+    f = pd.build(ledger(tmp_path), NOW, lambda: COINS)["forecasts"]
+    assert (f["today"]["origin_utc"], f["recent"]["origin_utc"]) == ("2026-12-24T00:00:00Z", iso(LAST - 2 * HOUR_MS))
+    assert f["today"]["price"] == 50000 - 60 and len(f["today"]["models"]["chronos"]["24h"]["prices"]) == 9
+
+
+def test_a_missed_first_hour_of_the_day_takes_the_next_forecast(tmp_path):
+    f = pd.build(ledger(tmp_path, skip={(15, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]
+    assert f["today"]["origin_utc"] == "2026-12-24T01:00:00Z"
+
+
+def test_other_coins_have_the_same_parts_as_bitcoin(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "ETH")
+    page = pd.build(root, NOW, lambda: COINS)
+    assert list(page["more"]) == ["ETH"] and page["more"]["ETH"] == {k: page[k] for k in ("prices", "forecasts", "results")}
+
+
+def test_a_small_price_keeps_its_decimals(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "LINK", 8.0331)
+    got = pd.build(root, NOW, lambda: COINS)["more"]["LINK"]["forecasts"]["latest"]["models"]["chronos"]["24h"]["prices"]
+    assert got[4] == 8.0331 and got[0] == round(8.0331 * math.exp(-0.04), 4)
+
+
+def test_a_broken_or_new_coin_never_stops_bitcoin(tmp_path):
+    root = ledger(tmp_path)
+    copy_as(root, "ETH")
+    (root / "forecasts/HYPE").mkdir()  # no forecast yet
+    (root / "candles/hyperliquid-perp/ETH/15m/2026-12.csv").write_text("broken")
+    page = pd.build(root, NOW, lambda: COINS)
+    assert page["more"] == {} and page["forecasts"]["latest"]["price"] == 50000
+
+
+def test_the_coin_step_runs_after_bitcoin_and_cannot_block_it():
+    steps = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]["steps"]
+    names = [s.get("name") or s.get("run", "") for s in steps]
+    i, step = next((i, s) for i, s in enumerate(steps) if s.get("name") == "Forecasts for ETH, LINK and HYPE")
+    assert step["continue-on-error"] is True and step["timeout-minutes"] <= 10 and "secrets" not in json.dumps(step)
+    assert names.index("./target/release/cpx-report ledger BTC") < i < names.index("Data for the app pages")
+    assert "cpx-report" not in step["run"]  # the report of Bitcoin stays the only summary
