@@ -1,16 +1,43 @@
 # `QUI-66` — PulseWorker V1 / V2 → CryptoPredict X Source Coverage Matrix
 
-> **CURRENT OWNER DECISIONS (23 Dec 2026). These replace any older statement below.**
+> **CURRENT OWNER DECISION (24 Dec 2026). It replaces every older statement below.**
 >
-> | Source | Current decision |
-> |---|---|
-> | PulseWorker V1 and V2 | **Catalogue only.** No new raw route, no wiring. The missing raw data routes are an accepted gap. |
-> | FRED | **DROPPED** |
-> | CoinGecko | **DROPPED** |
-> | DeFiLlama stablecoins | Separately gated **candidate** predictive input through its own connector (QUI-63). Off; not in any model. Private raw retention is owner-approved. No written permission to republish is on file (Terms of Use §8.7), so all public output from this source, including hashes and counts, is **BLOCKED**. |
-> | ECB, US Treasury | **Candidate only.** Reuse terms not verified; not collected. |
+> - All V1 and V2 sources are reused **raw** in CryptoPredict X, including CoinGecko, FRED, Fear & Greed and Foufi (title, AI summary and up/down opinion).
+> - V1/V2 scores, composites, risk regime and forecasts are not used.
+> - The data comes from `GET /v1/context/raw` on the V1 Worker, which serves both V1 and V2 because they use one database.
+> - Every source is tested once a day before the forecast model uses it (`models/source_weights.py`).
+> - The current source list is `RAW_SOURCES` in `PulseWorker/cpx-raw.js`. The Sources page shows each one as OK or STALE.
 >
-> The direction of 20 Dec 2026 to use all eligible V1/V2 sources for prediction is **superseded** and is kept below as history only.
+> **From raw source to S1.** Each source becomes one number (`SIGNALS` in `models/raw_sources.py`).
+>
+> | Source | Number used | How it is read |
+> | -- | -- | -- |
+> | `funding` | mean funding of BTC, ETH | 24 h mean |
+> | `longshort` | mean funding of BTC, ETH, HYPE, SOL, LINK | 24 h mean |
+> | `hypefunding` | HYPE funding | 24 h mean |
+> | `open_interest` | Bitcoin open interest | 24 h change |
+> | `okx_liquidations` | long minus short liquidations | 24 h mean |
+> | `deribit_dvol` | Bitcoin volatility index | 24 h change |
+> | `deribit_options` | put open interest divided by call open interest | last value |
+> | `oil`, `usd`, `gold` | price | 24 h change |
+> | `yield10y`, `yield2y` | yield | 5-day change |
+> | `nasdaq`, `sp500` | index | 5-day change |
+> | `ninemag`, `strc` | mean price of the stocks | 5-day change |
+> | `global`, `coinmarketcap` | crypto market size | 24 h change |
+> | `onchain` | expected Bitcoin difficulty change | last value |
+> | `usdt_supply` | USDT supply | 24 h change |
+> | `fng` | Fear & Greed value | last value |
+> | `foufi` | mean of three parts: Bitcoin score (else overall opinion); macro, micro and tradfi opinions; tone of the AI summary | 2-day mean |
+> | `cryptonews`, `macrogeo`, `geopolitics`, `regulatory`, `decrypt`, `cryptoslate` | tone of the headlines | 24 h mean |
+> | `sec_press`, `cftc_press`, `fed_press`, `ecb_press` | tone of the headlines | 3-day mean |
+> | `mstr_8k` | number of filings | count over 3 days |
+> | `btc` | no own signal: it is the price that is forecast, and B1 already uses it | - |
+> | `sosovalue` | none: never collected, no API key | - |
+> | `bitcoinmagazine`, `gdelt_geo_shock`, `binance_liquidation_sample` | none: never collected, switched off in V2 | - |
+>
+> Foufi fields not used: title (French), link, video type, scores of other coins.
+>
+> Everything below is history.
 
 > **Source-evidence snapshot (read-only source verification `2026-12-22T20:27Z`; initial snapshot `2026-12-22T04:47Z`):**
 > - `quiquandon-oss/PulseWorker` @ `3470771e035ffed33464703adb1b28640931e105` (`2026-12-20T08:26:21Z` — `CPX_CONTEXT_API.md`, `cpx-context-api.js`, `wrangler.toml`)

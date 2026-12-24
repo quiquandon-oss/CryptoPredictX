@@ -15,7 +15,7 @@ class DashboardContractTests(unittest.TestCase):
 
     def test_e1_is_visible_as_a_separate_model(self):
         self.assertIn('"E1-etf-flow":"ETF flows · E1"', self.html)
-        self.assertIn('"E1-etf-flow"];', self.html)
+        self.assertIn('"E1-etf-flow","S1-raw-sources"];', self.html)
         self.assertNotIn('"C3-chronos+timesfm-equal"', self.html)
 
     def test_expired_or_missing_target_time_is_not_eligible(self):
@@ -24,8 +24,8 @@ class DashboardContractTests(unittest.TestCase):
         self.assertIn('Date.parse(f.target_utc)>nowMs', self.html)
 
     def test_e1_is_restricted_to_24h_for_forecasts_and_metrics(self):
-        self.assertIn('(f.model!=="E1-etf-flow"||f.horizon==="24h")', self.html)
-        self.assertIn('(r.model!=="E1-etf-flow"||r.horizon==="24h")', self.html)
+        self.assertIn('(!DAY_ONLY.includes(f.model)||f.horizon==="24h")', self.html)
+        self.assertIn('(!DAY_ONLY.includes(r.model)||r.horizon==="24h")', self.html)
         self.assertIn("function eligibleMetrics(s)", self.html)
 
     def test_dashboard_revalidates_cached_summary_without_refetching(self):
