@@ -120,6 +120,13 @@ jobs:
         run: |
           python -m pip install -q -r models/worker/requirements.lock.linux-amd64
           python -m models.challengers ledger BTC
+      # Q1 short-term model from past prices (owner decision 99, 24 Dec 2026). A hidden test: no page shows it.
+      # Off unless the owner sets the repo variable CPX_PRICE_STATS_ENABLED. A failure here never blocks the baselines.
+      - name: Q1 short-term price model
+        if: vars.CPX_PRICE_STATS_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python -m models.price_stats ledger BTC
       # E1 ETF-flow model (owner decision 19 Dec). Reads the private research
       # repo; writes only derived values and prints counts, never raw rows.
       # A failure here never blocks the baselines.

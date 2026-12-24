@@ -1,9 +1,6 @@
 """Q1: short-term model from past prices only (owner decision 99, 24 Dec 2026). A hidden test: the app does not show it.
 
-Usage: python -m models.price_stats <copy-of-the-ledger> [asset]
-
-Research only: no workflow runs it, and its rows never go into the live ledger before G5 is frozen and the owner says yes.
-Nothing is lost by waiting: the settings are frozen and the ledger keeps every price bar, so past hours can be calculated later.
+Usage: python -m models.price_stats <ledger-root> [asset]      (the workflow step is off until the owner says yes)
 
   24h      volatility model (HAR type): calm hours follow calm hours. A logistic regression on volatility and time.
   1h, 4h   small decision trees on volatility, time and the last price moves.
