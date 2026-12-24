@@ -64,6 +64,32 @@ def test_a_wrong_data_block_is_rejected(path, value):
         nr.parse(body(changed(path, value)), POSTED)
 
 
+def test_easy_texts_are_optional_and_stored_as_plain_text():
+    r = nr.parse(body(), POSTED)
+    assert not any({"title", "simple"} & set(x) for x in (*r["sections"].values(), *r["coins"].values()))
+    d = changed(("sections", "crypto", "title"), "**Bitcoin** [rises](https://example.com/a)")
+    d["coins"]["HYPE"]["simple"] = "A `calm` day."
+    r = nr.parse(body(d), POSTED)
+    assert r["sections"]["crypto"]["title"] == "Bitcoin rises" and r["coins"]["HYPE"]["simple"] == "A calm day."
+    assert "simple" not in r["sections"]["crypto"] and "title" not in r["coins"]["HYPE"]
+
+
+@pytest.mark.parametrize("name,other,limit", [("title", "simple", 80), ("simple", "title", 200)])
+def test_an_unusable_easy_text_is_left_out_and_never_rejects_the_recap(name, other, limit):
+    for value in (1, None, ["x"], "", "   ", "x" * (limit + 1), "See http://a.example", "See https://a.example", "See www.a.example", "Bad \ud800"):
+        d = changed(("sections", "crypto", name), value)
+        d["sections"]["crypto"][other] = "Fine"
+        r = nr.parse(body(d), POSTED)
+        part = r["sections"]["crypto"]
+        assert r["status"] == "ok" and name not in part and part[other] == "Fine"
+    assert nr.parse(body(changed(("coins", "ETH", name), "x" * limit)), POSTED)["coins"]["ETH"][name] == "x" * limit
+
+
+def test_an_email_address_in_a_title_rejects_the_recap():
+    with pytest.raises(nr.Rejected):
+        nr.parse(body(changed(("sections", "crypto", "title"), "Ask me@example.com")), POSTED)
+
+
 def test_other_text_is_rejected_and_only_https_links_are_kept():
     for text in ("hello", "```json\n{bad\n```", body() + body(), "```json\nNaN\n```", "```json\n[]\n```"):
         with pytest.raises(nr.Rejected):
