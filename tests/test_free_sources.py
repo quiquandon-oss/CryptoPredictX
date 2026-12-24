@@ -23,17 +23,15 @@ def bars(n=60, end=END):
 
 
 class V1:
-    def __init__(self, price_age=0, broken=False):
-        self.price_age, self.broken = price_age, broken
+    def __init__(self, age=0, broken=False):
+        self.age, self.broken = age, broken
 
     def history(self, source, start, end):
         if self.broken:
             raise ApiError("raw source API answered HTTP 502")
         times = range(end - end % HOUR - 40 * HOUR, end + 1, HOUR)
-        if source == "btc":
-            return [{"t": t - self.price_age, "observed_at": t - self.price_age, "values": {"price": 90000.0}} for t in times]
         if source == "global":
-            return [{"t": t, "observed_at": t, "values": {"total_market_cap_usd": 3e12}} for t in times]
+            return [{"t": t - self.age, "observed_at": t - self.age, "values": {"total_market_cap_usd": 3e12, "btc_dominance_pct": 57.0}} for t in times]
         return [{"t": end, "observed_at": end, "values": {"price": 7.0}}]
 
     def latest(self):
@@ -86,12 +84,12 @@ def test_a_missing_bar_gives_no_value_and_a_double_bar_counts_once():
     assert fs.bars_24h(data + data[-3:], "btc_volume") == fs.bars_24h(data, "btc_volume")
 
 
-def test_share_never_uses_a_later_or_an_old_price():
-    size = lambda t: {"t": t, "observed_at": t, "values": {"total_market_cap_usd": 200.0}}
-    price = lambda t, x: {"t": t, "observed_at": t, "values": {"price": x}}
-    prices = [price(0, 10.0), price(HOUR, 20.0), price(HOUR + 1, 99.0)]
-    out = fs.share(prices, [size(-1), size(HOUR), size(HOUR + 1 + fs.PRICE_AGE), size(HOUR + 2 + fs.PRICE_AGE)])
-    assert [(r["t"], r["values"]["value"]) for r in out] == [(HOUR, 0.1), (HOUR + 1 + fs.PRICE_AGE, 0.495)]
+def test_share_is_the_value_of_v1_with_the_times_of_v1():
+    out = free().history("btc_share", END - DAY, END)
+    assert out[-1] == {"t": END, "observed_at": END, "values": {"value": 57.0}}
+    v1 = V1()
+    v1.history = lambda *a: [{"t": END, "observed_at": END, "values": {"total_market_cap_usd": 3e12}}]
+    assert Signal("btc_share", free(v1=v1).history("btc_share", END - DAY, END)).at(END) is None      # no share: no signal
 
 
 def test_the_assessment_reads_enough_bars_and_asks_once_for_each_source():
@@ -122,7 +120,7 @@ def test_status_is_stale_with_a_reason():
     for wrong in ("no json", "null", "[1]", '[{"t": 1}]', "{}"):
         bad = {s["id"]: s for s in free(wrong).latest()}
         assert bad["btc_volume"]["status"] == "stale" and bad["btc_volume"]["reason"] and bad["btc_share"]["status"] == "ok"
-    assert {s["id"]: s for s in free(v1=V1(price_age=9 * DAY)).latest()}["btc_share"]["status"] == "stale"
+    assert {s["id"]: s for s in free(v1=V1(age=9 * HOUR)).latest()}["btc_share"]["status"] == "stale"
 
 
 def test_a_provider_that_fails_is_asked_once_and_the_others_continue():

@@ -4,7 +4,7 @@ Owner decisions 36 and 54, 24 Dec 2026. Each one is read like a V1/V2 source and
 history test in `models.source_weights` can give it a weight.
 
   btc_volume, btc_volatility   Hyperliquid 1-hour bars: the 24 finished bars before each hour
-  btc_share                    Bitcoin price against the total market size, both from V1
+  btc_share                    Bitcoin's share of the total market size, as CoinGecko gives it to V1
 
 Nothing here looks ahead: only finished bars are used, and a value counts from the end of its last bar.
 Raw values stay in memory: only ids, statuses, times and weights reach the public ledger.
@@ -22,9 +22,8 @@ from models.raw_sources import DAY, FREE_SIGNALS, HOUR, ApiError, Row
 
 HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 ABOUT = {"btc_volume": ("Hyperliquid", "Market"), "btc_volatility": ("Hyperliquid", "Market"),
-         "btc_share": ("Hyperliquid + CoinGecko", "Market")}
+         "btc_share": ("CoinGecko", "Market")}
 STATUS_PERIOD = 2 * DAY       # enough for the newest value; the status needs no history
-PRICE_AGE = 2 * HOUR
 
 
 def fetch(url: str, body: dict[str, Any] | None = None, opener: Callable[..., Any] = urllib.request.urlopen,
@@ -70,18 +69,6 @@ def bars_24h(bars: list[dict[str, Any]], what: str) -> list[Row]:
     return out
 
 
-def share(prices: list[Row], sizes: list[Row]) -> list[Row]:
-    """Bitcoin price for each dollar of total market size. The number of coins hardly changes, so this follows Bitcoin's share."""
-    prices, out, i = sorted(prices, key=lambda r: r["t"]), [], 0
-    for s in sorted(sizes, key=lambda r: r["t"]):
-        while i < len(prices) and prices[i]["t"] <= s["t"]:
-            i += 1
-        price, size = (prices[i - 1]["values"].get("price") if i else None), s["values"].get("total_market_cap_usd")
-        if price and size and s["t"] - prices[i - 1]["t"] <= PRICE_AGE:
-            out.append(row(s["t"], s["observed_at"], float(price) / float(size)))
-    return out
-
-
 class WithFree:
     """The raw source API with the free sources added. A provider that fails is not asked again in the same run."""
 
@@ -101,13 +88,13 @@ class WithFree:
 
     def read(self, source: str, start: int, end: int) -> list[Row]:
         if source == "btc_share":
-            return share(self.history("btc", start, end), self.history("global", start, end))
+            return [{**r, "values": {"value": r["values"].get("btc_dominance_pct")}} for r in self.history("global", start, end)]
         request = {"type": "candleSnapshot", "req": {"coin": "BTC", "interval": "1h", "startTime": start - 25 * HOUR, "endTime": end}}
         bars = json.loads(self.ask("Hyperliquid", HYPERLIQUID, request))
         return bars_24h([b for b in bars if int(b["t"]) + HOUR <= end], source)
 
     def history(self, source: str, start: int, end: int) -> list[Row]:
-        if source not in FREE_SIGNALS and source not in ("btc", "global"):
+        if source not in FREE_SIGNALS and source != "global":
             return self.api.history(source, start, end)
         key = (source, start, end)
         if key not in self.kept:
