@@ -650,9 +650,11 @@ async function addFiles(files){
  }
  ui.busy=false;draw();loadPrices();
 }
-async function load(){
- loadBackup();loadLive();loadPrices();
- try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
+// One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
+let reading=null;
+const load=()=>{loadBackup();loadLive();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+async function readData(){
+ try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
 }
 document.addEventListener("click",e=>{
@@ -670,7 +672,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
 setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();
- const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)load();},60000); // the new forecast is due: look for it each minute
+ const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)loadData();},60000); // the new forecast is due: look for it each minute
 load();
 </script>
 </body>

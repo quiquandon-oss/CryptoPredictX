@@ -247,3 +247,25 @@ assert.equal(backupEnd([R()]),T("2026-12-20T03:51:00Z"));
 assert.equal(backupEnd([R({conclusion:"failure"}),R({status:"in_progress"}),null]),null);assert.equal(backupEnd([]),null);
 // A run that GitHub changed days later does not make the backup look new.
 assert.equal(backupEnd([R({updated_at:"2026-12-24T03:51:00Z"})]),T("2026-12-20T03:43:00Z"));assert(Number.isNaN(backupEnd([R({run_started_at:"x"})])));""")
+
+
+def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_forecast_is_due():
+    read = SCRIPT[SCRIPT.index("let reading=null;"):SCRIPT.index('document.addEventListener("click"')]
+    timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
+    node(r"""
+let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
+Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
+const rest=()=>new Promise(r=>setImmediate(r));
+""" + read + timers + r"""
+(async()=>{
+ const old=make(),fresh_=make();old.n=1;fresh_.n=2;
+ load();clock_=O+HOUR+12*60000;each[60000]();each[300000]();shown();await rest();
+ assert.strictEqual(open.length,1);            // the first answer is slow: no second download starts
+ data=make();each[60000]();assert.strictEqual(open.length,1);
+ open[0].ok(old);await rest();await rest();assert.strictEqual(data.n,1);
+ const s=side;each[60000]();assert(open.length===2&&side===s); // a new download, without the backup and the portfolio
+ open[1].no(new Error("slow"));await rest();await rest();assert.strictEqual(data.n,1); // the last good data stays
+ each[60000]();assert.strictEqual(open.length,3);open[2].ok(fresh_);await rest();await rest();assert.strictEqual(data.n,2);
+ for(const[m,n]of[[11,3],[30,3],[45,3],[29,4]]){clock_=O+HOUR+m*60000;each[60000]();assert.strictEqual(open.length,n,"minute "+m);}
+})();""")
