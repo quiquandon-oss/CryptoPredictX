@@ -37,6 +37,7 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .fr{font-size:14px;color:var(--soft);margin-bottom:11px}.fr b{color:#fff}.pb{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px}.pl{display:flex;justify-content:space-between;font-size:13px;font-weight:650;margin-top:6px;color:#b4c1dc}
 .box{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.box div{background:var(--in);border-radius:12px;padding:9px 12px}.box span{font-size:12.5px;color:var(--dim);display:block}.box b{font-size:19px}
 .ax{font-size:10.5px;fill:#8fa2c7}.tg{font-size:11px;font-weight:700}.lb{font-size:11px;fill:#c5d3ef;font-weight:650}
+.mdl{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:8px 0 6px}.mdl button{background:var(--in);border:0;border-radius:12px;padding:8px 6px;color:var(--soft);font:inherit;text-align:center;cursor:pointer}.mdl .off{opacity:.38}.mdl span{display:block;font-size:12px;white-space:nowrap}.mdl i{display:inline-block;width:14px;height:3px;margin-right:4px;vertical-align:middle}.mdl i[style*=border]{height:0}.mdl b{display:block;font-size:15px;color:#f2f6ff;margin:2px 0}.mdl em{font-style:normal;font-size:12.5px}
 .lg{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--soft);margin:6px 2px 9px}.lg.c{justify-content:center;gap:24px}.lg i{display:inline-block;width:13px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ex{font-size:13.5px;color:var(--soft);background:var(--in);border-radius:12px;padding:9px 12px}.ex b{color:#fff}.ex b.u{color:var(--up)}.ex b.w{color:var(--amber)}
 .fx{display:grid;grid-template-columns:repeat(3,1fr);padding:11px 6px;text-align:center}.fx div+div{border-left:1px solid var(--line)}.fx span,.fx em{display:block;font-size:12px;color:var(--dim);font-style:normal}.fx b{font-size:17px}
@@ -61,7 +62,7 @@ details.grp summary{list-style:none;cursor:pointer}details.grp summary::-webkit-
 .qa{border-top:1px solid var(--line);padding:14px 0}.qa:first-child{border-top:0;padding-top:4px}.qa b{display:block;font-size:16px;margin-bottom:5px}.qa p{margin:0;font-size:14.5px;line-height:1.45;color:var(--soft)}
 nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));width:min(456px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);background:#081428;border:1px solid var(--line);border-radius:22px;padding:6px}nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:17px;font-size:12.5px;color:#b4c1dc}nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}
 .ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:379px){.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
+@media(max-width:379px){.mdl{gap:5px}.mdl button{padding:7px 2px}.mdl span{font-size:10.5px}.mdl b{font-size:13.5px}.mdl i{width:10px}.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
 .hr{display:flex;gap:7px}.gear{padding:0;width:38px;height:38px;display:grid;place-items:center}.gear .ic{width:19px;height:19px}
 .pk{display:flex;justify-content:space-between;align-items:center}.pf0{display:flex;justify-content:space-between;width:100%;color:#fff}.pf0 span{color:var(--cyan);font-weight:700}.del{width:100%;text-align:center;color:var(--down);font-size:14px}
 .pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
@@ -150,30 +151,31 @@ const STEPS=(part,h,name)=>Object.keys(HZ).filter(x=>parseInt(x)<=parseInt(h)&&g
 const rangeLine=(part,h,name,i)=>[[utcMs(part.origin_utc),part.price],...STEPS(part,h,name).map(x=>[utcMs(part.origin_utc)+parseInt(x)*HOUR,part.models[name][x].prices[i]])];
 // The value of a line at a time between two of its points.
 function valueAt(a,t){const j=a.findIndex(x=>x[0]>=t);if(j<1)return a[Math.max(j,0)][1];const[p,q]=[a[j-1],a[j]];return p[1]+(q[1]-p[1])*(t-p[0])/(q[0]-p[0]);}
-// One forecast from its start to its end, with the real price inside it.
-function chart(prices,part,h,now,coin){
- const o=utcMs(part.origin_utc),end=o+parseInt(h)*HOUR,start=o;
- const L=[0,2,4,6,8].map(i=>rangeLine(part,h,"chronos",i)),tf=good(part.models.timesfm?.[h])?rangeLine(part,h,"timesfm",4):[],[m0,mt,m8]=[0,4,8].map(i=>good(part.models.maths?.[h])?rangeLine(part,h,"maths",i):[]);
- const act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now)),all=[...L.flat(),...tf,...m0,...m8,...act].map(x=>x[1]);
+// One forecast from its start to its end: one range, the real price inside it, and one line for each model.
+const LINES={chronos:["Chronos","#fff",""],timesfm:["TimesFM","#b9a5ff","1 5"],maths:["Maths (test)","#ffc05c","8 6"]};
+function chart(prices,part,h,now,coin,hide=[]){
+ const o=utcMs(part.origin_utc),end=o+parseInt(h)*HOUR,start=o,[lo0,mid,hi0]=[0,4,8].map(i=>rangeLine(part,h,"chronos",i));
+ const has=Object.keys(LINES).filter(n=>good(part.models?.[n]?.[h])),on=has.filter(n=>!hide.includes(n)),act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now));
+ // Hidden lines count too, so the scale does not jump when you tap a model.
+ const all=[...lo0,...hi0,...has.flatMap(n=>rangeLine(part,h,n,4)),...act].map(x=>x[1]);
  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
- const W=372,H=250,l=6,r=66,t0=12,b=24,X=t=>l+(t-start)/(end-start)*(W-l-r),Y=v=>t0+(hi-v)/(hi-lo)*(H-t0-b),P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
- const poly=(a,c,col,op)=>'<polygon points="'+P(a)+" "+P([...c].reverse())+'" fill="'+col+'" opacity="'+op+'"/>',path=(a,col,w,dash="")=>a.length>1?'<polyline points="'+P(a)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+' stroke-linejoin="round" stroke-linecap="round"/>':"";
+ const W=372,H=230,l=6,r=66,t0=12,b=24,X=t=>l+(t-start)/(end-start)*(W-l-r),Y=v=>t0+(hi-v)/(hi-lo)*(H-t0-b),P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
+ const poly=(a,c,col)=>'<polygon points="'+P(a)+" "+P([...c].reverse())+'" fill="'+col+'" opacity=".2"/>',path=(a,col,w,dash="")=>a.length>1?'<polyline points="'+P(a)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+' stroke-linejoin="round" stroke-linecap="round"/>':"";
  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+COIN[coin][0]+' forecast range for '+HZ[h]+' and the real price">';
  const st=niceStep(hi-lo),dec=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),ax=v=>v>=10000?"$"+(v/1000).toFixed(st>=1000?0:st>=100?1:2)+"k":usd(v,dec);
- for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">'+ax(v)+'</text>';
+ for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#152238"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">'+ax(v)+'</text>';
  const up="#2ee68a",dn="#ff5470",last=act.at(-1),running=now<end&&last&&X(last[0])-l>40&&W-r-X(last[0])>40;
- s+=poly(L[4],L[3],up,.2)+poly(L[3],L[2],up,.38)+poly(L[2],L[1],dn,.38)+poly(L[1],L[0],dn,.2)+path(L[4],up,1.3)+path(L[3],up,1.3)+path(L[1],dn,1.3)+path(L[0],dn,1.3)+path(L[2],"#fff",2.4,"6 4")+path(tf,"#b9a5ff",2.6,"2 4")+path(m8,"#ffc05c",1.5,"5 5")+path(m0,"#ffc05c",1.5,"5 5")+path(mt,"#ffc05c",2.6,"10 6");
- if(running)s+='<line x1="'+X(last[0]).toFixed(1)+'" x2="'+X(last[0]).toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#6b7fa6" stroke-dasharray="2 3"/>';
- s+=path(act,"#22d9f5",2.6);
+ s+=poly(hi0,mid,up)+poly(mid,lo0,dn)+on.map(n=>path(rangeLine(part,h,n,4),LINES[n][1],2,LINES[n][2])).join("")+path(act,"#22d9f5",2.8);
  if(last)s+='<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="5.5" fill="#22d9f5" stroke="#061022" stroke-width="2"/>';
- const tags=[[L[4],up],[L[3],up],[L[2],"#fff"],[L[1],dn],[L[0],dn],[tf,"#b9a5ff"],[mt,"#ffc05c"],[act.length>1?act:[],"#22d9f5"]].filter(x=>x[0].length>1).map(([a,c])=>[a.at(-1)[1],c]).sort((a,c)=>c[0]-a[0]);
- // Labels keep a distance of 19 and stay inside the picture.
+ // Three labels only: high, low and the real price. They keep a distance of 19 and stay inside the picture.
+ const tags=[[hi0,up],[lo0,dn],[act.length>1?act:[],"#22d9f5"]].filter(x=>x[0].length>1).map(([a,c])=>[a.at(-1)[1],c]).sort((a,c)=>c[0]-a[0]);
  const ys=[];tags.forEach(([v],i)=>ys.push(Math.max(Y(v),i?ys[i-1]+19:t0)));for(let i=ys.length-1,max=H-10;i>=0;i--,max-=19)ys[i]=Math.min(ys[i],max);
- tags.forEach(([v,c],i)=>{const live=c==="#22d9f5";s+='<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="'+(live?c:"#081428")+'" stroke="'+c+'"/><text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+(live?"#04101f":c)+'">'+coinUsd(v)+'</text>';});
+ tags.forEach(([v,c],i)=>{const live=c==="#22d9f5";s+=(live?'<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="'+c+'"/>':"")+'<text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+(live?"#04101f":c)+'">'+coinUsd(v)+'</text>';});
  for(const[t,a]of[[start,"start"],[end,"end"]])s+='<text x="'+X(t).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+a+'" class="ax">'+esc(cap(dayWord(t,now)))+" "+clock(t)+'</text>';
  if(running&&X(last[0])>105&&X(last[0])<195)s+='<text x="'+X(last[0]).toFixed(1)+'" y="'+(H-7)+'" text-anchor="middle" class="ax" style="fill:#22d9f5;font-weight:700">'+clock(last[0])+'</text>';
- return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span>'+(mt.length?'<span><i style="background:repeating-linear-gradient(90deg,#ffc05c 0 5px,transparent 5px 8px)"></i>Maths (test)</span>':"")+'<span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range</span></div>';
+ return s+'</svg><div class="lg c"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range: 8 chances in 10</span></div><div class="mdl">'+has.map(n=>{const x=part.models[n][h],[name,c]=LINES[n],v=on.includes(n);return'<button data-line="'+n+'" aria-pressed="'+v+'" class="'+(v?"":"off")+'"><span><i style="'+(n==="chronos"?"background:"+c:"border-top:3px "+(n==="maths"?"dashed ":"dotted ")+c)+'"></i>'+name+'</span><b>'+coinUsd(x.prices[4])+'</b><em class="'+tint2(x.move_pct)+'">'+pct(x.move_pct)+'</em></button>';}).join("")+'</div>';
 }
+const tint2=v=>v>=.005?"u":v<=-.005?"d":"";
 // The forecast on the graph: the one of the start of the day (24 hours), of 2 hours ago (4 hours), or the latest.
 function graphPart(a,h,now){
  const f=a.forecasts,p=h==="24h"?f.today:h==="4h"?f.recent:null,o=utcMs(p?.origin_utc);
@@ -192,7 +194,7 @@ function overview(d,sub,ui,now){
   if(!y||!good(c)||!y.real||!WORD[y.real.result])return row+views+empty("No check today",coin==="BTC"?"The forecast of yesterday or its result is missing.":"We check a forecast 24 hours after it was made. The first check for "+name+" comes one day after its first forecast.")+test;
   const ok=c.call===y.real.result,o=utcMs(y.origin_utc),lo=c.prices[0],hi=c.prices[8],p=(a.prices||[]).find(x=>x[0]===o+DAY)?.[1]??y.price*(1+y.real.move_pct/100),where=p>hi?"above that range":p<lo?"below that range":"inside that range";
   return row+card('<div class="k">Was yesterday\'s '+name+' forecast right?</div><div class="vr"><div class="ar '+(ok?"UP":"no")+'">'+icon(ok?ARROW.YES:ARROW.NO)+'</div><div><div class="big '+(ok?"u":"w")+'">'+(ok?"Yes":"No")+'</div><div class="wd">Forecast: '+WORD[c.call][1]+' · Real: '+WORD[y.real.result][1]+'</div></div></div><div class="box"><div><span>Chronos</span><b>'+pct(c.move_pct)+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+(good(t)?pct(t.move_pct):"—")+'</b></div><div><span>Real</span><b class="'+WORD[y.real.result][2]+'">'+pct(y.real.move_pct)+'</b></div></div>',ok?"up":"warn")+
-   card(views+chart(a.prices,y,"24h",now,coin)+'<div class="ex">On '+date(o)+' at '+clock(o)+', Chronos expected <b>'+coinUsd(lo)+'</b> to <b>'+coinUsd(hi)+'</b>. The real price ended at <b>'+coinUsd(p)+'</b>, '+where+'.</div>')+test;
+   card(views+chart(a.prices,y,"24h",now,coin,ui.hide)+'<div class="ex">On '+date(o)+' at '+clock(o)+', Chronos expected <b>'+coinUsd(lo)+'</b> to <b>'+coinUsd(hi)+'</b>. The real price ended at <b>'+coinUsd(p)+'</b>, '+where+'.</div>')+test;
  }
  const f=a?.forecasts?.latest,c=f?.models?.chronos?.[h],t=f?.models?.timesfm?.[h],o=utcMs(f?.origin_utc),end=o+parseInt(h)*HOUR,hz=tabs(HZ,h,"data-h","in");
  if(!f||!fresh(f.origin_utc,now))return row+views+empty(f||coin==="BTC"?"No forecast now":"No "+name+" forecast yet",f||coin==="BTC"?"The last update is too old, so we do not show a forecast.":"It comes with one of the next hourly updates.")+test;
@@ -200,7 +202,7 @@ function overview(d,sub,ui,now){
  const[sig,n]=signal(c.probs),share=c.probs.map(p=>Math.round(p*100)),same=good(t)&&t.call===c.call,g=graphPart(a,h,now),ok=track(a.prices,g,h,now),tone=c.call==="UP"?"up":c.call==="DOWN"?"down":"";
  return row+card('<div class="k">'+name+' in the next '+HZ[h].replace("1 hour","hour")+(coin==="BTC"?"":" "+TEST)+'</div><div class="vr"><div class="ar '+c.call+'">'+icon(ARROW[c.call])+'</div><div><div class="big '+WORD[c.call][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+coinUsd(f.price)+' at '+clock(o)+' → <b>'+coinUsd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div><div class="fr" style="margin:11px 0 0">8 chances in 10: between <b>'+coinUsd(c.prices[0])+'</b> and <b>'+coinUsd(c.prices[8])+'</b></div>',tone)+
   (good(t)&&!same?card('<b class="w">TimesFM disagrees</b><p class="p">Chronos says '+WORD[c.call][1]+', but the second AI says '+WORD[t.call][1]+'. Be more careful with this forecast.</p>',"warn"):"")+
-  card(views+hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin))+
+  card(views+hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin,ui.hide))+
   '<section class="card fx"><div><span>Second AI</span>'+(good(t)?'<b class="'+WORD[t.call][2]+'">'+WORD[t.call][0]+" "+pct(t.move_pct)+'</b><em class="'+(same?"":"w")+'">TimesFM '+(same?"agrees":"disagrees")+'</em>':'<b>—</b><em>No TimesFM now</em>')+'</div><div><span>Updated</span><b>'+clock(utcMs(d.generated_at))+'</b><em>'+dayWord(utcMs(d.generated_at),now)+'</em></div><div><span>Next update</span><b>'+clock(o+HOUR+10*60000)+'</b><em>every hour</em></div></section>'+test;
 }
 
@@ -569,7 +571,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",hide:[],cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -655,7 +657,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const s=b.dataset;
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.line){ui.hide=ui.hide.includes(s.line)?ui.hide.filter(x=>x!==s.line):[...ui.hide,s.line];draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
