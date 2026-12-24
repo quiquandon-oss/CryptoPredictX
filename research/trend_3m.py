@@ -107,14 +107,26 @@ def edge(pairs: list[tuple[int, bool]]) -> tuple[float, float]:
     return sum((c > 0) == u for c, u in pairs) / n, up_calls * ups + (1 - up_calls) * (1 - ups)
 
 
+def separate(days: list[int], calls: list[int], real: list[bool], luck: float) -> dict:
+    """The honest size of the test: only days that are 90 days apart, for each of the 90 possible first days."""
+    at, tables = {d: i for i, d in enumerate(days)}, []
+    for start in range(days[0], days[0] + HORIZON):
+        i = [at[d] for d in range(start, days[-1] + 1, HORIZON) if d in at and calls[at[d]]]
+        tables.append((len(i), sum((calls[j] > 0) == real[j] for j in i)))
+    n = round(sum(a for a, _ in tables) / len(tables))
+    right = round(sum(b for _, b in tables) / len(tables))
+    by_luck = sum(math.comb(n, k) * luck ** k * (1 - luck) ** (n - k) for k in range(right, n + 1))
+    return {"calls": n, "right": right, "chance_by_luck": round(by_luck, 3)}
+
+
 def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) -> dict:
-    """Pass = all three: 5 points better than luck; better than 80% of the date shifts; better than luck in most years."""
+    """An exploratory check, never a proof. It "agrees" with the old data when all three are true: 5 points better than luck; better than 80% of the date shifts; better than luck in most years."""
     rng = rng or random.Random(SEED)
     days = sorted(d for d in up if d in score)
     calls, real = [call(score[d]) for d in days], [up[d] for d in days]
     shown = [(c, u) for c, u in zip(calls, real) if c]
     if len(shown) < 60 or len(days) <= 120:
-        return {"days": len(days), "shown": len(shown), "passed": False, "reason": "too few days with a call"}
+        return {"days": len(days), "shown": len(shown), "agrees": False, "reason": "too few days with a call"}
     right, luck = edge(shown)
     below = tries = 0
     for _ in range(DRAWS):
@@ -130,8 +142,8 @@ def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) ->
     higher = {n: [u for c, u in zip(calls, real) if c == w] for n, w in (("up", 1), ("not clear", 0), ("down", -1))}
     chance = below / tries
     return {"days": len(days), "shown": len(shown), "right": round(right, 3), "luck": round(luck, 3), "chance": round(chance, 3),
-            "years": good, "bitcoin_higher_after": {n: (round(sum(v) / len(v), 3) if v else None, len(v)) for n, v in higher.items()},
-            "passed": right - luck >= 0.05 and chance >= 0.8 and 2 * sum(good.values()) > len(good)}
+            "separate_cases": separate(days, calls, real, luck), "years": good, "bitcoin_higher_after": {n: (round(sum(v) / len(v), 3) if v else None, len(v)) for n, v in higher.items()},
+            "status": "exploratory: no proof that the signal forecasts better", "agrees": right - luck >= 0.05 and chance >= 0.8 and 2 * sum(good.values()) > len(good)}
 
 
 def main(argv: list[str]) -> int:

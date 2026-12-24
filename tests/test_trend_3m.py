@@ -80,10 +80,10 @@ def judged(link, seed):
         said = real if rng.random() < link else rng.random() < 0.5
         for d in range(b * 60, b * 60 + 60):
             up[DAY0 + d], score[DAY0 + d] = real, 0.5 if said else -0.5
-    return t3.judge(score, up)["passed"]
+    return t3.judge(score, up)["agrees"]
 
 
-def test_a_real_link_passes_and_no_link_seldom_does():
+def test_a_real_link_agrees_and_no_link_seldom_does():
     assert sum(judged(1.0, s) for s in range(8)) == 8
     assert sum(judged(0.0, s) for s in range(20)) <= 6
 
@@ -98,12 +98,12 @@ def files(folder, last):
 @pytest.mark.parametrize("last,args", [(dt.date(2024, 1, 1), ["development"]), (dt.date(2023, 12, 31), ["final"])])
 def test_the_sealed_period_cannot_be_opened_by_accident(tmp_path, last, args):
     r = subprocess.run([sys.executable, str(FILE), str(files(tmp_path, last)), *args], capture_output=True, text=True)
-    assert r.returncode != 0 and "passed" not in r.stdout
+    assert r.returncode != 0 and "agrees" not in r.stdout
 
 
 def test_development_runs(tmp_path):
     r = subprocess.run([sys.executable, str(FILE), str(files(tmp_path, dt.date(2023, 12, 31))), "development"], capture_output=True, text=True)
-    assert r.returncode == 0 and "passed" in r.stdout
+    assert r.returncode == 0 and "agrees" in r.stdout
 
 
 def test_the_final_test_runs_only_once(tmp_path, monkeypatch, capsys):
@@ -112,7 +112,13 @@ def test_the_final_test_runs_only_once(tmp_path, monkeypatch, capsys):
     args = ["x", str(folder), "final", "--open-sealed"]
     assert t3.main(args) == 0
     first = (tmp_path / "result.json").read_text()
-    assert '"passed": false' in first and '"script_sha256"' in first
+    assert '"agrees": false' in first and '"script_sha256"' in first
     with pytest.raises(SystemExit, match="ran already"):
         t3.main(args)
     assert (tmp_path / "result.json").read_text() == first
+
+
+def test_overlapping_days_do_not_count_as_separate_cases():
+    days = list(range(DAY0, DAY0 + 900))
+    got = t3.separate(days, [1] * 900, [True] * 900, 0.5)
+    assert got == {"calls": 10, "right": 10, "chance_by_luck": 0.001}   # 900 days, but only 10 separate cases

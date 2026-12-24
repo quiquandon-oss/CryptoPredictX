@@ -3,7 +3,9 @@
 Status: **waits for the ChatGPT review.** After a PASS this text and `research/trend_3m.py` are frozen. A change after the final test makes the test invalid.
 Owner decision 98, 24 Dec 2026: design and the five weights approved, rules frozen, final test prepared. Nothing goes live from this file.
 
-**Question:** does the mix of five sources say the direction of Bitcoin over the next 90 days better than luck?
+**This is an exploratory check. No result of it, good or bad, proves that the signal forecasts better than luck.**
+
+**Question:** does the mix of five sources still point in the same direction after 2023 as in the old data?
 
 ## 1. The signal
 
@@ -32,6 +34,7 @@ Owner decision 98, 24 Dec 2026: design and the five weights approved, rules froz
 
 3,133 days in total: the last 90 days have no result inside the period, and the first 64 days of 2015 have too little USDT history.
 Right in 77% of the days with a call; luck gives 59%. Better than luck in 2018 to 2023, **not** in 2015 to 2017.
+**Days that are 90 days apart are the honest count: 18 separate calls, 14 right. Luck alone gives that in 8% of cases.**
 These numbers are too good: rules and weights were chosen on the same data, after 42 single tests (QUI-81, 24 Dec 2026).
 
 | File | First day | Lines | SHA-256 |
@@ -49,25 +52,27 @@ These numbers are too good: rules and weights were chosen on the same data, afte
 - The script writes `docs/trend-3m-final-result.json` with the result and the SHA-256 of the script and of each data file. It refuses to run when this file exists. The file is committed at once, pass or fail.
 - A script cannot check the review or section 5. The lead does this before the run and writes it on QUI-81.
 
-**Pass = all three:**
+**The result "agrees with the old data" when all three are true:**
 
 1. Right calls at least 5 points above luck. Luck = the share that the same number of "up" and "down" calls would get without any link.
 2. Better than at least 80% of 2,000 date shifts of the signal (seed 20261224).
 3. Better than luck in more than half of the years with at least 20 calls.
 
-Fewer than 60 days with a call: no pass.
+Fewer than 60 days with a call: it does not agree.
 
-**How good is this pass mark?** Checked on 240 old periods of the same length: the real signal passes in 63%, a signal with wrong dates in 10%. So a pass is good support, not a proof. A fail does not prove that the trend is false.
+**The number of separate cases limits every conclusion.** Results of 90 days overlap, so 1,000 days hold only about 11 separate cases, and fewer with a call.
+The script prints this number, the right calls in it and the chance of luck. This line is always shown next to the result.
+On 240 old periods of the same length, the signal agreed in 63% and a signal with wrong dates in 10%. These periods overlap and the signal was chosen on them, so both numbers are rough.
 
 ## 4. After the test
 
-- Pass: the app may show the trend with the mark "Test", after a review and a separate owner yes. The share in the app then comes from the final test and the old data, each named.
-- Fail: the app does not show it. New rules need new data.
+- It agrees: the app may show the trend with the marks "Test" and "not proven" and the number of separate cases, after a review and a separate owner yes. No text says that the signal is better than luck or proven.
+- It does not agree: the app does not show it. New rules need new data.
 
 ## 5. The Bitcoin proof (G5) uses the same period
 
 G5 tests 24-hour forecasts on 1 Jan 2024 to 18 Dec 2026. This test prints only totals of 90-day directions, but it does open the prices of that period.
-**Rule: the final test runs only when the G5 text, candidates and settings are frozen, or when the reviewer states that this test cannot influence them.**
+**Rule: the final test waits until the G5 text, candidates and settings are frozen.** Confirmed by the review of 24 Dec 2026.
 
 ## 6. Known limits
 
