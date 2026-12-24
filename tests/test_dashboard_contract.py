@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "site/index.html").read_text(enc
 
 HARNESS = r"""
 const vm=require("node:vm"),assert=require("node:assert/strict");
-let now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
+let live=null,asked=[],now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
 class TestDate extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const els=new Map(),listeners={},timers={};
 const el=id=>{if(!els.has(id)){const e={_h:"",writes:0,dataset:{},textContent:""};Object.defineProperty(e,"innerHTML",{get(){return this._h;},set(v){this._h=v;this.writes++;}});els.set(id,e);}return els.get(id);};
@@ -18,7 +18,7 @@ const f=()=>({call:"DOWN",probs:[.3,.5,.2],move_pct:-.6,prices:[1,2,3,4,5,6,7,8,
 const models=()=>({"1h":f(),"4h":f(),"24h":f()});
 const good={generated_at:"2026-12-24T15:11:00Z",page:{prices:[],forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48000,models:{chronos:models(),timesfm:models()}}}}};
 const box={Date:TestDate,URL,Intl,console,location:{hash:""},scrollTo(){},document:{visibilityState:"visible",getElementById:el,addEventListener:(n,c)=>{listeners[n]=c;}},window:{addEventListener:(n,c)=>{listeners[n]=c;}},setInterval:(c,ms)=>{timers[ms]=c;},
- fetch:async url=>{if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
+ fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
 const settle=()=>new Promise(r=>setImmediate(()=>setImmediate(r))),app=()=>el("app").innerHTML;
 (async()=>{
 """
@@ -61,9 +61,9 @@ backup={workflow_runs:[]};now+=3600000;timers[300000]();await settle();assert.eq
 
 
 def test_the_price_services_are_asked_once_for_two_files_and_get_nothing_from_a_file():
-    run(r"""answer=good;const store={},asked=[],t0=Date.parse("2026-04-07T00:00:00Z"),day=86400000;let refuse=2;
+    run(r"""answer=good;const store={},t0=Date.parse("2026-04-07T00:00:00Z"),day=86400000;let refuse=2;
 box.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}};box.setTimeout=c=>c();box.TextDecoder=TextDecoder;
-const first=box.fetch;box.fetch=async(url,o)=>{if(!/hyperliquid|frankfurter/.test(url))return first(url);asked.push(url+(o?.body||""));if(refuse-->0)return refuse?{ok:false,status:429}:{ok:true,json:async()=>null};const b=o&&o.body&&JSON.parse(o.body);
+const first=box.fetch;box.fetch=async(url,o)=>{if(!/hyperliquid|frankfurter/.test(url)||/"1m"/.test(o?.body))return first(url);asked.push(url+(o?.body||""));if(refuse-->0)return refuse?{ok:false,status:429}:{ok:true,json:async()=>null};const b=o&&o.body&&JSON.parse(o.body);
  return{ok:true,json:async()=>!b?{rates:{"2026-05-08":{USD:1.2,IDR:20000}}}:b.type==="metaAndAssetCtxs"?[{universe:["BTC","ETH","LINK","HYPE","SOL"].map(name=>({name}))},Array(5).fill({markPx:"10",prevDayPx:"9"})]:Array.from({length:262},(_,i)=>({t:t0+i*day,h:"10.1",l:"9.9",c:"10"}))};};
 START
 const files=[{name:"r.csv",size:9,text:async()=>'Symbol,Type,Quantity,Price,Value,Fees,Date\nLINK,Buy,2,€8.40,€16.80,€0.84,"May 8, 2026, 1:02:03 PM"'},
@@ -71,5 +71,12 @@ const files=[{name:"r.csv",size:9,text:async()=>'Symbol,Type,Quantity,Price,Valu
 listeners.change({target:{id:"pf",files}});for(let i=0;i<40;i++)await settle();
 const saved=JSON.parse(store.cpx_portfolio_v2);assert.equal(saved.revolut.n,1);assert.equal(saved.neverless.n,1);
 // Five coins, one rate list and one price list. Two answers were bad and were asked again.
-assert.equal(asked.length,9);assert(!asked.join().includes("2026-05-08")&&!/16\.8|8\.4/.test(asked.join()));
+assert.equal(asked.filter(x=>typeof x==="string").length,9);assert(!/2026-05-08|16\.8|8\.4/.test(JSON.stringify(asked)));
 assert(app().includes("$49"));""")
+
+
+def test_the_live_price_is_read_every_minute_and_a_failure_keeps_the_last_prices():
+    run(r"""answer=good;live=[{t:now-120000,c:"48100"},{t:now-30000,c:"48200"}];START
+assert(app().includes("$48,200"));assert.equal(asked.length,1);assert.equal(asked[0].req.coin,"BTC");
+now+=60000;live=null;timers[60000]();await settle();assert.equal(asked.length,2);assert(app().includes("$48,200"));
+box.document.visibilityState="hidden";timers[60000]();await settle();assert.equal(asked.length,2);""")

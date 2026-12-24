@@ -45,7 +45,7 @@ def test_the_page_reads_only_the_public_ledger():
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
         "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/"}
-    assert HTML.count("fetch(") == 3 and "await fetch(url,body?" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+    assert HTML.count("fetch(") == 4 and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -215,3 +215,17 @@ def test_every_source_has_a_name_and_exactly_one_type():
 def load_tests(loader, tests, pattern):
     """CI also runs this file with unittest, before pytest is installed."""
     return unittest.TestSuite(unittest.FunctionTestCase(f) for n, f in sorted(globals().items()) if n.startswith("test_"))
+
+
+def test_the_live_price_continues_the_line_inside_the_forecast():
+    node(r"""
+const d=make(),live={BTC:Array.from({length:60},(_,i)=>[O-20*60000+i*60000,49000+i])},blue=h=>h.match(/<polyline points="([^"]+)"[^>]*stroke="#22d9f5"/)?.[1].split(" ")||[];
+d.page.forecasts.latest.models.chronos["1h"].prices=[48000,48300,48500,48700,48900,49100,49200,49300,49500];
+const a=show("overview/forecast",d,{h:"1h"}),b=show("overview/forecast",d,{h:"1h",live});
+// Without the live price there is one point. With it there is one for each of the 39 minutes until now, and none in the future.
+assert.equal(blue(a).length,0);assert.equal(blue(b).length,40);has(b,"As expected","$49,059");
+const X=blue(b).map(p=>Number(p.split(",")[0]));assert(X.every((x,i)=>!i||x>X[i-1])&&X.at(-1)<306);
+// The minutes take the place of few points, and a newer hourly point after them stays.
+assert.deepEqual(withLive([[1,5],[3,6],[9,7]],[[2,1],[3,2],[4,3]],20),[[1,5],[2,1],[3,2],[4,3],[9,7]]);
+// Broken live data changes nothing.
+for(const x of[[["a",1]],[[O+60000,NaN]],[[O+60000,-5]],[null],[[now+60000,5]]])assert.equal(show("overview/forecast",d,{h:"1h",live:{BTC:x}}),a);""")
