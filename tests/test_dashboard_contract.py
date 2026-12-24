@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "site/index.html").read_text(enc
 
 HARNESS = r"""
 const vm=require("node:vm"),assert=require("node:assert/strict");
-let now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null;
+let now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
 class TestDate extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const els=new Map(),listeners={},timers={};
 const el=id=>{if(!els.has(id)){const e={_h:"",writes:0,dataset:{},textContent:""};Object.defineProperty(e,"innerHTML",{get(){return this._h;},set(v){this._h=v;this.writes++;}});els.set(id,e);}return els.get(id);};
@@ -18,7 +18,7 @@ const f=()=>({call:"DOWN",probs:[.3,.5,.2],move_pct:-.6,prices:[1,2,3,4,5,6,7,8,
 const models=()=>({"1h":f(),"4h":f(),"24h":f()});
 const good={generated_at:"2026-12-24T15:11:00Z",page:{prices:[],forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48000,models:{chronos:models(),timesfm:models()}}}}};
 const box={Date:TestDate,URL,Intl,console,location:{hash:""},scrollTo(){},document:{visibilityState:"visible",getElementById:el,addEventListener:(n,c)=>{listeners[n]=c;}},window:{addEventListener:(n,c)=>{listeners[n]=c;}},setInterval:(c,ms)=>{timers[ms]=c;},
- fetch:async()=>{fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
+ fetch:async url=>{if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
 const settle=()=>new Promise(r=>setImmediate(()=>setImmediate(r))),app=()=>el("app").innerHTML;
 (async()=>{
 """
@@ -49,3 +49,12 @@ assert(app().includes("No data now"));
 answer=good;listeners.visibilitychange();await settle();assert(app().includes("Slightly down"));
 for(const bad of [null,500]){answer=bad;timers[300000]();await settle();assert(app().includes("Slightly down"));}
 now+=3*3600000;timers[300000]();await settle();assert(app().includes("No forecast now"));assert.equal(fetches,5);""")
+
+
+def test_the_backup_is_read_once_an_hour_and_a_failed_read_never_looks_good():
+    run(r"""answer=good;backup=500;box.location.hash="#status/summary";START
+assert(app().includes("Not known"));assert.equal(reads,1);
+backup={workflow_runs:[{run_started_at:"2026-12-24T07:13:59Z"}]};now+=300000;timers[300000]();await settle();assert(app().includes("Last good backup: 24 Dec")&&!app().includes("Not known"));assert.equal(reads,2);
+timers[300000]();await settle();assert.equal(reads,2);
+backup=500;now+=3600000;timers[300000]();await settle();assert.equal(reads,3);assert(app().includes("Last good backup: 24 Dec"));
+backup={workflow_runs:[]};now+=3600000;timers[300000]();await settle();assert.equal(reads,4);assert(app().includes("No good backup found")&&app().includes("Missing"));""")

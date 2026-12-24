@@ -27,7 +27,7 @@ const make=()=>({generated_at:"2026-12-24T15:11:00Z",last_bar:{end_utc:"2026-12-
  page:{prices:Array.from({length:97},(_,i)=>[O-(96-i)*900000,48000+i*10]),coins:{ETH:{price:1500,change_24h_pct:-1}},updates:Array(24).fill(true),
   forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48960,models:{chronos:all("DOWN"),timesfm:all("DOWN")}},yesterday:{origin_utc:"2026-12-23T15:00:00Z",price:48000,models:{chronos:all("UP",.2),timesfm:all("DOWN")},real:{result:"UP",move_pct:2}}},
   results:{"1h":res,"4h":res,"24h":res}}});
-const UI={h:"24h",coin:"BTC",period:"days",open:[]};
+const UI={backup:Date.parse("2026-12-20T03:43:00Z"),h:"24h",coin:"BTC",period:"days",open:[]};
 const show=(hash,d=make(),ui={},t=now)=>view(d,route(hash),{...UI,...ui},t);
 const has=(h,...x)=>x.forEach(y=>assert(h.includes(y),"missing: "+y)),not=(h,...x)=>x.forEach(y=>assert(!h.includes(y),"unexpected: "+y));
 """
@@ -42,8 +42,9 @@ def node(checks: str) -> None:
 
 def test_the_page_reads_only_the_public_ledger():
     assert set(re.findall(r'https://[^"\'\s<]+', HTML)) == {
-        "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today"}
-    assert HTML.count("fetch(") == 1 and "fetch(DATA_URL" in HTML and 'name="viewport"' in HTML
+        "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
+        "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1"}
+    assert HTML.count("fetch(") == 2 and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -169,6 +170,17 @@ has(c(d=>{d.news.rows[1].status="stale";}),"with a small problem","Look at: Grok
 has(c(d=>{d.sources.rows.push(src("gold",{status:"stale",reason:"Too old"}));}),"with a small problem","1 with a problem");
 has(c(d=>{d.sources.rows.push(src("vix",{status:"stale",reason:"No data yet"}));}),"Yes, all good","1 wait for first data");
 has(c(d=>{d.page.updates[3]=false;}),"23 of 24");
+""")
+
+
+def test_a_missing_or_unknown_backup_is_never_good():
+    node(r"""
+const b=at=>show("status",make(),{backup:at}),D=Date.parse("2026-12-24T07:14:00Z");
+const fine=b(D);has(fine,"Yes, all good","Weekly backup","Last good backup: 24 Dec");not(fine,"Missing");
+has(b(now-8*DAY),"Yes, all good");
+for(const at of [now-8*DAY-1,now-30*DAY])has(b(at),"with a small problem","Look at: Weekly backup.","Last good backup:","Missing");
+has(b(null),"with a small problem","No good backup found","Missing");
+for(const at of [undefined,NaN,now+DAY])has(b(at),"with a small problem","We cannot check it now","Not known");
 """)
 
 

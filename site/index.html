@@ -71,6 +71,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 <script>
 "use strict";
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
+const BACKUP_URL="https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1";
 const ETF_URL="https://cryptoetf.today",HOUR=3600000,DAY=24*HOUR,LATE_MS=2*HOUR,SKEW_MS=5*60000;
 const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LINK","HYPE"];
 const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"]};
@@ -280,6 +281,11 @@ function sourceGroups(rows){
  const known=Object.values(SOURCE_TYPES).flat(),types={...SOURCE_TYPES,"Other":rows.map(r=>r.id).filter(i=>!known.includes(i))};
  return Object.entries(types).map(([name,ids])=>[name,rows.filter(r=>ids.includes(r.id))]).filter(g=>g[1].length);
 }
+// The weekly private backup. An unknown answer is never "Works".
+function backupLine(at,now){
+ const known=Number.isFinite(at)&&at<=now+SKEW_MS,ok=known&&now-at<=8*DAY;
+ return["Weekly backup",known?"Last good backup: "+date(at)+", "+clock(at):at===null?"No good backup found":"We cannot check it now",ok?"gd":"wt",ok?"Works":known||at===null?"Missing":"Not known"];
+}
 function status(d,sub,ui,now){
  const head=tabs(SUB.status,sub,"data-sub"),rows=sourceRows(d,now),ok=rows.filter(r=>r.c==="gd").length,wait=rows.filter(r=>r.c==="wt").length,bad=rows.length-ok-wait;
  const count=[ok+" work",wait?wait+" wait for first data":"",bad?bad+" with a problem":""].filter(Boolean).join(", ");
@@ -288,7 +294,7 @@ function status(d,sub,ui,now){
   '<div class="note">Today, the forecast uses only the <b>Bitcoin price</b>. We collect and test the other sources. A source can join the forecast only if it makes it better.</div>':empty("No source check","The status of the sources is missing in the last update."));
  const f=d.page?.forecasts?.latest,live=!!f&&fresh(f.origin_utc,now)&&fresh(d.generated_at,now),ai=m=>live&&good(f.models?.[m]?.["24h"]),price=fresh(d.last_bar?.end_utc,now);
  const rec=(id,name)=>{const r=(d.news?.rows||[]).find(x=>x.source===id),o=r?.status==="ok",t=utcMs(r?.recap?.posted_at);return[name+" news recap",Number.isFinite(t)?cap(dayWord(t,now))+", "+clock(t):r?.reason||"",o?"gd":"wt",o?"Works":"Late"];};
- const parts=[["Bitcoin price","",price?"gd":"bad",price?"Works":"Problem"],["Chronos forecast","Main forecast",ai("chronos")?"gd":"bad",ai("chronos")?"Works":"Problem"],["TimesFM forecast","Second forecast",ai("timesfm")?"gd":"wt",ai("timesfm")?"Works":"Problem"],rec("chatgpt","ChatGPT"),rec("grok","Grok"),["Data sources",count||"No check",bad||!rows.length?"wt":"gd",ok+" of "+rows.length]];
+ const parts=[["Bitcoin price","",price?"gd":"bad",price?"Works":"Problem"],["Chronos forecast","Main forecast",ai("chronos")?"gd":"bad",ai("chronos")?"Works":"Problem"],["TimesFM forecast","Second forecast",ai("timesfm")?"gd":"wt",ai("timesfm")?"Works":"Problem"],rec("chatgpt","ChatGPT"),rec("grok","Grok"),["Data sources",count||"No check",bad||!rows.length?"wt":"gd",ok+" of "+rows.length],backupLine(ui.backup,now)];
  const worst=parts.some(p=>p[2]==="bad")?2:parts.some(p=>p[2]==="wt")?1:0,wrong=parts.filter(p=>p[2]!=="gd").map(p=>p[0]).join(", "),up=d.page?.updates||[],done=up.filter(Boolean).length,at=utcMs(d.generated_at),next=(Math.floor(now/HOUR)+(now%HOUR<10*60000?0:1))*HOUR+10*60000;
  return head+card('<div class="k">Is the app working?</div><div class="vr"><span class="ok '+["g","a","r"][worst]+'" style="width:54px;height:54px;font-size:26px">'+["✓","!","✕"][worst]+'</span><h2 style="font-size:28px;margin:0">'+["Yes, all good","Yes, with a small problem","No, something stopped"][worst]+'</h2></div>'+(worst?'<p class="p">Look at: '+esc(wrong)+'.</p>':""),["up","warn","down"][worst])+
   card('<div class="box"><div><span>Last update</span><b>'+(Number.isFinite(at)?clock(at):"—")+'</b></div><div><span>Next update</span><b>about '+clock(next)+'</b></div></div>')+
@@ -311,7 +317,7 @@ function view(d,r,ui,now){
 }
 
 /* The browser part */
-let data=null,loaded=false,before="overview";const ui={h:"24h",coin:"BTC",period:"days",open:[]};
+let data=null,loaded=false,backupRead=0,before="overview";const ui={backup:undefined,h:"24h",coin:"BTC",period:"days",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -321,7 +327,14 @@ function draw(){
  el("title").innerHTML=r.page==="help"?"Help":"CryptoPredict <b>X</b>";el("help").textContent=r.page==="help"?"✕ Close":"? Help";el("help").dataset.go=r.page==="help"?before:"help";
  el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
 }
+// The time of the last good backup, read once an hour. A failed read keeps the last answer: its age is checked.
+async function loadBackup(){
+ if(Date.now()-backupRead<HOUR)return;backupRead=Date.now();
+ try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=runs.length?utcMs(runs[0].run_started_at):null;}catch(e){backupRead=Date.now()-HOUR+4*60000;}
+ draw();
+}
 async function load(){
+ loadBackup();
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
 }
