@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
+import json
 import math
 import random
 import sys
@@ -25,6 +27,7 @@ SOURCES = {"dollar": (0.30, -1, 0), "rate2y": (0.20, -1, 0), "tension": (0.20, -
 UP, DOWN = 0.15, -0.45        # the score from which the app says "probably up" or "probably down"
 SEALED = dt.date(2024, 1, 1)
 DRAWS, SEED = 2000, 20261224
+RESULT = Path(__file__).resolve().parents[1] / "docs" / "trend-3m-final-result.json"
 
 Days = dict[int, float]
 
@@ -110,7 +113,7 @@ def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) ->
     days = sorted(d for d in up if d in score)
     calls, real = [call(score[d]) for d in days], [up[d] for d in days]
     shown = [(c, u) for c, u in zip(calls, real) if c]
-    if len(shown) < 60:
+    if len(shown) < 60 or len(days) <= 120:
         return {"days": len(days), "shown": len(shown), "passed": False, "reason": "too few days with a call"}
     right, luck = edge(shown)
     below = tries = 0
@@ -132,7 +135,11 @@ def judge(score: Days, up: dict[int, bool], rng: random.Random | None = None) ->
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) < 3:
+        sys.exit("usage: trend_3m.py <folder> development | final --open-sealed")
     folder, mode = Path(argv[1]), argv[2]
+    if mode == "final" and RESULT.exists():
+        sys.exit(f"stop: the final test ran already, see {RESULT.name}")
     data = {k: read(folder / f"{k}.csv") for k in ("btc", "eurusd", "y2", "gpr", "usdt")}
     newest, sealed = max(max(x) for x in data.values()), SEALED.toordinal()
     if mode == "development":
@@ -143,7 +150,13 @@ def main(argv: list[str]) -> int:
         first, last = sealed, dt.date(2026, 12, 18).toordinal()
     else:
         sys.exit("usage: trend_3m.py <folder> development | final --open-sealed")
-    for k, v in judge(scores(pushes(data), first, last), outcomes(data["btc"], first, last)).items():
+    result = judge(scores(pushes(data), first, last), outcomes(data["btc"], first, last))
+    if mode == "final":
+        result["files_sha256"] = {k: hashlib.sha256((folder / f"{k}.csv").read_bytes()).hexdigest() for k in data}
+        result["script_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        with RESULT.open("x") as f:                                  # "x": never writes over an earlier result
+            f.write(json.dumps(result, indent=1) + "\n")
+    for k, v in result.items():
         print(k, v)
     return 0
 

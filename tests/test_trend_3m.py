@@ -104,3 +104,15 @@ def test_the_sealed_period_cannot_be_opened_by_accident(tmp_path, last, args):
 def test_development_runs(tmp_path):
     r = subprocess.run([sys.executable, str(FILE), str(files(tmp_path, dt.date(2023, 12, 31))), "development"], capture_output=True, text=True)
     assert r.returncode == 0 and "passed" in r.stdout
+
+
+def test_the_final_test_runs_only_once(tmp_path, monkeypatch, capsys):
+    folder = files(tmp_path, dt.date(2024, 1, 1))
+    monkeypatch.setattr(t3, "RESULT", tmp_path / "result.json")
+    args = ["x", str(folder), "final", "--open-sealed"]
+    assert t3.main(args) == 0
+    first = (tmp_path / "result.json").read_text()
+    assert '"passed": false' in first and '"script_sha256"' in first
+    with pytest.raises(SystemExit, match="ran already"):
+        t3.main(args)
+    assert (tmp_path / "result.json").read_text() == first

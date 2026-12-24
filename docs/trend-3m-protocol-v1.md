@@ -15,10 +15,12 @@ Owner decision 98, 24 Dec 2026: design and the five weights approved, rules froz
 | USDT | 15% | rises | USDT market value, Coin Metrics community data | 1 day |
 | Bitcoin's own trend | 15% | rises | Bitstamp BTC/USD, end of the UTC day | same day |
 
-- Each source: its change over 30 days (tension: its 30-day mean). "Strong" = top or bottom 20% of its own values of the 365 days before.
+- Each source: its change over 30 days. Dollar, USDT and Bitcoin: change of the logarithm. US 2-year rate: plain difference. Tension: mean of the logarithm over 30 days, with at least 15 values.
+- "Strong" = top or bottom 20% of its own values of the 365 days before, with at least 120 values.
 - A strong rise pushes as in the table, a strong fall pushes the other way, everything else is 0. Score = sum of weight × push, from -1 to +1.
 - **Score of +0.15 or more: "probably up". Score of -0.45 or less: "probably down". Everything else: "not clear".** The limits differ on purpose: in the old data a weak "down" was close to a coin toss.
-- A day without all five sources has no signal.
+- A missing day (weekend, holiday, late data) keeps the last value for 5 days at most. After that, a day without all five sources has no signal.
+- "Same day" means after the end of that UTC day.
 
 ## 2. Old data (development), 1 Jan 2015 to 31 Dec 2023
 
@@ -28,6 +30,7 @@ Owner decision 98, 24 Dec 2026: design and the five weights approved, rules froz
 | Not clear | 1,486 | 55% |
 | Probably down | 385 | 30% |
 
+3,133 days in total: the last 90 days have no result inside the period, and the first 64 days of 2015 have too little USDT history.
 Right in 77% of the days with a call; luck gives 59%. Better than luck in 2018 to 2023, **not** in 2015 to 2017.
 These numbers are too good: rules and weights were chosen on the same data, after 42 single tests (QUI-81, 24 Dec 2026).
 
@@ -43,6 +46,8 @@ These numbers are too good: rules and weights were chosen on the same data, afte
 
 - Period: 1 Jan 2024 to 18 Dec 2026. Only days whose result (90 days later) is inside this period count.
 - Same data sources, same script: `python research/trend_3m.py <folder> final --open-sealed`.
+- The script writes `docs/trend-3m-final-result.json` with the result and the SHA-256 of the script and of each data file. It refuses to run when this file exists. The file is committed at once, pass or fail.
+- A script cannot check the review or section 5. The lead does this before the run and writes it on QUI-81.
 
 **Pass = all three:**
 
