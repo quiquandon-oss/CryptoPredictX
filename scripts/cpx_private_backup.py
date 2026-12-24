@@ -57,9 +57,9 @@ CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
 MAX_TEXT = 10 * 1024**2  # largest other text file
 MAX_CACHE = 1024**2  # largest Python cache file
 # Version number in the cache file header -> layout of its code objects: "i" is a 4-byte
-# number, "o" is an object. Python 3.8, 3.9, 3.10, then 3.11, 3.12, 3.13, 3.14.
-CACHE_VERSIONS = {**dict.fromkeys((3413, 3425, 3439), "iiiiii" + "oooooooo" + "io"),
-                  **dict.fromkeys((3495, 3531, 3571, 3627), "iiiii" + "oooooooo" + "ioo")}
+# number, "b" bytes, "s" text, "t" a tuple, "n" a tuple of text. Python 3.8, 3.9, 3.10, then 3.11, 3.12, 3.13, 3.14.
+CACHE_VERSIONS = {**dict.fromkeys((3413, 3425, 3439), "iiiiii" + "btnnnnss" + "ib"),
+                  **dict.fromkeys((3495, 3531, 3571, 3627), "iiiii" + "btnnbsss" + "ibb")}
 # The only file types that a public log may show; any other type is shown as "other".
 SHOWN_TYPES = ("bin", "cfg", "csv", "db", "gz", "html", "ini", "ipynb", "json", "lock", "parquet", "pdf", "pkl",
                "png", "pyc", "sh", "sqlite", "toml", "tsv", "txt", "xlsx", "xml", "zip")
@@ -146,27 +146,70 @@ def is_cached_code(data):
         pos += size
         return data[pos - size:pos]
 
+    refs = []  # what each referable object is; None while it is still being read
+
     def item(depth):
+        """Read one object. Return its type letter as in CACHE_VERSIONS (or "?") and its bytes or length."""
         if depth > 100:
             raise ValueError
-        kind = chr(number(1) & 0x7F)  # the high bit only marks an object that is used again
-        if kind in "NTF.S":
-            return
-        if kind in "iryg":  # number, reference, complex, float
-            skip({"i": 4, "r": 4, "y": 16, "g": 8}[kind])
-        elif kind == "l":  # large number: count with a sign, 2 bytes each
-            skip(2 * abs(int.from_bytes(skip(4), "little", signed=True)))
-        elif kind in "suaAt":  # bytes and text
-            skip(number(4))
-        elif kind in "zZ":  # short text
-            skip(number(1))
-        elif kind in ")([<>:":  # tuples, list, sets, slice
-            for _ in range(3 if kind == ":" else number(1 if kind == ")" else 4)):
-                item(depth + 1)
+        mark = number(1)
+        kind = chr(mark & 0x7F)
+        if mark & 0x80:  # this object can be used again
+            if kind in "NTF.Sr":
+                raise ValueError
+            slot = len(refs)
+            refs.append(None)
+        if kind == "r":
+            index = number(4)
+            if index >= len(refs) or refs[index] is None:
+                raise ValueError
+            return refs[index]
+        found = ("?", 0)
+        if kind in "iyg":  # number, complex, float
+            skip({"i": 4, "y": 16, "g": 8}[kind])
+        elif kind == "l":  # large number: count with a sign, then 15 bits in each 2 bytes
+            digits = [number(2) for _ in range(abs(int.from_bytes(skip(4), "little", signed=True)))]
+            if not digits or not digits[-1] or max(digits) > 0x7FFF:
+                raise ValueError
+        elif kind == "s":
+            found = ("b", skip(number(4)))
+        elif kind in "utaAzZ":  # text; UnicodeDecodeError is a ValueError
+            text = skip(number(1 if kind in "zZ" else 4))
+            found = ("s", len(text.decode(*(("utf-8", "surrogatepass") if kind in "ut" else ("ascii",)))))
+        elif kind in ")(>:":  # tuples, fixed set, slice; a list or a dictionary is never in a code object
+            parts = [item(depth + 1)[0] for _ in range(3 if kind == ":" else number(1 if kind == ")" else 4))]
+            if kind in ")(":
+                found = ("n" if all(part == "s" for part in parts) else "t", len(parts))
         elif kind == "c":
-            for field in layout:
-                skip(4) if field == "i" else item(depth + 1)
-        else:
+            code(depth)
+        elif kind not in "NTF.S":
+            raise ValueError
+        if mark & 0x80:
+            refs[slot] = found
+        return found
+
+    def code(depth):
+        """Read the fields of one code object. Each must have the type that Python writes there."""
+        numbers, objects = [], []
+        for field in layout:
+            if field == "i":
+                numbers.append(int.from_bytes(skip(4), "little", signed=True))
+                continue
+            found, value = item(depth + 1)
+            if found != field and (field, found) != ("t", "n"):  # a tuple of text is also a tuple
+                raise ValueError
+            objects.append(value)
+        # The same rules as Python: instructions are 2 bytes each, each local variable has
+        # one kind, and the arguments are the first local variables.
+        *counts, _ = numbers  # the last number is the first line
+        arguments, position_only, keyword_only, flags = *counts[:3], counts[-1]
+        variables = objects[3]
+        if layout.endswith("ibb"):  # Python 3.11 and later: all variables in one list, with their kinds
+            if len(objects[4]) != variables:
+                raise ValueError
+            variables = sum(1 for kind in objects[4] if kind & 0x20)
+        if (min(counts) < 0 or position_only > arguments or not objects[0] or len(objects[0]) % 2
+                or arguments + keyword_only + bool(flags & 4) + bool(flags & 8) > variables):
             raise ValueError
 
     try:

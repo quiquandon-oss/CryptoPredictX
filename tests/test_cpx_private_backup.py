@@ -214,6 +214,77 @@ def test_cache_file_must_be_exactly_one_code_object(tmp_path):
                 good[:16]+b"\xe3"+b"\0"*500, good[:16]+b"c"+b"\0"*20+b"("*5000, good[:16]+b"c"+b"\0"*20+b"(\xff\xff\xff\xff"]:
         assert b.refusal(CACHE,bad)==BAD_CACHE
 
+# A small module compiled by each supported Python (compressed): a class, a nested function,
+# reused names and each kind of constant.
+REAL_CACHE={
+    "3.8": "eNp1UL9v00AUfu98SUwgUFEhKgbEgIS8WEgMXaIolZA64aXAYAmdjJ9ToZ7r1E5EGoWpkejYqis75K9g4L+4lSkTQzcYwj3btFDgpPedde99P55fdDptBIDTby9PioefPn+FK8ex1bdV3LawDQSEc1tHIgQSO+A58X8Z9y0kECJBKAhDhwQ5H5AkNeYilNS07JbBrXHLzn1ZPBglk5F3bclpdisl2T/8U9rtB/45D0x0q35abH58Ip+dJY+c5Y/VavXcQ4N7MdZdvmWd6RZnumeBkMQcZuIpHOFw4z0MkBySc9fmaQQXVD6ipu8wdaMMNoNXa+9wZpfaa+ZyhqfiQFoi9tgiZ8KSwUid7e8uwBNG+I8NTnKX+wzfZeoPD027q98UozhLhz22KJoWmtbRhendLX/gd3UWR7ro+Zdzf/1qzrrOZFY4Bs4RXBot0Mgi0YPq5Tqncrs6Sl9TVFqes8T0zhWzql9yPJnfZGqDqRgZfFtJdS70cMBrF6IMM3WsVOA1jKvUfpQmSpm2UmlGY83fN5Q6GEe67rSUoixWKl//Ffc3YO0c6wXL5VyUWL4EXnX/i2LXq9x65cSahZ/WX4aV",
+    "3.9": "eNp1UM9r1EAUfm8y68alq1KxlgriTQIShB68LMsWBE/mUk+BMqR52SJOmt1kt27LeuqCXsWrd9m/w/9ietTLgrfe2sN2XpK2WnXgfRPevO/HS9RutxAANp/9PBmuPfr1A24cx1bPVrFq4RUQEM5sHYsQSGyD58T/ZTy2kECIBKEgDB0S5HxFktSYiVDSLctuGtwaN+3c9/mTUTIZebcXnGavUpK9wz+l3V7gn/LARDfr1vzFt035+kvy1FmcL5fLNx4afBdj/cq3rDPd5UwbFghJzGAqXsIxDtY/Qh/JITlzbZ5GcEXlI2r6NlPXy2BT2Ln3Aad2qQPI5RQ/i6G0ROyyRc6EBUModba/NwdPGOE/NzjJOXAJZzL1B4em1dFvi1GcpYMuW5yy39HDLb/vd3QWR7ro+tcTf/1kTnmfUzH3E3CC4NpijkYWie5XnZYF43Z0lO5SVJrlK2z24IZZ9V5yPJnf4bkGUzEy+L6Sal/pYZ8XLkQZ5sixUoHXMK5S+1GaKGVaSqUZjTV/ryg1HEe6fmkqRVmsVL56Gfc3YO0c6wXL5VyUWHYCr7r/RbHrVW5dvFzvArr/hU0=",
+    "3.10": "eNp1kbFv00AUxt87XxoTJUKkQlQdEBvyYiExsERRIiGY8FImS+hq/JwKca5TOylpFKZGKitCbOwo4h9gY+C/uJUpMxsM4V7sNFDgpPvOunu/7313zlqtBgLA58NPX94f9h99gyvDsbNnZ9G28hgICOd2nosQSByA58T/JW5bSSBEglAQhg4Jcj4gSarNRShpx9J1g/1x3dZ9XdwZJZORd23JaY5KJ9k7+9Pa7QX+dy6Y6Hq1tXjw8b588i656yx/rlarpx4afBljdcqrrDJd50z7VghJzGEmHsI5DpsXMEBySM5dm6cWXKI8RIUfMLq3DjaDZ+5rnNlLnUIuZvhWnPAzYJdb5AwsWUKps+OjBXjCCP+ewUnOgdfyQ6b+8Mw0OvpFMYqzdNjlFgVTezC91fcHfkdncaSLrr+t+euZOecug0y/Ac4QbJss0Mgi0YNyp2HFuB0dpc8p2raTML15pV1ZsaY8mbcYrjGMkcFXpVnz0hEHzsZqH6eOtQq8mnGVOo7SRCnTUCrNaKz5u6nUyTjS1UldKcpipfIbm8C/CXvnWF2x2OH/DhLbuN4LvHL9F2SvWPbr4iZXG34BY6OFXg==",
+    "3.11": "eNqNUc9rE1EQnnm7abahIYjVghRZPCi5LEoLXkJoQFs8mIueAvpc85Igbpq4m2gaIuQQUMFDRaQiPRQPLbGHngSPgv9ABMGwV0+5ReJB4iG+2R9tIwq+9/jezpuZb76Z3YvHYwgAX98evJ9/t/3mGxxbanCPdAlbwGANBHRA4C4D2GdhWA4EuwFJJX88N/SOznq5BcihgBwTmFMEE8o2CrXDcqqIyMwZFzP1qIz71NVrhUYtOTsgTaVAxcoGTC1tJWuMKKBhRYOn7uW9JfX6y8IFZfBrMpncTKKL9/MYeDHQkyA95yU8kYoEdqDFrsCutPcPuavqUyiiYB2NOsoeUoTjOEkUZ7yWStCCW9pjbMnGHsLBTAtfsOezMg3TigxwVauyXrIpaUDFu5BkLjMuuthwyNb1sVo2qhvjWMq659TylXI13VzIGEUjZVXypuWkjSMHsTjnJLShl1j2z6a5gzu3e/qSPJvo3/KMSOrUr8BQtybhFW7BMyCVWXtO2nJSqlOwig5FtW0a0VhLWWb5rjDTzVN/6PGfPTU0+p9t+DjfBvuE/PbZVJsq2eR00XTxkUPBd3Rd96hdLDYVyamE/UiGvtfN60sSPieWv5C1+mHR3z1t1SPPJiOuxvm6WS5w7sY4L1dE3aLvOc4f1E0r8EQ5F5U85/ZCqMjXRrVtJQRq1Ul50wx3X423r/VPXx0CRtbwf9AnVjxx6HNP15Nj9FWm7cWwaEbCUEHEIVOQmP6O3z388Q+vV+I3GV/Ixg==",
+    "3.12": "eNpVUM9rE1EQnnnvrdnExihWUQwl4EH2kksLHiyhBU1O5lJPC/pc9yU5uGna3cQmJYUcgj+gYFWkFw+9SfBP8CJ49KDkIHWP6iU3MYhaD/FNNoFm4H1vmPlm5pv5kEwmEADq3xP1j9e+bn6DYyYm//CChn1gUAAFXVD4hkUJG1rM4u7xGjatSY9rSmCjApsptLliir9CJbrMFi3DOhHiaiOmWe97mXqpWbfiA1JSmcxeacGMmSvF7JAITS82CfWuvl4UN1+UrvDBv9FodMvCEO+7OMnSb+iXIjV5DY+0nja7Dk+FyyrgsttxgB3RFgofQIC7Zls8Y7snhc7siCYGBsJjKKNiXXNNx3Ac3wKLF3NcdwuFV1uv+HSjAS09cwWafZbmmhpe4j48gTWwsNjTEIqg5JUDonSORDW70Toylz2nek85ue1zq9lydtmruY4X5LLTMA0JaOs/HXg334EhzfDnNFiGnySfkiE6IW6F2Axo7bsZbf6pcby8zXVfUh1cjrocXkp/Ti3tOQd4cKefWXyO/dRSP5V/m/5k5v9qPyDhD+MLYk8siKJlhKaU6061JGWYkLJaUw2P/DkpNxuON8nEpFQ1V0p/firPP01AInw+BVo8oFAXvojk4fkbvwCNAkZUIhQtjNizHfSVork5/+K0zRkNPzgi/mYcC/gTCMcl/wF+tpZ6",
+    "3.13": "eNpVUb9v00AUfs8+J25oakEbVJUiIlR+eDGqGsRAiVoJWpZESG6Yql7dxIkCTgJ3jki3TgxMSFWFYGJD+R+6IP4BCgP0VqZsFRkKYgh3tiO1J/m70/ve9973nofZbAYBgF67dGiE7M0vOHNIcg9nJRzALFwHF+bAxbtaTDBoaLZePavRxpqbkWYTGLrANBeZ7mqMuLpLHHSNOXimMcNNsVQjbZsCVwfKRTct4Us/H/q90J5gqn8jsbKyC+eOuVJ2hkrTC9JJqH/v0xIp7fu39MG/0Wi0YaPA51VMWHUb8rOUuU0JW9JeRZuGp4Rrd4DL1+NJgM5DF+9LtiYHKWUAKuSJVpoCuAB5mdMmD/B2UrCWAhmrQAFdTY5jLkg+zqmDrZeLuswRJOi0G9EgA7WZc6tSjqaVG1NCEQ9gAxbAxnJfgiDcD+pcpewJ0nJe7ApzOfBaOzWvKHKrTt1ZDjpVL+BFZxxWTbia8M8efJ4ZRv9HDgS2wbLqrdYk0BP4SmAvStzOy8Omonhd6LKq8sxvxDWOr8x/twofFt96H7eO8kvv8P3ikVX4Ya0dzn811/5+swpcGX89YZP9lE2iXmU7LUxK217Lp1RkKG11at1AvScpfdn1goSxKK03GQ+DZttvd2QgTWmtU6WU5ZSbHKU89MJmlXphyJo73dDnklMd2EUFyjPTx6C2xGeUFzgm2Z+XH50CGut4EmEs0CNzGGvO15GLjV0W2dVxMUWe6Ih4qum4jr9BYST5D18wpdc=",
+    "3.14": "eNpVUs9rE0EY/b7ZSbKpxrVoW9BqKy2URInUBEQMIQVND8UcVs2tHbabTQhOknZ3guktJz0JhR6kt96kd4+CiH+ArR6kc/XUWzGHKh7qzGYD7cC+Gd689/3auXslNYYA0Pic/7b67uPeLzi3aLQPbijowwTcARumwMY8GV4IsMkcpA33vIuMXA8UOMq3CgJtEGQNhTEJHeUX1CZ2/D7adAo4ETE7JuJVEAnbUNESEpe6CeX9uj8rvJ6Q+KriYhRU7zH1WQDmYC1KUCVX4SXtkix0STkFsPnEJo90UwbANKxcAqjSCllRniTcVpoN+hgXooCNhNbMQBVyaKMqx5xTiplQ1VStHeuMF/rTxDXdn6mggH14DqpqrOwrkDTweD3Qkr6krezGljQL3Gmt15yinFjK1rMF3nEdHhSzI1oPOdAt/enDl+sDnaGo6gZJeafd8OPqeKxH6ut06Zif1GdtkuhIfC2xF7rr85l7s/5YyNeloVLpIEFmGPjo5vQPK7+7uO3srR3O5t7jNu4uHlr5n1b5wCp/mj4wy3+/W/lA53hjZuhOPEOHCZNhBY3oQZS24MIyS5XsQHfb44mI2n/4IUef7XgLxvG/s7OzF2lTmoy1nZbHmBxjrNWpdbk+X2Zss+vw6MZirN70A8Gbba/dUUSCsVrHZczXs5YTjAXCEU2XOUL4zfWu8AIlGmfM5U4Q1JqucD3OGVP/IHWOVDZdXimcjG+MQHPBLT2bt+r9HNHUCcHYMh5MPj0Fffgdop8a6StpHJr1TIZ0OGqzMGyn6M+Moo4rODEQ8ZQYuIwD0Bha/gPssLot",
+}
+@pytest.mark.parametrize("version",REAL_CACHE)
+def test_real_cache_file_of_each_python_version(version):
+    import base64, zlib
+    good=zlib.decompress(base64.b64decode(REAL_CACHE[version]))
+    assert b.refusal(CACHE,good) is None
+    assert all(b.refusal(CACHE,bad)==BAD_CACHE for bad in [*(good[:n] for n in range(len(good))), good+b"x"])
+    # Each reference changed to an object that does not exist.
+    places=[at for at in range(16,len(good)-4) if good[at]==ord("r") and good[at+2:at+5]==b"\0\0\0"
+            and b.refusal(CACHE,good[:at+1]+b"\xff\xff\xff\x7f"+good[at+5:])==BAD_CACHE]
+    assert places
+
+def cache(version=3495,**change):
+    """A cache file built by hand; change replaces fields."""
+    i=lambda n: n.to_bytes(4,"little",signed=True)
+    text=lambda t: b"z"+bytes([len(t)])+t
+    octets=lambda t: b"s"+i(len(t))+t
+    fields=dict(args=i(1),posonly=i(0),kwonly=i(0),stack=i(1),flags=i(0),code=octets(b"\x97\0"),consts=b")\1N",names=b")\0",
+        variables=b")\1"+text(b"a"),kinds=octets(b"\x20"),file=text(b"m.py"),name=text(b"f"),qualname=text(b"f"),line=i(1),
+        lines=octets(b""),exceptions=octets(b""))
+    if version<3495:
+        fields=dict(args=i(1),posonly=i(0),kwonly=i(0),nlocals=i(1),stack=i(1),flags=i(0),code=fields["code"],consts=fields["consts"],
+            names=fields["names"],variables=fields["variables"],free=b")\0",cell=b")\0",file=fields["file"],name=fields["name"],line=i(1),lines=octets(b""))
+    assert set(change)<=set(fields)
+    return version.to_bytes(2,"little")+b"\r\n"+b"\0"*12+b"c"+b"".join({**fields,**change}.values())
+
+NO_OBJECT=b"r\xff\xff\xff\x7f"  # a reference to an object that does not exist
+@pytest.mark.parametrize("version",[3425,3495])
+def test_code_object_fields_are_checked(version):
+    ok=lambda **change: b.is_cached_code(cache(version,**change))
+    n=lambda v: v.to_bytes(4,"little",signed=True)
+    assert ok()
+    objects=["code","consts","names","variables","file","name","lines"]+(["free","cell"] if version<3495 else ["kinds","qualname","exceptions"])
+    assert not ok(**dict.fromkeys(objects,NO_OBJECT))  # each object field refers to nothing
+    for field in objects:
+        for wrong in (NO_OBJECT,b"N",b"i\0\0\0\0",b"[\0\0\0\0",b"{0"): assert not ok(**{field:wrong}),(field,wrong)
+    for field in ("names","variables"): assert not ok(**{field:b")\1N"})  # names are text
+    for field in ("file","name"): assert not ok(**{field:b"s"+n(1)+b"f"})
+    for field in ("code","lines"): assert not ok(**{field:b"z\2ab"})
+    for change in (dict(code=b"s"+n(0)),dict(code=b"s"+n(1)+b"a"),dict(args=n(2)),dict(args=n(-1)),dict(posonly=n(2)),dict(kwonly=n(1)),
+                   dict(flags=n(4)),dict(flags=n(8)),dict(stack=n(-1))): assert not ok(**change),change
+    if version>=3495: assert not ok(kinds=b"s"+n(2)+b"\x20\x20") and not ok(kinds=b"s"+n(1)+b"\x40")
+
+def test_references_and_values_in_a_cache_file_are_checked():
+    n=lambda v: v.to_bytes(4,"little",signed=True)
+    ok=lambda consts: b.is_cached_code(cache(consts=consts))
+    assert ok(b")\2\xe9"+n(5)+b"r"+n(0)) and ok(b")\2\xda\1ar"+n(0)) and ok(b"\xa9\1N")
+    for bad in (b")\1r"+n(0),              # nothing to refer to
+                b")\2r"+n(0)+b"\xe9"+n(5),  # refers forward
+                b")\2\xe9"+n(5)+b"r"+n(1),  # number too high
+                b"\xa9\1r"+n(0),           # refers to the tuple that contains it
+                b")\2i"+n(5)+b"r"+n(0),    # refers to an object that is not marked
+                b")\1\xce", b")\1\xf2"+n(0), b")\1z\1\xff", b")\1u"+n(1)+b"\xff", b")\1l"+n(1)+b"\0\0", b")\1l"+n(1)+b"\xff\xff",
+                b")\1l"+n(0), b")\1<"+n(0), b")\1["+n(0), b")\1{0", b")\0011", b")\1"+b"c"*3):
+        assert not ok(bad),bad
+    # A reference must also have the right type for its field.
+    assert b.is_cached_code(cache(consts=b")\1\xda\1a",name=b"r"+n(0)))
+    assert not b.is_cached_code(cache(consts=b")\1\xe9"+n(5),name=b"r"+n(0)))
+    # The root code object cannot refer to itself.
+    root=cache(consts=b")\1r"+n(0)); assert not b.is_cached_code(root[:16]+b"\xe3"+root[17:])
+
 def test_every_library_cache_file_of_this_python_is_recognised():
     import py_compile, importlib.util, json as j_, email.message, argparse as a_, typing, decimal
     for module in (j_.decoder, email.message, a_, typing, decimal, subprocess, pytest):
