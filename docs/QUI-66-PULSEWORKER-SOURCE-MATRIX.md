@@ -7,7 +7,7 @@
 > | PulseWorker V1 and V2 | **Catalogue only.** No new raw route, no wiring. The missing raw data routes are an accepted gap. |
 > | FRED | **DROPPED** |
 > | CoinGecko | **DROPPED** |
-> | DeFiLlama stablecoins | **Candidate** predictive input through its own connector (QUI-63). Off; not in any model. |
+> | DeFiLlama stablecoins | Separately gated **candidate** predictive input through its own connector (QUI-63). Off; not in any model. Private raw retention is owner-approved. No written permission to republish is on file (Terms of Use §8.7), so all public output from this source, including hashes and counts, is **BLOCKED**. |
 > | ECB, US Treasury | **Candidate only.** Reuse terms not verified; not collected. |
 >
 > The direction of 20 Dec 2026 to use all eligible V1/V2 sources for prediction is **superseded** and is kept below as history only.
@@ -18,7 +18,7 @@
 > - `quiquandon-oss/CryptoPredictX` (`crates/cpx-ingest/src/context.rs`, `main` `b76c84a`)
 > - **Note:** Deployed Worker versions are **not** verified by this source-repository inspection (only Git commits were read).
 >
-> **Owner decision, 23 Dec 2026: CoinGecko is DROPPED.** This supersedes every statement below that CoinGecko is approved, eligible or pending wiring; those rows and test results are kept as history. CoinGecko API Terms (5 Sept 2025), clause 6.2, restrict storing and deriving from the data. PR #55 was closed without merge and nothing reached the ledger. Coverage: price and history come from the Hyperliquid perpetual (BTC live). **Global market-cap change and BTC dominance have no replacement.** DeFiLlama stablecoins is a different signal. It is a separately gated **candidate** predictive input (owner decision 21 Dec, QUI-63): not active and not in any model. CoinMarketCap stays excluded (its licence restricts redistribution).
+> **Owner decision, 23 Dec 2026: CoinGecko is DROPPED.** This supersedes every statement below that CoinGecko is approved, eligible or pending wiring; those rows and test results are kept as history. CoinGecko API Terms (5 Sept 2025), clause 6.2, restrict storing and deriving from the data. PR #55 was closed without merge and nothing reached the ledger. Coverage: price and history come from the Hyperliquid perpetual (BTC live). **Global market-cap change and BTC dominance have no replacement.** DeFiLlama stablecoins is a different signal. It is a separately gated **candidate** predictive input (owner decision 21 Dec, QUI-63): not active and not in any model; its public output is blocked (Terms of Use §8.7). CoinMarketCap stays excluded (its licence restricts redistribution).
 
 > **Important policy note:** Listing a source in `/v1/context/sources` does **not** authorize payload transfer. Owner direction (recorded on QUI-66, [20 Dec 2026](https://linear.app/quiquandon/issue/QUI-66/wp019-finalize-and-verify-pulseworker-v1v2-cryptopredict-x-raw-source#comment-92d4ef64); **superseded 23 Dec 2026: catalogue only**): all eligible V1/V2 sources are to be used for prediction, and **FRED is fully EXCLUDED/DROPPED** (`QUI-69` disabled `fred_observations()`). Sentiment and derived outputs are excluded by policy. CoinGecko, approved on 20 Dec, is **no longer eligible** (see the 23 Dec decision above).
 
@@ -95,7 +95,7 @@
 | `decrypt`, `cryptoslate`, `sec_press`, `cftc_press`, `fed_press`, `ecb_press` | publishers | news/regulatory | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | publisher cadence / `published_at` |
 | `sec_edgar`, `mstr_8k` | SEC EDGAR | filings | raw | Catalogue only *(no Worker raw route)* | `metadata_only` *(no filing bodies)* | **none** | **no** | filing/12h / filing acceptance |
 | `deribit_dvol`, `deribit_options`, `deribit_options_oi`, `okx_liquidations`, `hyperliquid_market` | Deribit / OKX / Hyperliquid | derivatives/market | raw | Catalogue only *(no Worker raw route)* | `metadata_only` | **none** | **no** | provider/stream / event time |
-| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | Catalogue only *(separate connector `QUI-63`)* | `metadata_only` *(split merged: PR #46/#50)* | **paused** *(`CPX_CONTEXT_ENABLED` unset; PR #45)* | **no** · **candidate** predictive input via its separate connector, **not active** (owner, 21 Dec) | provider cadence / provider ts |
+| `defillama_usdt_supply` | DeFiLlama | stablecoins | raw | Catalogue only *(separate connector `QUI-63`)* | `metadata_only` *(split merged: PR #46/#50)* | **paused** *(`CPX_CONTEXT_ENABLED` unset; PR #45)* | **no** · **candidate** predictive input via its separate connector, **not active** (owner, 21 Dec); public output **blocked** (Terms of Use §8.7) | provider cadence / provider ts |
 | `v1_funding`, `v1_hloi`, `v1_macro_proxies`, `v1_onchain` | V1 refs | various | raw | Catalogue only *(not re-collected by V2)* | `metadata_only` | **none** | **no** | various / various |
 | `v2_sentiment_evidence`, `v2_event_classifications`, `v2_glm_outputs`, `v2_forecasts_and_learning`, `v1_riskregime` | PulseWorker V1/V2 | derived | derived | Catalogue only | `derived_excluded` | **none** | **no** | various / calc time |
 
