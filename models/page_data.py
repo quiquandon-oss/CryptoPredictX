@@ -31,6 +31,7 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
+from models import price_stats
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
@@ -70,6 +71,22 @@ def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], 
         models[name] = {h: {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
                             "prices": [round(price * math.exp(q), digits(price)) for q in f["quantiles"]]} for h, f in rows.items() if f}
     return {"origin_utc": iso(origin), "price": price, "models": models}
+
+
+def add_maths(part: dict[str, Any] | None, forecasts: dict[Key, dict[str, Any]], bars: dict[int, float]) -> None:
+    """The price model of decision 99 in the graph (Bitcoin only). It reads no price after the start of the forecast,
+    so an older start gives the same line as on that day. It is not part of the results."""
+    if not part:
+        return
+    settings, origin, rows = json.loads(price_stats.SETTINGS.read_text()), int(dt.datetime.fromisoformat(part["origin_utc"].replace("Z", "+00:00")).timestamp() * 1000), {}
+    for h in HORIZONS:
+        base = forecasts.get((origin, h, price_stats.BASE_MODEL))
+        if base:
+            f = price_stats.forecast(settings, bars, base)
+            rows[h] = {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
+                       "prices": [round(part["price"] * math.exp(q), digits(part["price"])) for q in f["quantiles"]]}
+    if rows:
+        part["models"]["maths"] = rows
 
 
 def yesterday_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], bars: dict[int, float],
@@ -169,11 +186,16 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     issued = {k[0] for k in forecasts}
     last, end = max(issued), max(bars)
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
+    parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
+             "today": forecast_part(forecasts, bars, first), "recent": forecast_part(forecasts, bars, last - RECENT_MS)}
+    if asset == ASSET:
+        for name, part in parts.items():
+            try:
+                add_maths(part, forecasts, bars)
+            except Exception as e:  # the test line never stops the page
+                print(f"page data: no maths line for {name} ({type(e).__name__})")
     return {"prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
-            "forecasts": {"latest": forecast_part(forecasts, bars, last),
-                          "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
-                          "today": forecast_part(forecasts, bars, first),
-                          "recent": forecast_part(forecasts, bars, last - RECENT_MS)},
+            "forecasts": parts,
             "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS}}, issued
 
 

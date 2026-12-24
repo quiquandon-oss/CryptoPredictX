@@ -102,14 +102,18 @@ def test_known_answers_of_the_trained_model():
         assert ps.predict(SETTINGS["horizons"][h], x) == pytest.approx(p, abs=1e-6)
 
 
-def test_the_step_is_off_and_never_blocks_the_run():
+def test_the_step_never_blocks_the_run():
     steps = yaml.safe_load((ROOT / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]["steps"]
     step = next(s for s in steps if "models.price_stats" in s.get("run", ""))
-    assert step["if"] == "vars.CPX_PRICE_STATS_ENABLED == 'true'" and step["continue-on-error"] is True
+    assert step["continue-on-error"] is True
 
 
-def test_the_app_does_not_show_the_hidden_model():
-    assert ps.MODEL not in (ROOT / "site" / "index.html").read_text() + (ROOT / "models" / "page_data.py").read_text()
+@pytest.mark.parametrize("probs", [[0.37, 0.34, 0.29], [0.6, 0.1, 0.3], [0.01, 0.98, 0.01], [1 / 3, 1 / 3, 1 / 3]])
+def test_the_price_range_has_exactly_the_chances_of_the_model(probs):
+    q, band = ps.quantiles(probs, 0.01), 0.01
+    assert q == sorted(q) and len(q) == 9
+    n = ps.NormalDist(q[4], (q[8] - q[4]) / ps.NormalDist().inv_cdf(0.9))
+    assert [1 - n.cdf(band), n.cdf(-band)] == pytest.approx(probs[:2], abs=1e-9)
 
 
 KNOWN = {'1h': [0.26965098, 0.3014299, 0.42891912], '4h': [0.31200109, 0.27024022, 0.41775869], '24h': [0.32190198, 0.27244107, 0.40565695]}

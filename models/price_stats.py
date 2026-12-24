@@ -1,6 +1,8 @@
-"""Q1: short-term model from past prices only (owner decision 99, 24 Dec 2026). A hidden test: the app does not show it.
+"""Q1: short-term model from past prices only (owner decision 99, 24 Dec 2026). A test: the app marks it "test".
 
-Usage: python -m models.price_stats <ledger-root> [asset]      (the workflow step is off until the owner says yes)
+Usage: python -m models.price_stats <ledger-root> [asset]      (stores the forecasts of the newest origin)
+
+The page data (`models/page_data.py`) calculates the same forecast for the graph, so the line exists from the first day.
 
   24h      volatility model (HAR type): calm hours follow calm hours. A logistic regression on volatility and time.
   1h, 4h   small decision trees on volatility, time and the last price moves.
@@ -18,6 +20,7 @@ import math
 import sys
 import time
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any, Callable
 
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, PROTOCOL, SOURCE, append, iso, read_bars, read_jsonl
@@ -83,6 +86,21 @@ def predict(part: dict[str, Any], x: list[float]) -> list[float]:
     return softmax([b + sum(leaf(t, x) for t in trees) for b, trees in zip(part["base"], part["trees"])])
 
 
+def quantiles(probs: list[float], band: float) -> list[float]:
+    """The 10% to 90% log returns of the bell curve that has exactly these chances for up, down and flat."""
+    n = NormalDist()
+    high, low = n.inv_cdf(1 - probs[0]), n.inv_cdf(probs[1])
+    spread = 2 * band / (high - low)
+    return [band - high * spread + spread * n.inv_cdf(q / 10) for q in range(1, 10)]
+
+
+def forecast(settings: dict[str, Any], bars: dict[int, float], base: dict[str, Any]) -> dict[str, Any]:
+    """Chances and price range for the origin and horizon of a B1 forecast. ValueError when prices are missing."""
+    x = inputs(bars, base["origin_ms"], base["k"], base["sigma"])
+    probs = [round(p, 6) for p in predict(settings["horizons"][base["horizon"]], x)]
+    return {"probs": probs, "quantiles": [round(q, 8) for q in quantiles(probs, base["band"])]}
+
+
 def main(argv: list[str], clock: Callable[[], int] = lambda: int(time.time() * 1000)) -> int:
     root, asset, now = Path(argv[1]), argv[2] if len(argv) > 2 else "BTC", clock()
     if asset != "BTC":
@@ -102,11 +120,9 @@ def main(argv: list[str], clock: Callable[[], int] = lambda: int(time.time() * 1
     settings, bars, made = json.loads(SETTINGS.read_text()), read_bars(root, asset), []
     try:
         for base in todo:
-            x = inputs(bars, origin, base["k"], base["sigma"])
-            probs = [round(p, 6) for p in predict(settings["horizons"][base["horizon"]], x)]
             made.append({"origin_ms": origin, "origin_utc": iso(origin), "data_cutoff_utc": iso(origin), "created_at": iso(now),
                          "asset": asset, "source": SOURCE, "horizon": base["horizon"], "n_bars": base["n_bars"],
-                         "target_utc": base["target_utc"], "model": MODEL, "classes": CLASSES, "probs": probs, "k": base["k"],
+                         "target_utc": base["target_utc"], "model": MODEL, "classes": CLASSES, **forecast(settings, bars, base), "k": base["k"],
                          "sigma": base["sigma"], "band": base["band"], "n_train": base["n_train"], "protocol": PROTOCOL,
                          "model_version": settings["version"], "experimental": True})
     except ValueError as e:
