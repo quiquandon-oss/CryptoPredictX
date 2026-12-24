@@ -10,8 +10,9 @@ backup passes, so a failed run changes nothing earlier.
 copy after the new backup passes. You must run it within 7 days; the script cannot
 know when a record was removed, so it does not enforce that limit.
 Every file version on every ref must be a JSONL file of daily rows, a code or document
-file, or another text file of 10 MB or less; anything else is a FAIL, reported by type,
-size and reason, without its name. A row with a wrong day hash
+file, a Python cache file (1 MB or less, does not name Foufi), or another text file of
+10 MB or less; anything else is a FAIL, reported by type, size and reason, without its
+name. A row with a wrong day hash
 is a FAIL. An older row that has no stored day hash is accepted and counted: git still
 proves that it is copied exactly, but nothing proves the row itself.
 Code and document files are searched for the Foufi channel and feed only: this does not
@@ -54,6 +55,11 @@ MAX_AGE_DAYS = 180
 CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml")  # compared by hash, scanned, not parsed
 CODE_NAMES = (".gitignore", ".gitattributes", "LICENSE")
 MAX_TEXT = 10 * 1024**2  # largest other text file
+MAX_CACHE = 1024**2  # largest Python cache file
+# Version number in the cache file header -> layout of its code objects: "i" is a 4-byte
+# number, "b" bytes, "s" text, "t" a tuple, "n" a tuple of text. Python 3.8, 3.9, 3.10, then 3.11, 3.12, 3.13, 3.14.
+CACHE_VERSIONS = {**dict.fromkeys((3413, 3425, 3439), "iiiiii" + "btnnnnss" + "ib"),
+                  **dict.fromkeys((3495, 3531, 3571, 3627), "iiiii" + "btnnbsss" + "ibb")}
 # The only file types that a public log may show; any other type is shown as "other".
 SHOWN_TYPES = ("bin", "cfg", "csv", "db", "gz", "html", "ini", "ipynb", "json", "lock", "parquet", "pdf", "pkl",
                "png", "pyc", "sh", "sqlite", "toml", "tsv", "txt", "xlsx", "xml", "zip")
@@ -118,13 +124,123 @@ def not_allowed(name):
     return EXCLUDED in name.lower() and name not in ALLOWED_DOCS
 
 
+def is_cached_code(data):
+    """The whole file is a Python cache: known version, valid header, then exactly one code object.
+
+    The structure is read here, because marshal.loads is not safe for unknown data and
+    reads only the format of the Python version that runs it.
+    """
+    layout = CACHE_VERSIONS.get(int.from_bytes(data[:2], "little"))
+    if (not layout or data[2:4] != b"\r\n" or int.from_bytes(data[4:8], "little") not in (0, 1, 3)
+            or data[16:17] not in (b"c", b"\xe3")):
+        return False
+    pos = 16
+
+    def number(size):
+        return int.from_bytes(skip(size), "little")
+
+    def skip(size):
+        nonlocal pos
+        if pos + size > len(data):
+            raise ValueError
+        pos += size
+        return data[pos - size:pos]
+
+    refs = []  # what each referable object is; None while it is still being read
+
+    def item(depth):
+        """Read one object. Return its type letter as in CACHE_VERSIONS (or "?") and its bytes or length."""
+        if depth > 100:
+            raise ValueError
+        mark = number(1)
+        kind = chr(mark & 0x7F)
+        if mark & 0x80:  # this object can be used again
+            if kind in "NTF.Sr":
+                raise ValueError
+            slot = len(refs)
+            refs.append(None)
+        if kind == "r":
+            index = number(4)
+            if index >= len(refs) or refs[index] is None:
+                raise ValueError
+            return refs[index]
+        found = ("?", 0)
+        if kind in "iyg":  # number, complex, float
+            skip({"i": 4, "y": 16, "g": 8}[kind])
+        elif kind == "l":  # large number: count with a sign, then 15 bits in each 2 bytes
+            digits = [number(2) for _ in range(abs(int.from_bytes(skip(4), "little", signed=True)))]
+            if not digits or not digits[-1] or max(digits) > 0x7FFF:
+                raise ValueError
+        elif kind == "s":
+            found = ("b", skip(number(4)))
+        elif kind in "utaAzZ":  # text; UnicodeDecodeError is a ValueError
+            text = skip(number(1 if kind in "zZ" else 4))
+            found = ("s", len(text.decode(*(("utf-8", "surrogatepass") if kind in "ut" else ("ascii",)))))
+        elif kind in ")(>:":  # tuples, fixed set, slice; a list or a dictionary is never in a code object
+            parts = [item(depth + 1)[0] for _ in range(3 if kind == ":" else number(1 if kind == ")" else 4))]
+            if kind in ")(":
+                found = ("n" if all(part == "s" for part in parts) else "t", len(parts))
+        elif kind == "c":
+            code(depth)
+        elif kind not in "NTF.S":
+            raise ValueError
+        if mark & 0x80:
+            refs[slot] = found
+        return found
+
+    def code(depth):
+        """Read the fields of one code object. Each must have the type that Python writes there."""
+        numbers, objects = [], []
+        for field in layout:
+            if field == "i":
+                numbers.append(int.from_bytes(skip(4), "little", signed=True))
+                continue
+            found, value = item(depth + 1)
+            if found != field and (field, found) != ("t", "n"):  # a tuple of text is also a tuple
+                raise ValueError
+            objects.append(value)
+        # The same rules as Python: instructions are 2 bytes each, each local variable has
+        # one kind, and the arguments are the first local variables.
+        *counts, _ = numbers  # the last number is the first line
+        arguments, position_only, keyword_only, flags = *counts[:3], counts[-1]
+        variables = objects[3]
+        if layout.endswith("ibb"):  # Python 3.11 and later: all variables in one list, with their kinds
+            if len(objects[4]) != variables:
+                raise ValueError
+            variables = sum(1 for kind in objects[4] if kind & 0x20)
+        if (min(counts) < 0 or position_only > arguments or not objects[0] or len(objects[0]) % 2
+                or arguments + keyword_only + bool(flags & 4) + bool(flags & 8) > variables):
+            raise ValueError
+
+    try:
+        item(0)
+    except ValueError:
+        return False
+    return pos == len(data)
+
+
+def cache_refusal(name, data):
+    """Why a .pyc file is refused, or None. It is never treated as ordinary text."""
+    folder, _, file = name.rpartition("/")
+    if folder.rpartition("/")[2] != "__pycache__" or not file.endswith(".pyc"):
+        return "Python cache file outside __pycache__"
+    if len(data) > MAX_CACHE:
+        return "Python cache file larger than 1 MB"
+    if not is_cached_code(data):
+        return "Python cache file with an unknown header or structure"
+    # Text in these files is not compressed, so the same search finds it.
+    return "names Foufi" if EXCLUDED.encode() in data.lower() else None
+
+
 def refusal(name, data):
-    """Why another file is refused, or None for UTF-8 text of 10 MB or less that does not name Foufi."""
+    """Why another file is refused, or None if it can be copied."""
     reasons = []
     if not name:
         reasons.append("no path")
-    if len(data) > MAX_TEXT:
-        reasons.append("larger than 10 MB")
+    if len(data) > MAX_TEXT:  # do not decode or search a very large file
+        return " and ".join([*reasons, "larger than 10 MB"])
+    if name.lower().endswith(".pyc"):
+        return cache_refusal(name, data)
     try:
         data.decode("utf-8")
         text = b"\0" not in data
@@ -359,7 +475,7 @@ bundle verify: OK; fsck: OK
 Bundle: {size} bytes; SHA-256 {digest}
 All refs checked. JSONL file versions: {jsonl}; rows: {lines}; with a correct day hash: {hashed}; older rows with no stored day hash: {legacy}
 Code and document versions, searched for Foufi marks only: {texts}
-Other text files: {len(others)} ({", ".join(others) or "none"})
+Other checked files: {len(others)} ({", ".join(others) or "none"})
 Earlier copies deleted: {len(old)}; copies kept: {len(copies(dest))}
 Restore time: {time.monotonic() - start:.0f} s; temporary copy deleted
 --- to here ---"""
