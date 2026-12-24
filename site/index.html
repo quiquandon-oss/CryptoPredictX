@@ -303,10 +303,11 @@ function pool(){
 }
 // All rows of all files in the order of time. Coins that leave one app and arrive in the other keep their cost:
 // the same coin, at most 10% less (fees), and at most 3 days later. An app clock can differ by some hours.
+// An arrival is never moved behind a sale in its own app: these coins were there for the sale. It then counts at its market price.
 function ledger(files){
- const rows=files.flatMap((f,i)=>f.rows.map((x,k)=>({x,i,k,t:x[0]}))),ms=t=>Date.parse(t+"Z"),outs=rows.filter(r=>r.x[4]==="out"),by=(a,b)=>a.t<b.t?-1:a.t>b.t?1:0;
+ const rows=files.flatMap((f,i)=>f.rows.map((x,k)=>({x,i,k,t:x[0]}))),ms=t=>Date.parse(t+"Z"),outs=rows.filter(r=>r.x[4]==="out"),by=(a,b)=>a.t<b.t?-1:a.t>b.t?1:0,sold=(r,t)=>rows.some(s=>s.i===r.i&&s.x[1]===r.x[1]&&s.x[2]<0&&s.t>=r.t&&s.t<=t);
  for(const r of rows.filter(r=>r.x[4]==="in").sort(by)){
-  const o=outs.filter(o=>!o.pair&&o.x[1]===r.x[1]&&-o.x[2]>=r.x[2]*(1-1e-9)&&-o.x[2]*.9<=r.x[2]&&ms(r.t)-ms(o.t)<=3*DAY&&ms(o.t)-ms(r.t)<=(o.i===r.i?0:14*HOUR)).sort((a,b)=>a.x[2]===b.x[2]?by(b,a):b.x[2]-a.x[2])[0];
+  const o=outs.filter(o=>!o.pair&&o.x[1]===r.x[1]&&-o.x[2]>=r.x[2]*(1-1e-9)&&-o.x[2]*.9<=r.x[2]&&ms(r.t)-ms(o.t)<=3*DAY&&ms(o.t)-ms(r.t)<=(o.i===r.i?0:14*HOUR)&&!sold(r,o.t)).sort((a,b)=>a.x[2]===b.x[2]?by(b,a):b.x[2]-a.x[2])[0];
   if(o){o.pair=r.pair={cost:0,est:0};if(o.t>r.t)r.t=o.t;r.late=1;}
  }
  return rows.sort((a,b)=>by(a,b)||(a.late||0)-(b.late||0)||a.i-b.i||a.k-b.k);

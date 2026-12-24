@@ -150,6 +150,14 @@ const a=rev(`SOL,Buy,1,€80.00,€80.00,,${D}\nSOL,Send,1,$100.00,$100.00,,"May
 near(E.SOL.q,1);near(E.SOL.cost,80);""")
 
 
+def test_a_sale_before_the_other_app_writes_the_transfer_does_not_stop_the_page():
+    node(r"""
+const a=rev(`SOL,Buy,2,€75.00,€150.00,,${D}\nSOL,Send,2,$100.00,$200.00,,"May 11, 2026, 1:00:00 PM"`),dep="a,Deposit,2026-05-11T12:00:00Z,,2,SOL,,,,,100";
+const sale=nev(dep+"\nb,Trade,2026-05-11T12:30:00Z,,100,USDC,1,SOL,,,1"),plain=nev(dep),end="2026-05-12";
+near(allApps([a,sale],end).SOL.q,1);near(allApps([a,sale],end).SOL.cost,100);near(allApps([a,sale],end).SOL.est,100); // the market price of the arrival, marked as not exact
+near(allApps([a,plain],end).SOL.cost,180);near(allApps([a,plain],end).SOL.est,0); // without a sale the real cost moves with the coins""")
+
+
 def test_a_later_or_future_purchase_is_not_counted_before_its_time():
     node(r"""
 const now=Date.parse("2026-05-12T15:40:00Z"),R=(q,d)=>`LINK,Buy,${q},$10.00,$${q}0.00,$0.00,"${d}"`,rows=[R(1,"May 11, 2026, 1:00:00 PM"),R(2,"May 12, 2026, 3:39:00 PM"),R(4,"May 12, 2026, 3:41:00 PM")].join("\n");
