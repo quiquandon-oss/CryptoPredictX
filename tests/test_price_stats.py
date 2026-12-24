@@ -5,7 +5,6 @@ import random
 from pathlib import Path
 
 import pytest
-import yaml
 
 from models import price_stats as ps
 from models.challengers import INTERVAL_MS, iso, read_jsonl
@@ -102,10 +101,9 @@ def test_known_answers_of_the_trained_model():
         assert ps.predict(SETTINGS["horizons"][h], x) == pytest.approx(p, abs=1e-6)
 
 
-def test_the_step_is_off_and_never_blocks_the_run():
-    steps = yaml.safe_load((ROOT / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]["steps"]
-    step = next(s for s in steps if "models.price_stats" in s.get("run", ""))
-    assert step["if"] == "vars.CPX_PRICE_STATS_ENABLED == 'true'" and step["continue-on-error"] is True
+def test_no_workflow_runs_the_model():
+    files = list((ROOT / ".github" / "workflows").glob("*.y*ml"))
+    assert files and all("price_stats" not in f.read_text().lower() and ps.MODEL not in f.read_text() for f in files)
 
 
 def test_the_app_does_not_show_the_hidden_model():
