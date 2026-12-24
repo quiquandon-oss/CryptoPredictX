@@ -97,7 +97,8 @@ def published(tmp_path, trend):
 
 
 def test_one_calculation_per_day(tmp_path, world):
-    seen, read = world
+    seen, fake = world
+    read = lambda last: tc.trend(tc.read_all(last, fake), last)
     root = published(tmp_path, {"day": "2026-12-22", "call": "UP"})
     assert tc.current(root, NOW.replace(hour=2), read) == {"day": "2026-12-22", "call": "UP"} and not seen     # too early
     new = tc.current(root, NOW, read)
@@ -107,9 +108,9 @@ def test_one_calculation_per_day(tmp_path, world):
 
 
 def test_the_first_run_and_a_failure(tmp_path, world, capsys):
-    _, read = world
+    read = lambda last: tc.trend(tc.read_all(last, world[1]), last)
 
-    def broken(url):
+    def broken(last):
         raise OSError("raw 123.45")
 
     assert tc.current(tmp_path, NOW, broken) is None                                                          # no git, no page, no source
@@ -119,6 +120,25 @@ def test_the_first_run_and_a_failure(tmp_path, world, capsys):
 
 
 def test_only_the_day_the_score_and_the_pushes_leave_the_file(tmp_path, world):
-    got = tc.current(tmp_path, NOW, world[1])
+    got = tc.trend(tc.read_all(LAST, world[1]), LAST)
     assert set(got) == {"day", "score", "call", "push"} and set(got["push"]) == set(rules.SOURCES)
     assert abs(got["score"]) <= 1 and set(got["push"].values()) <= {-1, 0, 1}
+
+
+@pytest.mark.parametrize("code, said", [
+    ("import time; time.sleep(30)", "TimeoutExpired"), ("import sys; sys.exit('no value from usdt')", "no value from usdt"),
+    ("import sys; sys.exit('HTTPError 123.45')", "ValueError")])
+def test_a_slow_or_failed_calculation_is_stopped_and_the_old_trend_stays(tmp_path, monkeypatch, capsys, code, said):
+    import sys
+    real = subprocess.run
+
+    def run(command, **k):
+        return real([sys.executable, "-c", code] if "models.trend_card" in command else command, **k)
+
+    old = {"day": "2026-12-22", "call": "UP"}
+    root = published(tmp_path, old)
+    monkeypatch.setattr(tc, "LIMIT_S", 1)
+    monkeypatch.setattr(tc.subprocess, "run", run)
+    assert tc.current(root, NOW) == old
+    out = capsys.readouterr().out
+    assert said in out and "123.45" not in out

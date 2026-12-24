@@ -15,6 +15,7 @@ import io
 import json
 import math
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
@@ -23,6 +24,7 @@ from models.free_sources import fetch
 from research import trend_3m as rules
 
 FROM_HOUR = 3        # UTC. From then on, the values of the day before are known.
+LIMIT_S = 50         # seconds for all five sources: after that, the page goes on without a new trend
 HISTORY = 460        # days: 365 to compare with, 30 of change, 5 carried, 8 of delay, and some room
 Read = Callable[[str], bytes]
 
@@ -94,13 +96,29 @@ def previous(root: Path) -> dict[str, Any] | None:
         return None
 
 
-def current(root: Path, now: dt.datetime, read: Read = lambda url: fetch(url, raw=True)) -> dict[str, Any] | None:
+def alone(last: dt.date) -> dict[str, Any]:
+    """The calculation in its own process: a source that never ends its answer can be stopped."""
+    done = subprocess.run([sys.executable, "-m", "models.trend_card", last.isoformat()], capture_output=True, text=True, timeout=LIMIT_S)
+    if done.returncode:
+        raise ValueError(done.stderr.strip().splitlines()[-1] if done.stderr.startswith("no value from") else "stopped")
+    return json.loads(done.stdout)
+
+
+def current(root: Path, now: dt.datetime, calculate: Callable[[dt.date], dict[str, Any]] = alone) -> dict[str, Any] | None:
     """One calculation per day. If it fails, the last trend stays with its own day and the next run tries again."""
     before, last = previous(root), now.date() - dt.timedelta(days=1)
     if before and (before["day"] >= last.isoformat() or now.hour < FROM_HOUR):
         return before
     try:
-        return trend(read_all(last, read), last)
+        return calculate(last)
     except Exception as e:  # never the values, never a stop of the page
         print(f"page data: no new 3-month trend ({type(e).__name__}{': ' + str(e) if isinstance(e, ValueError) and str(e).startswith('no value from') else ''})")
         return before
+
+
+if __name__ == "__main__":
+    asked = dt.date.fromisoformat(sys.argv[1])
+    try:
+        print(json.dumps(trend(read_all(asked, lambda url: fetch(url, raw=True)), asked)))
+    except Exception as e:  # one line without a value
+        sys.exit(str(e) if isinstance(e, ValueError) and str(e).startswith("no value from") else type(e).__name__)

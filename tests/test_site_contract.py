@@ -284,10 +284,10 @@ def test_the_3_month_trend_is_marked_as_a_test_and_uses_the_numbers_of_the_proto
     node(r"""
 const T=(call,score,push={},day="2026-12-23")=>{const d=make();d.page.trend={day,score,call,push:{dollar:0,rate2y:0,tension:0,usdt:0,btc:0,...push}};return d;},P="overview/trend";
 const down=T("DOWN",-.45,{dollar:-1,btc:-1}),h=show(P,down);
-has(h,"Probably down","Signal: weak","lower</b> 3 months later in <b>70%","Normal is 39%","Goes up strongly","Goes down strongly","not proven yet","18 separate cases",">Test<","Coin Metrics","Data up to 23 Dec");
+has(h,"Probably down","Signal: 45 of 100 points","lower</b> 3 months later in <b>70%","Normal is 39%","Goes up strongly","Goes down strongly","not proven yet","18 separate cases",">Test<","Coin Metrics","Data up to 23 Dec");
 assert(h.match(/<i><\/i>/g).length===7&&h.match(/<i class="o">/g).length===3);
 const m=show("overview",down);has(m,'data-go="overview/trend"',"Probably down","Dollar and Bitcoin trend",">Test<");
-const up=show(P,T("UP",.7,{dollar:1,rate2y:1,tension:1}));has(up,"Probably up","Signal: strong","79%","Normal is 61%","Much lower than usual");
+const up=show(P,T("UP",.7,{dollar:1,rate2y:1,tension:1}));has(up,"Probably up","Signal: 70 of 100 points","79%","Normal is 61%","Much lower than usual");
 const flat=show(P,T("NONE",0));has(flat,"Not clear","55%");not(flat,"Signal:",'class="dn"');has(show("overview",T("NONE",0)),"no common direction");
 not(show("overview",down,{coin:"ETH"}),"next 3 months");
 // Missing, too old, from the future or broken: no trend on both pages.
