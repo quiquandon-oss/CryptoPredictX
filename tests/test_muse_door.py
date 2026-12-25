@@ -1,4 +1,4 @@
-"""The private door of Muse: closed without its own login, three actions only, and the same checks as the hourly reader. All values are invented."""
+"""The private door of Muse: closed without its own login, four actions only, and the same checks as the hourly reader. All values are invented."""
 import datetime as dt
 import json
 import re
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOOR = ROOT / "door/muse_door.js"
 SETUP = r"""
 import assert from "node:assert";
-import door,{check,loggedIn,readMove} from "%s";
+import door,{check,loggedIn,readMove,readResults} from "%s";
 const TEAM="team.cloudflareaccess.com",AUD="d".repeat(64),RSA={name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"};
 const make=()=>crypto.subtle.generateKey({...RSA,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,["sign","verify"]);
 const NOW=Date.parse("2026-12-24T14:00:00Z"),S=NOW/1000,good=await make(),other=await make(),b64=x=>Buffer.from(x).toString("base64url");
@@ -66,17 +66,17 @@ def test_without_the_pass_of_the_door_nothing_opens():
     node(r"""
 const e=env(),[a,b,c]=TOKEN.split(".");
 const bad={none:null,text:"x",changed:a+"."+b64(JSON.stringify({iss:"https://"+TEAM,aud:[AUD],exp:S+9999}))+"."+c,signer:await pass({},{},other),old:await pass({exp:S-1}),app:await pass({aud:["a".repeat(64)]}),team:await pass({iss:"https://evil.cloudflareaccess.com"}),alg:await pass({},{alg:"none"})};
-for(const[k,token]of Object.entries(bad))for(const name of["read_cards","update_cards","send_move"]){const r=await send({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:{voices:[]}}},e,{token});assert.equal(r.status,403,k);}
+for(const[k,token]of Object.entries(bad))for(const name of["read_cards","update_cards","send_move","send_results"]){const r=await send({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:{voices:[]}}},e,{token});assert.equal(r.status,403,k);}
 for(const o of[{ACCESS_AUD:""},{ACCESS_TEAM:"evil.com"}])assert.equal((await send({jsonrpc:"2.0",id:1,method:"tools/list"},env(o))).status,403);
 assert.equal(e.MUSE.writes.length,0);
 """)
 
 
-def test_muse_sees_three_actions_and_can_do_nothing_else():
+def test_muse_sees_four_actions_and_can_do_nothing_else():
     node(r"""
 const e=env(),i=(await rpc("initialize",{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"x",version:"1"}},e)).result;
 assert.equal(i.protocolVersion,"2025-06-18");assert.deepEqual(i.capabilities,{tools:{}});assert.equal((await rpc("initialize",{protocolVersion:"1999-01-01"},e)).result.protocolVersion,"2025-11-25");
-const {tools}=(await rpc("tools/list",{},e)).result;assert.deepEqual(tools.map(t=>t.name),["read_cards","update_cards","send_move"]);assert.equal(tools[2].annotations.readOnlyHint,false);assert.equal(tools[0].annotations.readOnlyHint,true);assert.equal(tools[1].annotations.readOnlyHint,false);
+const {tools}=(await rpc("tools/list",{},e)).result;assert.deepEqual(tools.map(t=>t.name),["read_cards","update_cards","send_move","send_results"]);assert.equal(tools[2].annotations.readOnlyHint,false);assert.equal(tools[0].annotations.readOnlyHint,true);assert.equal(tools[1].annotations.readOnlyHint,false);
 assert(tools.every(t=>t.inputSchema.type==="object"&&t.inputSchema.additionalProperties===false));assert.deepEqual((await rpc("ping",undefined,e)).result,{});
 assert.equal((await send({jsonrpc:"2.0",method:"notifications/initialized"},e)).status,202);
 for(const name of["delete_cards","constructor","",undefined])assert.equal((await rpc("tools/call",{name},e)).error.code,-32602);
@@ -93,11 +93,11 @@ assert.equal(e.MUSE.writes.length,0);assert(outside.every(u=>u==="https://"+TEAM
 
 def test_an_update_is_kept_forever_and_changes_only_the_lists_that_were_sent():
     node(r"""
-const e=env();assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:null,voices:null,move:null});
+const e=env();assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:null,voices:null,move:null,results:null});
 const r=await tool("update_cards",{events:[EVENT],voices:[VOICE]},e);assert(!r.isError);assert.deepEqual(r.structuredContent.saved,["events","voices"]);assert.deepEqual(JSON.parse(r.content[0].text),r.structuredContent);
-const at="2026-12-24T14:00:00.000Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]},move:null});
+const at="2026-12-24T14:00:00.000Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]},move:null,results:null});
 const later=NOW+36e5;await tool("update_cards",{voices:[]},e,{now:later,token:await pass({exp:later/1000+60})});
-assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00.000Z",rows:[]},move:null});
+assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00.000Z",rows:[]},move:null,results:null});
 const old=[...e.MUSE.m.keys()].filter(k=>k.startsWith("v/"));assert.equal(old.length,2);assert.deepEqual(JSON.parse(e.MUSE.m.get(old[0])),{posted_at:at,events:[EVENT],voices:[VOICE]});
 assert(e.MUSE.writes[0].startsWith("v/2026-12-24T14:00:00.000Z-")); // the copy first
 """)
@@ -287,3 +287,32 @@ def test_the_move_types_and_limits_are_those_of_the_hourly_reader():
     s = DOOR.read_text()
     assert tuple(json.loads(re.search(r"const MOVE_TYPES=(\[.*?\]);", s)[1])) == ma.TYPES and tuple(json.loads(re.search(r"DURATIONS=(\[.*?\]),", s)[1])) == ma.DURATIONS
     assert f"MIN_MOVE={ma.MIN_MOVE:g}," in s and "PRICE_GAP=.005," in s and ma.PRICE_GAP == 0.005 and "BAR=15*60000," in s and ma.AROUND_MS == 15 * 60000
+
+
+R = {"time_utc": "2026-12-23T13:30:00Z", "name": "US economic growth", "real": 3.1, "expected": 2.6, "unit": "percent", "url": "https://www.bea.gov/a", "expected_url": "https://www.reuters.com/a", "expected_utc": "2026-12-23T08:00:00Z"}
+
+
+def test_results_are_kept_and_only_good_numbers_with_good_sources_count():
+    node("const R=" + json.dumps(R) + r""";
+const e=env(),put=async a=>tool("send_results",a,e),seen=async()=>(await tool("read_cards",{},e)).structuredContent;
+await tool("update_cards",{events:[EVENT]},e);
+const older={...R,time_utc:"2026-12-22T15:00:00Z",name:"Home sales",real:4.05,expected:null,unit:"million"};delete older.expected_url;delete older.expected_utc;
+let r=await put({results:[older,R]});assert.deepEqual(r.structuredContent.saved,["results"]);assert.deepEqual(r.structuredContent.problems,[]);
+let s=await seen();assert.deepEqual(s.results,{posted_at:"2026-12-24T14:00:00.000Z",rows:[R,older]});assert.deepEqual(s.events.rows,[EVENT]);
+const w=e.MUSE.writes.slice(-2);assert(w[0].startsWith("v/")&&w[1]==="results");assert.deepEqual(JSON.parse(e.MUSE.m.get(w[0])).results,[R,older]);
+// A bad expected number or source: the real number stays, the expected one is left out and named.
+for(const bad of[{expected_url:"https://example.com/a"},{expected_url:undefined},{expected:"2.6"},{expected:2.60001},{expected_utc:undefined},{expected_utc:"x"},{expected_utc:"2026-12-23T13:30:00Z"},{expected_utc:"2026-12-23T13:30:01Z"},{expected_utc:"2026-12-24T09:00:00Z"}]){
+ r=(await put({test:true,results:[{...R,...bad}]})).structuredContent;assert.deepEqual([r.accepted,r.test,r.saved],[true,true,[]]);assert.match(r.problems[0],/^results 1: the expected number was left out: /);
+ const{rows}=readResults([{...R,...bad}],NOW);assert.equal(rows[0].expected,null);assert(!("expected_url" in rows[0])&&!("expected_utc" in rows[0]));assert.equal(rows[0].real,3.1);}
+const just=readResults([{...R,expected_utc:"2026-12-23T13:29:59Z"}],NOW);assert.deepEqual([just.rows[0].expected,just.rows[0].expected_utc,just.problems],[2.6,"2026-12-23T13:29:59Z",[]]);assert.match(readResults([{...R,expected_utc:R.time_utc}],NOW).problems[0],/not from before the event/);
+// A bad entry is left out; if nothing is good, the old list stays.
+const n=e.MUSE.writes.length,wrong=[{time_utc:"2026-12-17T13:59:59Z"},{time_utc:"2026-12-24T14:00:01Z"},{time_utc:"x"},{name:""},{name:"See https://a.example"},{real:null},{real:"3"},{real:2e6},{real:NaN},{unit:"x"},{unit:"constructor"},{url:"https://www.reuters.com/a"},{url:"javascript:alert(1)"}];
+for(const x of wrong){r=(await put({results:[{...R,...x}]})).structuredContent;assert.deepEqual([r.accepted,r.saved,r.problems.length],[false,[],1],JSON.stringify(x));}
+for(const x of[{},{results:null},{results:{}},{results:Array(11).fill(R)},{results:[R],test:"no"}])assert.equal((await put(x)).isError,true);
+assert.equal((await tool("send_results",{results:[R]},env({DOOR_OPEN:"no",MUSE:e.MUSE}))).isError,true);
+assert.equal(e.MUSE.writes.length,n);assert.equal((await seen()).results.rows.length,2);
+assert.deepEqual(readResults([R,R,null],NOW).problems,["results 2: this event is in the list twice","results 3: bad entry"]);
+for(const t of["2026-12-17T14:00:00Z","2026-12-24T14:00:00Z"])assert.equal(readResults([{...R,time_utc:t}],NOW).rows.length,1);
+assert.deepEqual((await put({results:[]})).structuredContent.saved,["results"]);assert.deepEqual((await seen()).results.rows,[]);
+assert(outside.every(u=>u==="https://"+TEAM+"/cdn-cgi/access/certs"));
+""")

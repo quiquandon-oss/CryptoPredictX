@@ -74,7 +74,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 .mvt,.mvb{display:flex;align-items:center}.mvt{justify-content:space-between;font-size:13px;color:var(--soft)}.mvt strong{color:#fff}.mvb{gap:12px;margin:9px 0}.mvb .ar{width:44px;height:44px}.mvb .ar svg{width:27px;height:27px}.mvb b{font-size:27px;line-height:1.1;letter-spacing:-.5px}.mvb small,.mvr span{display:block;font-size:13px;color:var(--dim)}.mvr{font-size:15px;line-height:1.4;color:#fff}.mvg{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.mvg i{font-style:normal;font-size:12.5px;font-weight:650;border:1px solid #2b4169;background:var(--in);border-radius:99px;padding:5px 11px;color:#cfe0ff}
 .mv summary{list-style:none;cursor:pointer}.mv summary::-webkit-details-marker{display:none}.mvo{display:flex;justify-content:space-between;color:var(--cyan);font-weight:700;font-size:13.5px;margin-top:12px}.mvo::before{content:"See details"}.mvo::after{content:"⌄"}.mv[open] .mvo::before{content:"Close"}.mv[open] .mvo::after{content:"⌃"}.mvs{border-top:1px solid var(--line);display:grid;grid-template-columns:58px 1fr;gap:10px;padding:10px 0;font-size:14px}summary+.mvs{margin-top:12px}.mvs em{font-style:normal;color:var(--dim)}.mvs b{color:#fff}.mvs a{color:var(--cyan);font-weight:700;text-decoration:none}.mvs small{display:block;color:var(--dim);font-size:12.5px}
 .up2{display:block;width:100%;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff}
-.ti{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:10px}.ev strong a{color:inherit;text-decoration:none}
+.ti{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:10px}.ev strong a{color:inherit;text-decoration:none}.rs{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin-top:7px}.rs .pill{align-self:center}.rs a{color:inherit}.rs span{flex:1 0 auto;min-width:64px;font-size:12px;color:var(--dim)}.rs b{display:block;font-size:16px;color:var(--ink,#f2f6ff);white-space:nowrap}.rs .pill{font-size:12px;font-style:normal;white-space:nowrap}.bt{font-size:13px;margin-top:6px;color:var(--dim)}
 .vo{padding:13px 0;border-top:1px solid var(--line)}.vo h3{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:12.5px;font-weight:400;color:var(--dim)}.vo h3 b{color:#cfe0ff;font-size:13.5px}.vo>p{margin:5px 0 0;font-size:15.5px;line-height:1.38;color:#fff;overflow-wrap:anywhere}.vo .sn{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--soft);background:var(--in);border-radius:11px;padding:8px 11px;margin-top:10px}.sn a{color:var(--cyan);font-weight:700}.foot{border-top:1px solid var(--line);padding-top:10px;margin:0}
 </style>
 </head>
@@ -561,20 +561,33 @@ function voiceCard(d,now){
   return'<div class="vo"><h3><b>'+esc(v.who)+'</b><span>'+cap(dayWord(t,now))+", "+clock(t)+'</span></h3><p>'+esc(v.text)+'</p><div class="mvg">'+[MOVE_TAG[v.words_or_decision],TOPIC[v.topic]].filter(Boolean).map(q=>'<i>'+q+'</i>').join("")+'</div><div class="sn"><span>'+(ok?'Bitcoin since then: <b class="'+(m>=.05?"u":m<=-.05?"d":"")+'">'+pct(m)+'</b>':"")+'</span><a href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer">'+esc(v.source)+' ↗</a></div></div>';}).join("")+
   '<p class="s foot">Found by Muse AI on the internet. It can be wrong. “Since then” is only the price, not proof that the news moved it. It does not change the forecast.</p>');
 }
-function calendar(d,now){
+const UNIT={percent:"%",number:"",thousand:" K",million:" M",billion:" B",trillion:" T"},figure=(v,u)=>v.toLocaleString("en-US",{maximumFractionDigits:3}).replace("-","−")+UNIT[u];
+// The results come only through the private door. The price is our own: the last 15-minute price before the event and before the same time one day later.
+function resultCard(ui,now){
+ const x=ui.muse?.results,rows=(Array.isArray(x?.rows)?x.rows:[]).filter(r=>r&&now-utcMs(r.time_utc)<=7*DAY&&utcMs(r.time_utc)<=now&&typeof r.name==="string"&&Number.isFinite(r.real)&&Object.hasOwn(UNIT,r.unit)&&safeUrl(r.url)).sort((a,b)=>utcMs(b.time_utc)-utcMs(a.time_utc));
+ if(!rows.length)return"";
+ const price=t=>{const p=(ui.btc?.bars||[]).filter(b=>b[0]<=t).at(-1);return p&&t-p[0]<=HOUR/2&&p[1]>0?p[1]:null;};
+ return card('<div class="ti"><strong>✅ What happened</strong><span class="s">Last 7 days</span></div>'+rows.map(r=>{
+  const t=utcMs(r.time_utc),known=Number.isFinite(r.expected),a=price(t),b=t+DAY<=now?price(t+DAY):null,m=a&&b?(b/a-1)*100:null;
+  return'<div class="t ev"><div class="date">'+fmt(t,{day:"numeric"})+'<em>'+fmt(t,{month:"short"})+'</em></div><div><h3><span>'+fmt(t,{weekday:"short"})+", "+clock(t)+'</span></h3><strong><a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.name)+' ↗</a></strong><div class="rs"><span>Real<b>'+figure(r.real,r.unit)+'</b></span>'+
+   (known?'<span>Expected<b>'+(safeUrl(r.expected_url)?'<a href="'+esc(r.expected_url)+'" target="_blank" rel="noopener noreferrer">'+figure(r.expected,r.unit)+' ↗</a>':figure(r.expected,r.unit))+'</b>'+(finite(utcMs(r.expected_utc))?'<small>said on '+fmt(utcMs(r.expected_utc),{day:"numeric",month:"short"})+", "+clock(utcMs(r.expected_utc))+'</small>':"")+'</span><i class="pill '+(r.real===r.expected?'n">As expected':'a">'+(r.real>r.expected?"Higher":"Lower"))+'</i>':'<span>Expected<b>not found</b></span>')+'</div>'+
+   (t+DAY>now?'<div class="bt">Bitcoin 24 hours later: not yet</div>':m===null?"":'<div class="bt">Bitcoin 24 hours later: <b class="'+(m>=.05?"u":m<=-.05?"d":"")+'">'+pct(m)+'</b></div>')+'</div></div>';}).join("")+
+  '<p class="s foot">Numbers found by Muse AI. They can be wrong. '+(rows.some(r=>Number.isFinite(r.expected))?'Expected number and its date: given by Muse, not checked by the app. ':"")+'The Bitcoin move comes after the event, but it is not proof that the event caused it. It does not change the forecast.</p>');
+}
+function calendar(d,now,ui){
  const LEVEL=LEVELS,seen=new Set(),muse=museEvents(d,now),known=t=>muse.some(e=>!e.day&&Math.abs(e.t-t)<=HOUR);
  const next=recaps(d).flatMap(r=>r.events||[]).map(e=>({t:utcMs(e.time_utc),name:e.name,level:LEVEL[e.importance]})).filter(e=>e.t>now&&e.level&&!known(e.t)&&!seen.has(e.t)&&seen.add(e.t)).sort((a,b)=>a.t-b.t);
  const fed=FED.map(utcMs).find(t=>t>now),later=fed&&!known(fed)?[{t:fed,name:"US interest rate decision",text:"The US central bank decides if borrowing money costs more or less. This often moves Bitcoin.",level:LEVEL[3]}]:[];
  const row=e=>'<div class="t ev"><div class="date">'+fmt(e.t,{day:"numeric"})+'<em>'+fmt(e.t,{month:"short"})+'</em></div><div><h3><span>'+fmt(e.t,{weekday:"short"})+" "+clock(e.t)+'</span><span class="pill '+e.level[1]+'">'+e.level[0]+'</span></h3><strong>'+esc(e.name)+'</strong>'+(e.text?'<p class="p">'+e.text+'</p>':"")+'</div></div>';
  const first=[...next,...muse.filter(e=>!e.day)].sort((a,b)=>a.t-b.t)[0],hours=first?Math.round((first.t-now)/HOUR):0;
  return (first?card('<div class="k">Next event</div><h2>'+(hours<1?"In less than 1 hour":hours<48?"In "+many(hours,"hour"):"In "+many(Math.round(hours/24),"day"))+'</h2><p class="p">'+esc(first.name)+'</p>',"warn"):card('<h2>No big event found</h2><p class="p">The AIs found no event for the next hours.</p>'))+
-  (muse.length?eventCard(muse):"")+(next.length?card('<div class="k"><strong>'+(muse.length?"Also found by ChatGPT and Grok":"Next 24 hours")+'</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
+  (muse.length?eventCard(muse):"")+resultCard(ui,now)+(next.length?card('<div class="k"><strong>'+(muse.length?"Also found by ChatGPT and Grok":"Next 24 hours")+'</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
   '<div class="note"><b>High, Medium, Low</b> show how strongly an event can move the price. They do not say up or down.</div><div class="s mid">All times are your local time</div>';
 }
 // Muse can write through GitHub (hourly data) or through its own door (ui.muse). For each card, the newer list counts.
 const newerList=(own,old)=>Array.isArray(own?.rows)&&Number.isFinite(utcMs(own.posted_at))&&!(utcMs(old?.posted_at)>=utcMs(own.posted_at))?own:old;
 const newestMuse=(d,own)=>({...d,muse:{events:newerList(own?.events,d.muse?.events),voices:newerList(own?.voices,d.muse?.voices)}});
-const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now):today(d,ui,now));
+const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):today(d,ui,now));
 
 /* Results */
 function results(d,sub,ui){
@@ -681,6 +694,9 @@ async function loadEtf(){
 async function loadMuse(){
  const r=route(location.hash);if(r.page!=="overview"&&(r.page!=="news"||r.sub==="etf"))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
+ // The Bitcoin prices around the past events, at most once in 15 minutes.
+ const now=Date.now();if(r.sub!=="calendar"||!ui.muse?.results?.rows?.length||now-ui.btc?.at<HOUR/4)return;
+ try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"15m",startTime:now-7*DAY-HOUR,endTime:now}});ui.btc={at:now,bars:x.map(b=>[b.t+HOUR/4,Number(b.c)])};draw();}catch(e){/* the card stays without these prices */}
 }
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
 const HL_URL="https://api.hyperliquid.xyz/info";

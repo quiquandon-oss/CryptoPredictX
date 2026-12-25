@@ -1,13 +1,14 @@
 # The private door of Muse
 
-Owner decision 153, 25 Dec 2026. Program: `door/muse_door.js`. It is a small MCP server with three actions: two for the cards of `docs/muse-cards.md`, and one to report a fast Bitcoin move.
-**It is not open.** The owner approves the opening separately.
+Owner decision 153, 25 Dec 2026. Program: `door/muse_door.js`. It is a small MCP server with four actions: two for the cards of `docs/muse-cards.md`, one to report a fast Bitcoin move, and one for the results of past events.
+The owner opened it on 25 Dec 2026 (decisions 159 to 162). A new version goes live only after a separate yes.
 
 | Action | What it does |
 | --- | --- |
 | `read_cards` | gives the two lists and the last fast move that came through the door |
 | `update_cards` | checks a new list and replaces the old one; names each entry that was left out |
 | `send_move` | shows a fast Bitcoin move (3% or more in 1 hour) for 24 hours, with its probable reason (owner decision 166) |
+| `send_results` | replaces the list of results: events of the last 7 days with the real and the expected number (owner decision 173) |
 
 ## Safety
 
@@ -16,6 +17,7 @@ Owner decision 153, 25 Dec 2026. Program: `door/muse_door.js`. It is a small MCP
 - **Checks:** the same as `models/muse_cards.py`. A test sends the same cases to both programs and compares the answers.
 - **Order:** each update gets a time in milliseconds that is later than the lists shown before it. So the last update counts, also for two updates in the same second.
 - **Fast moves:** the rules of `models/move_alerts.py`. Both prices must fit the Hyperliquid prices of that time. Nobody approves these messages by hand, so a source counts only from an official site or a well-known newsroom; without a good one, the move is shown without a reason. Each message is saved once.
+- **Results:** the real number needs an official page. The expected number needs an official or well-known source that was published before the event (`expected_utc`); without one it is left out. **The expected number and `expected_utc` are Muse's own statement.** Nobody opens the page to check them, so a wrong date can pass; the card says so and links to the page. The app compares the two numbers itself and takes the Bitcoin move from Hyperliquid. No forecast reads the results.
 - **All or nothing:** each update is one single save. If it fails, both cards stay as they were.
 - **History:** a copy of each update is saved first as `v/<time>-<id>`. The program never deletes or changes one.
 - **Limit:** 30 updates per day. The free plan allows 1,000 saves per day.

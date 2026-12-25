@@ -404,3 +404,24 @@ for(const bad of[null,"x",{events:null},{events:{posted_at:"x",rows:[]}},{events
 const x="<img src=x onerror=alert(1)>";not(show(N,D([],[V({who:x,text:x,source:x})])),"<img");not(show(C,D([E({name:x,why:x})],[])),"<img");
 for(const p of["overview","overview/yesterday","results/week"])assert.equal(show(p,D([E()],[V()])),show(p,make()));
 """)
+
+
+def test_the_results_of_events_compare_the_numbers_and_use_our_own_price():
+    node(r"""
+const R=(o={})=>({time_utc:"2026-12-22T13:30:00Z",name:"US economic growth",real:3.1,expected:2.6,unit:"percent",url:"https://www.bea.gov/a",expected_url:"https://www.reuters.com/a",expected_utc:"2026-12-21T08:00:00Z",...o}),C="news/calendar";
+const T=Date.parse("2026-12-22T13:30:00Z"),bars=[];for(let i=-4;i<120;i++)bars.push([T+i*9e5,i<1?50000:i<=96?51000:60000]);
+const U=(rows,b=bars)=>({muse:{results:{posted_at:"2026-12-24T10:00:00Z",rows}},btc:{at:0,bars:b}});
+let h=show(C,make(),U([R()]));has(h,"What happened","US economic growth","3.1%","2.6%","Higher","Bitcoin 24 hours later:","+2.0%",'href="https://www.bea.gov/a" target="_blank" rel="noopener noreferrer"',"not proof that the event caused it","Expected number and its date: given by Muse, not checked by the app",'<a href="https://www.reuters.com/a" target="_blank" rel="noopener noreferrer">2.6% ↗</a>',"<small>said on ","21 Dec");
+for(const expected_utc of[undefined,null,"x","2026-02-30T00:00:00Z"]){const u=show(C,make(),U([R({expected_utc})]));has(u,"2.6%");not(u,"said on","NaN","Invalid");}
+{const u=show(C,make(),U([R({expected_url:"javascript:alert(1)"})]));has(u,"2.6%");not(u,"javascript:");}
+has(show(C,make(),U([R({real:2.4})])),"Lower");has(show(C,make(),U([R({real:2.6})])),"As expected");has(show(C,make(),U([R({real:-0.4,expected:231.5,unit:"thousand"})])),"−0.4 K","231.5 K");
+h=show(C,make(),U([R({expected:null})]));has(h,"not found");not(h,"not checked by the app","Higher","Lower","As expected");
+// Less than 24 hours ago, or no price near the time: no number is invented.
+has(show(C,make(),U([R({time_utc:"2026-12-24T13:30:00Z"})])),"24 hours later: not yet");
+for(const b of[[],undefined,bars.slice(0,60),bars.slice(10)]){h=show(C,make(),{...U([R()]),btc:b&&{at:0,bars:b}});has(h,"US economic growth");not(h,"24 hours later","NaN");}
+// Newest first. Old, future, broken or unsafe entries: no card.
+h=show(C,make(),U([R({name:"Older one"}),R({time_utc:"2026-12-23T15:00:00Z",name:"Newer one"})]));assert(h.indexOf("Newer one")<h.indexOf("Older one"));
+for(const x of[{time_utc:"2026-12-10T13:30:00Z"},{time_utc:"2026-12-29T13:30:00Z"},{time_utc:"x"},{name:1},{real:"3"},{unit:"constructor"},{url:"javascript:alert(1)"}])not(show(C,make(),U([R(x)])),"What happened","This page has a problem");
+for(const x of[null,{},{results:null},{results:{rows:"x"}},{results:{rows:[null]}}])assert.equal(show(C,make(),{muse:x}),show(C,make()));
+not(show(C,make(),U([R({name:"<img src=x onerror=alert(1)>"})])),"<img");for(const p of["overview","news/today","results/week"])assert.equal(show(p,make(),U([R()])),show(p,make()));
+""")
