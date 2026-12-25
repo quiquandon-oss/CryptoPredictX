@@ -1,7 +1,7 @@
 """Data for the new app pages (owner decision 71, 24 Dec 2026).
 
 Runs after the report in each hourly run and adds one part, `page`, to `summary.json`. It reads the public ledger and
-one public price call. It makes no forecast and changes no stored record.
+a few public sources. It makes no forecast and changes no stored record.
 
   prices     Bitcoin closes every 15 minutes, for the last 24 hours
   forecasts  Chronos and TimesFM: chances and range, for four origins: `latest`, `yesterday` (24 hours before, with the
@@ -14,6 +14,7 @@ one public price call. It makes no forecast and changes no stored record.
   etf        for each coin with ETFs: our own totals of finished weeks and finished months, from the private store (owner decision 91).
              Never a daily value, and never a week or month that still runs: the ledger keeps every version, so a running
              total would give away each day.
+  trend      the 3-month Bitcoin trend of the day before, a test: `models.trend_card`
   more       for each other coin with its own forecasts: `prices`, `forecasts` and `results`, as for Bitcoin
 
     python -m models.page_data run <ledger> [<private ETF store>]
@@ -31,7 +32,7 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
-from models import price_stats
+from models import price_stats, trend_card
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
@@ -218,10 +219,15 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, r
         etf = etf_part(research, now) if research else {}
     except Exception as e:  # the ETF totals never stop the page
         print(f"page data: no ETF totals ({type(e).__name__})")
+    try:
+        now_trend = trend_card.current(root, now)
+    except Exception as e:  # the trend never stops the page
+        print(f"page data: no 3-month trend ({type(e).__name__})")
+        now_trend = None
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **main,
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
-            "coins": prices, "etf": etf, "more": more}
+            "coins": prices, "etf": etf, "trend": now_trend, "more": more}
 
 
 def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None) -> dict[str, Any]:

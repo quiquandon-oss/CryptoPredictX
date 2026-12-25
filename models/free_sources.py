@@ -27,15 +27,15 @@ STATUS_PERIOD = 2 * DAY       # enough for the newest value; the status needs no
 
 
 def fetch(url: str, body: dict[str, Any] | None = None, opener: Callable[..., Any] = urllib.request.urlopen,
-          sleep: Callable[[float], None] = time.sleep) -> str:
-    """Two short tries: a slow provider must not use up the time of the hourly run."""
+          sleep: Callable[[float], None] = time.sleep, raw: bool = False) -> Any:
+    """Two short tries: a slow provider must not use up the time of the hourly run. `raw` gives the bytes, not the text."""
     why = "no answer"
     for attempt in range(2):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(url, data=data, headers={"User-Agent": "cryptopredictx", "Content-Type": "application/json"})
         try:
             with opener(request, timeout=12) as r:
-                return r.read().decode("utf-8")
+                return r.read() if raw else r.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             why = f"HTTP {e.code}"
             if e.code not in (429, 500, 502, 503, 504):

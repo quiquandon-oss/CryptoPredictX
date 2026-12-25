@@ -23,6 +23,11 @@ COINS = [{"universe": [{"name": n} for n in ("BTC", "ETH", "LINK", "HYPE")]},
           {"markPx": "9", "prevDayPx": "10"}, {"markPx": "1", "prevDayPx": None}]]
 
 
+@pytest.fixture(autouse=True)
+def no_trend_download(monkeypatch):
+    monkeypatch.setattr(pd.trend_card, "current", lambda root, now: None)
+
+
 def ledger(tmp_path, skip=()):
     """50 hours. Chronos says UP, TimesFM DOWN, the simple models FLAT, DOWN, FLAT. The price always ends UP by 2%."""
     probs = dict(zip((*pd.AI.values(), *pd.SIMPLE), (UP, DOWN, FLAT, DOWN, FLAT)))
@@ -330,3 +335,15 @@ def test_no_maths_line_for_other_coins_and_a_fault_never_stops_the_page(tmp_path
     part = {"origin_utc": iso(1_798_149_600_000), "price": 1.0, "models": {}}
     pd.add_maths(part, {}, {})
     assert part["models"] == {}
+
+
+def test_the_trend_is_added_and_a_fault_never_stops_the_page(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(pd.trend_card, "current", lambda root, now: {"day": "2026-12-23"})
+    assert pd.build(ledger(tmp_path), NOW, lambda: COINS)["trend"] == {"day": "2026-12-23"}
+
+    def broken(root, now):
+        raise RuntimeError("secret 123.45")
+
+    monkeypatch.setattr(pd.trend_card, "current", broken)
+    page = pd.build(tmp_path, NOW, lambda: COINS)
+    assert page["trend"] is None and page["forecasts"]["latest"] and "123.45" not in capsys.readouterr().out
