@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -72,7 +73,7 @@ def control(close: np.ndarray, day_price: np.ndarray) -> dict[str, float]:
 
 def read(folder: Path, sealed: bool) -> tuple[g.History, dict, np.ndarray, dict[str, float]]:
     end = END if sealed else g.SEALED_START
-    files = lambda n: [folder / f"{n}.csv", *([folder / f"{n}_sealed.csv"] if sealed else [])]
+    files = lambda n: [folder / f"{n}.csv", *([folder / "sealed" / f"{n}.csv"] if sealed else [])]
     close, missing = g.load(files("bitstamp"), g.DEV_START, end, sealed)
     h = g.History(close, g.DEV_START)
     last = (end - dt.timedelta(days=1)).date()
@@ -126,6 +127,28 @@ def same_files(folder: Path, s: dict) -> None:
         raise SystemExit(f"development files differ from the frozen ones: {bad}")
 
 
+def sealed_files(folder: Path) -> dict[str, str]:
+    """The checksums of the one sealed download; every file must still be the same."""
+    record = folder / "sealed" / "sha256.json"
+    if not record.exists():
+        raise SystemExit("the sealed files are not complete")
+    s = json.loads(record.read_text())
+    if set(s) != {f"{n}.csv" for n in names()} or any(sha(folder / "sealed" / n) != x for n, x in s.items()):
+        raise SystemExit("the sealed files have changed")
+    return s
+
+
+def write_once(path: Path, text: str) -> None:
+    """Never replaces a file, and never leaves a half one under the final name."""
+    part = path.with_name(path.name + ".part")
+    part.write_text(text)
+    os.link(part, path)
+    part.unlink()
+
+
+def timesfm_origins(h: g.History) -> list[int]:
+    return [int(i) for i in h.origins[h.ends[h.origins] >= g.ms(M2_START)] if gi.context(h.close, i) is not None]
+
 def timesfm(folder: Path) -> dict:
     """One call per origin with the live loader, so batching cannot change a number. Never replaces a finished file."""
     path = folder / "timesfm_sealed.csv"
@@ -140,13 +163,11 @@ def timesfm(folder: Path) -> dict:
         raise SystemExit(run.load_errors["timesfm"])
     h, *_ = read(folder, True)
     rows = []
-    for i in h.origins[h.ends[h.origins] >= g.ms(M2_START)]:
+    for i in timesfm_origins(h):
         c = gi.context(h.close, i)
-        if c is not None:
-            asset = {"symbol": "BTC", "candles": [{"close": float(x)} for x in c]}
-            rows.append([int(h.ends[i]), *run._timesfm_quantiles([asset], {"BTC": float(np.log(c[-1]))})[("BTC", "24h")]])
-    with path.open("w", newline="") as f:
-        csv.writer(f, lineterminator="\n").writerows(rows)
+        asset = {"symbol": "BTC", "candles": [{"close": float(x)} for x in c]}
+        rows.append([int(h.ends[i]), *run._timesfm_quantiles([asset], {"BTC": float(np.log(c[-1]))})[("BTC", "24h")]])
+    write_once(path, "".join(",".join(map(repr, r)) + "\n" for r in rows))
     return {"origins": len(rows), "sha256": sha(path), "versions": run.versions}
 
 
@@ -177,13 +198,15 @@ def final(folder: Path, s: dict) -> dict:
     with (folder / "timesfm_sealed.csv").open(newline="") as f:
         for row in csv.reader(f):
             q[at[int(row[0])]] = [float(x) for x in row[1:]]
+    if set(np.flatnonzero(~np.isnan(q).any(1))) != {at[int(h.ends[i])] for i in timesfm_origins(h)}:
+        raise SystemExit("the TimesFM file does not hold every origin")
     result = judged(h, inputs, q, s)
     gains = {m: [None if np.isnan(x) else round(float(x), 9) for x in r.pop("gains")] for m, r in result.items() if r["scored"]}
     out = {"made_at": dt.datetime.now(UTC).isoformat(timespec="seconds"), "settings_sha256": sha(SETTINGS), **prices,
            "share_source_counts_as_0": empty,
-           "files": {f"{n}_sealed.csv": sha(folder / f"{n}_sealed.csv") for n in [*names(), "timesfm"]}, "result": result}
-    GAINS.write_text(json.dumps(gains) + "\n")                     # one per 6-hour step, for the live check
-    RESULT.write_text(json.dumps(out, indent=1, default=lambda x: x.item()) + "\n")
+           "files": {**sealed_files(folder), "timesfm_sealed.csv": sha(folder / "timesfm_sealed.csv")}, "result": result}
+    write_once(GAINS, json.dumps(gains) + "\n")                     # one per 6-hour step, for the live check
+    write_once(RESULT, json.dumps(out, indent=1, default=lambda x: x.item()) + "\n")
     return out
 
 
@@ -194,6 +217,7 @@ def main(argv: list[str]) -> int:
             raise SystemExit("the sealed period is closed")
         s = frozen()
         same_files(folder, s)
+        sealed_files(folder)
         out = timesfm(folder) if step == "timesfm" else final(folder, s)
     else:
         out = {"coverage": coverage, "development": development}[step](folder)

@@ -1,9 +1,9 @@
 """Downloads the files of the G5 history test (docs/g5-pass-mark-v5.md, sections 2 and 2a). Run by hand, never by a workflow.
 
     python research/g5_data.py <folder> [prices|sources]                  up to 31 Dec 2023
-    python research/g5_data.py <folder> [prices|sources] --open-sealed    1 Jan 2024 to 18 Dec 2026, after the freeze only
+    python research/g5_data.py <folder> --open-sealed                     1 Jan 2024 to 18 Dec 2026, after the freeze only
 
-The sealed files get their own names (`<name>_sealed.csv`), so the development files never change.
+The sealed files go to `<folder>/sealed`, as one complete set and only once. The development files never change.
 Whole-history files of a provider are cut in memory: rows outside the asked period are never written or shown.
 Needs xlrd for the world tension file.
 """
@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import shutil
 import sys
 import time
 import urllib.error
@@ -97,30 +98,43 @@ def coin_metrics(asset: str, names: dict[str, str]):
 SOURCES = [ecb, treasury, tension, coin_metrics("usdt", {"usdt_cap": "CapMrktCurUSD"}), coin_metrics("btc", {"btc_day": "PriceUSD"})]
 
 
-def save(folder: Path, name: str, rows: list[tuple], sealed: bool) -> str:
-    path = folder / f"{name}{'_sealed' if sealed else ''}.csv"
+def save(folder: Path, name: str, rows: list[tuple]) -> str:
+    path = folder / f"{name}.csv"
     with path.open("w", newline="") as f:
         csv.writer(f, lineterminator="\n").writerows(rows)
     return f"{path.name}: {len(rows)} rows, {rows[0][0]} to {rows[-1][0]}, sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}"
 
 
-def main(argv: list[str]) -> int:
-    folder, sealed = Path(argv[1]), "--open-sealed" in argv
-    what = [a for a in argv[2:] if not a.startswith("--")] or ["prices", "sources"]
-    if sealed:
-        from research.g5_test import frozen
-        frozen()
+def download(folder: Path, what: list[str], sealed: bool) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     last = "2026-12-18" if sealed else "2023-12-31"
     if "prices" in what:
-        first = "2024-01-01" if sealed else "2018-01-01"
-        print(save(folder, "bitstamp", bitstamp(first, last), sealed), flush=True)
+        print(save(folder, "bitstamp", bitstamp("2024-01-01" if sealed else "2018-01-01", last)), flush=True)
     if "sources" in what:
         first = "2024-01-01" if sealed else "2012-01-01"
         for read in SOURCES:
             for name, rows in read(first, last).items():
                 clean = sorted({d: v for d, v in rows if first <= d <= last and v not in (None, "")}.items())
-                print(save(folder, name, clean, sealed), flush=True)
+                print(save(folder, name, clean), flush=True)
+
+
+def main(argv: list[str]) -> int:
+    folder = Path(argv[1])
+    what = [a for a in argv[2:] if not a.startswith("--")] or ["prices", "sources"]
+    if "--open-sealed" not in argv:
+        download(folder, what, False)
+        return 0
+    from research import g5_test
+    g5_test.same_files(folder, g5_test.frozen())
+    done, part = folder / "sealed", folder / "sealed.part"
+    if done.exists():
+        raise SystemExit("the sealed files exist already")
+    if len(what) != 2:
+        raise SystemExit("the sealed period is downloaded as one set")
+    shutil.rmtree(part, ignore_errors=True)                  # left by a download that stopped; it was never used
+    download(part, what, True)
+    (part / "sha256.json").write_text(json.dumps({f"{n}.csv": g5_test.sha(part / f"{n}.csv") for n in g5_test.names()}, indent=1) + "\n")
+    part.rename(done)                                        # one step: the set is complete or it does not exist
     return 0
 
 

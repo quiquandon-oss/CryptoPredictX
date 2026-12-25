@@ -36,7 +36,7 @@ The pass mark, the periods, the luck test and the closed test period are the sam
 | **M2** | half M1, half TimesFM 2.5 | 2 Oct 2025 to 18 Dec 2026 |
 | **M3** | M1 with the five raw sources of section 2a | 1 Jan 2024 to 18 Dec 2026 |
 
-Chronos-3 is not a candidate: its weights are from 30 Nov 2026, so no clean history is long enough. Owner decision 144 (25 Dec 2026): "yes, measure Chronos only on live forecasts".
+Chronos-3 is not a candidate: its weights are from 30 Nov 2026, so no clean history is long enough. Owner decision 144 (25 Dec 2026): "yes, measure Chronos only on live forecasts". The app already does this: it stores each Chronos forecast before the outcome is known, scores it, and writes the live scores to `summary.json` (`models/challengers.py`, `crates/cpx-ledger/src/report.rs`). This stays as it is. These live scores are an observation: they have no pass mark here, they are not part of the Holm rule, and they allow no claim. A claim about Chronos needs a new test with its own rules.
 
 **M1** (`History.features`, `Logistic`, `m1`). Seven inputs at each origin:
 
@@ -150,7 +150,7 @@ Not in M3 for other reasons: Fear & Greed (starts 1 Feb 2018), Deribit funding (
 4. The owner types a separate yes.
 5. Download of the sealed period, TimesFM run, final test. One time only.
 
-The program refuses steps 5 if the settings are missing, if a frozen file is not committed or has changed, if a development file has another checksum, or if a result already exists. If no model passes, the app says "no proven advantage", and a new attempt needs new data.
+The program refuses step 5 if the settings are missing, if a frozen file is not committed or has changed, or if a development file has another checksum. It checks this before the first download of the sealed period. The sealed files come as one complete set and only once; a download that stops leaves no usable set. Before the TimesFM run and the final test, the checksums of the sealed set are checked again. The TimesFM file must hold every origin. No finished file or result is ever replaced. If no model passes, the app says "no proven advantage", and a new attempt needs new data.
 
 ## Known limits
 

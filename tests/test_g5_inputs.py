@@ -128,16 +128,18 @@ def world(tmp_path_factory):
     p = 9000 * np.exp(np.cumsum(rng.normal(0, .002, n) * np.exp(.8 * level)))
     t = g.ms(g.DEV_START) + np.arange(n) * g.BAR
     cut = int((g.SEALED_START - g.DEV_START).total_seconds()) // 900
-    for end, a, b in (("", 0, cut), ("_sealed", cut, n)):
-        (d / f"bitstamp{end}.csv").write_text("".join(f"{x},{y:.2f},5\n" for x, y in zip(t[a:b], p[a:b])))
+    (d / "sealed").mkdir()
+    for part, a, b in (("", 0, cut), ("sealed", cut, n)):
+        (d / part / "bitstamp.csv").write_text("".join(f"{x},{y:.2f},5\n" for x, y in zip(t[a:b], p[a:b])))
     days = (g5_test.END.date() - gi.FIRST_DAY).days
     split = (dt.date(2024, 1, 1) - gi.FIRST_DAY).days
     for i, f in enumerate([*gi.SOURCES, "btc_day"]):
         x = series(50 + i, days)
         if f == "btc_day":
             x[(g.DEV_START.date() - gi.FIRST_DAY).days:] = p[95::96] * 1.001
-        for end, a, b in (("", 0, split), ("_sealed", split, days)):
-            (d / f"{f}{end}.csv").write_text("".join(f"{gi.FIRST_DAY + dt.timedelta(days=j)},{x[j]:.6f}\n" for j in range(a, b)))
+        for part, a, b in (("", 0, split), ("sealed", split, days)):
+            (d / part / f"{f}.csv").write_text("".join(f"{gi.FIRST_DAY + dt.timedelta(days=j)},{x[j]:.6f}\n" for j in range(a, b)))
+    (d / "sealed" / "sha256.json").write_text(json.dumps({f"{n}.csv": g5_test.sha(d / "sealed" / f"{n}.csv") for n in g5_test.names()}))
     return d
 
 
@@ -170,6 +172,11 @@ def test_the_program_chooses_in_development_and_judges_once(world, loaded, monke
     use = (t >= g.ms(g5_test.M2_START)) & ~np.isnan(h.band)
     with (world / "timesfm_sealed.csv").open("w", newline="") as f:
         csv.writer(f).writerows([int(a), *b] for a, b in zip(t[use], quantiles(h, use)[use]))
+    whole = (world / "timesfm_sealed.csv").read_text()
+    (world / "timesfm_sealed.csv").write_text(whole[:whole.rindex("\n", 0, -2) + 1])
+    with pytest.raises(SystemExit, match="every origin"):
+        g5_test.main(["", str(world), "final", "--open-sealed"])
+    (world / "timesfm_sealed.csv").write_text(whole)
     assert g5_test.main(["", str(world), "final", "--open-sealed"]) == 0
     r = json.loads((tmp_path / "result.json").read_text())["result"]
     assert r["M1"]["n"] == r["M3"]["n"] == 4 * 1082 + 1 and r["M2"]["n"] == 4 * 442 + 1
@@ -200,6 +207,57 @@ def test_the_sealed_period_needs_a_committed_freeze(tmp_path, monkeypatch):
         g5_test.frozen()
 
 
+@pytest.fixture
+def frozen_folder(tmp_path, monkeypatch):
+    """Development files that match the frozen settings, and a provider without internet."""
+    calls = []
+    for n in g5_test.names():
+        (tmp_path / f"{n}.csv").write_text("2023-12-31,1\n")
+    s = {"files": {f"{n}.csv": g5_test.sha(tmp_path / f"{n}.csv") for n in g5_test.names()}}
+    monkeypatch.setattr(g5_test, "frozen", lambda: s)
+    monkeypatch.setattr(g5_data, "bitstamp", lambda a, b: calls.append(a) or [(1, 2, 3)])
+    monkeypatch.setattr(g5_data, "SOURCES", [lambda a, b, n=n: calls.append(a) or {n: [(a, len(calls)), ("2027-01-01", 9)]} for n in g5_test.names()[1:]])
+    return tmp_path, calls
+
+
+def test_no_sealed_request_if_a_development_file_differs(frozen_folder):
+    d, calls = frozen_folder
+    (d / "gpr.csv").write_text("2023-12-31,2\n")
+    with pytest.raises(SystemExit, match="differ"):
+        g5_data.main(["", str(d), "--open-sealed"])
+    assert calls == [] and not (d / "sealed").exists()
+
+
+def test_the_sealed_files_are_downloaded_once_and_complete(frozen_folder, monkeypatch):
+    d, calls = frozen_folder
+    good = g5_data.SOURCES
+    monkeypatch.setattr(g5_data, "SOURCES", [*good[:-1], lambda a, b: 1 / 0])
+    with pytest.raises(ZeroDivisionError):
+        g5_data.main(["", str(d), "--open-sealed"])
+    assert not (d / "sealed").exists()                                         # half a set is no set
+    with pytest.raises(SystemExit, match="not complete"):
+        g5_test.sealed_files(d)
+    monkeypatch.setattr(g5_data, "SOURCES", good)
+    with pytest.raises(SystemExit, match="one set"):
+        g5_data.main(["", str(d), "prices", "--open-sealed"])
+    assert g5_data.main(["", str(d), "--open-sealed"]) == 0
+    before, n = {p.name: p.read_bytes() for p in (d / "sealed").iterdir()}, len(calls)
+    assert set(before) == {"sha256.json", *(f"{x}.csv" for x in g5_test.names())} and b"2027" not in before["gpr.csv"]
+    with pytest.raises(SystemExit, match="exist already"):
+        g5_data.main(["", str(d), "--open-sealed"])
+    assert len(calls) == n and before == {p.name: p.read_bytes() for p in (d / "sealed").iterdir()}
+    (d / "sealed" / "y2.csv").write_text("changed")
+    with pytest.raises(SystemExit, match="have changed"):
+        g5_test.sealed_files(d)
+
+
+def test_a_result_is_never_replaced(tmp_path):
+    g5_test.write_once(tmp_path / "r", "one")
+    with pytest.raises(FileExistsError):
+        g5_test.write_once(tmp_path / "r", "two")
+    assert (tmp_path / "r").read_text() == "one"
+
+
 def test_m2_and_m3_use_no_future(world, loaded):
     """Prices and sources after a moment change; every forecast up to that moment stays the same."""
     h, _, inputs, _ = loaded
@@ -208,7 +266,7 @@ def test_m2_and_m3_use_no_future(world, loaded):
     c[cut + 1:] *= np.exp(np.cumsum(np.random.default_rng(2).normal(0, .004, len(c) - cut - 1)))
     h2 = g.History(c, g.DEV_START)
     last = dt.date(2026, 12, 18)
-    files = {k: gi.read_daily([world / f"{k}.csv", world / f"{k}_sealed.csv"], last) for k in gi.SOURCES}
+    files = {k: gi.read_daily([world / f"{k}.csv", world / "sealed" / f"{k}.csv"], last) for k in gi.SOURCES}
     known = (dt.date(2025, 11, 5) - gi.FIRST_DAY).days                         # nothing of this day is out at 06:00
     for x in files.values():
         x[known:] *= 2 + np.sin(np.arange(len(x) - known))
