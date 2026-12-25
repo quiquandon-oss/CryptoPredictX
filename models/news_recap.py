@@ -2,7 +2,8 @@
 
 Owner decisions 37 and 40, 24 Dec 2026. Each hourly run reads both places, checks the data block of a new recap,
 appends it once to the public ledger (`context/news/<YYYY-MM>.jsonl`) and puts the latest recap of each source with
-an ok/stale status into `summary.json` for the News page. Collection only: no model reads a recap.
+an ok/stale status into `summary.json` for the News page. A writer can post again on the same day: every recap stays
+stored and the newest one is shown (owner decision 160, 25 Dec 2026). Collection only: no model reads a recap.
 A section or coin may have a short `title` and `simple` text in easy words; an unusable one is left out.
 
     python -m models.news_recap run <ledger>
@@ -209,7 +210,9 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                         rejected = f"Recap not accepted: {e}"
                     continue
                 rejected = ""
-                if any(r["source"] == source and r["date"] == recap["date"] for r in rows):
+                # A new recap on the same day is added and the newest one is shown (owner decision 160). A later note
+                # that the writer could not read the news does not hide a good recap of that day.
+                if any(r["source"] == source and (r["ref"] == ref or recap["status"] != "ok" and r["date"] == recap["date"]) for r in rows):
                     continue
                 row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), "app": app, **recap}
                 path = ledger / "context/news" / f"{now:%Y-%m}.jsonl"
