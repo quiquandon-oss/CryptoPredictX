@@ -158,6 +158,7 @@ const d=make();d.page.etf={ETH:{weeks:[["2026-12-07",77.4],["2026-12-14",-274.3]
 has(show("news/etf",d,{coin:"ETH",period:"weeks"}),"Money left during the week of 14 Dec","1 of the last 2 weeks","−$274M","−$1.5B",'href="https://cryptoetf.today"');
 has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money left during November");has(show("news/etf",d,{period:"weeks"}),"No BTC ETF numbers yet");
 d.page.etf.ETH.months=[["2026-11-01",95.5]];has(show("news/etf",d,{coin:"ETH",period:"months"}),"Money came in during November");
+for(const v of [0,0.04,-0.04]){d.page.etf.LINK={weeks:[["2026-12-07",-0.5],["2026-12-14",v]],months:[]};const z=show("news/etf",d,{coin:"LINK",period:"weeks"});has(z,"Almost no money in or out during the week of 14 Dec",'class="ar NEUTRAL"','class="big ">$0.0M');assert.equal(/[+−]\$0\.0M|Money came in during|Money left during/.test(z),false);}
 d.page.etf.ETH.months=[];has(show("news/etf",d,{coin:"ETH",period:"months"}),"the week of 14 Dec");const h=show("news/etf",d,{coin:"ETH",period:"weeks"});assert.equal(/NaN|undefined|—/.test(h),false);
 """)
 
