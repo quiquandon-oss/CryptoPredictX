@@ -397,3 +397,21 @@ def test_a_trend_that_cannot_start_does_not_stop_the_page(tmp_path):
     assert done.returncode == 0, done.stderr[-800:]
     page = json.loads((root / "summary.json").read_text())["page"]
     assert page["trend"] is None and page["forecasts"]["latest"] and "trend cannot start" in done.stdout
+
+
+def test_the_test_models_are_compared_with_chronos_on_their_own_origins():
+    # Owner decision 194. Q1 has three forecasts: one is finished for all models, one has no result yet, one has no Chronos forecast.
+    q1, c1, day = "Q1-price-stats", "C1-chronos3-tiny", pd.DAY_MS
+    f, o = {}, {}
+    for origin in (0, day, 2 * day):
+        for m in (q1, c1, *pd.SIMPLE):
+            if (origin, m) == (2 * day, c1):
+                continue
+            probs = [0.6, 0.2, 0.2] if m in (q1, "B1-class-prior") else [0.2, 0.6, 0.2]
+            f[origin, "24h", m] = {"probs": probs, "quantiles": Q if m == c1 else [x / 10 for x in Q], "target_utc": iso(origin + day)}
+            if origin != day:
+                o[origin, "24h", m] = {"label": "UP", "log_return": 0.02}
+    t = pd.tests_part(f, o, "24h")
+    assert t == {"maths": {"checks": 1, "days": 1, "first_utc": iso(day), "right": {"model": 1, "chronos": 0, "simple": 1},
+                           "in_range": {"model": 0, "chronos": 1}}}
+    assert pd.tests_part(f, {}, "24h")["maths"]["checks"] == 0 and pd.tests_part(f, o, "1h") == {}
