@@ -471,6 +471,7 @@ const a=show("results/all",d,{h:"1h"});has(a,"The two test models","100 checks",
 has(show("results/all",d,{h:"24h"}),"First result: 26 Dec, after","Too few checks to judge.");
 d.page.results["24h"].tests.m1=t(100,30);const z=show("results/all",d,{h:"24h"});not(z,"Too few checks");not(z,"First result");
 d.page.results["24h"].tests={maths:t(100,40)};has(show("results/all",d,{h:"24h"}),"No result yet.","Too few checks to judge.");
+d.page.results["24h"]={checks:0,tests:{maths:t(100,40),m1:t(0,0)}};has(show("results/all",d,{h:"24h"}),"No results yet","The two test models","First result: 26 Dec");not(show("results/week",d,{h:"24h"}),"The two test models");
 for(const h of["1h","4h"]){d.page.results[h]={...res,tests:{maths:t(100,40)}};const y=show("results/all",d,{h});has(y,"Only for 24 hours.");not(y,"Too few checks");}
 assert.equal(/NaN|undefined/.test(a+z),false);
 """)

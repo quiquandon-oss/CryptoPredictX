@@ -620,7 +620,7 @@ function testModels(T,h){
 function results(d,sub,ui){
  const h=ui.h,coin=ui.coin,who=COIN[coin][0],all=asset(d,coin)?.results,r=all?.[h],head=tabs(SUB.results,sub,"data-sub")+'<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',hz=tabs(HZ,h,"data-h","in");
  if(!r)return head+empty(coin==="BTC"?"No results now":"No "+who+" results yet",coin==="BTC"?"The results are missing in the last update.":"They start when the first forecasts end.");
- if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>');
+ if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>')+(sub==="all"&&r.tests?testModels(r.tests,h):"");
  if(sub==="week"){
   const D=r.days||[],n=D.length,right=m=>D.filter(x=>x[m]?.right).length;
   if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
