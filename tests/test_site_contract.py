@@ -78,6 +78,17 @@ const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("ov
  const on=show("overview",m),off=show("overview"),line=/<polyline [^>]*stroke="#ffc05c"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Maths \(test\)<\/span>/;
  assert(on.match(line).length===1&&!line.test(off)&&name.test(on));
  assert(on.replace(line,"").replace(name,"")===off);} // the orange line and its name are the only difference
+{const m=make();for(const f of Object.values(m.page.forecasts))f.models.m1={"24h":f.models.timesfm["24h"]};
+ const on=show("overview",m,{h:"24h"}),off=show("overview",make(),{h:"24h"}),line=/<polyline [^>]*stroke="#ff8ad8"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Model 1 range \(test\)<\/span>/;
+ assert(on.match(line).length===2&&!line.test(off)&&name.test(on));
+ assert(on.replace(line,"").replace(name,"")===off); // the two lines and their name are the only difference
+ for(const h of["1h","4h"])assert.equal(show("overview",m,{h}),show("overview",make(),{h}));
+ not(on,"learned from Bitcoin");
+ // Another coin says that the test lines were never tested there, and names only the lines that are on the graph.
+ m.page.more={ETH:JSON.parse(JSON.stringify({prices:m.page.prices,forecasts:m.page.forecasts,results:m.page.results}))};
+ has(show("overview",m,{h:"24h",coin:"ETH"}),"Model 1 learned from Bitcoin only. Not tested for Ethereum.");not(show("overview",m,{h:"4h",coin:"ETH"}),"learned from Bitcoin");
+ for(const f of Object.values(m.page.more.ETH.forecasts))f.models.maths=f.models.timesfm;
+ has(show("overview",m,{h:"24h",coin:"ETH"}),"Maths and Model 1 learned from Bitcoin only. Not tested for Ethereum.");has(show("overview",m,{h:"4h",coin:"ETH"}),"Maths learned from Bitcoin only.");}
 const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),"No TimesFM now");
 """)
 
