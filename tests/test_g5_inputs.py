@@ -118,17 +118,38 @@ def test_long_term_needs_180_days_and_a_range_above_zero():
     assert (r["scheduled"], r["needed"], r["separate_days"]) == (720, 648, 180)
     assert gi.long_check(live, past, 365)["long_term"] and gi.long_check(live, past, 365)["needed"] == 1314
     few = live[:720].copy()
-    few[:72] = np.nan
+    few[240:312] = np.nan
     assert gi.long_check(few, past, 180)["long_term"]
-    few[72] = np.nan
+    few[312] = np.nan
     assert not gi.long_check(few, past, 180)["long_term"]
     # The same numbers, each one repeated for two weeks: far fewer separate cases, so no proof.
-    slow = np.repeat(rng.normal(.02, .1, 13), 56)[:720]
+    slow = np.concatenate([live[:240], np.repeat(rng.normal(.02, .1, 9), 56)[:480]])
     assert gi.long_check(slow, past, 180)["se"] > 3 * r["se"] and not gi.long_check(slow, past, 180)["long_term"]
-    assert not gi.long_check(live[:720], past + .1, 180)["long_term"]              # far below the history
+    fading = np.concatenate([live[:240], live[240:720] - .015])                    # still above zero, but far below the history
+    r = gi.long_check(fading, past + .02, 180)
+    assert r["first_check"] and r["low"] > 0 and r["live"] < r["limit"] and not r["long_term"]
     for wrong in ((live[:120], 30), (live[:719], 180)):
         with pytest.raises(ValueError):
             gi.long_check(wrong[0], past, wrong[1])
+
+
+def test_a_failed_first_check_stops_every_longer_report():
+    rng = np.random.default_rng(5)
+    past, live = rng.normal(.02, .1, 120 * 20), rng.normal(.02, .1, 365 * 4)
+    refused = {"long_term": False, "why": "the first check failed"}
+    bad, late = live.copy(), live.copy()
+    bad[:240] -= .1                         # day 30 and day 60 fail, all later days are good
+    late[:120] -= .05                       # day 30 fails, the extension to day 60 passes
+    late[120:240] += .06
+    assert not gi.live_check(bad[:120], past, 30)["pass"] and not gi.live_check(bad[:240], past, 60)["pass"]
+    assert not gi.live_check(late[:120], past, 30)["pass"] and gi.live_check(late[:240], past, 60)["pass"]
+    for days in (90, 180, 365):
+        assert gi.long_check(bad[:days * 4], past, days) == refused
+        assert gi.long_check(late[:days * 4], past, days)["first_check"] == 60
+        assert gi.long_check(live[:days * 4], past, days)["first_check"] == 30
+    missing = live.copy()
+    missing[:60] = np.nan                   # too few forecasts for a first check at day 30 and at day 60
+    assert gi.long_check(missing[:720], past, 180) == refused
 
 
 def test_too_few_origins_cannot_pass_the_calibration():

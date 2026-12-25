@@ -152,14 +152,18 @@ def live_check(live: np.ndarray, history: np.ndarray, days: int) -> dict[str, fl
 def long_check(live: np.ndarray, history: np.ndarray, days: int) -> dict[str, float | bool | str]:
     """Section 5a: the reports after the first check. `live` holds every 6-hour step since the first live origin.
 
+    The first check is done again here on the first 30 days, then on the first 60. If both fail, there is no report.
     `long_term` can be true at day 180 and 365 only. The blocks of 14 days take the overlap of the forecasts into account.
     """
     if days not in (90, 180, 365) or len(live) != days * 4:
         raise ValueError("reports at day 90, 180 and 365")
+    first = next((d for d in (30, 60) if live_check(live[:d * 4], history, d)["pass"]), None)
+    if first is None:
+        return {"long_term": False, "why": "the first check failed"}
     present, need = int((~np.isnan(live)).sum()), math.ceil(days * 4 * .9)
     now, se, _ = g.bootstrap(live)
     past, past_se, _ = g.bootstrap(history)
     low, limit = now - 1.96 * se, past - 1.96 * math.hypot(se, past_se)
     proven = present >= need and low > 0 and now >= limit
-    return {"long_term": bool(days >= 180 and proven), "scheduled": days * 4, "present": present, "needed": need, "separate_days": days,
+    return {"long_term": bool(days >= 180 and proven), "why": "", "first_check": first, "scheduled": days * 4, "present": present, "needed": need, "separate_days": days,
             "live": now, "se": se, "low": low, "high": now + 1.96 * se, "history": past, "limit": limit}

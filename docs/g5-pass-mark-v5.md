@@ -181,7 +181,7 @@ No advantage is visible at 7 or 30 days, and M1 has almost the same gain with an
 
 ### 5a. Longer live reports (`long_check`; owner decision 150, 25 Dec 2026)
 
-- Reports at day 90, 180 and 365, counted from the first live origin of the candidate. A failed first check stops them.
+- Reports at day 90, 180 and 365, counted from the first live origin of the candidate. A failed first check stops them: `long_check` does the first check again on the same live gains (day 30, then day 60) and gives no report if both fail.
 - The model, its settings, the reference and these rules stay as frozen. Nothing is tuned with live results. A changed model starts again at day 0, and its results are never added to the old ones.
 - Each report shows: planned forecasts, forecasts with an outcome, missing ones with the reason, number of days, mean gain, its 95% range, and the calibration (information only).
 - **Overlap:** four forecasts per day look at almost the same 24 hours. The number of days is the honest upper limit of separate cases, not the number of forecasts. The range comes from the bootstrap of section 4 with blocks of 14 days: mean ± 1.96 × standard error.
