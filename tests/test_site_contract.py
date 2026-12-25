@@ -45,7 +45,7 @@ def test_the_page_reads_only_the_public_ledger():
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
         "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/"}
-    assert HTML.count("fetch(") == 4 and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+    assert HTML.count("fetch(") == 5 and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -148,6 +148,16 @@ for(const k of K)Object.assign(d.news.rows[0].recap.sections[k],{});
 d.news.rows[0].recap.sections={...d.news.rows[0].recap.sections,macro:{score:-2,weight:80,links:[],facts:["Rates rise."]}};
 const h=show("news",d,{open:["news-macro"]});has(h,"Macro pushes the price down","Strong push down","the AIs disagree","Rates rise.",'data-grp="news-macro" open','class="who ChatGPT"','class="who Grok"');
 for(const n of ["Macro","Geopolitics","Coins","Micro"])has(h,"<b>"+n+"</b>");
+""")
+
+
+def test_etf_day_view_needs_the_private_numbers():
+    node(r"""
+const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
+const w=show("news/etf",d,{period:"days"});has(w,"during the week of 14 Dec","Each day, and the source");not(w,">Day<");
+const h=show("news/etf",d,{period:"days",etf:{BTC:[["2026-12-22",-174],["2026-12-23",146]]}});has(h,">Day<",">Week<","+$146M","Money came in on Wed","23 Dec","1 of the last 2 days","Only days with trading","next morning",'href="https://cryptoetf.today"');not(h,"undefined","NaN");
+has(show("news/etf",d,{coin:"ETH",period:"days",etf:{BTC:[["2026-12-23",146]]}}),"No ETH ETF numbers yet");
+d.page.etf={};has(show("news/etf",d,{period:"weeks",etf:{BTC:[["2026-12-23",146]]}}),"+$146M");
 """)
 
 
@@ -255,7 +265,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -319,4 +329,25 @@ for(const o of[{alert_utc:"2026-12-23T15:39:00Z",move_start_utc:"2026-12-23T15:0
 const x='<img src=x onerror=alert(1)>',b=show("overview",M({reason:x,sources:[{name:x,url:"https://ok.example/a",published_utc:"2026-12-24T12:10:00Z"},{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]}));not(b,"<img","javascript:");has(b,"&lt;img","1 source");
 has(show("overview",M({sources:[{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]})),"No clear reason found");
 has(show("help"),"What is an unusual move?");
+""")
+
+
+def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
+    part = SCRIPT[SCRIPT.index("let etfAsk=0;"):SCRIPT.index("// The price of each minute since")]
+    start = SCRIPT[SCRIPT.index('window.addEventListener("hashchange"'):].split("\n")[0]
+    node(r"""
+(async()=>{
+const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{};let location={hash:"#news/etf"},screen="";
+const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
+const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
+""" + part + start + r"""
+const see=async()=>{const p=loadEtf();asked.at(-1).ok(good);await p;has(screen,"+$146M",">Day<");};
+await see();assert.equal(asked[0].u,"private/etf-days");
+for(const end of [a=>a.ok({ok:false,status:403}),a=>a.no(new TypeError("login page")),a=>a.ok({ok:true,json:async()=>{throw new SyntaxError("html");}}),a=>a.ok({ok:true,json:async()=>({error:"x"})})]){
+ await see();const n=asked.length,p=loadEtf();assert.equal(asked.length,n+1);end(asked.at(-1));await p;assert.equal(ui.etf,null);not(screen,"146",">Day<");has(screen,"during the week of 14 Dec");}
+await see();const slow=loadEtf(),a=asked.at(-1),next=loadEtf();asked.at(-1).ok({ok:false,status:403});await next;a.ok(good);await slow;not(screen,"146"); // an old answer never comes back
+await see();location={hash:"#overview"};on.hashchange();assert.equal(ui.etf,null);location={hash:"#news/etf"};on.hashchange();not(screen,"146"); // the page opens without them until the new check
+asked.at(-1).ok(good);await rest();await rest();has(screen,"+$146M");
+})().catch(e=>{console.error(e);process.exit(1);});
 """)

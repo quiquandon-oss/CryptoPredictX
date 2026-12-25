@@ -520,9 +520,9 @@ function today(d,ui,now){
   impact(rs,c,ui)+
   '<div class="note">News helps you understand the day. It does <b>not</b> change the forecast yet.</div><div class="s mid">Read by AI: '+rs.map(r=>r.name+" "+dayWord(utcMs(r.posted_at),now)+" at "+clock(utcMs(r.posted_at))).join(" · ")+'</div>';
 }
-const PERIOD={weeks:"Week",months:"Month"};
+const PERIOD={days:"Day",weeks:"Week",months:"Month"};
 function etf(d,ui){
- const c=ui.coin,e=d.page?.etf?.[c],have=Object.fromEntries(Object.entries(PERIOD).filter(([p])=>e?.[p]?.length)),k=have[ui.period]?ui.period:Object.keys(have)[0]||"weeks",chips='<div class="four">'+COINS.map(x=>'<button class="chip'+(x===c?" on":"")+'" data-coin="'+x+'" aria-pressed="'+(x===c)+'">'+x+'</button>').join("")+'</div>';
+ const c=ui.coin,e={...d.page?.etf?.[c],days:ui.etf?.[c]},have=Object.fromEntries(Object.entries(PERIOD).filter(([p])=>e?.[p]?.length)),k=have[ui.period]?ui.period:Object.keys(have)[0]||"weeks",chips='<div class="four">'+COINS.map(x=>'<button class="chip'+(x===c?" on":"")+'" data-coin="'+x+'" aria-pressed="'+(x===c)+'">'+x+'</button>').join("")+'</div>';
  const g=(e?.[k]||[]).filter(x=>finite(x?.[1])&&Number.isFinite(utcMs(x[0]+"T00:00:00Z")));
  if(!g.length)return chips+empty("No "+c+" ETF numbers yet","We show them here as soon as we have them.");
  const flow=v=>Math.abs(v)<.05?["NEUTRAL","","","Almost no money in or out ","#a9b9d8"]:v>0?["UP","u","up","Money came in ","#2ee68a"]:["DOWN","d","down","Money left ","#ff5470"],last=g.at(-1)[1],[way,tone,edge,said]=flow(last),n=g.length,noun=PERIOD[k].toLowerCase(),day=x=>utcMs(x+"T00:00:00Z"),D=(x,o)=>fmt(day(x),{timeZone:"UTC",...o});
@@ -530,10 +530,10 @@ function etf(d,ui){
  const svg='<svg viewBox="0 0 360 226" width="100%" role="img" aria-label="ETF money per '+noun+'"><line x1="0" x2="360" y1="'+y0.toFixed(1)+'" y2="'+y0.toFixed(1)+'" stroke="#4a5f8a"/>'+g.map(([t,v],i)=>{const h=Math.max(3,Math.abs(v)*sc),y=v>=0?y0-h:y0,col=flow(v)[4],x=i*w+w/2,m=k==="months";
   return '<rect x="'+(x-bw/2).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="4" fill="'+col+'" opacity="'+(i===n-1?1:.75)+'"/><text x="'+x.toFixed(1)+'" y="'+(v>=0?y-6:y+h+14).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+col+'">'+money(v).replace("$","").replace("M","")+'</text><text x="'+x.toFixed(1)+'" y="'+(m?214:209)+'" text-anchor="middle" class="ax" style="font-size:12px">'+D(t,m?{month:"short"}:{day:"numeric"})+'</text>'+(m?"":'<text x="'+x.toFixed(1)+'" y="222" text-anchor="middle" class="ax">'+D(t,{month:"short"})+'</text>');}).join("")+'</svg>';
  const box=(name,p)=>{const v=e[p]?.at(-1)?.[1];return !finite(v)?"":'<div><span>'+name+'</span><b class="'+flow(v)[1]+'">'+money(v)+'</b></div>';};
- return chips+card('<div class="k">'+COIN[c][0]+' ETF money</div><div class="vr"><div class="ar '+way+'">'+icon(ARROW[way])+'</div><div><div class="big '+tone+'">'+money(last)+'</div><div class="wd">'+said+(k==="months"?"during "+D(g.at(-1)[0],{month:"long"}):"during the week of "+D(g.at(-1)[0],{day:"numeric",month:"short"}))+'</div></div></div>',edge)+
-  card(tabs(have,k,"data-period","in")+'<div class="s">Money in and out per '+noun+', in million dollars</div>'+svg+'<div class="lg c"><span><i style="background:#2ee68a"></i>Money came in</span><span><i style="background:#ff5470"></i>Money left</span></div><div class="ex">'+g.filter(x=>x[1]>0).length+' of the last '+n+' '+noun+'s had more money in than out.</div>')+
+ return chips+card('<div class="k">'+COIN[c][0]+' ETF money</div><div class="vr"><div class="ar '+way+'">'+icon(ARROW[way])+'</div><div><div class="big '+tone+'">'+money(last)+'</div><div class="wd">'+said+(k==="days"?"on "+D(g.at(-1)[0],{weekday:"short",day:"numeric",month:"short"}):k==="months"?"during "+D(g.at(-1)[0],{month:"long"}):"during the week of "+D(g.at(-1)[0],{day:"numeric",month:"short"}))+'</div></div></div>',edge)+
+  card(tabs(have,k,"data-period","in")+'<div class="s">Money in and out per '+noun+', in million dollars</div>'+svg+'<div class="lg c"><span><i style="background:#2ee68a"></i>Money came in</span><span><i style="background:#ff5470"></i>Money left</span></div><div class="ex">'+g.filter(x=>x[1]>0).length+' of the last '+n+' '+noun+'s had more money in than out.'+(k==="days"?" Only days with trading count.":"")+'</div>')+
   card('<div class="box">'+box("Last full week","weeks")+box("Last full month","months")+'</div>')+
-  '<div class="note">ETF money does <b>not</b> change the main forecast yet. We are testing it.</div><div class="s mid">A new week or month comes about two days after it ends.<br>Each day, and the source of the data: <a href="'+ETF_URL+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">cryptoetf.today</a></div>';
+  '<div class="note">ETF money does <b>not</b> change the main forecast yet. We are testing it.</div><div class="s mid">'+(have.days?"The number of a day comes the next morning.":"")+' A new week or month comes about two days after it ends.<br>'+(have.days?"Source":"Each day, and the source")+' of the data: <a href="'+ETF_URL+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">cryptoetf.today</a></div>';
 }
 function calendar(d,now){
  const LEVEL={1:["Low","n"],2:["Medium","a"],3:["High","r"]},seen=new Set();
@@ -641,6 +641,14 @@ async function loadBackup(){
  try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=backupEnd(runs);}catch(e){backupRead=Date.now()-HOUR+4*60000;}
  draw();
 }
+// The last days of ETF money: private, so only this app gives them, after the login. Each read checks the login again: a failed read
+// or another page removes them at once, and an old answer never comes back. Without them, the week and month stay.
+let etfAsk=0;
+async function loadEtf(){
+ const r=route(location.hash),ask=++etfAsk;if(r.page!=="news"||r.sub!=="etf"){ui.etf=null;return;}
+ let x=null;try{const res=await fetch("private/etf-days",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);x=await res.json();if(!COINS.some(c=>Array.isArray(x?.[c])))x=null;}catch(e){x=null;}
+ if(ask===etfAsk){ui.etf=x;draw();}
+}
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
 const HL_URL="https://api.hyperliquid.xyz/info";
 async function loadLive(){
@@ -704,7 +712,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -719,7 +727,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{draw();loadLive();});
+window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
