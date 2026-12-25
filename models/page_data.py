@@ -238,7 +238,9 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     """Prices, forecasts and results of one coin from the ledger, and all its forecast origins."""
     bars = read_bars(root, asset)
     forecasts = {(f["origin_ms"], f["horizon"], f["model"]): f for f in read_jsonl(root / "forecasts" / asset)}
-    outcomes = {(o["origin_ms"], o["horizon"], o["model"]): o for o in read_jsonl(root / "outcomes" / asset) if o["status"] == "RESOLVED"}
+    # A later record replaces an earlier one, so take the newest first and only then drop those without a result.
+    newest = {(o["origin_ms"], o["horizon"], o["model"]): o for o in read_jsonl(root / "outcomes" / asset)}
+    outcomes = {k: o for k, o in newest.items() if o["status"] == "RESOLVED"}
     issued = {k[0] for k in forecasts}
     last, end = max(issued), max(bars)
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)

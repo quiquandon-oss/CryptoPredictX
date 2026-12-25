@@ -415,3 +415,13 @@ def test_the_test_models_are_compared_with_chronos_on_their_own_origins():
     assert t == {"maths": {"checks": 1, "days": 1, "first_utc": iso(day), "right": {"model": 1, "chronos": 0, "simple": 1},
                            "in_range": {"model": 0, "chronos": 1}}}
     assert pd.tests_part(f, {}, "24h")["maths"]["checks"] == 0 and pd.tests_part(f, o, "1h") == {}
+
+
+def test_a_result_that_is_withdrawn_later_does_not_count(tmp_path):
+    root = ledger(tmp_path)
+    before = pd.build(root, NOW, lambda: COINS)["results"]["24h"]["checks"]
+    file = root / "outcomes/BTC/2026-12.jsonl"
+    row = next(o for o in map(json.loads, file.read_text().splitlines()) if o["model"] == pd.AI["chronos"])
+    with file.open("a") as f:
+        f.write(json.dumps({**row, "status": "UNRESOLVED", "label": None, "log_return": None}) + "\n")
+    assert pd.build(root, NOW, lambda: COINS)["results"]["24h"]["checks"] == before - 1
