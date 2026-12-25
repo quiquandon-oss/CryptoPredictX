@@ -6,7 +6,7 @@ Model 1 (M1) passed the history test (`docs/g5-pass-mark-v5.md`, section 4). Sec
 
 - **Stored:** at 00, 06, 12 and 18 UTC, one Bitcoin forecast for 24 hours of M1 (`M1-move-size`) and one of its reference B3 (`B3-volatility`), in the same ledger file as the other forecasts. Made at most 45 minutes after the hour, or not at all. A missed forecast is never added later.
 - **Shown:** on the 24-hour graph, two pink dashed lines "Model 1 range (test)": the 10% and the 90% price of M1. No line for the middle, because M1 shows no advantage for the direction. No line on the 1-hour and 4-hour graphs, because M1 was tested for 24 hours only.
-- **Other coins:** Ethereum, Chainlink and Hyperliquid show the same two lines and the orange line, with the settings learned from Bitcoin. **They are not tested there.** They are drawn only, not stored, and they do not count for the live check.
+- **Other coins:** Ethereum, Chainlink and Hyperliquid show the same two lines and the orange line, with the settings learned from Bitcoin. **They are not tested there**, and the app says so under the graph. They are drawn only, not stored, and they do not count for the live check.
 - The recipe is that of the test. `models/model_one.py` repeats the formulas; `models/model_one.json` has the settings of each year.
 
 ## The yearly fit
