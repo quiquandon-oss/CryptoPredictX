@@ -2,8 +2,10 @@
 import datetime as dt
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
+import yaml
 
 from models import trend_card as tc
 from research import trend_3m as rules
@@ -151,3 +153,12 @@ def test_no_calculation_before_the_values_of_the_day_before_are_known(tmp_path, 
     for hour, minute in ((0, 0), (tc.FROM_HOUR - 1, 59)):
         assert tc.current(root, NOW.replace(hour=hour, minute=minute), calculate) == old and not asked
     assert tc.current(root, NOW.replace(hour=tc.FROM_HOUR, minute=0), calculate) == {"day": "2026-12-23"} and asked == [LAST]
+
+
+def test_no_workflow_puts_another_repository_over_a_folder_of_this_one():
+    """The fault of 25 Dec 2026: the private ETF store took the place of `research`, and the trend rules were gone."""
+    root = Path(__file__).resolve().parents[1]
+    ours = {p.split("/")[0] for p in subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True).stdout.split("\n") if "/" in p}
+    used = [str(s["with"]["path"]) for f in (root / ".github/workflows").glob("*.yml") for j in yaml.safe_load(f.read_text())["jobs"].values()
+            for s in j.get("steps", []) if str(s.get("uses", "")).startswith("actions/checkout") and "path" in s.get("with", {})]
+    assert "research" in ours and "etf-store" in used and not {p.strip("./").split("/")[0] for p in used} & ours
