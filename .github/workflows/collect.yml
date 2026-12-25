@@ -192,13 +192,16 @@ jobs:
           CPX_LINEAR_READ_KEY: ${{ secrets.CPX_LINEAR_READ_KEY }}
         run: python -m models.news_recap run ledger
       # Unusual Bitcoin moves explained by the Muse AI (owner decision 119, 25 Dec 2026): one public GitHub page, checked
-      # against our own prices. One card only: no model reads it. A failure here never blocks the baselines.
-      - name: Unusual Bitcoin moves
+      # against our own prices. The same page holds coming events and important voices (owner decision 151).
+      # Three cards only: no model reads them. A failure here never blocks the baselines.
+      - name: Muse cards
         continue-on-error: true
         timeout-minutes: 1
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python -m models.move_alerts run ledger
+        run: |
+          python -m models.move_alerts run ledger || echo "::warning::unusual moves: not updated"
+          python -m models.muse_cards run ledger
       # ETH, LINK and HYPE (owner request, 24 Dec 2026): the same collection, simple forecasts, Chronos and TimesFM
       # as Bitcoin, each in its own ledger folders. Each coin works on a copy, for 90 seconds at most. Only a complete
       # result goes into the ledger, so a slow or failed coin never stops another coin or Bitcoin.
