@@ -35,16 +35,16 @@ def all_forecasts(h):
 
 def test_the_sealed_period_is_closed(tmp_path):
     with pytest.raises(PermissionError):
-        g.load(tmp_path / "a", tmp_path / "b", START, g.SEALED_START + dt.timedelta(days=1))
+        g.load([tmp_path / "a"], START, g.SEALED_START + dt.timedelta(days=1))
 
 
-def test_a_bar_needs_both_exchanges(tmp_path):
-    t = [g.ms(START) + i * g.BAR for i in range(8)]
-    # both agree | too far apart | first missing | second missing | second without a trade | both agree | off the grid | -
-    (tmp_path / "a").write_text("".join(f"{t[i]},100\n" for i in (0, 1, 3, 4, 5)) + f"{t[6] + 1},100\n")
-    (tmp_path / "b").write_text(f"{t[0]},101,5\n{t[1]},103,5\n{t[2]},100,5\n{t[4]},100,0\n{t[5]},100,1\n{t[6]},100,5\n")
-    c, share = g.load(tmp_path / "a", tmp_path / "b", START, START + dt.timedelta(hours=2))
-    assert np.flatnonzero(~np.isnan(c)).tolist() == [0, 5] and share == 0.75
+def test_a_bar_needs_a_trade(tmp_path):
+    t = [g.ms(START) + i * g.BAR for i in range(4)]
+    # traded | no trade | not in the file | traded, in the second file | off the grid
+    (tmp_path / "a").write_text(f"{t[0]},101,5\n{t[1]},103,0\n{t[2] + 1},103,5\n")
+    (tmp_path / "b").write_text(f"{t[3]},100,1\n")
+    c, share = g.load([tmp_path / "a", tmp_path / "b"], START, START + dt.timedelta(hours=1))
+    assert np.array_equal(c, [101, np.nan, np.nan, 100], equal_nan=True) and share == 0.5
 
 
 def test_no_forecast_uses_the_future(close, hist):

@@ -1,5 +1,7 @@
 """G5 history test for Bitcoin, 24 h: baselines B0-B4, candidate M1 and the scoring rules of the pass mark (QUI-81).
 
+Text: docs/g5-pass-mark-v5.md. The candidates M2 and M3 and the live check are in models/g5_inputs.py.
+
 Labels, band and smoothing are protocol `c4-slice-a-1` (crates/cpx-ledger/src/baseline.rs). Prices are the closes of
 15-minute bars on one time grid; a missing bar is NaN and is never filled. Every value at an origin uses only closes
 up to that origin, and a fitted model uses only outcomes that ended before the fit date.
@@ -26,9 +28,11 @@ TRAIN, MIN_TRAIN, EPS = 30 * DAY, 200, 0.01
 UP, DOWN, NEUTRAL = 0, 1, 2
 DEV_START = dt.datetime(2018, 1, 1, tzinfo=dt.timezone.utc)
 SEALED_START = dt.datetime(2024, 1, 1, tzinfo=dt.timezone.utc)
-MAX_DIFF = 0.02                               # two exchanges differ by more: the bar is missing
 BLOCK, DRAWS, SEED = 14 * 4, 10_000, 20261224  # 14 days of 6-hour origins
 BASELINES = ("B0", "B1", "B2", "B3", "B4")
+L2_GRID = (1.0, 10.0, 100.0, 1000.0)          # the penalty of M1 and of M3 is chosen from these, in development only
+VOL_PRESENT = {1: 1.0, 7: 0.99, 30: 0.99}     # share of the 15-minute returns that a volatility needs
+MIN_CALIBRATION = 500                         # fewer origins cannot pass the calibration rule
 
 
 def ms(t: dt.datetime) -> int:
@@ -37,27 +41,22 @@ def ms(t: dt.datetime) -> int:
 
 # ---------------------------------------------------------------- prices
 
-def load(primary: Path, check: Path, start: dt.datetime, end: dt.datetime, sealed: bool = False) -> tuple[np.ndarray, float]:
+def load(paths: Sequence[Path], start: dt.datetime, end: dt.datetime, sealed: bool = False) -> tuple[np.ndarray, float]:
     """Closes of the bars that open in [start, end), NaN where missing, and the missing share.
 
-    A bar counts only if both exchanges have a traded bar for the same interval and the closes agree within MAX_DIFF.
-    A row is (open time in ms, close[, volume]); volume 0 is a filled-in bar without a trade, so it confirms nothing.
+    Several files are read one after the other. A row is (open time in ms, close, volume); volume 0 is a filled-in bar
+    without a trade, so it is missing.
     """
     if end > SEALED_START and not sealed:
         raise PermissionError("the sealed period is closed")
-
-    def read(path: Path) -> np.ndarray:
-        out = np.full((ms(end) - ms(start)) // BAR, np.nan)
+    out = np.full((ms(end) - ms(start)) // BAR, np.nan)
+    for path in paths:
         with open(path, newline="") as f:
-            for row in csv.reader(f):
-                i, rest = divmod(int(row[0]) - ms(start), BAR)
-                if rest == 0 and 0 <= i < len(out) and (len(row) < 3 or float(row[2]) > 0):
-                    out[i] = float(row[1])
-        return out
-    a, b = read(primary), read(check)
-    with np.errstate(invalid="ignore"):
-        a[~((a > 0) & (b > 0) & (np.abs(a / b - 1) <= MAX_DIFF))] = np.nan
-    return a, float(np.isnan(a).mean())
+            for t, close, volume in csv.reader(f):
+                i, rest = divmod(int(t) - ms(start), BAR)
+                if rest == 0 and 0 <= i < len(out) and float(volume) > 0 and float(close) > 0:
+                    out[i] = float(close)
+    return out, float(np.isnan(out).mean())
 
 
 class History:
@@ -68,7 +67,7 @@ class History:
         self.log = np.log(close)
         r = np.full(n, np.nan)
         r[1:] = np.diff(self.log)
-        self.vol = {d: _rolling_sd(r, d * DAY) for d in (1, 7, 30)}
+        self.vol = {d: _rolling_sd(r, d * DAY, VOL_PRESENT[d]) for d in (1, 7, 30)}
         self.past = {d: _shifted(self.log, d * DAY) for d in (1, 7, 30)}      # return of the last d days
         self.future = np.full(n, np.nan)                                       # the outcome, 24 h later
         self.future[:-H24] = self.log[H24:] - self.log[:-H24]
@@ -121,16 +120,17 @@ def _shifted(log: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
-def _rolling_sd(r: np.ndarray, n: int) -> np.ndarray:
-    """Sample standard deviation of the last n returns; NaN if one is missing."""
+def _rolling_sd(r: np.ndarray, n: int, present: float = 1.0) -> np.ndarray:
+    """Sample standard deviation of the returns that exist among the last n; NaN if fewer than `present` of them exist."""
     out = np.full(len(r), np.nan)
     if len(r) < n:
         return out
     x = np.nan_to_num(r)
     c1, c2, miss = (np.concatenate([[0.0], np.cumsum(v)]) for v in (x, x * x, np.isnan(r).astype(float)))
     s1, s2, gaps = (c[n:] - c[:-n] for c in (c1, c2, miss))
-    var = (s2 - s1 * s1 / n) / (n - 1)
-    out[n - 1:] = np.where((gaps == 0) & (var > 1e-18), np.sqrt(np.maximum(var, 0)), np.nan)
+    have = np.maximum(n - gaps, 2)
+    var = (s2 - s1 * s1 / have) / (have - 1)
+    out[n - 1:] = np.where((gaps <= n * (1 - present) + 1e-9) & (var > 1e-18), np.sqrt(np.maximum(var, 0)), np.nan)
     return out
 
 
@@ -274,8 +274,14 @@ def holm(p: Sequence[float]) -> list[float]:
 
 
 def calibration(p: np.ndarray, y: np.ndarray, groups: int = 5) -> list[float]:
-    """For each class: mean absolute difference between forecast and frequency over equal groups."""
+    """For each class: mean absolute difference between forecast and frequency over equal groups.
+
+    Sorted by the forecast; equal forecasts keep the order of time. If the number of origins is not a multiple of five,
+    the first groups get one more. The five differences count the same. Too few origins: infinite, so the rule fails.
+    """
     ok = (y >= 0) & ~np.isnan(p).any(1)
+    if ok.sum() < MIN_CALIBRATION:
+        return [math.inf] * 3
     out = []
     for c in range(3):
         order = np.argsort(p[ok, c], kind="stable")
@@ -304,7 +310,7 @@ def judge(candidates: dict[str, np.ndarray | None], base: dict[str, np.ndarray],
         dg, _, dp = bootstrap(math.log(2) - direction_loss(p, yy)[w])
         part = parts[name][w]
         by_part = [float(np.nanmean(gain[part == i])) if (~np.isnan(gain[part == i])).any() else math.nan for i in range(3)]
-        res[name] = {"scored": True, "n": int(both.sum()), "loss": mean, "gain": g, "se": se, "p": pv, "by_part": by_part,
+        res[name] = {"scored": True, "n": int(both.sum()), "loss": mean, "gain": g, "se": se, "p": pv, "by_part": by_part, "gains": gain,
                      "calibration": calibration(p[w], yy[w]), "gain_direction": dg, "p_direction": dp}
     names = list(res)
     for n, a, d in zip(names, holm([res[n]["p"] for n in names]), holm([res[n]["p_direction"] for n in names])):
