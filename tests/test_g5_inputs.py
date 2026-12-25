@@ -275,8 +275,32 @@ def frozen_folder(tmp_path, monkeypatch):
     s = {"files": {f"{n}.csv": g5_test.sha(tmp_path / f"{n}.csv") for n in g5_test.names()}}
     monkeypatch.setattr(g5_test, "frozen", lambda: s)
     monkeypatch.setattr(g5_data, "bitstamp", lambda a, b: calls.append(a) or [(1, 2, 3)])
-    monkeypatch.setattr(g5_data, "SOURCES", [lambda a, b, n=n: calls.append(a) or {n: [(a, len(calls)), ("2027-01-01", 9)]} for n in g5_test.names()[1:]])
+    monkeypatch.setattr(g5_data, "SOURCES", [lambda a, b, n=n: calls.append(a) or {n: [(a, len(calls)), (b, 5), ("2027-01-01", 9)]} for n in g5_test.names()[1:]])
     return tmp_path, calls
+
+
+def test_a_file_that_ends_too_early_is_refused(frozen_folder, monkeypatch):
+    d, _ = frozen_folder
+    good = g5_data.SOURCES
+    for day, ok in (("2026-05-23", False), ("2026-12-07", False), ("2026-12-08", True)):
+        monkeypatch.setattr(g5_data, "SOURCES", [*good[:-1], lambda a, b, day=day: {g5_test.names()[-1]: [(a, 1), (day, 2), ("2026-12-18", "")]}])
+        if ok:
+            assert g5_data.main(["", str(d), "--open-sealed"]) == 0
+        else:
+            with pytest.raises(SystemExit, match="ends too early"):
+                g5_data.main(["", str(d), "--open-sealed"])
+            assert not (d / "sealed").exists()
+
+
+def test_coin_metrics_asks_only_for_the_period_and_refuses_a_part(monkeypatch):
+    asked, answer = [], {"data": [{"time": "2023-12-30T00:00:00.000000000Z", "PriceUSD": "1.5"}, {"time": "2023-12-31T00:00:00.000000000Z"}]}
+    monkeypatch.setattr(g5_data, "get", lambda url: asked.append(url) or json.dumps(answer).encode())
+    read = g5_data.coin_metrics("btc", {"btc_day": "PriceUSD"})
+    assert read("2023-12-30", "2023-12-31") == {"btc_day": [("2023-12-30", "1.5"), ("2023-12-31", None)]}
+    assert "start_time=2023-12-30&end_time=2023-12-31" in asked[0]
+    answer["next_page_token"] = "x"
+    with pytest.raises(SystemExit, match="more than one page"):
+        read("2023-12-30", "2023-12-31")
 
 
 def test_no_sealed_request_if_a_development_file_differs(frozen_folder):
