@@ -32,6 +32,17 @@ def test_the_newest_day_is_compared_with_the_days_before():
         crowd.funding(T, provider(hours=300))
 
 
+def test_old_funding_is_never_saved_as_the_funding_of_now(tmp_path):
+    get = provider()
+
+    def late(hours):
+        return lambda body: [r for r in get(body) if r["time"] <= T - hours * HOUR_MS] if body["type"] == "fundingHistory" else get(body)
+    with pytest.raises(ValueError, match="old"):                   # 21 of 24 hours are there, but the newest are missing
+        crowd.store(tmp_path, NOW, late(3))
+    assert not (tmp_path / "context/market").exists()
+    assert crowd.store(tmp_path, NOW, late(1))                     # one late hour is normal
+
+
 def test_one_row_an_hour_and_nothing_after_a_bad_answer(tmp_path):
     assert crowd.store(tmp_path, NOW, provider()) and not crowd.store(tmp_path, NOW + dt.timedelta(minutes=20), provider())
     file = tmp_path / "context/market/2026-12.jsonl"

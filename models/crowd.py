@@ -45,6 +45,9 @@ def funding(now: int, get: Ask) -> tuple[float, int]:
         if not page or max(rows) >= now - HOUR_MS or max(rows) < start:
             break
         start = max(rows) + 1
+    newest = max((t for t in rows if t <= now), default=0)
+    if now - newest > 2 * HOUR_MS:      # the row is saved with the time of now, so its funding must be of now too
+        raise ValueError("the newest funding is old")
     days: dict[int, list[float]] = {}
     for t, v in rows.items():
         if t <= now:
