@@ -32,7 +32,13 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
-from models import price_stats, trend_card
+from models import price_stats
+
+try:
+    from models import trend_card
+except Exception as e:  # the trend is one card: it never stops the page (fault of 25 Dec 2026, 07:13 UTC)
+    print(f"page data: the 3-month trend cannot start ({type(e).__name__})")
+    trend_card = None
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
