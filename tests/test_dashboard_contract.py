@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "site/index.html").read_text(enc
 
 HARNESS = r"""
 const vm=require("node:vm"),assert=require("node:assert/strict");
-let live=null,asked=[],now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
+let live=null,asked=[],door=0,now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
 class TestDate extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const els=new Map(),listeners={},timers={};
 const el=id=>{if(!els.has(id)){const e={_h:"",writes:0,dataset:{},textContent:""};Object.defineProperty(e,"innerHTML",{get(){return this._h;},set(v){this._h=v;this.writes++;}});els.set(id,e);}return els.get(id);};
@@ -18,7 +18,7 @@ const f=()=>({call:"DOWN",probs:[.3,.5,.2],move_pct:-.6,prices:[1,2,3,4,5,6,7,8,
 const models=()=>({"1h":f(),"4h":f(),"24h":f()});
 const good={generated_at:"2026-12-24T15:11:00Z",page:{prices:[],forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48000,models:{chronos:models(),timesfm:models()}}}}};
 const box={Date:TestDate,URL,Intl,console,location:{hash:""},scrollTo(){},document:{visibilityState:"visible",getElementById:el,addEventListener:(n,c)=>{listeners[n]=c;}},window:{addEventListener:(n,c)=>{listeners[n]=c;}},setInterval:(c,ms)=>{timers[ms]=c;},
- fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
+ fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url==="private/muse"){door++;return{ok:false,status:404};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
 const settle=()=>new Promise(r=>setImmediate(()=>setImmediate(r))),app=()=>el("app").innerHTML;
 (async()=>{
 """
@@ -36,6 +36,12 @@ def test_an_open_page_drops_an_old_forecast_without_a_new_download():
     run(r"""answer=good;START
 assert(app().includes("Slightly down"));assert.equal(fetches,1);
 now+=3*3600000;timers[60000]();assert(app().includes("No forecast now")&&!app().includes("Slightly down"));assert.equal(fetches,1);""")
+
+
+def test_the_door_of_muse_is_asked_only_where_its_cards_are():
+    run(r"""answer=good;START
+assert.equal(door,1);for(const[hash,n]of[["#news/today",2],["#news/calendar",3],["#news/etf",3],["#results",3],["#status",3],["#overview",4]]){box.location.hash=hash;listeners.hashchange();await settle();assert.equal(door,n,hash);}
+assert.equal(fetches,2);""") # one for the data, one for the private ETF numbers
 
 
 def test_the_page_is_not_written_again_when_nothing_changes():

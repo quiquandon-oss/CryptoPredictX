@@ -324,6 +324,11 @@ has(show("overview",M({event_utc:null})),"The move starts","Political threat");n
 has(show("overview",M({words_or_decision:"unknown",duration:"unknown"})),"New tariffs.");
 // Other pages, other coins, old, future or wrong data: no card.
 not(show("overview",M(),{coin:"ETH"}),"Unusual move");not(show("overview/yesterday",M()),"Unusual move");
+// The same card from Muse's own door: the newer alert counts, then its final answer. A bad one never hides a good one.
+const V=M().move,late={...V,alert_utc:"2026-12-24T14:40:00Z",reason:"From the door."},via=(move,d=make())=>show("overview",d,{muse:{move}});
+has(via(V),"New tariffs.");has(via(late,M()),"From the door.");has(via({...late,alert_utc:"2026-12-24T14:10:00Z"},M()),"New tariffs.");
+has(via({...V,stage:"first",reason:null},M()),"New tariffs.");has(via({...V,reason:"From the door."},M({stage:"first",reason:null})),"From the door.");
+for(const bad of[null,"x",{},{alert_utc:"x"}])assert.equal(via(bad,M()),show("overview",M()));not(via({...V,reason:"<img src=x>"}),"<img");
 for(const o of[{alert_utc:"2026-12-23T15:39:00Z",move_start_utc:"2026-12-23T15:00:00Z"},{alert_utc:"2026-12-24T16:20:00Z"},{alert_utc:"x"},{move_start_utc:"2026-12-24T14:30:00Z"},{price_before:0},{price_alert:"<img>"},{move_pct:3.4},{move_pct:-1},{move_pct:null}])not(show("overview",M(o)),"Unusual move","<img>","This page has a problem");
 // Unsafe text is only text, and an unsafe link is no source.
 const x='<img src=x onerror=alert(1)>',b=show("overview",M({reason:x,sources:[{name:x,url:"https://ok.example/a",published_utc:"2026-12-24T12:10:00Z"},{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]}));not(b,"<img","javascript:");has(b,"&lt;img","1 source");
