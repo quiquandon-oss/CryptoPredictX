@@ -1,5 +1,7 @@
 # Result of the G5 final test (25 Dec 2026)
 
+**This is a test on history. It is not a live confirmation, and no model of this test runs in the app.** The live check of 30 days (section 5 of the rules) is still to do.
+
 The one-time test of `docs/g5-pass-mark-v5.md`, version 5.3 (owner decisions 169 and 175). Files written by the program: `docs/g5-final-result.json` and `docs/g5-final-gains.json`. No number was changed by hand.
 
 **Question:** does one model give better 24 h UP / DOWN / NEUTRAL chances for Bitcoin than the strongest simple baseline (B3)?
@@ -21,13 +23,25 @@ The one-time test of `docs/g5-pass-mark-v5.md`, version 5.3 (owner decisions 169
 
 - M1 and M3 passed the history test. The advantage is about **the size of the next move**: a calm day or a large move. **There is no advantage for the direction.**
 - M3 is not better than M1. The five sources gave no extra help here.
-- TimesFM did not make M1 better in this test.
-- **The live app does not use M1 yet.** Chronos and TimesFM, the forecasts of the app, did not pass this test: TimesFM was tested only as half of M2, and Chronos not at all.
+- M2, the half-and-half mix of M1 and TimesFM, did not pass. This does not measure what TimesFM adds to M1: M2 was scored on its own 1,748 forecasts, against B3.
+- The app shows forecasts of Chronos and TimesFM. This test says nothing about them alone: Chronos was not tested, and TimesFM was tested only as half of M2. They stay without proof.
 - It is a result on history. Section 5 of the rules asks for a live check of 30 days before the next claim. Nothing here says "long term", "stable" or "profit".
 
 ## What happened on the way
 
-- The sealed set was first downloaded with version 5.2. Two files were too short, so the test stopped before any score. Version 5.3 repaired the address. The other five files had the same checksums in both downloads.
+- The sealed set was first downloaded with version 5.2. Two files were too short, so the test stopped before any score. Version 5.3 repaired the address. The other five files had the same checksums in both downloads:
+
+  | File | First download (5.2, not used) | Second download (5.3, used) | Same |
+  | --- | --- | --- | --- |
+  | `bitstamp.csv` | `49855ed000b269ddba0c37c0dd76f71a2941f4f65ba7fd61088d2eff3c566339` | `49855ed000b269ddba0c37c0dd76f71a2941f4f65ba7fd61088d2eff3c566339` | yes |
+  | `btc_day.csv` | `448b8d2032bf4d2ef2ca98a68d6e7fc70d2e12541eb98d855b14e5d7f3e64c41` | `abd31c1b52ce0178d10840c07a671591ec81c58cfee6c7676218fb5d20d701d6` | no |
+  | `eurusd.csv` | `e10a68e602f9bdfd504601c87a38999e6501508657fc50386428b4c8c8f09062` | `e10a68e602f9bdfd504601c87a38999e6501508657fc50386428b4c8c8f09062` | yes |
+  | `gpr.csv` | `4b05821538471f629384e326a1b429aff4f5914827e62fc2e3d5ee4b6fea8e68` | `4b05821538471f629384e326a1b429aff4f5914827e62fc2e3d5ee4b6fea8e68` | yes |
+  | `usdt_cap.csv` | `a03bb9eb465d7cf7dba68a0a3741f077bd0a01ce278fe4ba6f890628133b2787` | `ca88ec73b3bccbfa7558b8abac65754d40646359c31d6b37827629f9d6827897` | no |
+  | `y10.csv` | `2013039d176957ab693baf95fdf52dd3dea35e586008d35aca23c8f586fbad0d` | `2013039d176957ab693baf95fdf52dd3dea35e586008d35aca23c8f586fbad0d` | yes |
+  | `y2.csv` | `22ea18a5698c462ebd3d890b9718658007e1525636f293766658ee5846f1fba2` | `22ea18a5698c462ebd3d890b9718658007e1525636f293766658ee5846f1fba2` | yes |
+
+  The first set is not in the repository. Its checksums were written down here after the test, from the kept files.
 - Before the real run, the whole program ran once with invented prices. No model passed there, as expected.
 - The TimesFM step used the locked packages. The final step used the installation that repeats the numbers of `development` exactly; the choice was made before the result.
 
