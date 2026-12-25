@@ -138,6 +138,6 @@ def test_the_hourly_job_runs_it_after_the_simple_forecasts_and_a_fault_stops_not
     steps = next(j["steps"] for j in steps.values() if any("cpx-forecast ledger" in s.get("run", "") for s in j["steps"]))
     at = lambda text: next(i for i, s in enumerate(steps) if text in s.get("run", ""))
     step = steps[at("models.model_one ledger")]
-    assert step["run"].splitlines() == ["failed=0", "python -m models.price_stats ledger BTC || failed=1", "python -m models.model_one ledger || failed=1", 'exit "$failed"']
+    assert step["run"].splitlines() == ["failed=0", "python -m models.price_stats ledger BTC || failed=1", "python -m models.model_one ledger || failed=1", "python -m models.fed_range ledger || failed=1", 'exit "$failed"']
     assert at("cpx-forecast ledger BTC") < at("models.model_one ledger") < at("cpx-report ledger BTC")
     assert step["continue-on-error"] is True and step["timeout-minutes"] == 1 and "env" not in step

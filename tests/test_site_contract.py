@@ -93,6 +93,21 @@ const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),
 """)
 
 
+def test_a_us_decision_adds_a_wider_test_range_and_changes_nothing_else():
+    node(r"""
+const m=make(),dots=/<polyline [^>]*stroke="#fff06a"[^>]*>/g,p=h=>graphPart(asset(m,"BTC"),h,now);
+const put=(h,min,r)=>{const f=p(h);f.decision={at:new Date(utcMs(f.origin_utc)+min*60000).toISOString().replace(".000",""),ranges:{[h]:r}};return show("overview",m,{h});};
+for(const h of["1h","4h"]){const c=p(h).models.chronos[h].prices,mid=c[4],r=[mid-1.5*(mid-c[0]),mid+1.5*(c[8]-mid)],on=put(h,0,r);
+ assert.equal(on.match(dots).length,2);has(on,"US decision range (test)","The US central bank decided at","US decision ");
+ // The lines start at the cone and end at the stored prices.
+ const f=p(h),end=utcMs(f.origin_utc)+parseInt(h)*HOUR,L=[0,2,4,6,8].map(i=>rangeLine(f,h,"chronos",i)),us=decisionLines(f,h,L,end);
+ us.forEach((a,k)=>{assert(Math.abs(a.at(-1)[1]-r[k])<1e-6);assert(Math.abs(a[0][1]-valueAt(L[k*4],a[0][0]))<1e-6);});
+ for(const x of[null,{},{at:"x",ranges:{[h]:r}},{at:f.origin_utc,ranges:{[h]:[1]}},{at:f.origin_utc,ranges:{[h]:["a",2]}},{at:new Date(end).toISOString(),ranges:{[h]:r}}]){
+  f.decision=x;assert(!dots.test(show("overview",m,{h})));}
+ delete f.decision;not(show("overview",m,{h}),"US decision");assert.equal(show("overview",m,{h}),show("overview",make(),{h}));}
+""")
+
+
 def test_an_old_ended_or_broken_forecast_is_never_shown():
     node(r"""
 has(show("overview",make(),{},O+3*HOUR),"No forecast now");not(show("overview",make(),{},O+3*HOUR),"Slightly down");

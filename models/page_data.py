@@ -32,7 +32,7 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
-from models import model_one, price_stats
+from models import fed_range, model_one, price_stats
 
 try:
     from models import trend_card
@@ -107,6 +107,19 @@ def add_model_one(part: dict[str, Any] | None, forecasts: dict[Key, dict[str, An
     base = forecasts.get((origin, model_one.HORIZON, model_one.BASE_MODEL))
     if part and base and origin % model_one.STEP_MS == 0:
         part["models"]["m1"] = {model_one.HORIZON: shown(part, model_one.forecast(json.loads(model_one.SETTINGS.read_text()), bars, base))}
+
+
+def add_decision(part: dict[str, Any] | None, forecasts: dict[Key, dict[str, Any]], bars: dict[int, float]) -> None:
+    """The wider test range after a US central bank decision (decision 192): the 10% and the 90% price at the end of the
+    forecast. Only a range that is stored in the ledger is shown, so only Bitcoin has one. It is not part of the results."""
+    if not part:
+        return
+    origin = int(dt.datetime.fromisoformat(part["origin_utc"].replace("Z", "+00:00")).timestamp() * 1000)
+    rows = {h: f for h in fed_range.FACTOR if (f := forecasts.get((origin, h, fed_range.MODEL)))}
+    if rows:
+        price = part["price"]
+        part["decision"] = {"at": next(iter(rows.values()))["decision_utc"],
+                            "ranges": {h: [round(price * math.exp(f["quantiles"][i]), digits(price)) for i in (0, 8)] for h, f in rows.items()}}
 
 
 def yesterday_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], bars: dict[int, float],
@@ -208,7 +221,7 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
     parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
              "today": forecast_part(forecasts, bars, first), "recent": forecast_part(forecasts, bars, last - RECENT_MS)}
-    for add in (add_maths, add_model_one):
+    for add in (add_maths, add_model_one, add_decision):
         for name, part in parts.items():
             try:
                 add(part, forecasts, bars)

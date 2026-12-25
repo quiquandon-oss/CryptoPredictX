@@ -124,13 +124,15 @@ jobs:
       # A failure here never blocks the baselines.
       # Model 1 and its reference for the live check (owner decisions 176 and 178, 25 Dec 2026): Bitcoin, 24 hours,
       # at 00, 06, 12 and 18 UTC. Also a test. A fault in one of the two never stops the other.
-      - name: Q1 short-term price model and model 1
+      # Wider test range after a US central bank decision (owner decision 192): 8 days a year. Needs the Chronos forecast.
+      - name: Q1 short-term price model, model 1 and US decision range
         continue-on-error: true
         timeout-minutes: 1
         run: |
           failed=0
           python -m models.price_stats ledger BTC || failed=1
           python -m models.model_one ledger || failed=1
+          python -m models.fed_range ledger || failed=1
           exit "$failed"
       # E1 ETF-flow model (owner decision 19 Dec). Reads the private research
       # repo; writes only derived values and prints counts, never raw rows.
