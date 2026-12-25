@@ -162,3 +162,29 @@ def test_prices_without_a_pattern_give_no_pass(hist):
     used = {"M1": t >= g.ms(dt.datetime(2019, 1, 1, tzinfo=dt.timezone.utc))}
     r = g.judge({"M1": f.pop("M1"), "M2": None, "M3": None}, f, "B1", hist.label, {"M1": np.arange(n) * 3 // n}, used)["M1"]
     assert r["scored"] and not r["pass"] and not r["pass_direction"]
+
+
+def test_the_calendar_knows_the_weekend_and_the_hour(hist):
+    c, t = hist.calendar(), [dt.datetime.fromtimestamp(x / 1000, dt.timezone.utc) for x in hist.ends[hist.origins]]
+    at = {(x.year, x.month, x.day, x.hour): j for j, x in enumerate(t)}
+    # Friday 5 Jan 2018 00:00 | Friday 18:00 | Saturday 00:00 | Sunday 12:00 | Monday 00:00 | Tuesday 00:00
+    want = {(5, 0): (0, 0, 0, 0, 0), (5, 18): (.75, 0, 0, 0, 1), (6, 0): (1, 0, 0, 0, 0), (7, 12): (.5, 1, 0, 1, 0), (8, 0): (0, 1, 0, 0, 0), (9, 0): (0, 0, 0, 0, 0)}
+    for (day, hour), row in want.items():
+        assert c[at[2018, 1, day, hour]].tolist() == list(row), (day, hour)
+    assert hist.features("M1").shape[1] == 12
+
+
+@pytest.mark.parametrize("days", [7, 30])
+def test_a_longer_horizon_uses_no_future(close, days):
+    cut = int(2.5 * 365 * g.DAY)
+    other = close.copy()
+    other[cut + 1:] = prices(seed=9)[cut + 1:] * 3
+    a, b = g.History(close, START, days), g.History(other, START, days)
+    before = a.origins <= cut
+    for f in (lambda h: g.baseline(h, "B1"), lambda h: g.baseline(h, "B2"), lambda h: g.baseline(h, "B3"), lambda h: g.m1(h, 10.0)):
+        x, y = f(a), f(b)
+        assert np.array_equal(x[before], y[before], equal_nan=True) and (~np.isnan(x[before]).any(1)).sum() > 300
+    j = int(np.flatnonzero(a.label >= 0)[0])
+    i = a.origins[j]
+    r, band = math.log(close[i + days * 96] / close[i]), a.k[j] * a.vol[days][i] * math.sqrt(days * 96)
+    assert a.band[j] == pytest.approx(band) and a.label[j] == (g.UP if r > band else g.DOWN if r < -band else g.NEUTRAL)

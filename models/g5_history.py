@@ -24,7 +24,7 @@ import numpy as np
 BAR = 15 * 60 * 1000
 DAY, HOURS_4, H24 = 96, 4, 96                 # in bars
 ORIGIN_STEP = 24                              # one origin every 6 hours
-TRAIN, MIN_TRAIN, EPS = 30 * DAY, 200, 0.01
+TRAIN, MIN_TRAIN, EPS = {1: 30 * DAY, 7: 365 * DAY, 30: 365 * DAY}, 200, 0.01      # 7 and 30 days: research/g5_horizons.py only
 UP, DOWN, NEUTRAL = 0, 1, 2
 DEV_START = dt.datetime(2018, 1, 1, tzinfo=dt.timezone.utc)
 SEALED_START = dt.datetime(2024, 1, 1, tzinfo=dt.timezone.utc)
@@ -60,17 +60,18 @@ def load(paths: Sequence[Path], start: dt.datetime, end: dt.datetime, sealed: bo
 
 
 class History:
-    """`close[i]` is the close of bar i. Index i as an origin means the end of bar i."""
+    """`close[i]` is the close of bar i. Index i as an origin means the end of bar i. `days` is the horizon; the test uses 1."""
 
-    def __init__(self, close: np.ndarray, start: dt.datetime):
+    def __init__(self, close: np.ndarray, start: dt.datetime, days: int = 1):
+        self.days, self.steps = days, days * DAY
         self.close, self.start_ms, n = close, ms(start), len(close)
         self.log = np.log(close)
         r = np.full(n, np.nan)
         r[1:] = np.diff(self.log)
         self.vol = {d: _rolling_sd(r, d * DAY, VOL_PRESENT[d]) for d in (1, 7, 30)}
         self.past = {d: _shifted(self.log, d * DAY) for d in (1, 7, 30)}      # return of the last d days
-        self.future = np.full(n, np.nan)                                       # the outcome, 24 h later
-        self.future[:-H24] = self.log[H24:] - self.log[:-H24]
+        self.future = np.full(n, np.nan)                                       # the outcome, one horizon later
+        self.future[:-self.steps] = self.log[self.steps:] - self.log[:-self.steps]
         ends = self.start_ms + (np.arange(n) + 1) * BAR
         self.ends = ends
         self.origins = np.flatnonzero(ends % (ORIGIN_STEP * BAR) == 0)
@@ -80,15 +81,15 @@ class History:
                               np.where(z > self.band, UP, np.where(z < -self.band, DOWN, NEUTRAL)))
 
     def _band(self):
-        """k from the hourly training origins of the last 30 days whose outcome was known at the origin."""
-        m, sq = len(self.origins), math.sqrt(H24)
+        """k from the hourly training origins of the training window whose outcome was known at the origin."""
+        m, sq, window = len(self.origins), math.sqrt(self.steps), TRAIN[self.days]
         k, band, share, n_train = (np.full(m, np.nan) for _ in range(4))
         prior = np.full((m, 3), np.nan)
-        sig = self.vol[1]
+        sig = self.vol[self.days]
         for j, i in enumerate(self.origins):
-            if i < TRAIN or np.isnan(sig[i]) or np.isnan(self.past[1][i]):
+            if i < window or np.isnan(sig[i]) or np.isnan(self.past[self.days][i]):
                 continue
-            o = np.arange(i - H24, i - TRAIN - 1, -HOURS_4)
+            o = np.arange(i - self.steps, i - window - 1, -HOURS_4)
             r, s = self.future[o], sig[o]
             ok = ~np.isnan(r) & ~np.isnan(s)
             r, s = r[ok], s[ok]
@@ -111,7 +112,14 @@ class History:
             raise KeyError(name)
         trend = [self.past[d][i] / (self.vol[30][i] * math.sqrt(d * DAY)) for d in (1, 7, 30)]
         with np.errstate(divide="ignore", invalid="ignore"):
-            return np.column_stack([ratio, np.log(self.vol[7][i] / self.vol[30][i]), np.log(self.k), *trend, np.abs(trend[0])])
+            return np.column_stack([ratio, np.log(self.vol[7][i] / self.vol[30][i]), np.log(self.k), *trend, np.abs(trend[0]), self.calendar()])
+
+    def calendar(self) -> np.ndarray:
+        """Weekend share (Saturday and Sunday, UTC) of the next and of the last horizon, and the hour as three 0/1 inputs."""
+        t, step, n = self.ends[self.origins], ORIGIN_STEP * BAR, self.steps // ORIGIN_STEP
+        weekend = lambda x: ((x // 86_400_000 + 3) % 7 >= 5).astype(int)                # 1 Jan 1970 was a Thursday
+        ahead, back = (sum(weekend(t + j * step) for j in r) / n for r in (range(n), range(-n, 0)))
+        return np.column_stack([ahead, back, *(((t // 3_600_000) % 24 == h).astype(float) for h in (6, 12, 18))])
 
 
 def _shifted(log: np.ndarray, n: int) -> np.ndarray:
@@ -197,7 +205,7 @@ def walk_forward(h: History, x: np.ndarray, y: np.ndarray, classes: int, l2: flo
     out = np.full((len(t), classes), np.nan)
     dates = fit_dates(h, first_year)
     for a, b in zip(dates, [*dates[1:], np.inf]):
-        train = usable & (y >= 0) & (t + H24 * BAR < a)
+        train = usable & (y >= 0) & (t + h.steps * BAR < a)
         use = usable & (t >= a) & (t < b)
         if train.sum() >= 300 and use.any() and len(np.unique(y[train])) == classes:
             out[use] = Logistic(l2, classes).fit(x[train], y[train]).predict(x[use])
@@ -213,7 +221,7 @@ def baseline(h: History, name: str) -> np.ndarray:
     elif name == "B1":
         out = h.prior.copy()
     elif name == "B2":
-        r, b = h.past[1][h.origins][ready], h.band[ready]
+        r, b = h.past[h.days][h.origins][ready], h.band[ready]
         out[ready] = _onehot(np.where(r > b, UP, np.where(r < -b, DOWN, NEUTRAL)))
     elif name in ("B3", "B4"):
         y = np.where(h.label < 0, -1, (h.label == NEUTRAL).astype(int))
