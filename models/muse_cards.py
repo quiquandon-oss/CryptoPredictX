@@ -33,7 +33,8 @@ NEWS = ("state.gov", "ustr.gov", "justice.gov", "gov.uk", "gov.cn", "nato.int", 
         "reuters.com", "apnews.com", "bloomberg.com", "ft.com", "wsj.com", "nytimes.com", "washingtonpost.com", "cnbc.com", "cnn.com", "bbc.com", "bbc.co.uk",
         "theguardian.com", "axios.com", "politico.com", "politico.eu", "aljazeera.com", "dw.com", "france24.com", "elpais.com", "lemonde.fr", "nikkei.com",
         "coindesk.com", "theblock.co", "cointelegraph.com", "decrypt.co")
-AHEAD, SHOW = dt.timedelta(days=8), dt.timedelta(hours=24)
+# "Next 7 days" is 7 times 24 hours after the list was posted. A whole day counts from 00:00 UTC. The page uses the same limit.
+AHEAD, SHOW = dt.timedelta(days=7), dt.timedelta(hours=24)
 MOST = {"events": 10, "voices": 5}
 
 

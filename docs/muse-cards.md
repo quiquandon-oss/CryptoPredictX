@@ -39,6 +39,7 @@ One short sentence for people, then one JSON block. This example is invented:
 - All times are UTC. For an event of a whole day: `all_day` is `true` and the time is `00:00:00Z` of that date.
 - `importance`: 1 low, 2 medium, 3 high. It says how strongly the event can move the price, never up or down.
 - At most 10 events in the next 7 days and 5 voices of the last 24 hours.
+- "Next 7 days" ends exactly 7 times 24 hours after the comment. A whole day counts from its 00:00 UTC. A later event is left out.
 - Longest texts: `name` 60, `why` 120, `who` 40, `text` 160, `source` 40 characters. Simple words, no links and no e-mail addresses in a text.
 - `words_or_decision`: `words`, `decision` or `unknown`.
 - `topic`: `trade`, `interest_rates`, `crypto_rules`, `war_and_peace`, `government_money`, `bitcoin` or `other`.
