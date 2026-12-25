@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from models.challengers import append, iso, read_jsonl
-from models.etf_features import features, read_snapshots
+from models.etf_features import features, public_features, read_snapshots
 from models.etf_model import ASSET_PATH
 
 ORIGIN_ASSET = "BTC"
@@ -37,7 +37,7 @@ def write_row(root: Path, research: Path, asset: str, origin: int, now: int) -> 
     feat_dir = root / "features" / "etf" / asset
     if any(r.get("origin_ms") == origin for r in read_jsonl(feat_dir)):
         return "PRESENT"
-    feat = features(read_snapshots(research / "etf" / "raw"), ASSET_PATH[asset], origin)
+    feat = public_features(features(read_snapshots(research / "etf" / "raw"), ASSET_PATH[asset], origin))
     row = {**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}
     append(feat_dir / f"{iso(origin)[:7]}.jsonl", [row])
     return feat["status"]

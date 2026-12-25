@@ -1,8 +1,10 @@
 """Point-in-time ETF flow features from the private CryptoETF.today store.
 
 Owner decision (19 Dec 2026): ETF flows are used directly as prediction
-inputs. Raw rows stay private; only the derived values below, plus the
-snapshot reference and SHA-256, may go to the public ledger.
+inputs. Raw rows stay private. Owner decision 132 (25 Dec 2026): the exact
+values of ``features`` stay private too. The public ledger gets only
+``public_features``: the 3-day flow in steps of 250 million dollars, plus the
+snapshot reference and SHA-256.
 
 Rules:
 - Only snapshots with ``first_seen_utc <= origin`` are visible at an origin.
@@ -21,6 +23,8 @@ from typing import Any, Iterable
 
 FEATURE_SET = "etf-flow-v1"
 WINDOWS = (1, 3, 5)
+PUBLIC_SET = "etf-flow-v2"
+PUBLIC_STEP_USD_M = 250
 
 
 class SnapshotInvalid(ValueError):
@@ -112,6 +116,14 @@ def features(snapshots: list[dict[str, Any]], asset_path: str,
                 **{f"flow_{n}d_usd_m": None for n in WINDOWS},
                 "last_flow_date": None, "last_flow_age_days": None,
                 "snapshot_first_seen_utc": None, "snapshot_sha256": None}
+
+
+def public_features(feat: dict[str, Any]) -> dict[str, Any]:
+    """What the public ledger may carry. An exact 1, 3 or 5-day sum, repeated every day, gives the daily values away."""
+    row = {k: v for k, v in feat.items() if k not in {f"flow_{n}d_usd_m" for n in WINDOWS}}
+    flow = feat["flow_3d_usd_m"]
+    return {**row, "feature_set": PUBLIC_SET, "flow_step_usd_m": PUBLIC_STEP_USD_M,
+            "flow_3d_usd_m": None if flow is None else PUBLIC_STEP_USD_M * round(flow / PUBLIC_STEP_USD_M)}
 
 
 def _features(snapshots: list[dict[str, Any]], asset_path: str, origin: datetime,
