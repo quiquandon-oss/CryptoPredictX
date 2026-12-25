@@ -8,7 +8,8 @@ middle stays, and each distance to the middle is multiplied by a fixed factor. I
 Chronos forecast itself, the cone in the app and the results do not change.
 
 The dates are the last days of the planned meetings, from federalreserve.gov/monetarypolicy/fomccalendars.htm, read
-25 Dec 2026. The decision comes at 14:00 New York time. Add the dates of 2028 before the last one passes.
+25 Dec 2026. The decision comes at 14:00 New York time. The meeting of 26 and 27 October 2027 is not in the list: it is about
+strategy and has no decision (press release of 12 November 2026). Add the other dates of 2028 before the last one passes.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ MODEL, BASE = "F1-fed-range", MODELS["chronos"]
 VERSION = "fed-range-v1"
 FACTOR = {"1h": 1.6, "4h": 1.5}      # best factor on the 47 planned decisions of 2018 to 2023: research/fed_range.py
 DECISIONS = ("2027-01-27T19:00:00Z", "2027-03-17T18:00:00Z", "2027-04-28T18:00:00Z", "2027-06-09T18:00:00Z",
-             "2027-07-28T18:00:00Z", "2027-09-15T18:00:00Z", "2027-10-27T18:00:00Z", "2027-11-17T19:00:00Z")
+             "2027-07-28T18:00:00Z", "2027-09-15T18:00:00Z", "2027-11-17T19:00:00Z", "2028-01-26T19:00:00Z")
 TIMES = [int(dt.datetime.fromisoformat(d.replace("Z", "+00:00")).timestamp() * 1000) for d in DECISIONS]
 
 

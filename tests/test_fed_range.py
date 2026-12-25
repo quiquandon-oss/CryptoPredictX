@@ -1,5 +1,7 @@
 """The wider test range after a US central bank decision. Made-up forecasts only."""
 import datetime as dt
+import json
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -28,7 +30,10 @@ def run(root, now):
     return [f for f in read_jsonl(root / "forecasts" / "BTC") if f["model"] == fr.MODEL]
 
 
-def test_the_dates_are_14_00_in_new_york_and_in_order():
+def test_the_dates_are_14_00_in_new_york_and_the_app_has_the_same_list():
+    site = (ROOT / "site/index.html").read_text()
+    assert json.loads(re.search(r"const FED=(\[[^\]]*\]);", site)[1]) == list(fr.DECISIONS)
+    assert not any(d.startswith("2027-10") for d in fr.DECISIONS)                # a strategy meeting without a decision
     assert fr.TIMES == sorted(fr.TIMES) and len(fr.TIMES) == 8
     for t in fr.TIMES:
         local = dt.datetime.fromtimestamp(t / 1000, ZoneInfo("America/New_York"))

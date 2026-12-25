@@ -28,8 +28,8 @@ Limits:
 - **Stored:** `models/fed_range.py`, each hour after the Chronos forecast, Bitcoin only. If a decision falls inside the next 1 or 4 hours (the start counts, the end does not), it stores the Chronos forecast again as `F1-fed-range`: the middle stays, each distance to the middle is multiplied by the factor. That is 1 record for 1 hour and 4 for 4 hours for each decision. Otherwise it does nothing.
 - **Shown:** on the 1-hour and 4-hour graphs, a yellow line at the time of the decision and two yellow dotted lines from there to the stored 10% and 90% prices at the end. Between these two points the lines follow the square root of time; only the end was tested.
 - **Not changed:** Chronos, TimesFM, the cone, the arrows, "on track" and the results.
-- **Dates:** the planned meetings of 2027 from federalreserve.gov, at 14:00 New York time. After the last date the hourly run gives a warning until the next year is added.
+- **Dates:** the seven planned decisions of 2027 and the one of 26 January 2028 from federalreserve.gov, at 14:00 New York time. The meeting of 26 and 27 October 2027 is about strategy and has no decision, so it is not in the list ([press release of 12 November 2026](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm)). After the last date the hourly run gives a warning until new dates are added.
 
 ## Later
 
-After the eight decisions of 2027, compare the share inside the range and the pinball loss of `F1-fed-range` and Chronos on the same forecasts. The factor does not change before that, except by an owner decision.
+After the eight decisions in the list, compare the share inside the range and the pinball loss of `F1-fed-range` and Chronos on the same forecasts. The factor does not change before that, except by an owner decision.

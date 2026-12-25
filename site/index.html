@@ -102,7 +102,7 @@ const SOURCE_NAMES={btc:"Bitcoin price",btc_volume:"Bitcoin trading volume",btc_
 const SOURCE_TYPES={"Crypto market":["btc","btc_volume","btc_volatility","btc_share","global","funding","longshort","hypefunding","open_interest","okx_liquidations","deribit_dvol","deribit_options","onchain","usdt_supply","usdc_supply"],"Crypto news and mood":["cryptonews","decrypt","cryptoslate","fng","foufi"],"Macroeconomy":["oil","usd","gold","yield10y","yield2y","vix","credit_stress","dollar_liquidity","econ_calendar","macrogeo","fed_press","ecb_press"],"Geopolitics":["geopolitics"],"Companies and stocks":["nasdaq","sp500","ninemag","strc","mstr_8k"],"Regulation":["regulatory","sec_press","cftc_press"]};
 const RETIRED=["coinmarketcap","sosovalue","bitcoinmagazine","gdelt_geo_shock","binance_liquidation_sample"];
 // US central bank decisions, 14:00 in New York (official calendar).
-const FED=["2027-01-27T19:00:00Z","2027-03-17T18:00:00Z","2027-04-28T18:00:00Z","2027-06-09T18:00:00Z","2027-07-28T18:00:00Z","2027-09-15T18:00:00Z","2027-10-27T18:00:00Z","2027-11-17T19:00:00Z"];
+const FED=["2027-01-27T19:00:00Z","2027-03-17T18:00:00Z","2027-04-28T18:00:00Z","2027-06-09T18:00:00Z","2027-07-28T18:00:00Z","2027-09-15T18:00:00Z","2027-11-17T19:00:00Z","2028-01-26T19:00:00Z"];
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
