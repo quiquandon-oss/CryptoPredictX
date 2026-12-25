@@ -15,6 +15,7 @@ a few public sources. It makes no forecast and changes no stored record.
              Never a daily value, and never a week or month that still runs: the ledger keeps every version, so a running
              total would give away each day.
   trend      the 3-month Bitcoin trend of the day before, a test: `models.trend_card`
+  crowd      is the Bitcoin market crowded? A description of now: `models.crowd`
   more       for each other coin with its own forecasts: `prices`, `forecasts` and `results`, as for Bitcoin
 
     python -m models.page_data run <ledger> [<private ETF store>]
@@ -32,7 +33,7 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
-from models import fed_range, model_one, price_stats
+from models import crowd, fed_range, model_one, price_stats
 
 try:
     from models import trend_card
@@ -282,13 +283,24 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, r
     except Exception as e:  # the trend never stops the page
         print(f"page data: no 3-month trend ({type(e).__name__})")
         now_trend = None
+    try:
+        now_crowd = crowd.card(root, now)
+    except Exception as e:  # one card never stops the page
+        print(f"page data: no crowd card ({type(e).__name__})")
+        now_crowd = None
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **main,
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
-            "coins": prices, "etf": etf, "trend": now_trend, "more": more}
+            "coins": prices, "etf": etf, "trend": now_trend, "crowd": now_crowd, "more": more}
 
 
-def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None) -> dict[str, Any]:
+def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None,
+        market: crowd.Ask | None = None) -> dict[str, Any]:
+    try:
+        if market:
+            crowd.store(root, now, market)
+    except Exception as e:  # the row of this hour is missing: the page still comes
+        print(f"page data: no market row ({type(e).__name__})")
     path = root / "summary.json"
     summary = json.loads(path.read_text())
     page = build(root, now, coins, research)
@@ -302,4 +314,4 @@ if __name__ == "__main__":
     if len(sys.argv) not in (3, 4) or sys.argv[1] != "run":
         sys.exit("usage: python -m models.page_data run <ledger> [<private ETF store>]")
     run(Path(sys.argv[2]), dt.datetime.now(dt.timezone.utc).replace(microsecond=0),
-        research=Path(sys.argv[3]) if len(sys.argv) == 4 else None)
+        research=Path(sys.argv[3]) if len(sys.argv) == 4 else None, market=crowd.ask)

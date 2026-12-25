@@ -425,3 +425,10 @@ def test_a_result_that_is_withdrawn_later_does_not_count(tmp_path):
     with file.open("a") as f:
         f.write(json.dumps({**row, "status": "UNRESOLVED", "label": None, "log_return": None}) + "\n")
     assert pd.build(root, NOW, lambda: COINS)["results"]["24h"]["checks"] == before - 1
+
+
+def test_the_market_row_never_stops_the_page(tmp_path):
+    def broken(body):
+        raise OSError("no answer")
+    root = ledger(tmp_path)
+    assert pd.run(root, NOW, lambda: COINS, market=broken)["crowd"] is None and not (root / "context/market").exists()
