@@ -150,7 +150,7 @@ Not in M3 for other reasons: Fear & Greed (starts 1 Feb 2018), Deribit funding (
 4. The owner types a separate yes.
 5. Download of the sealed period, TimesFM run, final test. One time only.
 
-The program refuses step 5 if the settings are missing, if a frozen file is not committed or has changed, or if a development file has another checksum. It checks this before the first download of the sealed period. The sealed files come as one complete set and only once; a download that stops leaves no usable set. Before the TimesFM run and the final test, the checksums of the sealed set are checked again. The TimesFM file must hold every origin. No finished file or result is ever replaced. If no model passes, the app says "no proven advantage", and a new attempt needs new data.
+The program refuses step 5 if the settings are missing, if a frozen file is not committed or has changed, or if a development file has another checksum. It checks this before the first download of the sealed period. The sealed files come as one complete set and only once; a download that stops leaves no usable set. Before the TimesFM run and the final test, the checksums of the sealed set are checked again. The TimesFM run writes its quantiles together with a record: their checksum, the checksum of the weight file that was loaded, of the frozen settings and of the sealed set. The final test stops if one of them differs, or if an origin is missing. No finished file or result is ever replaced. If no model passes, the app says "no proven advantage", and a new attempt needs new data.
 
 ## Known limits
 

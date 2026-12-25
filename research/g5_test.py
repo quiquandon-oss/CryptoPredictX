@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -150,10 +151,10 @@ def timesfm_origins(h: g.History) -> list[int]:
     return [int(i) for i in h.origins[h.ends[h.origins] >= g.ms(M2_START)] if gi.context(h.close, i) is not None]
 
 def timesfm(folder: Path) -> dict:
-    """One call per origin with the live loader, so batching cannot change a number. Never replaces a finished file."""
-    path = folder / "timesfm_sealed.csv"
-    if path.exists():
-        raise SystemExit(f"{path.name} exists")
+    """One call per origin with the live loader, so batching cannot change a number. Never replaces a finished run."""
+    done, part = folder / "timesfm", folder / "timesfm.part"
+    if done.exists():
+        raise SystemExit("the TimesFM run exists already")
     from huggingface_hub import hf_hub_download
     from models.worker import worker as w
     if sha(Path(hf_hub_download(w.TIMESFM_CHECKPOINT, "model.safetensors", revision=w.TIMESFM_REVISION))) != WEIGHTS:
@@ -167,8 +168,29 @@ def timesfm(folder: Path) -> dict:
         c = gi.context(h.close, i)
         asset = {"symbol": "BTC", "candles": [{"close": float(x)} for x in c]}
         rows.append([int(h.ends[i]), *run._timesfm_quantiles([asset], {"BTC": float(np.log(c[-1]))})[("BTC", "24h")]])
-    write_once(path, "".join(",".join(map(repr, r)) + "\n" for r in rows))
-    return {"origins": len(rows), "sha256": sha(path), "versions": run.versions}
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir()
+    (part / "quantiles.csv").write_text("".join(",".join(map(repr, r)) + "\n" for r in rows))
+    out = {**timesfm_basis(folder), "origins": len(rows), "quantiles_sha256": sha(part / "quantiles.csv"), "versions": run.versions}
+    (part / "record.json").write_text(json.dumps(out, indent=1) + "\n")
+    part.rename(done)                                        # quantiles and record appear together
+    return out
+
+
+def timesfm_basis(folder: Path) -> dict[str, str]:
+    """What a TimesFM run rests on: the weight file, the frozen settings (with the code) and the sealed set."""
+    return {"weights_sha256": WEIGHTS, "settings_sha256": sha(SETTINGS), "sealed_set_sha256": sha(folder / "sealed" / "sha256.json")}
+
+
+def timesfm_run(folder: Path) -> tuple[Path, dict]:
+    """The quantiles, only if they are the unchanged output of a finished run on this freeze and this sealed set."""
+    path, record = folder / "timesfm" / "quantiles.csv", folder / "timesfm" / "record.json"
+    if not record.exists():
+        raise SystemExit("there is no finished TimesFM run")
+    r = json.loads(record.read_text())
+    if any(r.get(k) != v for k, v in {**timesfm_basis(folder), "quantiles_sha256": sha(path)}.items()):
+        raise SystemExit("the TimesFM file is not the output of the recorded run")
+    return path, r
 
 
 def periods(h: g.History) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
@@ -192,10 +214,11 @@ def judged(h: g.History, inputs: np.ndarray, quantiles: np.ndarray, s: dict) -> 
 def final(folder: Path, s: dict) -> dict:
     if RESULT.exists():
         raise SystemExit("the final test was already done")
+    path, record = timesfm_run(folder)
     h, prices, inputs, empty = read(folder, True)
     q = np.full((len(h.origins), 9), np.nan)
     at = {int(t): j for j, t in enumerate(h.ends[h.origins])}
-    with (folder / "timesfm_sealed.csv").open(newline="") as f:
+    with path.open(newline="") as f:
         for row in csv.reader(f):
             q[at[int(row[0])]] = [float(x) for x in row[1:]]
     if set(np.flatnonzero(~np.isnan(q).any(1))) != {at[int(h.ends[i])] for i in timesfm_origins(h)}:
@@ -204,7 +227,7 @@ def final(folder: Path, s: dict) -> dict:
     gains = {m: [None if np.isnan(x) else round(float(x), 9) for x in r.pop("gains")] for m, r in result.items() if r["scored"]}
     out = {"made_at": dt.datetime.now(UTC).isoformat(timespec="seconds"), "settings_sha256": sha(SETTINGS), **prices,
            "share_source_counts_as_0": empty,
-           "files": {**sealed_files(folder), "timesfm_sealed.csv": sha(folder / "timesfm_sealed.csv")}, "result": result}
+           "files": sealed_files(folder), "timesfm_run": record, "result": result}
     write_once(GAINS, json.dumps(gains) + "\n")                     # one per 6-hour step, for the live check
     write_once(RESULT, json.dumps(out, indent=1, default=lambda x: x.item()) + "\n")
     return out

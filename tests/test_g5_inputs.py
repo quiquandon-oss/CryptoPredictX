@@ -1,5 +1,4 @@
 """G5: the source inputs, the TimesFM part, the live check and the whole test program. Invented numbers only."""
-import csv
 import datetime as dt
 import json
 import math
@@ -170,13 +169,30 @@ def test_the_program_chooses_in_development_and_judges_once(world, loaded, monke
     h = loaded[0]
     t = h.ends[h.origins]
     use = (t >= g.ms(g5_test.M2_START)) & ~np.isnan(h.band)
-    with (world / "timesfm_sealed.csv").open("w", newline="") as f:
-        csv.writer(f).writerows([int(a), *b] for a, b in zip(t[use], quantiles(h, use)[use]))
-    whole = (world / "timesfm_sealed.csv").read_text()
-    (world / "timesfm_sealed.csv").write_text(whole[:whole.rindex("\n", 0, -2) + 1])
+    whole = "".join(",".join(map(repr, [int(a), *map(float, b)])) + "\n" for a, b in zip(t[use], quantiles(h, use)[use]))
+    run = world / "timesfm"
+    final = lambda: g5_test.main(["", str(world), "final", "--open-sealed"])
+
+    def finished(text, **other):
+        (run / "quantiles.csv").write_text(text)
+        (run / "record.json").write_text(json.dumps({**g5_test.timesfm_basis(world), "quantiles_sha256": g5_test.sha(run / "quantiles.csv"), **other}))
+    run.mkdir()
+    (run / "quantiles.csv").write_text(whole)
+    with pytest.raises(SystemExit, match="no finished TimesFM run"):           # a file without a run
+        final()
+    finished(whole)
+    (run / "quantiles.csv").write_text(whole.replace("0.0,", "0.1,", 1))
+    with pytest.raises(SystemExit, match="recorded run"):                      # changed after the run
+        final()
+    for basis in g5_test.timesfm_basis(world):                                 # other weights, other freeze, other sealed set
+        finished(whole, **{basis: "0" * 64})
+        with pytest.raises(SystemExit, match="recorded run"):
+            final()
+    finished(whole[:whole.rindex("\n", 0, -2) + 1])
     with pytest.raises(SystemExit, match="every origin"):
-        g5_test.main(["", str(world), "final", "--open-sealed"])
-    (world / "timesfm_sealed.csv").write_text(whole)
+        final()
+    assert not (tmp_path / "result.json").exists()
+    finished(whole)
     assert g5_test.main(["", str(world), "final", "--open-sealed"]) == 0
     r = json.loads((tmp_path / "result.json").read_text())["result"]
     assert r["M1"]["n"] == r["M3"]["n"] == 4 * 1082 + 1 and r["M2"]["n"] == 4 * 442 + 1
@@ -298,9 +314,12 @@ def test_timesfm_runs_one_origin_at_a_time_and_checks_the_weights(world, loaded,
     weights.write_bytes(b"other")
     monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(hf_hub_download=lambda *a, **k: str(weights)))
     folder = tmp_path / "f"
-    folder.mkdir()
+    (folder / "sealed").mkdir(parents=True)
+    (folder / "sealed" / "sha256.json").write_text("{}")
+    monkeypatch.setattr(g5_test, "SETTINGS", folder / "sealed" / "sha256.json")
     with pytest.raises(SystemExit, match="weight file"):
         g5_test.timesfm(folder)
+    assert not (folder / "timesfm").exists()
     from models.worker import worker
 
     class Fake:
@@ -314,9 +333,13 @@ def test_timesfm_runs_one_origin_at_a_time_and_checks_the_weights(world, loaded,
     monkeypatch.setattr(g5_test, "WEIGHTS", g5_test.sha(weights))
     monkeypatch.setattr(g5_test, "read", lambda *a: loaded)
     out = g5_test.timesfm(folder)
-    first = (folder / "timesfm_sealed.csv").read_text().splitlines()[0].split(",")
+    first = (folder / "timesfm" / "quantiles.csv").read_text().splitlines()[0].split(",")
     assert out["origins"] == len(Fake.calls) == int((h.ends[h.origins] >= g.ms(g5_test.M2_START)).sum()) and set(Fake.calls) == {1024}
     assert int(first[0]) == g.ms(g5_test.M2_START) and len(first) == 10
+    path, record = g5_test.timesfm_run(folder)
+    assert record["weights_sha256"] == g5_test.sha(weights) and record["versions"] == {"v": 1} and path.name == "quantiles.csv"
+    with pytest.raises(SystemExit, match="exists already"):
+        g5_test.timesfm(folder)
 
 
 def test_the_control_price_stops_the_test_and_changes_nothing():
