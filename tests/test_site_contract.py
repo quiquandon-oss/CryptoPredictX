@@ -291,7 +291,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadLevels=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -369,7 +369,7 @@ def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
     node(r"""
 (async()=>{
 const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
-const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{};let location={hash:"#news/etf"},screen="";
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{};let location={hash:"#news/etf"},screen="";
 const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
 const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
 """ + part + start + r"""
@@ -474,4 +474,55 @@ d.page.results["24h"].tests={maths:t(100,40)};has(show("results/all",d,{h:"24h"}
 d.page.results["24h"]={checks:0,tests:{maths:t(100,40),m1:t(0,0)}};has(show("results/all",d,{h:"24h"}),"No results yet","The two test models","First result: 26 Dec");not(show("results/week",d,{h:"24h"}),"The two test models");
 for(const h of["1h","4h"]){d.page.results[h]={...res,tests:{maths:t(100,40)}};const y=show("results/all",d,{h});has(y,"Only for 24 hours.");not(y,"Too few checks");}
 assert.equal(/NaN|undefined/.test(a+z),false);
+""")
+
+
+def test_the_levels_come_from_finished_days_only():
+    # Owner decision 197. The day of now is Thursday 24 December 2026, so last week is 14 to 20 December.
+    node(r"""
+const days={};for(let i=0;i<=230;i++){const t=Date.parse("2026-12-24T00:00:00Z")-i*DAY;days[dayOf(t)]={h:1000+i,l:900-i,c:i===0?9e9:i<=50?100:200};}
+assert.deepEqual(levels(days,now),{a200:175,a50:100,yh:1001,yl:899,wh:1010,wl:890});
+delete days["2026-12-10"];const v=levels(days,now);assert.equal(v.a50,null);assert.equal(v.a200,null);assert.equal(v.wh,1010);
+delete days["2026-12-23"];assert.equal(levels(days,now).yh,null);
+""")
+
+
+LEVELS = r"""
+const C={};for(const c of HELD)C[c]={};let p=50000;
+for(let i=0;i<=260;i++){const t=Date.parse("2026-04-08T00:00:00Z")+i*DAY,m=i%2?.02:-.019;p*=1+m;for(const c of HELD){const k={BTC:1,ETH:1.5,LINK:.5,HYPE:1,SOL:1}[c],z=C[c].last||p;C[c].last=c==="BTC"?p:z*(1+k*m);C[c][dayOf(t)]={h:C[c].last*1.01,l:C[c].last*.99,c:C[c].last};}}
+const lv={at:now,price:49000,candles:C},live={BTC:[50000,1],ETH:[2000,1],LINK:[10,1]},rows=[["2026-05-01T00:00:00","BTC",.1,4000],["2026-05-01T00:00:00","ETH",1,1500],["2026-05-01T00:00:00","LINK",100,900]];
+const pf={revolut:{type:"revolut",rows,n:3,from:"2026-04-10",to:"2026-12-20"}},px={at:now,live,candles:C};
+const crowd=(o={})=>({at:"2026-12-24T15:11:00Z",cost:0,cost_rank_pct:58,bets_change_pct:4,bets:1,level:1,calls_per_put:1.31,...o});
+const page=(ui={},x=crowd())=>{const d=make();d.page.crowd=x;return show("overview/levels",d,{lv,pf:{},fall:"10",...ui});};
+"""
+
+
+def test_the_levels_page_shows_the_prices_in_order():
+    node(LEVELS + r"""
+const h=page({pf,px});has(h,"Important Bitcoin prices","This is not a forecast","200-day average","Yesterday, lowest","Last week, highest","Bitcoin now","$49,000","Your average price","$40,000");
+const list=[...h.matchAll(/class="lv [^>]*><span>[^<]*<\/span><b>\$([\d,]+)/g)].map(x=>Number(x[1].replace(/,/g,"")));assert.equal(list.length,8);assert.deepEqual(list,[...list].sort((a,b)=>b-a));
+not(page(),"Your average price");not(h,"NaN","undefined","null");
+has(page({lv:{...lv,price:1}}),"below both averages","falling market");has(page({lv:{...lv,price:9e6}}),"above both averages","rising market");
+has(page({lv:undefined}),"Loading prices");has(page({lv:null}),"No prices now");has(page({lv:{...lv,at:now-3*HOUR}}),"No prices now");
+""")
+
+
+def test_the_loss_uses_the_move_of_each_coin_and_never_less_than_bitcoin():
+    node(LEVELS + r"""
+assert.equal(pull(C,"BTC",now),1);assert(Math.abs(pull(C,"ETH",now)-1.5)<1e-6);assert.equal(pull(C,"LINK",now),1);assert.equal(pull({BTC:C.BTC,ETH:{}},"ETH",now),null);
+const h=page({pf,px});has(h,"How much can I lose?","−$900","$8,000 → $7,100","−$500","−$300","−$100","In a crash it can be worse","stay on this device"); // 5,000 BTC, 2,000 ETH, 1,000 LINK
+has(page({pf,px,fall:"30"}),"−$2,700");has(page(),"+ Add my portfolio");has(page({pf,px:null}),"Loading prices");
+has(page({pf,px:{...px,candles:{BTC:C.BTC}}}),"not enough prices");
+""")
+
+
+def test_the_crowd_card_describes_and_never_gives_a_direction():
+    node(LEVELS + r"""
+let h=page();has(h,"Is the market crowded?","A little","More money is in open bets","+4.0% since yesterday","1.3 to 1","Higher than on 58%","It does not tell the direction");
+has(page({},crowd({level:0,bets:0,bets_change_pct:0})),">No</div>","The bets look normal");
+has(page({},crowd({level:4,cost:2,bets:2,bets_change_pct:12})),">Yes</div>","Buyers pay more than normal","Rising fast");
+has(page({},crowd({level:2,cost:-2,bets:0,bets_change_pct:-5})),"Traders pay to bet on a fall","Very low","Falling");
+h=page({},crowd({level:null,bets:null,bets_change_pct:null}));has(h,"Not enough data yet","after one day");not(h,"A little","Open bets</");
+for(const x of[null,{},crowd({at:"2026-12-24T10:00:00Z"}),crowd({cost:7}),crowd({cost_rank_pct:null})])has(page({},x),"No data now");
+not(page({},crowd({calls_per_put:null})),"Options, for information");
 """)

@@ -63,6 +63,8 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 .ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:379px){.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
 .hr{display:flex;gap:7px}.gear{padding:0;width:38px;height:38px;display:grid;place-items:center}.gear .ic{width:19px;height:19px}
+.lv{display:grid;grid-template-columns:1fr auto 58px;gap:10px;padding:9px 12px;font-size:14.5px;border-top:1px solid var(--line)}.lv em{font-style:normal;text-align:right}.lv.mine span,.lv.mine b{color:var(--violet)}.lv.now{grid-template-columns:1fr auto;background:#0d3b4d;border:1.5px solid var(--cyan);border-radius:12px;margin:6px 0;font-weight:800}
+.cr{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#1f6b52,#3a4a6d 45%,#7a5a1f 70%,#ff5470)}.cr i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff}.dt.no{background:#6b7fa6}
 .pk{display:flex;justify-content:space-between;align-items:center}.pf0{display:flex;justify-content:space-between;width:100%;color:#fff}.pf0 span{color:var(--cyan);font-weight:700}.del{width:100%;text-align:center;color:var(--down);font-size:14px}
 .pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
 .tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 2px}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
@@ -94,7 +96,7 @@ const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LIN
 const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"]};
 const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
 // The first sub-page of each page is its start page.
-const SUB={overview:{forecast:"Forecast",trend:"3 months",yesterday:"Check yesterday"},news:{today:"Today",etf:"ETF money",calendar:"Coming events"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
+const SUB={overview:{forecast:"Forecast",trend:"3 months",levels:"Levels",yesterday:"Yesterday"},news:{today:"Today",etf:"ETF money",calendar:"Coming events"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
 const WORD={UP:["▲","Up","u"],DOWN:["▼","Down","d"],NEUTRAL:["●","Flat",""]};
 const LOOK={...WORD,UNCLEAR:["↕","Not clear",""]}; // what the Overview shows; the data has only the three calls above
 const ARROW={UNCLEAR:'<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/>',UP:'<path d="M12 20V4M5 11l7-7 7 7"/>',DOWN:'<path d="M12 4v16M5 13l7 7 7-7"/>',NEUTRAL:'<path d="M4 12h16M14 6l6 6-6 6"/>',YES:'<path d="M5 13l5 5L19 7"/>',NO:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -259,6 +261,7 @@ function moveCard(d,prices,ui,now){
 }
 function overview(d,sub,ui,now){
  if(sub==="trend")return tabs(SUB.overview,sub,"data-sub")+trendPage(d,now);
+ if(sub==="levels")return tabs(SUB.overview,sub,"data-sub")+levelsPage(d,ui,now);
  const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=portfolio(d,ui,now)+dca(ui,now)+coinRow(d,coin,now,ui.live)+(sub==="forecast"&&coin==="BTC"?moveCard(d,a?.prices||[],ui,now):""),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
   const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
@@ -279,6 +282,56 @@ function overview(d,sub,ui,now){
   (good(t)&&!same?card('<b class="w">TimesFM disagrees</b><p class="p">'+(C==="UNCLEAR"?"Chronos sees no clear direction":"Chronos says "+LOOK[C][1])+', but the second AI '+(T==="UNCLEAR"?"sees no clear direction":"says "+LOOK[T][1])+'. Be more careful with this forecast.</p>',"warn"):"")+(coin==="BTC"?trendMini(d,now):"")+
   card(views+hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin))+
   '<section class="card fx"><div><span>Second AI</span>'+(good(t)?'<b class="'+LOOK[T][2]+'">'+LOOK[T][0]+" "+pct(t.move_pct)+'</b><em class="'+(same?"":"w")+'">TimesFM '+(same?"agrees":"disagrees")+'</em>':'<b>—</b><em>No TimesFM now</em>')+'</div><div><span>Updated</span><b>'+clock(utcMs(d.generated_at))+'</b><em>'+dayWord(utcMs(d.generated_at),now)+'</em></div><div><span>Next update</span><b>'+clock(o+HOUR+10*60000)+'</b><em>every hour</em></div></section>'+test;
+}
+
+/* Levels and risk (owner decision 197). Prices of Hyperliquid, days in UTC. A description of now: no forecast and no advice. */
+const FALL={"5":"5%","10":"10%","20":"20%","30":"30%"};
+// Prices that many traders watch, from finished days only: [name, price]. A list with a missing day gives no level.
+function levels(days,now){
+ const t0=Math.floor(now/DAY)*DAY,get=(from,n)=>{const x=Array.from({length:n},(_,i)=>days?.[dayOf(from+i*DAY)]);return x.every(d=>d&&[d.h,d.l,d.c].every(v=>finite(v)&&v>0))?x:null;};
+ const mean=n=>{const x=get(t0-n*DAY,n);return x&&x.reduce((a,d)=>a+d.c,0)/n;},y=get(t0-DAY,1),w=get(t0-((new Date(t0).getUTCDay()+6)%7+7)*DAY,7),top=x=>x&&Math.max(...x.map(d=>d.h)),low=x=>x&&Math.min(...x.map(d=>d.l));
+ return{a200:mean(200),a50:mean(50),yh:top(y),yl:low(y),wh:top(w),wl:low(w)};
+}
+// How much a coin moved for each 1% of Bitcoin since April, from daily prices. Never below 1: in a crash the other coins seldom fall less.
+function pull(C,c,now){
+ if(c==="BTC")return 1;
+ const x=[],y=[];
+ for(let t=Date.parse(PF_FROM+"T00:00:00Z")+DAY;t<Math.floor(now/DAY)*DAY;t+=DAY){const a=dayOf(t-DAY),b=dayOf(t),[p,q,u,v]=[C.BTC?.[a]?.c,C.BTC?.[b]?.c,C[c]?.[a]?.c,C[c]?.[b]?.c];if(p>0&&q>0&&u>0&&v>0){x.push(q/p-1);y.push(v/u-1);}}
+ if(x.length<60)return null;
+ const m=mean(x),n=mean(y),k=x.reduce((s,v,i)=>s+(v-m)*(y[i]-n),0)/x.reduce((s,v)=>s+(v-m)**2,0);
+ return finite(k)?Math.max(1,k):null;
+}
+function levelsPage(d,ui,now){
+ const L=ui.lv,ok=L&&now-L.at<=LATE_MS&&L.price>0,v=ok?levels(L.candles?.BTC,now):{},files=pfFiles(ui),H=files.length?allApps(files,second(now)):{},mine=H.BTC?.q>0&&H.BTC.cost>0?H.BTC.cost/H.BTC.q:0;
+ const rows=[["200-day average",v.a200],["50-day average",v.a50],["Yesterday, highest",v.yh],["Yesterday, lowest",v.yl],["Last week, highest",v.wh],["Last week, lowest",v.wl],["Your average price",mine,"mine"],["Bitcoin now",ok?L.price:0,"now"]].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+ const both=v.a200>0&&v.a50>0,under=both&&L.price<v.a200&&L.price<v.a50,over=both&&L.price>v.a200&&L.price>v.a50;
+ const prices=ok?card('<div class="k"><strong>Important Bitcoin prices</strong></div><p class="p" style="margin:3px 0 8px">Many traders watch these prices. This is not a forecast.</p>'+rows.map(([n,p,k])=>'<div class="lv '+(k||"")+'"><span>'+n+'</span><b>'+usd(p)+'</b>'+(k==="now"?"":'<em class="'+(p>L.price?"u":"d")+'">'+pct((p/L.price-1)*100)+'</em>')+'</div>').join("")+
+  (both?'<div class="ex" style="margin-top:10px"><b>Bitcoin is '+(under?"below both averages.":over?"above both averages.":"between its two averages.")+'</b> '+(under?"Traders call this a falling market.":over?"Traders call this a rising market.":"The long trend is not clear.")+'</div>':"")+'<p class="s" style="margin:9px 0 0">Prices of Hyperliquid. A day and a week end at midnight UTC.</p>'):
+  L===undefined?card('<p class="p">Loading prices…</p>'):empty("No prices now","We cannot get the Bitcoin prices. The app tries again by itself.");
+ return prices+lossCard(ui,now,files,H)+crowdCard(d.page?.crowd,now);
+}
+function lossCard(ui,now,files,H){
+ const head='<div class="k"><strong>How much can I lose?</strong></div>';
+ if(!files.length)return'<button class="card pf0" data-go="settings"><strong>How much can I lose?</strong><span>+ Add my portfolio</span></button>';
+ const live=ui.px?.live||{},mine=HELD.filter(c=>H[c]?.q>0);
+ if(!mine.length)return"";
+ if(!ui.px||now-ui.px.at>LATE_MS||mine.some(c=>!live[c]))return card(head+'<p class="p">'+(ui.pxError||ui.px?"We cannot get the prices now. The app tries again.":"Loading prices…")+'</p>');
+ const fall=Number(ui.fall)||10,R=mine.map(c=>{const k=pull(ui.px.candles||{},c,now),v=H[c].q*live[c][0];return{c,v,k,loss:v*Math.min(.95,(k||1)*fall/100)};}).sort((a,b)=>b.v-a.v),v=R.reduce((s,x)=>s+x.v,0),loss=R.reduce((s,x)=>s+x.loss,0),no=R.filter(x=>x.k===null).map(x=>x.c);
+ return card(head+'<p class="p" style="margin:3px 0 10px">If Bitcoin falls by</p>'+tabs(FALL,String(fall),"data-fall","in")+'<div class="big d" style="margin-top:12px">'+dollars(-loss,1)+'</div><div class="wd" style="margin-bottom:10px">Your portfolio: '+dollars(v)+' → '+dollars(v-loss)+'</div>'+
+  R.map(x=>{const i=PF_ICON[x.c];return'<div class="pt ln c3"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+x.c+'</span><span>'+Math.round(x.v/v*100)+'% of it</span><b class="d">'+dollars(-x.loss,1)+'</b></div>';}).join("")+
+  '<div class="ex" style="margin-top:10px">An estimate. We use how each coin moved with Bitcoin since April, and never less than Bitcoin itself. <b>In a crash it can be worse.</b>'+(no.length?" "+no.join(", ")+": not enough prices, so we use the fall of Bitcoin.":"")+'</div><p class="s" style="margin:9px 0 0">Your amounts stay on this device.</p>');
+}
+// The steps come from the hourly data (models/crowd.py). Without the row of the day before there is no answer yet.
+const COST={"2":["High","bad"],"1":["A bit high","wt"],"0":["Normal","gd"],"-1":["A bit low","wt"],"-2":["Very low","bad"]},BETS=[["Normal","gd"],["Rising","wt"],["Rising fast","bad"]];
+function crowdCard(x,now){
+ const head='<div class="k"><strong>Is the market crowded?</strong></div>',at=utcMs(x?.at),cost=COST[x?.cost];
+ if(!cost||!finite(x.cost_rank_pct)||!(now-at<=3*HOUR&&at-now<=SKEW_MS))return card(head+'<p class="p" style="margin-top:4px">No data now. The app tries again every hour.</p>');
+ const n=x.level,known=Number.isInteger(n)&&n>=0&&n<=4&&!!BETS[x.bets]&&finite(x.bets_change_pct),row=(a,b,c,t)=>'<div class="li"><i class="dt '+c+'"></i><span>'+a+'<small>'+b+'</small></span><em>'+t+'</em></div>';
+ return card(head+(known?'<div class="big" style="font-size:30px;margin-top:8px">'+(n===0?"No":n<3?"A little":"Yes")+'</div><div class="wd" style="font-size:15px">'+(x.cost>0?"Buyers pay more than normal.":x.cost<0?"Traders pay to bet on a fall.":n?"More money is in open bets.":"The bets look normal.")+'</div><div class="cr"><i style="left:'+(4+n*23)+'%"></i></div><div class="pl" style="margin-bottom:10px"><span>Calm</span><span>Crowded</span></div>':'<div class="wd" style="font-size:17px;margin-top:8px">Not enough data yet</div><p class="p">The first answer comes after one day of data.</p>')+
+  row("Cost to bet on a rise","Higher than on "+Math.round(x.cost_rank_pct)+"% of the last 30 days",cost[1],cost[0])+
+  (known?row("Open bets",pct(x.bets_change_pct)+" since yesterday",BETS[x.bets][1],x.bets_change_pct<=-3?"Falling":BETS[x.bets][0]):"")+
+  (x.calls_per_put>0?row("Options, for information","Open bets on a rise for each bet on a fall","no",x.calls_per_put.toFixed(1)+" to 1"):"")+
+  '<div class="ex" style="margin-top:8px">When too many traders bet on the same side, a small move can become a fast one. <b>It does not tell the direction.</b></div>');
 }
 
 /* My portfolio. The files are read in this browser and stay in it: no amount leaves the device. */
@@ -695,7 +748,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -773,6 +826,15 @@ async function loadPrices(){
  // The prices are on the page first. Without the euro rates, the average price is in dollars.
  try{const fx=await dailyRates(Math.min(...pfFiles(ui).map(f=>Date.parse(f.from)-8*DAY)),Date.now());if(ui.px&&ui.px.fx!==fx){ui.px.fx=fx;draw();}}catch(e){/* the last good rates stay */}
 }
+// The Bitcoin levels, only on their page. The days are the same download as for the portfolio.
+async function loadLevels(){
+ const r=route(location.hash);if(r.page!=="overview"||r.sub!=="levels")return;
+ try{
+  const now=Date.now(),candles=await dailyPrices(Date.parse(PF_FROM)-3*DAY,now),x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"1m",startTime:now-HOUR/4,endTime:now}}),price=Number(x.at(-1)?.c);
+  if(!(price>0))throw new Error("no price");ui.lv={at:now,price,candles};
+ }catch(e){ui.lv??=null;} // the last prices stay for 2 hours
+ draw();
+}
 async function addFiles(files){
  ui.busy=true;ui.msg=[];ui.del=false;draw();
  for(const f of files){
@@ -789,7 +851,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -798,13 +860,13 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const s=b.dataset;
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();loadMuse();});
+window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();loadMuse();loadLevels();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
