@@ -330,3 +330,24 @@ const x='<img src=x onerror=alert(1)>',b=show("overview",M({reason:x,sources:[{n
 has(show("overview",M({sources:[{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]})),"No clear reason found");
 has(show("help"),"What is an unusual move?");
 """)
+
+
+def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
+    part = SCRIPT[SCRIPT.index("let etfAsk=0;"):SCRIPT.index("// The price of each minute since")]
+    start = SCRIPT[SCRIPT.index('window.addEventListener("hashchange"'):].split("\n")[0]
+    node(r"""
+(async()=>{
+const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{};let location={hash:"#news/etf"},screen="";
+const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
+const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
+""" + part + start + r"""
+const see=async()=>{const p=loadEtf();asked.at(-1).ok(good);await p;has(screen,"+$146M",">Day<");};
+await see();assert.equal(asked[0].u,"private/etf-days");
+for(const end of [a=>a.ok({ok:false,status:403}),a=>a.no(new TypeError("login page")),a=>a.ok({ok:true,json:async()=>{throw new SyntaxError("html");}}),a=>a.ok({ok:true,json:async()=>({error:"x"})})]){
+ await see();const n=asked.length,p=loadEtf();assert.equal(asked.length,n+1);end(asked.at(-1));await p;assert.equal(ui.etf,null);not(screen,"146",">Day<");has(screen,"during the week of 14 Dec");}
+await see();const slow=loadEtf(),a=asked.at(-1),next=loadEtf();asked.at(-1).ok({ok:false,status:403});await next;a.ok(good);await slow;not(screen,"146"); // an old answer never comes back
+await see();location={hash:"#overview"};on.hashchange();assert.equal(ui.etf,null);location={hash:"#news/etf"};on.hashchange();not(screen,"146"); // the page opens without them until the new check
+asked.at(-1).ok(good);await rest();await rest();has(screen,"+$146M");
+})().catch(e=>{console.error(e);process.exit(1);});
+""")

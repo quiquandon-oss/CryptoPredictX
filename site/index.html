@@ -625,7 +625,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,etfRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
 const el=id=>document.getElementById(id);
 function draw(){
  if(!loaded)return;
@@ -641,11 +641,13 @@ async function loadBackup(){
  try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=backupEnd(runs);}catch(e){backupRead=Date.now()-HOUR+4*60000;}
  draw();
 }
-// The last days of ETF money: private, so only this app gives them, after the login. Without them, the week and month stay.
+// The last days of ETF money: private, so only this app gives them, after the login. Each read checks the login again: a failed read
+// or another page removes them at once, and an old answer never comes back. Without them, the week and month stay.
+let etfAsk=0;
 async function loadEtf(){
- const r=route(location.hash);if(r.page!=="news"||r.sub!=="etf"||Date.now()-etfRead<HOUR/2)return;etfRead=Date.now();
- try{const res=await fetch("private/etf-days",{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!COINS.some(c=>Array.isArray(x?.[c])))throw new Error("no list");ui.etf=x;}catch(e){etfRead=Date.now()-HOUR/2+4*60000;}
- draw();
+ const r=route(location.hash),ask=++etfAsk;if(r.page!=="news"||r.sub!=="etf"){ui.etf=null;return;}
+ let x=null;try{const res=await fetch("private/etf-days",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);x=await res.json();if(!COINS.some(c=>Array.isArray(x?.[c])))x=null;}catch(e){x=null;}
+ if(ask===etfAsk){ui.etf=x;draw();}
 }
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
 const HL_URL="https://api.hyperliquid.xyz/info";
@@ -725,7 +727,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{draw();loadLive();loadEtf();});
+window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
