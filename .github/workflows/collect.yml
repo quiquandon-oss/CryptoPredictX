@@ -136,13 +136,13 @@ jobs:
         with:
           repository: cryptopredictx-org/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
-          path: research
+          path: etf-store # not `research`: that is a folder of this repository
           persist-credentials: false
       - name: E1 ETF-flow model
         id: e1
         if: steps.research.outcome == 'success'
         continue-on-error: true
-        run: python -m models.etf_model ledger research BTC
+        run: python -m models.etf_model ledger etf-store BTC
       - name: Record an E1 step failure as no_prediction
         if: steps.research.outcome != 'success' || steps.e1.outcome == 'failure'
         continue-on-error: true
@@ -155,7 +155,7 @@ jobs:
         id: etf_alt
         if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
         continue-on-error: true
-        run: python -m models.etf_flows ledger research HYPE LINK
+        run: python -m models.etf_flows ledger etf-store HYPE LINK
       # Bitcoin options (owner decision 36, 24 Dec 2026): expected 30-day volatility and open
       # puts/calls, public data without a key. Before the source weights, which read it.
       - name: Bitcoin options
@@ -227,7 +227,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         # Finished weeks and months of ETF money (owner decision 91). Never a daily value.
-        run: python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'research' || '' }}
+        run: python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'etf-store' || '' }}
 
       - name: Package ledger changes for publish job
         id: stage
