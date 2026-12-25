@@ -30,7 +30,7 @@ One short sentence for people, then one JSON block. This example is invented:
   ],
   "voices": [
     {"said_utc": "2026-12-24T08:10:00Z", "who": "US government", "text": "New taxes on imports could start in February.",
-     "words_or_decision": "words", "topic": "trade", "source": "Example News", "url": "https://example.com/a", "published_utc": "2026-12-24T08:20:00Z"}
+     "words_or_decision": "words", "topic": "trade", "source": "Reuters", "url": "https://www.reuters.com/example", "published_utc": "2026-12-24T08:20:00Z"}
   ]
 }
 ```
@@ -43,6 +43,7 @@ One short sentence for people, then one JSON block. This example is invented:
 - `words_or_decision`: `words`, `decision` or `unknown`.
 - `topic`: `trade`, `interest_rates`, `crypto_rules`, `war_and_peace`, `government_money`, `bitcoin` or `other`.
 - The `url` of an event must be on an official site: `federalreserve.gov`, `bls.gov`, `bea.gov`, `census.gov`, `dol.gov`, `treasury.gov`, `eia.gov`, `whitehouse.gov`, `congress.gov`, `supremecourt.gov`, `sec.gov`, `cftc.gov`, `ecb.europa.eu`, `ec.europa.eu`, `consilium.europa.eu`, `bankofengland.co.uk`, `boj.or.jp`, `stats.gov.cn`, `opec.org`, `nyse.com`, `nasdaq.com`, `cmegroup.com`, `deribit.com`, `ismworld.org`.
+- The `url` of a voice must be on one of these official sites or on: `state.gov`, `ustr.gov`, `justice.gov`, `gov.uk`, `gov.cn`, `nato.int`, `un.org`, `imf.org`, `bis.org`, `reuters.com`, `apnews.com`, `bloomberg.com`, `ft.com`, `wsj.com`, `nytimes.com`, `washingtonpost.com`, `cnbc.com`, `cnn.com`, `bbc.com`, `bbc.co.uk`, `theguardian.com`, `axios.com`, `politico.com`, `politico.eu`, `aljazeera.com`, `dw.com`, `france24.com`, `elpais.com`, `lemonde.fr`, `nikkei.com`, `coindesk.com`, `theblock.co`, `cointelegraph.com`, `decrypt.co`. A post on a social network is not enough: use a newsroom that reports it.
 
 ## Rules for Muse
 

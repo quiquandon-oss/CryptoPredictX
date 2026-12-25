@@ -13,7 +13,7 @@ NOW = POSTED + dt.timedelta(minutes=11)
 EVENT = {"time_utc": "2026-12-30T19:00:00Z", "all_day": False, "importance": 2, "name": "Notes of the US central bank",
          "why": "Shows what it thinks about interest rates.", "url": "https://www.federalreserve.gov/newsevents/a.htm"}
 VOICE = {"said_utc": "2026-12-24T08:10:00Z", "who": "US government", "text": "New taxes on imports could start in February.", "words_or_decision": "words",
-         "topic": "trade", "source": "Example News", "url": "https://example.com/a", "published_utc": "2026-12-24T08:20:00Z"}
+         "topic": "trade", "source": "Reuters", "url": "https://www.reuters.com/a", "published_utc": "2026-12-24T08:20:00Z"}
 
 
 def body(**data):
@@ -68,6 +68,23 @@ def test_a_wrong_voice_is_left_out(tmp_path, change):
     assert go(tmp_path, body(voices=[{**VOICE, **change}, VOICE]))["voices"]["rows"] == [VOICE]
 
 
+@pytest.mark.parametrize("url", [
+    "https://example.com/a", "https://reuters.com.example.com/a", "https://myreuters.com/a", "https://example.com/reuters.com", "https://example.com?reuters.com",
+    "https://example.com#.reuters.com", "https://x.com/somebody/status/1", "https://reuters.com.", "https://REUTERS.com:x@example.com/a", "https:///reuters.com"])
+def test_a_voice_from_an_unknown_site_is_left_out_and_said_so(tmp_path, url):
+    out = go(tmp_path, body(voices=[{**VOICE, "url": url}, VOICE]))
+    assert out["voices"]["rows"] == [VOICE] and out["last"]["problems"][0] in ("voices 1: not an official or well-known source", "voices 1: bad source")
+
+
+@pytest.mark.parametrize("url", ["https://www.ecb.europa.eu/press/a", "https://www.whitehouse.gov/a", "https://www.gov.uk/a", "https://apnews.com/a", "https://asia.nikkei.com/a"])
+def test_a_voice_can_use_the_original_publication_or_a_known_newsroom(tmp_path, url):
+    assert go(tmp_path, body(voices=[{**VOICE, "url": url}]))["voices"]["rows"][0]["url"] == url
+
+
+def test_a_newsroom_is_not_enough_for_the_date_of_an_event(tmp_path):
+    assert go(tmp_path, body(events=[{**EVENT, "url": VOICE["url"]}, EVENT]))["last"]["problems"] == ["events 1: not an official source"]
+
+
 @pytest.mark.parametrize("text", [
     body(), body(events={}), body(events=[EVENT] * 11), body(voices=[VOICE] * 6), body(events=[EVENT], test="no"), body(events=[EVENT], schema="cpx-muse-cards/2"),
     body(events=[EVENT]) + body(events=[EVENT]), "cpx-muse-cards without data", "```json\n{cpx-muse-cards\n```", body(events=[{**EVENT, "importance": 9}, 3])])
@@ -103,7 +120,7 @@ def test_a_move_alert_is_not_a_card_and_the_other_way_round(tmp_path):
 
 def test_the_example_of_the_guide_is_accepted():
     guide = (Path(__file__).resolve().parents[1] / "docs/muse-cards.md").read_text()
-    assert all(f"`{x}`" in guide for x in (*mc.TOPICS, *mc.OFFICIAL))
+    assert all(f"`{x}`" in guide for x in (*mc.TOPICS, *mc.OFFICIAL, *mc.NEWS))
     example = guide[guide.index("```json"):]
     lists, problems = mc.parse(example[:example.index("```", 8) + 3], POSTED)
     assert lists is None and problems == []

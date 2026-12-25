@@ -28,27 +28,32 @@ TOPICS = ("trade", "interest_rates", "crypto_rules", "war_and_peace", "governmen
 OFFICIAL = ("federalreserve.gov", "bls.gov", "bea.gov", "census.gov", "dol.gov", "treasury.gov", "eia.gov", "whitehouse.gov", "congress.gov",
             "supremecourt.gov", "sec.gov", "cftc.gov", "ecb.europa.eu", "ec.europa.eu", "consilium.europa.eu", "bankofengland.co.uk", "boj.or.jp",
             "stats.gov.cn", "opec.org", "nyse.com", "nasdaq.com", "cmegroup.com", "deribit.com", "ismworld.org")
+# A statement must come from an official site or from a well-known newsroom. No social network: there, anybody can write.
+NEWS = ("state.gov", "ustr.gov", "justice.gov", "gov.uk", "gov.cn", "nato.int", "un.org", "imf.org", "bis.org",
+        "reuters.com", "apnews.com", "bloomberg.com", "ft.com", "wsj.com", "nytimes.com", "washingtonpost.com", "cnbc.com", "cnn.com", "bbc.com", "bbc.co.uk",
+        "theguardian.com", "axios.com", "politico.com", "politico.eu", "aljazeera.com", "dw.com", "france24.com", "elpais.com", "lemonde.fr", "nikkei.com",
+        "coindesk.com", "theblock.co", "cointelegraph.com", "decrypt.co")
 AHEAD, SHOW = dt.timedelta(days=8), dt.timedelta(hours=24)
 MOST = {"events": 10, "voices": 5}
 
 
-def _url(v: Any) -> str:
+def _url(v: Any, sites: tuple[str, ...], name: str) -> str:
     if not isinstance(v, str) or not re.fullmatch(r"https://[^\s<>\"'\\@]{4,400}", v):
         raise Rejected("bad source")
+    host = re.match(r"https://([^/:?#]*)", v)[1].lower()
+    if not any(host == x or host.endswith("." + x) for x in sites):
+        raise Rejected(f"not {name} source")
     return v
 
 
 def _event(e: dict[str, Any], posted: dt.datetime) -> dict[str, Any]:
-    at, day, level, url = parse_time(e.get("time_utc")), e.get("all_day", False), e.get("importance"), _url(e.get("url"))
+    at, day, level, url = parse_time(e.get("time_utc")), e.get("all_day", False), e.get("importance"), _url(e.get("url"), OFFICIAL, "an official")
     if not isinstance(day, bool) or (day and (at.hour, at.minute, at.second) != (0, 0, 0)):
         raise Rejected("bad all_day")
     if not posted - (dt.timedelta(days=1) if day else dt.timedelta(0)) <= at <= posted + AHEAD:
         raise Rejected("not in the next 7 days")
     if isinstance(level, bool) or level not in (1, 2, 3):
         raise Rejected("bad importance")
-    host = re.match(r"https://([^/:?#]+)", url)[1].lower()
-    if not any(host == x or host.endswith("." + x) for x in OFFICIAL):
-        raise Rejected("not an official source")
     return {"time_utc": iso(at), "all_day": day, "importance": level, "name": _text(e.get("name"), 60, "name"), "why": _text(e.get("why"), 120, "why"), "url": url}
 
 
@@ -60,7 +65,7 @@ def _voice(v: dict[str, Any], posted: dt.datetime) -> dict[str, Any]:
         raise Rejected("the source is not from after the statement")
     return {"said_utc": iso(said), "who": _text(v.get("who"), 40, "who"), "text": _text(v.get("text"), 160, "text"),
             "words_or_decision": _one_of(v.get("words_or_decision"), WORDS, "words_or_decision"), "topic": _one_of(v.get("topic"), TOPICS, "topic"),
-            "source": _text(v.get("source"), 40, "source name"), "url": _url(v.get("url")), "published_utc": iso(seen)}
+            "source": _text(v.get("source"), 40, "source name"), "url": _url(v.get("url"), OFFICIAL + NEWS, "an official or well-known"), "published_utc": iso(seen)}
 
 
 CHECK: dict[str, Callable[[dict[str, Any], dt.datetime], dict[str, Any]]] = {"events": _event, "voices": _voice}
