@@ -117,16 +117,50 @@ def test_each_recap_is_stored_once_and_the_newest_one_of_the_day_is_shown(tmp_pa
     assert s["asset"] == "BTC" and s["news"]["rows"][0]["recap"]["sections"]["crypto"]["score"] == 2
 
 
-@pytest.mark.parametrize("old,new,gap", [("998", "999", 0), ("999", "1000", 0), ("b", "a", 400)])   # GitHub gives seconds, Linear milliseconds
-@pytest.mark.parametrize("together", [True, False])
-def test_the_later_recap_of_the_same_second_is_shown(tmp_path, old, new, gap, together):
-    first, second = (old, POSTED, body()), (new, POSTED + dt.timedelta(milliseconds=gap), body())
-    if not together:
-        nr.run(tmp_path, NOW, readers([first]))
+def github(*comments):
+    app = {"slug": nr.CHATGPT_APP}
+    rows = [{"id": i, "created_at": t, "updated_at": t, "body": b, "performed_via_github_app": app} for i, t, b in comments]
+    return {"chatgpt": lambda now: nr.read_chatgpt(now, {}, lambda *a: rows), "grok": lambda now: []}
+
+
+def linear(*comments):
+    nodes = [{"id": i, "createdAt": t, "editedAt": None, "body": b} for i, t, b in comments]
+    reply = {"data": {"issue": {"comments": {"nodes": nodes}}}}
+    return {"chatgpt": lambda now: [], "grok": lambda now: nr.read_grok(now, {"CPX_LINEAR_READ_KEY": "k"}, lambda *a: reply)}
+
+
+def check_shown(path, readers, row, old, new, first=None):
+    if first:                                                # the older one alone, in an earlier run
+        nr.run(path, NOW, first)
     for hours in (1, 2, 3):
-        row = nr.run(tmp_path, NOW + dt.timedelta(hours=hours), readers([second, first]))["rows"][0]
-        assert (row["status"], row["recap"]["ref"]) == ("ok", new)
-    assert [x["ref"] for x in nr.stored(tmp_path)] == [old, new]
+        shown = nr.run(path, NOW + dt.timedelta(hours=hours), readers)["rows"][row]
+        assert (shown["status"], shown["recap"]["ref"]) == ("ok", str(new))
+    assert [x["ref"] for x in nr.stored(path)] == [str(old), str(new)]
+
+
+@pytest.mark.parametrize("old,new", [(998, 999), (999, 1000)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize("together", [True, False])
+def test_the_later_chatgpt_recap_of_the_same_second_is_shown(tmp_path, old, new, newest_first, together):
+    a, b = (old, nr.iso(POSTED), body()), (new, nr.iso(POSTED), body())
+    check_shown(tmp_path, github(*([b, a] if newest_first else [a, b])), 0, old, new, None if together else github(a))
+
+
+@pytest.mark.parametrize("old,new", [("a", "b"), ("b", "a")])     # the ids say nothing about time
+@pytest.mark.parametrize("ms", ["000", "400"])                    # the same millisecond, or 400 ms later
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize("together", [True, False])
+def test_the_later_grok_recap_of_the_same_moment_is_shown(tmp_path, old, new, ms, newest_first, together):
+    second = nr.iso(POSTED)[:-1]
+    a, b = (old, second + ".000Z", body()), (new, f"{second}.{ms}Z", body())
+    other = ("note", nr.iso(POSTED - dt.timedelta(hours=1)), "an older note on the page")
+    order = [b, a, other] if newest_first else [other, a, b]
+    check_shown(tmp_path, linear(*order), 1, old, new, None if together else linear(other, a))
+
+
+def test_two_linear_comments_alone_in_one_millisecond_are_read_as_newest_first(tmp_path):
+    t = nr.iso(POSTED)
+    check_shown(tmp_path, linear(("a", t, body()), ("b", t, body())), 1, "b", "a")
 
 
 def test_a_later_failure_note_does_not_hide_the_good_recap_of_the_day(tmp_path):

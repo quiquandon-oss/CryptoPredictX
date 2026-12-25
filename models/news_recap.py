@@ -164,7 +164,8 @@ def _http(url: str, headers: dict[str, str], payload: Any = None, opener: Callab
 def read_chatgpt(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
     token = env.get("GITHUB_TOKEN", "")
     rows = http(f"{GITHUB_URL}?per_page=100&since={iso(now - LOOKBACK)}", {"Authorization": "Bearer " + token} if token else {})
-    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "", CHATGPT_APP) for c in rows
+    # Oldest first. GitHub gives whole seconds, and its comment numbers grow with time.
+    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "", CHATGPT_APP) for c in sorted(rows, key=lambda c: int(c["id"]))
             if (c.get("performed_via_github_app") or {}).get("slug") == CHATGPT_APP and c["created_at"] == c["updated_at"]]
 
 
@@ -176,8 +177,12 @@ def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] 
     issue = (r.get("data") or {}).get("issue") if isinstance(r, dict) and not r.get("errors") else None
     if not issue:
         raise RuntimeError("Linear did not return the page")
-    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor")))
-            for c in issue["comments"]["nodes"] if not c["editedAt"]]
+    # Oldest first. The ids of Linear say nothing about time, so its own order is kept for comments of the same
+    # millisecond. Linear orders by time but does not document the direction: the first and the last comment show it.
+    nodes = issue["comments"]["nodes"]
+    if nodes and parse_time(nodes[0]["createdAt"]) >= parse_time(nodes[-1]["createdAt"]):
+        nodes = nodes[::-1]
+    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor"))) for c in nodes if not c["editedAt"]]
 
 
 def _app(bot: Any) -> str | None:
@@ -199,7 +204,7 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
     for source in SOURCES:
         failed, rejected = "", ""           # the read of this run failed / the newest recap is not valid
         try:
-            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: (c[1], len(c[0]), c[0])):
+            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: c[1]):  # stable: on a tie the reader's order counts
                 if posted > now + dt.timedelta(minutes=5) or "cpx-news-recap" not in body:
                     continue
                 try:
