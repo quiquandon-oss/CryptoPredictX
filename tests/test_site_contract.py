@@ -351,3 +351,35 @@ await see();location={hash:"#overview"};on.hashchange();assert.equal(ui.etf,null
 asked.at(-1).ok(good);await rest();await rest();has(screen,"+$146M");
 })().catch(e=>{console.error(e);process.exit(1);});
 """)
+
+
+def test_the_two_muse_cards_show_only_checked_and_fresh_entries_and_change_no_forecast():
+    from models.muse_cards import TOPICS
+    node("const KINDS=" + json.dumps(TOPICS) + r""";
+assert.deepEqual(Object.keys(TOPIC),KINDS);
+const E=(o={})=>({time_utc:"2026-12-30T19:00:00Z",all_day:false,importance:2,name:"Notes of the US central bank",why:"Shows what it thinks.",url:"https://www.federalreserve.gov/a",...o});
+const V=(o={})=>({said_utc:"2026-12-24T08:10:00Z",who:"US government",text:"New taxes could start.",words_or_decision:"words",topic:"trade",source:"Example News",url:"https://example.com/a",published_utc:"2026-12-24T08:20:00Z",...o});
+const D=(events,voices,posted="2026-12-24T09:00:00Z")=>{const d=make();d.muse={events:{posted_at:posted,rows:events},voices:{posted_at:posted,rows:voices},last:null};return d;};
+const C="news/calendar",N="news/today";
+let h=show(C,D([E(),E({time_utc:"2026-12-31T00:00:00Z",all_day:true,importance:1,name:"US markets are closed"})],[]));
+has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by ChatGPT and Grok","Options end","It does not change the forecast","US interest rate decision");
+// The card ends exactly 7 days after the list was posted, for an hour and for a whole day.
+for(const[time_utc,all_day,ok]of[["2026-12-31T09:00:00Z",false,1],["2026-12-31T09:00:01Z",false,0],["2026-12-31T00:00:00Z",true,1],["2027-01-01T00:00:00Z",true,0]])(ok?has:not)(show(C,D([E({time_utc,all_day,name:"At the limit"})],[])),"At the limit");
+// The same event is not shown twice, and the first event can be some days away.
+const own=D([E({time_utc:"2026-12-25T08:00:00Z",name:"Bitcoin options end"})],[]);h=show(C,own);has(h,"Bitcoin options end","In 16 hours");not(h,"Also found by");
+const far=D([E()],[]);far.news={rows:[]};has(show(C,far),"In 6 days");
+h=show(N,D([],[V(),V({said_utc:"2026-12-23T16:30:00Z",who:"European Central Bank",words_or_decision:"decision",topic:"interest_rates"})]));
+has(h,"Important voices","New taxes could start.","Only words","Real decision","Trade","Interest rates","Bitcoin since then:","Example News ↗","not proof that the news moved it");
+assert(h.indexOf("US government")<h.indexOf("European Central Bank"));
+// The price since then is our own: 48,000 plus 10 for each quarter of an hour.
+const a=48000+68*10,b=48960;has(show(N,D([],[V({said_utc:"2026-12-24T08:00:00Z"})])),pct((b/a-1)*100));
+const none=D([],[V()]);none.news={rows:[]};has(show(N,none),"No news recap now","Important voices");
+const noPrice=D([],[V()]);noPrice.page.prices=[];has(show(N,noPrice),"New taxes could start.");not(show(N,noPrice),"Bitcoin since then","NaN");
+const old=D([],[V()]);old.page.prices=old.page.prices.slice(0,80);not(show(N,old),"Bitcoin since then");
+// Old, future, broken or unsafe entries: no card, and the page works.
+for(const v of[{said_utc:"2026-12-23T15:00:00Z"},{said_utc:"2026-12-24T16:00:00Z"},{said_utc:"x"},{who:1},{text:null},{topic:"constructor"},{url:"javascript:alert(1)"}])not(show(N,D([],[V(v)])),"Important voices","This page has a problem");
+for(const e of[{time_utc:"2026-12-24T15:00:00Z"},{time_utc:"2027-01-20T15:00:00Z"},{time_utc:"x"},{importance:9},{name:null},{why:1},{url:"http://a.example"}])not(show(C,D([E(e)],[])),"Next 7 days","This page has a problem");
+for(const m of[null,{},{events:null,voices:3},{events:{posted_at:"x",rows:[E()]},voices:{rows:"x"}},{events:{posted_at:"2026-12-24T09:00:00Z",rows:[null]},voices:{rows:[null]}}]){const d=make();d.muse=m;for(const p of[C,N])assert.equal(show(p,d),show(p,make()));}
+const x="<img src=x onerror=alert(1)>";not(show(N,D([],[V({who:x,text:x,source:x})])),"<img");not(show(C,D([E({name:x,why:x})],[])),"<img");
+for(const p of["overview","overview/yesterday","results/week"])assert.equal(show(p,D([E()],[V()])),show(p,make()));
+""")
