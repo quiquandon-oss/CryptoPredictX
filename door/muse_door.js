@@ -86,7 +86,8 @@ export function readResults(rows,now){
    const at=time(r.time_utc);if(at<now-7*DAY||at>now)no("not in the last 7 days");
    const row={time_utc:iso(at),name:text(r.name,60,"name"),real:figure(r.real,"real"),expected:null,unit:oneOf(r.unit,UNITS,"unit"),url:link(r.url,OFFICIAL,"an official")};
    if(good.some(x=>x.time_utc===row.time_utc&&x.name===row.name))no("this event is in the list twice");
-   // The expected number must be known before the event, from a good source. Otherwise it is left out and the real one stays.
+   // The expected number needs a good source and a date before the event. Otherwise it is left out and the real one stays.
+   // The number and the date are Muse's own statement: the door does not open the page, and the app says so.
    if(r.expected!=null)try{
     const seen=time(r.expected_utc),url=link(r.expected_url,[...OFFICIAL,...NEWS],"an official or well-known"),expected=figure(r.expected,"expected");
     if(seen>=at)no("its source is not from before the event");
@@ -164,7 +165,7 @@ TOOLS.push({name:"send_results",title:"Report the results of events",description
   results:{type:"array",maxItems:MOST_RESULTS,description:"Past events with a number, at most 10.",items:{type:"object",additionalProperties:false,required:["time_utc","name","real","expected","unit","url"],properties:{
    time_utc:utc("Time of the event."),name:str(60,"The event in simple words."),real:{type:"number",description:"The published number, at most 3 decimals. For 231,000 new requests: 231 with the unit thousand."},
    expected:{type:["number","null"],description:"The number that experts expected before the event, in the same unit, or null."},unit:{type:"string",enum:UNITS},
-   url:str(400,"Official page with the real number. Allowed sites: "+OFFICIAL.join(", ")),expected_url:str(400,"Page with the expected number, needed if expected is not null. Allowed sites: the official sites and "+NEWS.join(", ")),expected_utc:utc("When that page was published, needed if expected is not null. It must be before the event. A page from after the event does not count, also if it repeats the old number.")}}}}}});
+   url:str(400,"Official page with the real number. Allowed sites: "+OFFICIAL.join(", ")),expected_url:str(400,"Page with the expected number, needed if expected is not null. Allowed sites: the official sites and "+NEWS.join(", ")),expected_utc:utc("When that page was published, needed if expected is not null. It must be before the event. A page from after the event does not count, also if it repeats the old number. The door does not open the page to check this date: read it on the page, and if you cannot see it, expected is null.")}}}}}});
 async function shown(store){
  const [both,events,voices,moves,results]=await Promise.all(["both","events","voices","moves","results"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
  // The newest move, as in models/move_alerts.py: the prices of its first message, the reason of its last one.
