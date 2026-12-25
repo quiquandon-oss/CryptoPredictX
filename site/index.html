@@ -219,14 +219,16 @@ function trendPage(d,now){
 const MOVE_TYPE={political_threat:"Political threat",less_tension:"Less tension in the world",central_bank:"Central bank",inflation_data:"Inflation or jobs data",crypto_praise:"Praise for crypto",law_or_ban:"Law or ban",hack_or_failure:"Hack or failure",etf_money:"ETF money",large_buy_or_sale:"Large buy or sale",options_expiry:"End of options",forced_trades:"Forced trades",bitcoin_technology:"Bitcoin technology",other:"Other"};
 const MOVE_TAG={words:"💬 Only words",decision:"✔ Real decision",short:"⏱ Short term: 1 to 24 hours",medium:"⏱ Medium term: 2 days to 4 weeks",long:"⏱ Long term: 1 month or more"};
 const many=(n,w)=>n+" "+w+(n===1?"":"s");
+// Muse can report through its own door (ui.muse) or through GitHub (hourly data). The newer alert counts, then its final answer.
+const moveAge=x=>{const t=utcMs(x?.alert_utc);return Number.isFinite(t)?t+(x.stage==="update"?1:0):-1;},newerMove=(own,old)=>moveAge(own)>=0&&moveAge(own)>=moveAge(old)?own:old;
 function moveCard(d,prices,ui,now){
- const x=d.move,at=utcMs(x?.alert_utc),start=utcMs(x?.move_start_utc);
+ const x=newerMove(ui.muse?.move,d.move),at=utcMs(x?.alert_utc),start=utcMs(x?.move_start_utc);
  if(!x||!(now-at>=-SKEW_MS&&now-at<=DAY)||!(start<=at)||![x.price_before,x.price_alert].every(p=>finite(p)&&p>0)||!finite(x.move_pct)||Math.abs(x.move_pct)<3||(x.price_alert>x.price_before)!==x.move_pct>0)return"";
  const up=x.move_pct>0,sources=(Array.isArray(x.sources)?x.sources:[]).filter(s=>s&&typeof s.name==="string"&&/^https:\/\/[^\s<>"'\\]+$/.test(s.url)&&Number.isFinite(utcMs(s.published_utc)));
  const known=typeof x.reason==="string"&&x.reason&&Object.hasOwn(MOVE_TYPE,x.news_type)&&sources.length>0;
  const head='<div class="mvt"><span>⚡ <strong>Unusual move</strong> '+TEST+'</span><span>'+cap(dayWord(at,now))+", "+clock(at)+'</span></div><div class="mvb"><span class="ar '+(up?"UP":"DOWN")+'">'+icon(ARROW[up?"UP":"DOWN"])+'</span><div><b class="'+(up?"u":"d")+'">'+pct(x.move_pct)+' in 1 hour</b><small>Bitcoin, '+coinUsd(x.price_before)+" → "+coinUsd(x.price_alert)+'</small></div></div>';
  const why=(t,l)=>'<div class="mvr"><span>'+l+'</span>'+t+'</div>',tone=up?"up":"down";
- // Muse looks again after 2 hours, and the owner approves each of its messages by hand.
+ // Muse looks again after 2 hours.
  if(!known)return card(head+why(x.stage==="update"?"No clear reason found. Many fast moves come from forced trades, without news.":now-at<3*HOUR?"Looking for the reason… The final answer comes in about 2 hours.":"No clear reason yet.","Reason"),"mv "+tone);
  const day=t=>date(t)===date(at)?clock(t):date(t)+", "+clock(t),row=(t,b,s)=>'<div class="mvs"><em>'+t+'</em><span>'+b+'<small>'+s+'</small></span></div>';
  const event=utcMs(x.event_utc),wait=Math.round((start-event)/60000),h=Math.floor(wait/60),gap=wait<1?"At the same time as the news":cap([h?many(h,"hour"):"",wait%60?many(wait%60,"minute"):""].filter(Boolean).join(" "))+" after the news";
@@ -677,7 +679,7 @@ async function loadEtf(){
  if(ask===etfAsk){ui.etf=x;draw();}
 }
 async function loadMuse(){
- const r=route(location.hash);if(r.page!=="news"||r.sub==="etf")return;
+ const r=route(location.hash);if(r.page!=="overview"&&(r.page!=="news"||r.sub==="etf"))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
 }
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.

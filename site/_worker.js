@@ -1,4 +1,4 @@
-// The private part of the app (owner decisions 140 and 153): the last 8 trading days of ETF money and the two Muse cards, for the logged-in owner only.
+// The private part of the app (owner decisions 140 and 153): the last 8 trading days of ETF money and the Muse cards, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
 // Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret.
@@ -37,15 +37,18 @@ async function coinDays(coin,path,now){
 // Each update is one single save: one card in its own place, two cards together in "both". So nothing can change halfway.
 // For each card, the newer list counts.
 async function shown(store){
- const [both,events,voices]=await Promise.all(["both","events","voices"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
- return{events:newer(both?.events,events),voices:newer(both?.voices,voices)};
+ const [both,events,voices,moves]=await Promise.all(["both","events","voices","moves"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
+ // The newest move, as in models/move_alerts.py: the prices of its first message, the reason of its last one.
+ const last=(moves||[]).reduce((a,b)=>!a||b.alert_utc>a.alert_utc?b:a,null),same=(moves||[]).filter(x=>x.alert_utc===last.alert_utc),of=s=>same.find(x=>x.stage===s);
+ const{price_before,price_alert,move_pct}=of("first")??last??{};
+ return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct}};
 }
 export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
  const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE;
  if(path!=="/private/etf-days"&&!cards)return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
- // The two cards that Muse updated through its own door (door/muse_door.js). This only reads them.
+ // The cards that Muse updated through its own door (door/muse_door.js). This only reads them.
  if(cards)try{return answer(200,await shown(cards));}catch(e){return answer(502,{error:"no cards now"});}
  const now=Date.now(),out={};
  await Promise.all(Object.entries(COINS).map(async([coin,path])=>{try{const d=await coinDays(coin,path,now);if(d.length)out[coin]=d;}catch(e){/* one coin without numbers never stops the others */}}));
