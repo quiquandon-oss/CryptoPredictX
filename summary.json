@@ -12,10 +12,10 @@
     "resolved": 2698,
     "unresolved": 0
   },
-  "generated_at": "2026-12-25T17:12:48Z",
+  "generated_at": "2026-12-25T17:22:39Z",
   "last_bar": {
-    "close": "49525.0",
-    "end_utc": "2026-12-25T17:00:00Z"
+    "close": "49472.0",
+    "end_utc": "2026-12-25T17:15:00Z"
   },
   "latest": [
     {
@@ -1120,7 +1120,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-25T17:12:51Z",
+    "checked_at": "2026-12-25T17:22:42Z",
     "weights_at": "2026-12-25T00:14:38Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1541,7 +1541,7 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-25T17:12:55Z",
+    "checked_at": "2026-12-25T17:22:45Z",
     "rows": [
       {
         "source": "chatgpt",
@@ -1679,121 +1679,121 @@
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "grok",
-          "ref": "758e7896-fe06-45c6-beee-934240e35d10",
-          "seen_at": "2026-12-25T17:12:55Z",
           "app": null,
-          "date": "2026-12-25",
-          "posted_at": "2026-12-25T17:06:39Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.7,
+              "facts": [
+                "US spot Ethereum ETFs recorded $36.4 million net inflows on December 24, reversing two prior sessions of outflows, with Grayscale’s ETH accounting for the full amount. (2026-12-25T06:20Z) and DefiLlama. Modest inflows offer limited support relative to Bitcoin."
+              ],
+              "links": [
+                "https://www.tokenpost.com/news/investing/82187"
+              ],
+              "own_weight": 30,
+              "score": 0.5,
+              "simple": "Ethereum funds took in $36 million on December 24 after recent outflows. The amount is smaller than Bitcoin’s inflows.",
+              "title": "Ethereum ETFs record modest inflows"
+            },
+            "HYPE": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "LINK": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.6,
+              "facts": [
+                "US spot Solana ETFs recorded $4.1 million net inflows on December 24, the first inflow since mid-December, led entirely by Grayscale’s GSOL. (2026-12-24T20:06Z). The amount is small but ends a stretch of flat or negative flows."
+              ],
+              "links": [
+                "https://www.tokenpost.com/news/investing/82139"
+              ],
+              "own_weight": 20,
+              "score": 0.5,
+              "simple": "Solana funds recorded $4 million in inflows on December 24, the first positive day in a while. The size remains limited.",
+              "title": "Solana ETFs post small inflow"
+            }
+          },
           "cutoff_utc": "2026-12-25T17:03:00Z",
-          "status": "ok",
+          "date": "2026-12-25",
+          "events": [
+            {
+              "importance": 1,
+              "name": "Continued holiday thin liquidity",
+              "time_utc": "2026-12-26T00:00:00Z"
+            }
+          ],
+          "posted_at": "2026-12-25T17:06:39Z",
+          "ref": "758e7896-fe06-45c6-beee-934240e35d10",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": 0.5,
-              "weight": 55,
               "confidence": 0.8,
+              "facts": [
+                "US spot Bitcoin ETFs recorded $281.7 million net inflows on December 24, the largest daily total in more than two weeks, led by Fidelity’s FBTC and BlackRock’s IBIT. (data as of 2026-12-24) and (2026-12-25T07:20Z). The inflows reverse recent outflows and add short-term buying support.",
+                "Bitcoin briefly rose above $50,000 around 07:51 UTC on December 25 before falling back, amid roughly $375 million in crypto liquidations over 24 hours, mostly short positions. (2026-12-25T08:52Z). The failed hold of the level in thin holiday trading shows limited follow-through buying.",
+                "Deribit Bitcoin options expired at a settlement price of $49,697.15 at 08:00 UTC on December 25, well below the $60,000 max-pain level. (2026-12-25T14:12Z). The expiry removes a large options overhang but occurred in low-liquidity conditions."
+              ],
               "links": [
                 "https://defillama.com/etfs",
                 "https://www.tokenpost.com/news/investing/82202",
                 "https://www.newsbtc.com/bitcoin-news/crypto-liquidations-bitcoin-50000-christmas/",
                 "https://financefeeds.com/bitcoin-christmas-options-expiry-settlement/"
               ],
-              "title": "Bitcoin ETFs see large Christmas Eve inflows as price tests $50,000",
+              "score": 0.5,
               "simple": "Bitcoin funds took in $282 million on December 24. The price briefly reached $50,000 on Christmas Day but could not hold the level in quiet trading.",
-              "facts": [
-                "US spot Bitcoin ETFs recorded $281.7 million net inflows on December 24, the largest daily total in more than two weeks, led by Fidelity’s FBTC and BlackRock’s IBIT. (data as of 2026-12-24) and (2026-12-25T07:20Z). The inflows reverse recent outflows and add short-term buying support.",
-                "Bitcoin briefly rose above $50,000 around 07:51 UTC on December 25 before falling back, amid roughly $375 million in crypto liquidations over 24 hours, mostly short positions. (2026-12-25T08:52Z). The failed hold of the level in thin holiday trading shows limited follow-through buying.",
-                "Deribit Bitcoin options expired at a settlement price of $49,697.15 at 08:00 UTC on December 25, well below the $60,000 max-pain level. (2026-12-25T14:12Z). The expiry removes a large options overhang but occurred in low-liquidity conditions."
-              ]
+              "title": "Bitcoin ETFs see large Christmas Eve inflows as price tests $50,000",
+              "weight": 55
+            },
+            "geopolitics": {
+              "confidence": 0.8,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "simple": "No new conflicts or trade escalations were reported. Existing truces continue and reduce sudden risk.",
+              "title": "Quiet geopolitics on Christmas Day",
+              "weight": 15
             },
             "macro": {
-              "score": 0,
-              "weight": 15,
               "confidence": 0.7,
+              "facts": [],
               "links": [],
-              "title": "No major economic news on Christmas",
+              "score": 0,
               "simple": "No new central-bank or inflation data appeared. Markets remain closed for the holiday, so Bitcoin has few outside drivers.",
-              "facts": []
+              "title": "No major economic news on Christmas",
+              "weight": 15
             },
             "micro": {
-              "score": 0.5,
-              "weight": 15,
               "confidence": 0.6,
+              "facts": [
+                "Russia’s largest bank, Sberbank, opened Bitcoin and Ether trading to all customers inside its banking app on December 24, after more than 40,000 wallet applications since December 1. (2026-12-24T12:24Z). The move expands retail access in a major market but carries annual purchase limits for most users."
+              ],
               "links": [
                 "https://cointelegraph.com/news/russia-sberbank-bitcoin-trading-live"
               ],
-              "title": "Sberbank opens Bitcoin trading in its app",
+              "score": 0.5,
               "simple": "Russia’s largest bank now lets customers buy Bitcoin and Ether with rubles inside its banking app. The change expands access but has purchase limits.",
-              "facts": [
-                "Russia’s largest bank, Sberbank, opened Bitcoin and Ether trading to all customers inside its banking app on December 24, after more than 40,000 wallet applications since December 1. (2026-12-24T12:24Z). The move expands retail access in a major market but carries annual purchase limits for most users."
-              ]
-            },
-            "geopolitics": {
-              "score": 0,
-              "weight": 15,
-              "confidence": 0.8,
-              "links": [],
-              "title": "Quiet geopolitics on Christmas Day",
-              "simple": "No new conflicts or trade escalations were reported. Existing truces continue and reduce sudden risk.",
-              "facts": []
+              "title": "Sberbank opens Bitcoin trading in its app",
+              "weight": 15
             }
           },
-          "coins": {
-            "ETH": {
-              "score": 0.5,
-              "own_weight": 30,
-              "confidence": 0.7,
-              "links": [
-                "https://www.tokenpost.com/news/investing/82187"
-              ],
-              "title": "Ethereum ETFs record modest inflows",
-              "simple": "Ethereum funds took in $36 million on December 24 after recent outflows. The amount is smaller than Bitcoin’s inflows.",
-              "facts": [
-                "US spot Ethereum ETFs recorded $36.4 million net inflows on December 24, reversing two prior sessions of outflows, with Grayscale’s ETH accounting for the full amount. (2026-12-25T06:20Z) and DefiLlama. Modest inflows offer limited support relative to Bitcoin."
-              ]
-            },
-            "SOL": {
-              "score": 0.5,
-              "own_weight": 20,
-              "confidence": 0.6,
-              "links": [
-                "https://www.tokenpost.com/news/investing/82139"
-              ],
-              "title": "Solana ETFs post small inflow",
-              "simple": "Solana funds recorded $4 million in inflows on December 24, the first positive day in a while. The size remains limited.",
-              "facts": [
-                "US spot Solana ETFs recorded $4.1 million net inflows on December 24, the first inflow since mid-December, led entirely by Grayscale’s GSOL. (2026-12-24T20:06Z). The amount is small but ends a stretch of flat or negative flows."
-              ]
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "facts": []
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "facts": []
-            }
-          },
-          "events": [
-            {
-              "time_utc": "2026-12-26T00:00:00Z",
-              "name": "Continued holiday thin liquidity",
-              "importance": 1
-            }
-          ],
+          "seen_at": "2026-12-25T17:12:55Z",
+          "source": "grok",
+          "status": "ok",
           "totals": {
             "BTC": 0.35,
             "ETH": 0.395,
-            "SOL": 0.38,
+            "HYPE": 0.35,
             "LINK": 0.35,
-            "HYPE": 0.35
+            "SOL": 0.38
           }
         }
       }
@@ -1811,12 +1811,8 @@
   },
   "page": {
     "schema": "cpx-page/1",
-    "generated_at": "2026-12-25T17:13:17Z",
+    "generated_at": "2026-12-25T17:22:48Z",
     "prices": [
-      [
-        1798131600000,
-        49783.0
-      ],
       [
         1798132500000,
         49737.0
@@ -2200,6 +2196,10 @@
       [
         1798218000000,
         49525.0
+      ],
+      [
+        1798218900000,
+        49472.0
       ]
     ],
     "forecasts": {
@@ -3349,16 +3349,16 @@
     ],
     "coins": {
       "ETH": {
-        "price": 1571.2,
-        "change_24h_pct": -0.56
+        "price": 1572.7,
+        "change_24h_pct": -0.46
       },
       "LINK": {
-        "price": 7.8325,
-        "change_24h_pct": -1.88
+        "price": 7.8297,
+        "change_24h_pct": -2.17
       },
       "HYPE": {
-        "price": 68.933,
-        "change_24h_pct": -0.99
+        "price": 68.992,
+        "change_24h_pct": -0.83
       }
     },
     "etf": {
@@ -3446,10 +3446,6 @@
     "more": {
       "ETH": {
         "prices": [
-          [
-            1798131600000,
-            1581.5
-          ],
           [
             1798132500000,
             1580.3
@@ -3833,6 +3829,10 @@
           [
             1798218000000,
             1577.2
+          ],
+          [
+            1798218900000,
+            1570.7
           ]
         ],
         "forecasts": {
@@ -4498,10 +4498,6 @@
       "LINK": {
         "prices": [
           [
-            1798131600000,
-            7.9939
-          ],
-          [
             1798132500000,
             7.9833
           ],
@@ -4884,6 +4880,10 @@
           [
             1798218000000,
             7.8601
+          ],
+          [
+            1798218900000,
+            7.8325
           ]
         ],
         "forecasts": {
@@ -5549,10 +5549,6 @@
       "HYPE": {
         "prices": [
           [
-            1798131600000,
-            69.556
-          ],
-          [
             1798132500000,
             69.628
           ],
@@ -5935,6 +5931,10 @@
           [
             1798218000000,
             69.033
+          ],
+          [
+            1798218900000,
+            68.94
           ]
         ],
         "forecasts": {
