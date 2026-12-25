@@ -294,3 +294,28 @@ not(show("overview",down,{coin:"ETH"}),"next 3 months");
 for(const d of [make(),T("DOWN",-.45,{},"2026-12-19"),T("DOWN",-.45,{},"2026-12-25"),T("DOWN",-.45,{},"bad"),T("<img>",-.45),T("DOWN","x"),T("DOWN",-2),T("DOWN",-.45,{usdt:"<img>"})]){has(show(P,d),"No 3-month trend now","not proven yet");not(show(P,d),"<img>");not(show("overview",d),"next 3 months","This page has a problem");}
 has(show(P,T("DOWN",-.45,{},"2026-12-21")),"Probably down");
 """)
+
+
+def test_the_unusual_move_shows_its_reason_for_24_hours_and_never_unsafe_or_wrong_data():
+    from models.move_alerts import DURATIONS, TYPES, WORDS
+    node("const KINDS=" + json.dumps(TYPES) + ",TAGS=" + json.dumps([*WORDS, *DURATIONS]) + r""";
+assert.deepEqual(Object.keys(MOVE_TYPE),KINDS.filter(t=>t!=="none"));assert.deepEqual(Object.keys(MOVE_TAG).sort(),[...new Set(TAGS)].filter(t=>t!=="unknown").sort());
+const M=(o={})=>{const d=make();d.move={alert_utc:"2026-12-24T14:20:00Z",stage:"update",price_before:50000,price_alert:48300,move_pct:-3.4,move_start_utc:"2026-12-24T13:30:00Z",reason:"New tariffs.",news_type:"political_threat",words_or_decision:"words",duration:"short",event_utc:"2026-12-24T12:00:00Z",sources:[{name:"Example News",url:"https://example.com/a",published_utc:"2026-12-24T12:10:00Z"}],...o};return d;};
+const h=show("overview",M());
+has(h,"Unusual move","−3.4% in 1 hour","$50,000 → $48,300","Probable reason","New tariffs.","Only words","Short term: 1 to 24 hours","Political threat","1 hour 30 minutes after the news",'href="https://example.com/a" target="_blank" rel="noopener noreferrer"',"1 source","It can be wrong","of the move stayed",">Test<");
+assert(h.indexOf('class="four"')<h.indexOf("Unusual move")&&h.indexOf("Unusual move")<h.indexOf("Bitcoin in the next 24 hours"));
+// The forecast itself is the same with and without the card.
+assert.equal(h.replace(/<details class="card mv .*?<\/details>/s,""),show("overview",make()));
+has(show("overview",M(),{open:["move"]}),'data-grp="move" open');
+const none={reason:null,news_type:undefined,sources:undefined,event_utc:undefined};
+has(show("overview",M(none)),"No clear reason found");has(show("overview",M({...none,stage:"first"})),"Looking for the reason");has(show("overview",M({...none,stage:"first"}),{},now+3*HOUR),"No clear reason yet");
+has(show("overview",M({event_utc:null})),"The move starts","Political threat");not(show("overview",M({event_utc:null})),"after the news");
+has(show("overview",M({words_or_decision:"unknown",duration:"unknown"})),"New tariffs.");
+// Other pages, other coins, old, future or wrong data: no card.
+not(show("overview",M(),{coin:"ETH"}),"Unusual move");not(show("overview/yesterday",M()),"Unusual move");
+for(const o of[{alert_utc:"2026-12-23T15:39:00Z",move_start_utc:"2026-12-23T15:00:00Z"},{alert_utc:"2026-12-24T16:20:00Z"},{alert_utc:"x"},{move_start_utc:"2026-12-24T14:30:00Z"},{price_before:0},{price_alert:"<img>"},{move_pct:3.4},{move_pct:-1},{move_pct:null}])not(show("overview",M(o)),"Unusual move","<img>","This page has a problem");
+// Unsafe text is only text, and an unsafe link is no source.
+const x='<img src=x onerror=alert(1)>',b=show("overview",M({reason:x,sources:[{name:x,url:"https://ok.example/a",published_utc:"2026-12-24T12:10:00Z"},{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]}));not(b,"<img","javascript:");has(b,"&lt;img","1 source");
+has(show("overview",M({sources:[{name:"b",url:"javascript:alert(1)",published_utc:"2026-12-24T12:10:00Z"}]})),"No clear reason found");
+has(show("help"),"What is an unusual move?");
+""")
