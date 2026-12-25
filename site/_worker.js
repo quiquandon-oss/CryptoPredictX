@@ -1,6 +1,7 @@
 // The private part of the app (owner decision 140): the last 8 trading days of ETF money, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
-// Settings in Cloudflare Pages, never in this public file: CRYPTOETF_KEY (secret), ACCESS_TEAM, ACCESS_AUD.
+// It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
+// Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret.
 const COINS={BTC:"btc",ETH:"eth",LINK:"link",HYPE:"hyp"},SHOWN=8,KEEP=30*60000,WAIT=10000;
 const answer=(status,body)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)),part=s=>JSON.parse(new TextDecoder().decode(bytes(s)));
@@ -25,17 +26,19 @@ export function lastDays(days,now=Date.now()){
  return out.slice(-SHOWN);
 }
 const kept={};
-async function coinDays(path,key,now){
+async function coinDays(coin,path,now){
  if(kept[path]&&now-kept[path].at<KEEP)return kept[path].days;
- const res=await fetch("https://api.cryptoetf.today/v1/flows/"+path,{headers:{"x-api-key":key},signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);
- const days=lastDays((await res.json()).days,now);kept[path]={at:now,days};return days;
+ const res=await fetch("https://mcp.cryptoetf.today/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"get_asset_flows",arguments:{asset:path}}}),signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);
+ // The answer is one JSON message, alone or in a "data:" line. Its text is JSON again.
+ const text=await res.text(),line=text.split(/\r?\n/).find(x=>x.startsWith("data:")),{result}=JSON.parse(line?line.slice(5):text);if(result.isError)throw new Error("refused");
+ const x=JSON.parse(result.content[0].text);if(x.symbol!==coin&&x.symbol!==path.toUpperCase())throw new Error("another coin");
+ const days=lastDays(x.days,now);kept[path]={at:now,days};return days;
 }
 export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
  if(new URL(request.url).pathname!=="/private/etf-days")return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
- if(!env.CRYPTOETF_KEY)return answer(503,{error:"not set up"});
  const now=Date.now(),out={};
- await Promise.all(Object.entries(COINS).map(async([coin,path])=>{try{const d=await coinDays(path,env.CRYPTOETF_KEY,now);if(d.length)out[coin]=d;}catch(e){/* one coin without numbers never stops the others */}}));
+ await Promise.all(Object.entries(COINS).map(async([coin,path])=>{try{const d=await coinDays(coin,path,now);if(d.length)out[coin]=d;}catch(e){/* one coin without numbers never stops the others */}}));
  return Object.keys(out).length?answer(200,out):answer(502,{error:"no numbers now"});
 }};
