@@ -9,7 +9,8 @@ forecast yet, this script:
 1. builds point-in-time ETF features (`models.etf_features`) from the private
    store, using only snapshots first seen at or before the origin;
 2. starts from the B1 class-prior probabilities and tilts them by the 3-day
-   net flow: tilt = TILT_MAX * tanh(flow_3d / FLOW_SCALE_USD_M). A positive
+   net flow, in steps of 250 million dollars (owner decision 132: the public
+   probabilities must not give the exact flow away): tilt = TILT_MAX * tanh(flow_3d / FLOW_SCALE_USD_M). A positive
    tilt moves probability from DOWN to UP, a negative one from UP to DOWN;
 3. appends the forecast (same band, target and protocol as the baselines),
    and the derived feature record to `features/etf/<asset>/<YYYY-MM>.jsonl`.
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from models.challengers import CLASSES, PROTOCOL, SOURCE, append, iso, read_jsonl
-from models.etf_features import FEATURE_SET, features, read_snapshots
+from models.etf_features import features, public_features, read_snapshots
 
 MODEL = "E1-etf-flow"
 HORIZON = "24h"
@@ -75,8 +76,9 @@ def forecast_row(base: dict[str, Any], feat: dict[str, Any], asset: str,
         "k": base["k"], "sigma": base["sigma"], "band": base["band"], "n_train": base["n_train"],
         "protocol": PROTOCOL, "base_model": BASE_MODEL,
         "model_params": {"tilt_max": TILT_MAX, "flow_scale_usd_m": FLOW_SCALE_USD_M,
-                         "feature": "flow_3d_usd_m"},
-        "etf_feature_set": FEATURE_SET, "etf_feature_ref": feature_ref,
+                         "feature": "flow_3d_usd_m",
+                         "flow_step_usd_m": feat.get("flow_step_usd_m")},
+        "etf_feature_set": feat["feature_set"], "etf_feature_ref": feature_ref,
         "etf_snapshot_sha256": feat["snapshot_sha256"],
     }
 
@@ -150,10 +152,10 @@ def main(argv: list[str]) -> int:
     if stored:
         # A previous run stopped after the feature row: finish from that row,
         # never recompute it (the private store may have changed since).
-        feat, new_row = stored[-1], False
+        feat, new_row = public_features(stored[-1]), False
     else:
         snaps = read_snapshots(research / "etf" / "raw")
-        feat, new_row = features(snaps, ASSET_PATH[asset], origin), True
+        feat, new_row = public_features(features(snaps, ASSET_PATH[asset], origin)), True
     reason = unavailable_reason(feat)
     if new_row:
         feat_row = {**feat, "asset": asset, "origin_utc": iso(origin), "created_at": iso(now)}

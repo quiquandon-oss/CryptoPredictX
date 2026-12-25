@@ -57,7 +57,7 @@ The existing production baseline currently recalculates k at every forecast orig
 
 - E1 uses the approved point-in-time ETF flow features. A private snapshot is visible only after its recorded first-seen timestamp; daily flow values are used only after T+1 publication and before the forecast origin's UTC date.
 - Weekend and unpublished trailing zeros are missing, not zero flow.
-- Raw ETF rows stay in the private research repository. The public ledger may contain derived ETF feature values, a private snapshot reference and SHA-256 only.
+- Raw ETF rows stay in the private research repository. The public ledger may contain the 3-day flow in steps of 250 million dollars, a private snapshot reference and SHA-256 only (owner decision 132, 25 Dec 2026). Rows of feature set `etf-flow-v1`, written before that, hold exact 1, 3 and 5-day sums and stay unchanged.
 - E1 must be evaluated using the same fold boundaries, exact-horizon outcomes and fold-specific neutral labels as the other models. The E1 input approval is not conditional on winning this evaluation.
 - Do not let missing/stale ETF input fabricate a prediction. Preserve the existing NO_PREDICTION reason.
 - Keep market-only B0–B2 reference results identifiable; do not silently inject ETF features into those baselines.

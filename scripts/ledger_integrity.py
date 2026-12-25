@@ -71,12 +71,13 @@ DEFAULT_MAX_RAW_DECOMPRESSED_BYTES = 25 * 1024 * 1024
 
 SAFE_PATH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-# The only fields a public ETF feature row may carry (models/etf_features.py).
+# The only fields a new public ETF feature row may carry (models/etf_features.py). Owner decision 132: no exact flow.
 ETF_FEATURE_KEYS = frozenset({
     "feature_set", "asset_path", "asset", "origin_ms", "origin_utc", "created_at",
-    "status", "invalid_reason", "flow_1d_usd_m", "flow_3d_usd_m", "flow_5d_usd_m",
+    "status", "invalid_reason", "flow_3d_usd_m", "flow_step_usd_m",
     "last_flow_date", "last_flow_age_days", "snapshot_first_seen_utc", "snapshot_sha256",
 })
+ETF_FLOW_STEP = 250
 
 
 class IntegrityError(RuntimeError):
@@ -212,6 +213,9 @@ def _check_etf_feature_rows(added: bytes, label: str) -> None:
         extra = sorted(set(row) - ETF_FEATURE_KEYS)
         if extra or any(isinstance(v, (dict, list)) for v in row.values()):
             raise IntegrityError(f"{label}: ETF feature row carries a field outside the allowlist")
+        flow = row.get("flow_3d_usd_m")
+        if flow is not None and (isinstance(flow, bool) or not isinstance(flow, int) or flow % ETF_FLOW_STEP):
+            raise IntegrityError(f"{label}: ETF feature row carries an exact flow")
 
 
 def _check_csv_appended(

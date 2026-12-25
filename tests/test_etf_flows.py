@@ -66,7 +66,7 @@ def test_missing_snapshot_is_not_ok_and_has_no_values(tmp_path):
     root, research = _setup(tmp_path, [])
     assert etf_flows.main(["x", str(root), str(research), "HYPE"]) == 0
     row = _rows(root, "HYPE")[0]
-    assert row["status"] == "NO_DATA" and row["flow_1d_usd_m"] is None
+    assert row["status"] == "NO_DATA" and row["flow_3d_usd_m"] is None
 
 
 def test_a_failing_asset_does_not_stop_the_next_or_print_values(tmp_path, capsys):
@@ -88,7 +88,9 @@ def test_guard_rejects_extra_or_nested_fields_in_etf_rows():
     import pytest
     from scripts.ledger_integrity import IntegrityError, _check_etf_feature_rows
     _check_etf_feature_rows(b'{"asset":"HYPE","status":"NO_DATA"}\n', "features/etf/HYPE/x.jsonl")
-    for line in (b'{"netFlowUsdM":1}\n', b'{"status":{"days":[1]}}\n'):
+    _check_etf_feature_rows(b'{"flow_3d_usd_m":-250}\n{"flow_3d_usd_m":0}\n', "features/etf/BTC/x.jsonl")
+    for line in (b'{"netFlowUsdM":1}\n', b'{"status":{"days":[1]}}\n', b'{"flow_1d_usd_m":250}\n', b'{"flow_5d_usd_m":null}\n',
+                 b'{"flow_3d_usd_m":251}\n', b'{"flow_3d_usd_m":88.4}\n', b'{"flow_3d_usd_m":250.0}\n'):
         with pytest.raises(IntegrityError):
             _check_etf_feature_rows(line, "features/etf/LINK/x.jsonl")
 
