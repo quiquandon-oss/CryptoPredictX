@@ -361,8 +361,10 @@ const E=(o={})=>({time_utc:"2026-12-30T19:00:00Z",all_day:false,importance:2,nam
 const V=(o={})=>({said_utc:"2026-12-24T08:10:00Z",who:"US government",text:"New taxes could start.",words_or_decision:"words",topic:"trade",source:"Example News",url:"https://example.com/a",published_utc:"2026-12-24T08:20:00Z",...o});
 const D=(events,voices,posted="2026-12-24T09:00:00Z")=>{const d=make();d.muse={events:{posted_at:posted,rows:events},voices:{posted_at:posted,rows:voices},last:null};return d;};
 const C="news/calendar",N="news/today";
-let h=show(C,D([E(),E({time_utc:"2027-01-01T00:00:00Z",all_day:true,importance:1,name:"US markets are closed"})],[]));
-has(h,"Next 7 days","Notes of the US central bank","Fri, all day","1<em>Jan</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by ChatGPT and Grok","Options end","It does not change the forecast","US interest rate decision");
+let h=show(C,D([E(),E({time_utc:"2026-12-31T00:00:00Z",all_day:true,importance:1,name:"US markets are closed"})],[]));
+has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by ChatGPT and Grok","Options end","It does not change the forecast","US interest rate decision");
+// The card ends exactly 7 days after the list was posted, for an hour and for a whole day.
+for(const[time_utc,all_day,ok]of[["2026-12-31T09:00:00Z",false,1],["2026-12-31T09:00:01Z",false,0],["2026-12-31T00:00:00Z",true,1],["2027-01-01T00:00:00Z",true,0]])(ok?has:not)(show(C,D([E({time_utc,all_day,name:"At the limit"})],[])),"At the limit");
 // The same event is not shown twice, and the first event can be some days away.
 const own=D([E({time_utc:"2026-12-25T08:00:00Z",name:"Bitcoin options end"})],[]);h=show(C,own);has(h,"Bitcoin options end","In 16 hours");not(h,"Also found by");
 const far=D([E()],[]);far.news={rows:[]};has(show(C,far),"In 6 days");

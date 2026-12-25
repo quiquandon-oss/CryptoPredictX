@@ -543,7 +543,7 @@ const TOPIC={trade:"Trade",interest_rates:"Interest rates",crypto_rules:"Crypto 
 function museEvents(d,now){
  const x=d.muse?.events,posted=utcMs(x?.posted_at);
  if(!Array.isArray(x?.rows)||!(posted<=now+SKEW_MS))return[];
- return x.rows.filter(Boolean).map(e=>({t:utcMs(e.time_utc),day:e.all_day===true,name:e.name,why:e.why,url:e.url,level:LEVELS[e.importance]})).filter(e=>e.t+(e.day?DAY:0)>now&&e.t<=posted+8*DAY&&e.level&&typeof e.name==="string"&&typeof e.why==="string"&&safeUrl(e.url)).sort((a,b)=>a.t-b.t);
+ return x.rows.filter(Boolean).map(e=>({t:utcMs(e.time_utc),day:e.all_day===true,name:e.name,why:e.why,url:e.url,level:LEVELS[e.importance]})).filter(e=>e.t+(e.day?DAY:0)>now&&e.t<=posted+7*DAY&&e.level&&typeof e.name==="string"&&typeof e.why==="string"&&safeUrl(e.url)).sort((a,b)=>a.t-b.t);
 }
 function eventCard(list){
  // An event of a whole day belongs to its own date, not to an hour in the time zone of the phone.

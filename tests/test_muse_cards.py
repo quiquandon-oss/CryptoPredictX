@@ -43,6 +43,13 @@ def test_a_new_list_replaces_only_its_own_card(tmp_path):
     assert out["events"]["rows"] == [EVENT] and out["voices"]["rows"] == [] and len(stored(tmp_path)) == 2
 
 
+@pytest.mark.parametrize("when,day,ok", [
+    ("2026-12-31T14:00:00Z", False, True), ("2026-12-31T14:00:01Z", False, False), ("2026-12-31T00:00:00Z", True, True), ("2027-01-01T00:00:00Z", True, False)])
+def test_the_card_ends_exactly_seven_days_after_the_comment(when, day, ok):
+    lists, problems = mc.parse(body(events=[{**EVENT, "time_utc": when, "all_day": day}, EVENT]), POSTED)
+    assert len(lists["events"]) == 1 + ok and problems == ([] if ok else ["events 1: not in the next 7 days"])
+
+
 def test_the_entries_are_in_the_order_of_the_card(tmp_path):
     late, early = {**EVENT, "time_utc": "2026-12-31T13:30:00Z"}, {**VOICE, "said_utc": "2026-12-24T07:00:00Z"}
     out = go(tmp_path, body(events=[late, EVENT], voices=[early, VOICE]))
