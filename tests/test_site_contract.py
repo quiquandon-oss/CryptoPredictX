@@ -460,3 +460,18 @@ h=show("overview",both(F("DOWN",-2),F("DOWN",-2)));has(h,">Down</div>");
 // The stored call stays on the check of yesterday.
 const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;has(show("overview/yesterday",y),"Forecast: Down");
 """)
+
+
+def test_the_two_test_models_have_their_own_results_card():
+    node(r"""
+not(show("results/all"),"The two test models");
+const t=(n,days)=>({checks:n,days,first_utc:"2026-12-26T18:00:00Z",right:{model:Math.round(n*.41),chronos:Math.round(n*.38),simple:Math.round(n*.37)},in_range:{model:Math.round(n*.81),chronos:Math.round(n*.78)}});
+const d=make();d.page.results["1h"]={...res,tests:{maths:t(100,5)}};d.page.results["24h"]={...res,tests:{maths:t(100,40),m1:t(0,0)}};
+const a=show("results/all",d,{h:"1h"});has(a,"The two test models","100 checks","41%","38%","37%","81%","78%","Only for 24 hours.","Too few checks to judge.");
+has(show("results/all",d,{h:"24h"}),"First result: 26 Dec, after","Too few checks to judge.");
+d.page.results["24h"].tests.m1=t(100,30);const z=show("results/all",d,{h:"24h"});not(z,"Too few checks");not(z,"First result");
+d.page.results["24h"].tests={maths:t(100,40)};has(show("results/all",d,{h:"24h"}),"No result yet.","Too few checks to judge.");
+d.page.results["24h"]={checks:0,tests:{maths:t(100,40),m1:t(0,0)}};has(show("results/all",d,{h:"24h"}),"No results yet","The two test models","First result: 26 Dec");not(show("results/week",d,{h:"24h"}),"The two test models");
+for(const h of["1h","4h"]){d.page.results[h]={...res,tests:{maths:t(100,40)}};const y=show("results/all",d,{h});has(y,"Only for 24 hours.");not(y,"Too few checks");}
+assert.equal(/NaN|undefined/.test(a+z),false);
+""")

@@ -607,10 +607,20 @@ const newestMuse=(d,own)=>({...d,muse:{events:newerList(own?.events,d.muse?.even
 const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):today(d,ui,now));
 
 /* Results */
+const TESTED={maths:["Maths","#ffc05c"],m1:["Model 1","#ff8ad8"]};
+function testModels(T,h){
+ const share=(x,n)=>Math.round(100*x/n)+"%",part=k=>{
+  const[name,col]=TESTED[k],t=T[k],top='<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px"><b style="color:'+col+'">'+name+'</b><span class="s">'+(t?.checks?t.checks+" check"+(t.checks===1?"":"s"):"")+'</span></div>',line=x=>top+'<p class="s" style="margin:0">'+x+'</p>';
+  if(!t)return line(k==="m1"&&h!=="24h"?"Only for 24 hours.":"No result yet.");
+  if(!t.checks)return line("First result: "+date(utcMs(t.first_utc))+", after "+clock(utcMs(t.first_utc)));
+  return top+'<div class="tb" style="grid-template-columns:1.5fr 1fr 1fr"><span class="hh"></span><span class="hh">Right</span><span class="hh">In the range</span><b style="color:'+col+'">'+name+'</b><b>'+share(t.right.model,t.checks)+'</b><b>'+share(t.in_range.model,t.checks)+'</b><span>Chronos</span><span>'+share(t.right.chronos,t.checks)+'</span><span>'+share(t.in_range.chronos,t.checks)+'</span><span>Simple guess</span><span>'+share(t.right.simple,t.checks)+'</span><span>—</span></div>';},
+  few=(h==="24h"?["maths","m1"]:["maths"]).some(k=>!(T[k]?.days>=30)); // model 1 is only for 24 hours
+ return card('<div class="k"><strong>The two test models</strong> '+TEST+'</div><p class="p" style="margin:6px 0 0">Compared with Chronos on the same hours.</p>'+part("maths")+part("m1")+'<div class="ex" style="margin-top:14px">'+(few?"Too few checks to judge. ":"")+'A good range is right 8 times out of 10.</div>');
+}
 function results(d,sub,ui){
  const h=ui.h,coin=ui.coin,who=COIN[coin][0],all=asset(d,coin)?.results,r=all?.[h],head=tabs(SUB.results,sub,"data-sub")+'<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',hz=tabs(HZ,h,"data-h","in");
  if(!r)return head+empty(coin==="BTC"?"No results now":"No "+who+" results yet",coin==="BTC"?"The results are missing in the last update.":"They start when the first forecasts end.");
- if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>');
+ if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>')+(sub==="all"&&r.tests?testModels(r.tests,h):"");
  if(sub==="week"){
   const D=r.days||[],n=D.length,right=m=>D.filter(x=>x[m]?.right).length;
   if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
@@ -623,6 +633,7 @@ function results(d,sub,ui){
  const table=Object.keys(HZ).filter(x=>all[x]?.checks).map(x=>{const q=all[x],a=q.right.chronos,b=q.right.simple;return '<span>'+HZ[x]+'</span><b>'+share(a,q.checks)+'%</b><span>'+share(b,q.checks)+'%</span>'+(a>b?'<b class="u">▲ ahead</b>':a<b?'<b class="d">▼ behind</b>':'<b>● same</b>');}).join("");
  return head+card('<div class="k">Can I trust the forecast?</div><h2 style="font-size:29px">'+(early?"Too early to say":"Look at the numbers")+'</h2><p class="p">We have checked '+(early?"only ":"")+days+' day'+(days===1?"":"s")+'. '+(early?"We need at least 30.":"The formal test is not finished, so the forecast is not proven.")+'</p><div class="pg"><i style="width:'+Math.min(100,days/30*100).toFixed(0)+'%"></i></div><div class="gl s"><span>'+days+' day'+(days===1?"":"s")+'</span><span>30 days</span></div>',"warn")+
   card('<div class="k" style="margin-bottom:10px"><strong>How often is the direction right?</strong></div>'+hz+bar("Chronos",r.right.chronos,"#f2f6ff")+bar("TimesFM",r.right.timesfm,"#b9a5ff")+bar("Best simple guess, no AI",r.right.simple,"#6b7fa6")+'<div class="ex">The AI is useful only if it beats the simple guess for a long time.</div>')+
+  (r.tests?testModels(r.tests,h):"")+
   card('<div class="k" style="margin-bottom:9px"><strong>Chronos against the simple guess</strong></div><div class="tb"><span class="hh">Time</span><span class="hh">Chronos</span><span class="hh">Simple guess</span><span class="hh"></span>'+table+'</div>')+
   card('<div class="k"><strong>Did the price stay in the expected range?</strong></div><h2>'+r.in_range+' of '+r.checks+' times</h2><p class="p">Chronos expects 8 times out of 10.</p>')+
   '<div class="note">There are '+r.checks+' checks for '+HZ[h]+', at most one per hour.'+(h==="1h"?"":" They overlap, so they count as fewer separate checks.")+'</div>';
