@@ -38,7 +38,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 46
     permissions:
       contents: read
     outputs:
@@ -120,6 +120,12 @@ jobs:
         run: |
           python -m pip install -q -r models/worker/requirements.lock.linux-amd64
           python -m models.challengers ledger BTC
+      # Q1 short-term model from past prices (owner decision 99, 24 Dec 2026). A test, marked in the app.
+      # A failure here never blocks the baselines.
+      - name: Q1 short-term price model
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python -m models.price_stats ledger BTC
       # E1 ETF-flow model (owner decision 19 Dec). Reads the private research
       # repo; writes only derived values and prints counts, never raw rows.
       # A failure here never blocks the baselines.
@@ -130,13 +136,13 @@ jobs:
         with:
           repository: cryptopredictx-org/CryptoPredictX-research
           token: ${{ secrets.RESEARCH_READ_TOKEN }}
-          path: research
+          path: etf-store # not `research`: that is a folder of this repository
           persist-credentials: false
       - name: E1 ETF-flow model
         id: e1
         if: steps.research.outcome == 'success'
         continue-on-error: true
-        run: python -m models.etf_model ledger research BTC
+        run: python -m models.etf_model ledger etf-store BTC
       - name: Record an E1 step failure as no_prediction
         if: steps.research.outcome != 'success' || steps.e1.outcome == 'failure'
         continue-on-error: true
@@ -149,7 +155,13 @@ jobs:
         id: etf_alt
         if: vars.ETF_ALT_FEATURES_ENABLED == 'true' && steps.research.outcome == 'success'
         continue-on-error: true
-        run: python -m models.etf_flows ledger research HYPE LINK
+        run: python -m models.etf_flows ledger etf-store HYPE LINK
+      # Bitcoin options (owner decision 36, 24 Dec 2026): expected 30-day volatility and open
+      # puts/calls, public data without a key. Before the source weights, which read it.
+      - name: Bitcoin options
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python -m models.options run ledger
       # Raw V1/V2 sources (owner decision 24 Dec 2026). The first run of each UTC day
       # tests every source on its own history and writes one weight per source; the S1
       # model then uses only those weights. Raw values stay in memory and are never
@@ -169,6 +181,61 @@ jobs:
           CPX_RAW_BASE_URL: https://sentiment-ff75.quiquandon.workers.dev
           CPX_RAW_TOKEN: ${{ secrets.CPX_READ_TOKEN_V1 }}
         run: python -m models.source_weights status ledger BTC
+      # Daily news recaps from ChatGPT and Grok (owner decisions 37 and 40, 24 Dec 2026).
+      # Collection and the News page only: no model reads them. Without the Linear key,
+      # Grok is shown as stale. A failure here never blocks the baselines.
+      - name: Daily news recaps
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CPX_LINEAR_READ_KEY: ${{ secrets.CPX_LINEAR_READ_KEY }}
+        run: python -m models.news_recap run ledger
+      # Unusual Bitcoin moves explained by the Muse AI (owner decision 119, 25 Dec 2026): one public GitHub page, checked
+      # against our own prices. One card only: no model reads it. A failure here never blocks the baselines.
+      - name: Unusual Bitcoin moves
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m models.move_alerts run ledger
+      # ETH, LINK and HYPE (owner request, 24 Dec 2026): the same collection, simple forecasts, Chronos and TimesFM
+      # as Bitcoin, each in its own ledger folders. Each coin works on a copy, for 90 seconds at most. Only a complete
+      # result goes into the ledger, so a slow or failed coin never stops another coin or Bitcoin.
+      - name: Forecasts for ETH, LINK and HYPE
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          TOKENIZERS_PARALLELISM: "false"
+        run: |
+          failed=0
+          for coin in ETH LINK HYPE; do
+            # The copy is on the same disk, so the two renames at the end are all or nothing: no file is copied back.
+            copy="$(mktemp -d -p .)"
+            if cp -a ledger/. "$copy/" &&
+              timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin" &&
+              mv -T ledger "$copy.old"; then
+              if mv -T "$copy" ledger; then
+                # Only now is the old ledger not needed. A copy that stays behind does no harm.
+                rm -rf "$copy.old" || echo "::warning::$coin: the old copy was not removed"
+                continue
+              fi
+              # The old ledger comes back. If that fails too, stop and delete nothing.
+              mv -T "$copy.old" ledger || { echo "::error::The ledger is in $copy.old"; exit 1; }
+            fi
+            rm -rf "$copy"
+            echo "::warning::$coin: no complete forecast this hour"
+            failed=1
+          done
+          exit "$failed"
+      # Data for the new app pages (owner decision 71, 24 Dec 2026): the ledger and public coin prices,
+      # added to summary.json. A failure here never blocks the baselines.
+      - name: Data for the app pages
+        continue-on-error: true
+        timeout-minutes: 2
+        # Finished weeks and months of ETF money (owner decision 91). Never a daily value.
+        run: python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'etf-store' || '' }}
 
       - name: Package ledger changes for publish job
         id: stage
@@ -221,16 +288,14 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [collect, foufi-publish, defillama-private-publish]
-    if: ${{ !cancelled() && needs.collect.result == 'success' && (needs.collect.outputs.has_changes == 'true' || (vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true') || needs.defillama-private-publish.outputs.has_public == 'true' || (vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped')) }}
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_changes == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     outputs:
       pushed_sha: ${{ steps.push.outputs.pushed_sha }}
-      foufi_stage_status: ${{ steps.foufi_stage_status.outputs.status }}
-      defillama_run_record: ${{ steps.defillama_run_record.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -305,126 +370,6 @@ jobs:
               echo "base_sha=${LEDGER_BASE_SHA}" >> "$GITHUB_OUTPUT"
             fi
           fi
-
-      - name: Download Foufi public metadata
-        id: foufi_dl
-        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' }}
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: foufi-public
-          path: incoming-foufi-public
-
-      - name: Stage Foufi public metadata into ledger
-        id: foufi_stage
-        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' && steps.foufi_dl.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          python3 - <<'PY'
-          import json, pathlib, sys
-          FORBIDDEN = {"title", "description", "raw", "raw_xml", "content"}
-          def check_clean(obj):
-              if isinstance(obj, dict):
-                  for k, v in obj.items():
-                      if k in FORBIDDEN:
-                          raise ValueError(f"forbidden key {k!r} in public Foufi record")
-                      check_clean(v)
-              elif isinstance(obj, list):
-                  for item in obj:
-                      check_clean(item)
-          src_root = pathlib.Path("incoming-foufi-public") / "foufi"
-          if not src_root.exists():
-              print("foufi_stage: no incoming public directory")
-              sys.exit(0)
-          dst_root = pathlib.Path("ledger") / "context" / "foufi"
-          dst_root.mkdir(parents=True, exist_ok=True)
-          appended = 0
-          for src_file in sorted(src_root.glob("*.jsonl")):
-              dst_file = dst_root / src_file.name
-              seen = set()
-              if dst_file.exists():
-                  for line in dst_file.read_text(encoding="utf-8").splitlines():
-                      if not line.strip():
-                          continue
-                      rec = json.loads(line)
-                      seen.add((rec["video_id"], rec["content_sha256"]))
-              new_lines = []
-              for line in src_file.read_text(encoding="utf-8").splitlines():
-                  if not line.strip():
-                      continue
-                  rec = json.loads(line)
-                  check_clean(rec)
-                  key = (rec["video_id"], rec["content_sha256"])
-                  if key in seen:
-                      continue
-                  seen.add(key)
-                  new_lines.append(line)
-              if new_lines:
-                  with dst_file.open("a", encoding="utf-8") as fh:
-                      for line in new_lines:
-                          fh.write(line + "\n")
-                  appended += len(new_lines)
-          print(f"foufi_stage: appended={appended}")
-          PY
-
-      - name: Record Foufi public staging status
-        id: foufi_stage_status
-        if: ${{ vars.FOUFI_ENABLED == 'true' && needs.foufi-publish.outputs.has_public == 'true' }}
-        env:
-          FOUFI_DL_OUTCOME: ${{ steps.foufi_dl.outcome }}
-          FOUFI_STAGE_OUTCOME: ${{ steps.foufi_stage.outcome }}
-        run: |
-          if [ "$FOUFI_DL_OUTCOME" != "success" ] || [ "$FOUFI_STAGE_OUTCOME" != "success" ]; then
-            echo "status=failed" >> "$GITHUB_OUTPUT"
-            echo "::warning::Foufi public metadata staging failed (dl=${FOUFI_DL_OUTCOME}, stage=${FOUFI_STAGE_OUTCOME}); BTC publish continues."
-            echo "Foufi public staging: failed (dl=${FOUFI_DL_OUTCOME}, stage=${FOUFI_STAGE_OUTCOME})" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "status=ok" >> "$GITHUB_OUTPUT"
-            echo "Foufi public staging: ok" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Download DeFiLlama public metadata
-        id: defillama_dl
-        if: ${{ needs.defillama-private-publish.outputs.has_public == 'true' }}
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: defillama-public-metadata
-          path: incoming-defillama
-
-      - name: Append DeFiLlama public metadata into ledger
-        id: defillama_stage
-        if: ${{ steps.defillama_dl.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          dst=ledger/context/defillama-stablecoins/metadata
-          mkdir -p "$dst"
-          shopt -s nullglob
-          for src in incoming-defillama/*.jsonl; do
-            name="$(basename "$src")"
-            touch "$dst/$name"
-            { grep -Fxv -f "$dst/$name" "$src" || true; } >> "$dst/$name"
-          done
-
-      # One line per run, time and result only, so the Sources menu shows a failed
-      # run at once. Written only when both DeFiLlama switches are on. If this step
-      # fails, BTC data is still published and `defillama-run-record` turns the run red.
-      - name: Record DeFiLlama run status
-        id: defillama_run_record
-        if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && needs.defillama-private-publish.result != 'skipped' }}
-        continue-on-error: true
-        env:
-          JOB_RESULT: ${{ needs.defillama-private-publish.result }}
-          STAGE_OUTCOME: ${{ steps.defillama_stage.outcome }}
-        run: |
-          status=failed
-          if [ "$JOB_RESULT" = "success" ] && [ "$STAGE_OUTCOME" = "success" ]; then
-            status=ok
-          fi
-          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          dst=ledger/context/defillama-stablecoins/status
-          mkdir -p "$dst"
-          printf '{"at":"%s","status":"%s"}\n' "$now" "$status" >> "$dst/${now:0:7}.jsonl"
 
       - name: Validate ledger integrity (fail closed)
         env:
@@ -527,279 +472,6 @@ jobs:
           git worktree add --detach ledger "$actual_sha"
       - name: Run post-publish cpx-verify
         run: ./target/release/cpx-verify ledger BTC
-
-  # Isolated Foufi shadow + private-repo publish job (QUI-75, Storage B).
-  # - Hard-disabled by default (vars.FOUFI_ENABLED != 'true').
-  # - Live push additionally requires vars.FOUFI_PRIVATE_PUSH_ENABLED == 'true'.
-  # - Holds NO public ledger write permission (`contents: read` only).
-  # - Sole job permitted to reference `secrets.FOUFI_PRIVATE_REPO_TOKEN` (scoped to
-  #   `quiquandon-oss/CryptoPredictX-foufi-private`, owner-reported; never touches
-  #   the ETF read token used by E1 in `collect`).
-  # - Private title/description text is written straight into the private repo
-  #   checkout inside this job and is NEVER uploaded as an Actions artifact.
-  # - Single-writer concurrency lock prevents overlapping private-repo writes.
-  # - `continue-on-error: true` guarantees Foufi failures never block BTC publish.
-  # - Live feed fetching is NOT wired here; FOUFI_FEED_INPUT must supply an XML file.
-  foufi-publish:
-    needs: collect
-    if: ${{ vars.FOUFI_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    permissions:
-      contents: read
-    concurrency:
-      group: foufi-private-publish
-      cancel-in-progress: false
-    outputs:
-      foufi_status: ${{ steps.foufi_run.outputs.status }}
-      has_public: ${{ steps.foufi_run.outputs.has_public }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify foufi-publish checkout has no persisted GitHub credential
-        run: |
-          if git config --get-regexp 'http.*extraheader' >/dev/null 2>&1; then
-            echo "::error::GitHub checkout credentials must not persist into Foufi execution."
-            exit 1
-          fi
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - name: Build cpx-foufi-shadow
-        run: cargo build --release --locked -p cpx-ingest --bin cpx-foufi-shadow
-      - name: Check out public ledger read-only for deduplication
-        run: |
-          if git ls-remote --exit-code --heads origin ledger >/dev/null 2>&1; then
-            git fetch --depth 1 origin ledger
-            git worktree add --detach ledger-ro FETCH_HEAD
-          else
-            mkdir -p ledger-ro
-          fi
-      - name: Run Foufi shadow and publish private records (single token step)
-        id: foufi_run
-        env:
-          FOUFI_ENABLED: ${{ vars.FOUFI_ENABLED || 'false' }}
-          FOUFI_FEED_INPUT: ${{ vars.FOUFI_FEED_INPUT || '' }}
-          FOUFI_PRIVATE_PUSH_ENABLED: ${{ vars.FOUFI_PRIVATE_PUSH_ENABLED || 'false' }}
-          FOUFI_PRIVATE_REPO_TOKEN: ${{ secrets.FOUFI_PRIVATE_REPO_TOKEN }}
-        run: |
-          if [ "$FOUFI_ENABLED" != "true" ]; then
-            echo "status=disabled" >> "$GITHUB_OUTPUT"
-            echo "has_public=false" >> "$GITHUB_OUTPUT"
-            echo "Foufi shadow: disabled" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ -z "$FOUFI_FEED_INPUT" ] || [ ! -f "$FOUFI_FEED_INPUT" ]; then
-            echo "status=failed" >> "$GITHUB_OUTPUT"
-            echo "has_public=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Foufi shadow failed: FOUFI_FEED_INPUT missing or unreadable (no live feed fetch enabled)."
-            echo "Foufi shadow: failed (reason=missing_feed_input)" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          if [ -z "$FOUFI_PRIVATE_REPO_TOKEN" ]; then
-            echo "status=failed" >> "$GITHUB_OUTPUT"
-            echo "has_public=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::FOUFI_PRIVATE_REPO_TOKEN is not set; aborting with no write."
-            echo "Foufi shadow: failed (reason=missing_private_token)" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "::add-mask::$FOUFI_PRIVATE_REPO_TOKEN"
-          b64="$(printf 'x-access-token:%s' "$FOUFI_PRIVATE_REPO_TOKEN" | base64 -w0)"
-          echo "::add-mask::$b64"
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
-          git clone --depth 1 https://github.com/quiquandon-oss/CryptoPredictX-foufi-private.git foufi-repo
-          if ! out="$(./target/release/cpx-foufi-shadow \
-            --input "$FOUFI_FEED_INPUT" \
-            --public-out foufi-public \
-            --private-out foufi-repo \
-            --existing-public ledger-ro/context)"; then
-            echo "status=failed" >> "$GITHUB_OUTPUT"
-            echo "has_public=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Foufi shadow failed (see safe status code; no feed text logged)."
-            echo "Foufi shadow: failed (reason=foufi_shadow_error)" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "$out"
-          new_count="$(printf '%s' "$out" | sed -n 's/.*entries_new=\([0-9][0-9]*\).*/\1/p')"
-          new_count="${new_count:-0}"
-          if [ "$new_count" -gt 0 ]; then
-            python3 - <<'PY'
-          import json, pathlib
-          FORBIDDEN = {"title", "description", "raw", "raw_xml", "content"}
-          def check_clean(obj):
-              if isinstance(obj, dict):
-                  for k, v in obj.items():
-                      if k in FORBIDDEN:
-                          raise ValueError(f"forbidden key {k!r} in public Foufi record")
-                      check_clean(v)
-              elif isinstance(obj, list):
-                  for item in obj:
-                      check_clean(item)
-          for p in sorted((pathlib.Path("foufi-public") / "foufi").glob("*.jsonl")):
-              for line in p.read_text(encoding="utf-8").splitlines():
-                  if line.strip():
-                      check_clean(json.loads(line))
-          PY
-            cd foufi-repo
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add foufi
-            if git diff --cached --quiet; then
-              echo "foufi_publish: no new private records (already durably stored)."
-              echo "has_public=true" >> "$GITHUB_OUTPUT"
-            elif [ "$FOUFI_PRIVATE_PUSH_ENABLED" != "true" ]; then
-              echo "::notice::FOUFI_PRIVATE_PUSH_ENABLED != true; staged locally only, no push performed, no public metadata emitted."
-              echo "has_public=false" >> "$GITHUB_OUTPUT"
-            else
-              git commit -q -m "foufi: append private metadata $(date -u +%Y-%m-%dT%H:%MZ)"
-              if git push origin main; then
-                echo "has_public=true" >> "$GITHUB_OUTPUT"
-              else
-                echo "status=failed" >> "$GITHUB_OUTPUT"
-                echo "has_public=false" >> "$GITHUB_OUTPUT"
-                echo "::warning::Foufi private push failed; no public metadata emitted."
-                echo "Foufi shadow: failed (reason=private_push_failed)" >> "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-            fi
-          else
-            echo "has_public=false" >> "$GITHUB_OUTPUT"
-          fi
-          echo "status=ok" >> "$GITHUB_OUTPUT"
-          echo "Foufi shadow: ok (entries_new=${new_count})" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload Foufi public metadata handoff
-        if: ${{ vars.FOUFI_ENABLED == 'true' && steps.foufi_run.outputs.has_public == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: foufi-public
-          path: foufi-public
-          retention-days: 1
-          if-no-files-found: error
-
-  # Isolated private-store write job for DeFiLlama raw/normalized data (QUI-63).
-  # - Hard-disabled by default (vars.DEFILLAMA_PRIVATE_ENABLED != 'true').
-  # - A push additionally requires vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true'.
-  # - Holds NO public ledger write permission (`contents: read` only).
-  # - Sole job that references `secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN` (scoped to
-  #   cryptopredictx-org/CryptoPredictX-research only). It is a `defillama-private`
-  #   environment secret; that environment must allow the `main` branch only.
-  #   Only the clone and push steps receive it.
-  # - Raw and normalized rows go straight into the private checkout and are NEVER
-  #   uploaded as an Actions artifact. The artifact holds public metadata only, and
-  #   only after the private push succeeded.
-  defillama-private-publish:
-    if: ${{ vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # No continue-on-error: a failure here must turn the run red. `publish` and
-    # `verify` use `!cancelled()`, so the BTC publish still runs.
-    environment: defillama-private
-    permissions:
-      contents: read
-    concurrency:
-      group: defillama-private-publish
-      cancel-in-progress: false
-    outputs:
-      has_public: ${{ steps.push.outputs.has_public }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - name: Build cpx-context
-        run: cargo build --release --locked -p cpx-ledger --bin cpx-context
-      - name: Copy existing public metadata (read-only) for the once-per-day check
-        run: |
-          mkdir -p defillama-public/context/defillama-stablecoins/metadata
-          if git ls-remote --exit-code --heads origin ledger >/dev/null 2>&1; then
-            git fetch --depth 1 origin ledger
-            git worktree add --detach ledger-ro FETCH_HEAD
-            if [ -d ledger-ro/context/defillama-stablecoins/metadata ]; then
-              cp ledger-ro/context/defillama-stablecoins/metadata/*.jsonl defillama-public/context/defillama-stablecoins/metadata/
-            fi
-          fi
-      - name: Clone the private store (token step)
-        env:
-          WRITE_TOKEN: ${{ secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN }}
-        run: |
-          if [ -z "$WRITE_TOKEN" ]; then
-            echo "::warning::DEFILLAMA_PRIVATE_WRITE_TOKEN is not set; aborting with no write."
-            exit 1
-          fi
-          b64="$(printf 'x-access-token:%s' "$WRITE_TOKEN" | base64 -w0)"
-          echo "::add-mask::$b64"
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
-          git clone --depth 1 https://github.com/cryptopredictx-org/CryptoPredictX-research.git defillama-private
-      - name: Snapshot into the private checkout and verify (no token)
-        run: |
-          rc=0
-          ./target/release/cpx-context --private-out defillama-private defillama-public || rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo "::error::DeFiLlama private snapshot failed (exit $rc; 3 = provider unavailable or invalid). No fresh data."
-            echo "DeFiLlama private snapshot: FAILED (exit $rc). No fresh data this run." >> "$GITHUB_STEP_SUMMARY"
-            exit "$rc"
-          fi
-          ./target/release/cpx-context verify defillama-private
-      - name: Push private rows, then release public metadata (token step)
-        id: push
-        env:
-          WRITE_TOKEN: ${{ secrets.DEFILLAMA_PRIVATE_WRITE_TOKEN }}
-          PUSH_ENABLED: ${{ vars.DEFILLAMA_PRIVATE_PUSH_ENABLED || 'false' }}
-        run: |
-          cd defillama-private
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ ! -d context/defillama-stablecoins ]; then
-            echo "DeFiLlama private publish: nothing stored (provider failure or no data)."
-            exit 0
-          fi
-          git add context/defillama-stablecoins
-          if git diff --cached --quiet; then
-            echo "has_public=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$PUSH_ENABLED" != "true" ]; then
-            echo "::notice::DEFILLAMA_PRIVATE_PUSH_ENABLED != true; no push and no public metadata."
-            exit 0
-          fi
-          git commit -q -m "defillama: append stablecoin snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
-          b64="$(printf 'x-access-token:%s' "$WRITE_TOKEN" | base64 -w0)"
-          echo "::add-mask::$b64"
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $b64"
-          git push -q origin HEAD
-          echo "has_public=true" >> "$GITHUB_OUTPUT"
-      - name: Upload public metadata handoff
-        if: ${{ steps.push.outputs.has_public == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: defillama-public-metadata
-          path: defillama-public/context/defillama-stablecoins/metadata
-          retention-days: 1
-          if-no-files-found: error
-
-  # QUI-78: fail closed. With both DeFiLlama switches on, a run that published no
-  # DeFiLlama run record is a failed run, also when `publish` failed or was skipped.
-  # Separate job, so BTC data is still published and verified.
-  defillama-run-record:
-    needs: publish
-    if: ${{ always() && github.ref == 'refs/heads/main' && vars.DEFILLAMA_PRIVATE_ENABLED == 'true' && vars.DEFILLAMA_PRIVATE_PUSH_ENABLED == 'true' && (needs.publish.result != 'success' || needs.publish.outputs.defillama_run_record != 'success') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Report the missing DeFiLlama run record
-        run: |
-          echo "::error::No DeFiLlama run record was published for this run. The Sources menu shows the older record until it detects the gap."
-          echo "DeFiLlama run record: NOT PUBLISHED" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
 
   # QUI-79: a failed or skipped HYPE/LINK feature step must not look like a
   # successful collection. Runs after publish, so BTC data is already written.

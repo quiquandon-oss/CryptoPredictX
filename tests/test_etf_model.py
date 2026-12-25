@@ -202,3 +202,23 @@ def test_malformed_first_seen_or_daily_row_gives_one_no_prediction(tmp_path):
         assert len(ev) == 1 and reason in ev[0]["reason"], (name, ev)
         public = "".join(f.read_text() for d in ("events", "features") for f in (root / d).rglob("*.jsonl"))
         assert SECRETISH not in public and "netFlowUsdM" not in public, name
+
+
+def test_public_rows_never_give_the_exact_flow_away(tmp_path):
+    """The invented store has 300, 200 and 100 on the last three days: the exact 3-day flow is 600."""
+    from models.etf_features import public_features
+    from scripts.ledger_integrity import _check_etf_feature_rows
+    origin = (int(time.time()) // 900) * 900 * 1000
+    root, research = _ledger(tmp_path, origin)
+    assert etf_model.main(["x", str(root), str(research)]) == 0
+    text = "".join(f.read_text() for f in (root / "features" / "etf" / "BTC").glob("*.jsonl"))
+    row = json.loads(text)
+    _check_etf_feature_rows(text.encode(), "features/etf/BTC/x.jsonl")
+    assert (row["feature_set"], row["flow_3d_usd_m"], row["flow_step_usd_m"]) == ("etf-flow-v2", 500, 250)
+    assert "flow_1d_usd_m" not in row and "flow_5d_usd_m" not in row
+    e1 = next(r for r in _forecasts(root) if r["model"] == "E1-etf-flow")
+    assert e1["probs"] == tilt([0.32, 0.34, 0.34], 500) and e1["probs"] != tilt([0.32, 0.34, 0.34], 600)
+    assert e1["model_params"]["flow_step_usd_m"] == 250 and e1["etf_feature_set"] == "etf-flow-v2"
+    # Every flow inside one step gives the same public row.
+    rows = [public_features({"flow_1d_usd_m": f, "flow_3d_usd_m": f, "flow_5d_usd_m": f}) for f in (-124.9, 0.0, 0.1, 124.9)]
+    assert all(r == rows[0] and str(r["flow_3d_usd_m"]) == "0" for r in rows)

@@ -1,239 +1,739 @@
-<!DOCTYPE html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101419"><title>CryptoPredict X</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#040b1a">
+<title>CryptoPredict X</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!-- The app is behind a login. Without "use-credentials" a browser asks for this file without the login, and the app cannot be installed. -->
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<meta name="apple-mobile-web-app-title" content="CryptoPredict X">
 <style>
-:root{color-scheme:dark;--bg:#101419;--surface:#171e24;--surface2:#1d272e;--line:#2b3940;--text:#eef4f3;--muted:#9aabae;--accent:#42d6c1;--up:#42c99a;--down:#f07178;--neutral:#9baab0;--warn:#f0bd62;--radius:18px}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 calc(82px + env(safe-area-inset-bottom))}
-button{font:inherit}.app-header{display:flex;align-items:center;justify-content:space-between;padding:18px;max-width:1180px;margin:auto}
-.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#2c8e86,#42d6c1);display:grid;place-items:center;color:#071b1a;font-weight:900}.brand h1{font-size:16px;margin:0}.brand-sub{font-size:11px;color:var(--muted)}
-.asset-chip{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.08em}
-.layout{max-width:1180px;margin:auto;padding:0 18px;display:grid;grid-template-columns:168px minmax(0,1fr);gap:20px}.side-nav{display:flex;flex-direction:column;gap:7px;position:sticky;top:16px;align-self:start;padding-top:4px}
-.nav-btn{border:0;background:transparent;color:var(--muted);text-align:left;padding:11px 12px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:600}.nav-btn[aria-selected="true"]{background:rgba(66,214,193,.12);color:var(--accent)}
-.nav-btn:focus-visible,.info-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}main{min-width:0}.view{display:none}.view.active{display:block}
-.section-head{display:flex;align-items:center;justify-content:space-between;margin:10px 0 9px}.section-head h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.11em;margin:0;font-weight:700}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px;min-width:0}.price-card{background:linear-gradient(135deg,#18272b,#172126 65%,#1b2c31);border-color:#31514f}
-.price-label,.metric-label{font-size:11px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}.price{font-size:29px;font-weight:750;letter-spacing:-.04em;margin:3px 0 2px;font-variant-numeric:tabular-nums}
-.status-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted)}.dot{width:7px;height:7px;border-radius:50%;background:var(--up);display:inline-block}.dot.warn{background:var(--warn)}
-.status-pill{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;letter-spacing:.07em;background:rgba(66,201,154,.12);color:var(--up)}.status-pill.warn{background:rgba(240,189,98,.12);color:var(--warn)}.refresh-btn{border:1px solid var(--line);background:transparent;color:var(--accent);border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer;margin:0 0 8px auto}.status-pill.off{background:rgba(154,171,174,.14);color:var(--muted)}
-.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{background:var(--surface2);border-radius:13px;padding:11px;min-width:0}.metric-value{font-size:18px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
-.horizon-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.horizon-title strong{font-size:16px}.target{font-size:11px;color:var(--muted);text-align:right}
-.model-row{padding:10px 0;border-top:1px solid var(--line)}.model-row:first-of-type{border-top:0;padding-top:0}.model-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
-.model-name{font-size:12px;font-weight:700}.model-call{font-size:11px;font-weight:800}.model-call.UP{color:var(--up)}.model-call.DOWN{color:var(--down)}.model-call.NEUTRAL{color:var(--neutral)}
-.probbar{display:flex;height:7px;overflow:hidden;border-radius:8px;background:#28343a}.probbar span:nth-child(1){background:var(--up)}.probbar span:nth-child(2){background:var(--down)}.probbar span:nth-child(3){background:var(--neutral)}
-.prob-labels{display:flex;justify-content:space-between;margin-top:5px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}.model-foot{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px;margin-top:5px}
-.info-row{display:flex;align-items:center;gap:7px}.info-btn{width:22px;height:22px;border-radius:50%;border:1px solid #53656a;background:transparent;color:var(--accent);font-size:12px;font-weight:800;cursor:pointer;padding:0;flex:0 0 auto}
-.info-panel{display:none;margin-top:9px;padding:10px 11px;background:#111a1f;border:1px solid var(--line);border-radius:11px;color:#b6c4c5;font-size:11px}.info-panel.open{display:block}
-.empty{padding:18px;border:1px dashed #46575d;border-radius:14px;color:var(--muted);font-size:12px}.warning-card{border-color:#745b31;background:#282318;color:var(--warn)}
-.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:11px;min-width:420px;font-variant-numeric:tabular-nums}th,td{padding:9px 7px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600}
-.small{font-size:11px;color:var(--muted)}.system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.system-item{background:var(--surface2);border-radius:13px;padding:12px}.system-item .metric-value{font-size:17px}
-.view-title{font-size:20px;font-weight:750;letter-spacing:-.03em;margin:6px 0 4px}.view-intro{font-size:12px;color:var(--muted);margin:0 0 14px}.footer{max-width:1180px;margin:18px auto 0;padding:0 18px;color:var(--muted);font-size:10px}
-.mobile-nav{display:none}
-@media(max-width:720px){body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}.app-header{padding:14px 15px 12px}.layout{display:block;padding:0 14px}.side-nav{display:none}.grid-3{gap:7px}.metric{padding:9px}.metric-value{font-size:16px}.card{padding:13px;border-radius:16px}.price{font-size:27px}
-.mobile-nav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:10;bottom:0;left:0;right:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(16,20,25,.96);backdrop-filter:blur(14px);border-top:1px solid var(--line)}.mobile-nav .nav-btn{text-align:center;padding:9px 3px;font-size:10px}.footer{padding:0 14px}}
-@media(min-width:721px){.mobile-nav{display:none!important}}@media(max-width:360px){.grid-3{grid-template-columns:1fr}.system-grid{grid-template-columns:1fr}.price{font-size:24px}}
-</style></head>
+:root{--up:#2ee68a;--down:#ff6f87;--cyan:#22d9f5;--violet:#b9a5ff;--amber:#ffc05c;--text:#f2f6ff;--soft:#c5d3ef;--dim:#93a5c8;--card:#081428;--in:#0b1a33;--line:#1d2f50}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;background:#040b1a;color:var(--text);font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;padding:14px 12px calc(96px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 14px}h1{font-size:20px;margin:0;font-weight:750}h1 b{background:linear-gradient(90deg,#22d9f5,#a44dff);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:23px}
+.hd{display:flex;align-items:center;gap:9px}.hd img{border-radius:10px}
+.help{border:1.5px solid #3a5078;border-radius:99px;padding:8px 14px;font-size:13px;color:#cfe0ff}
+h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(--soft);margin:0}.s{font-size:12.5px;color:var(--dim)}.mid{text-align:center;margin-bottom:10px}
+.u{color:var(--up)}.d{color:var(--down)}.w{color:var(--amber)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}.down{border-color:#7a2f48;background:linear-gradient(160deg,#2a1026,#081428 65%)}.up{border-color:#1f6b52;background:linear-gradient(160deg,#0c2a22,#081428 65%)}.warn{border-color:#75582a;background:linear-gradient(160deg,#2a2010,#081428 65%)}
+.k{font-size:14px;color:var(--soft)}.k strong,.h{color:#fff;font-weight:700}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.coin{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}.coin .cs .pill{padding:1px 6px;font-size:10.5px}.coin .cs b{display:block;font-size:14px}
+.chip{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 4px;min-height:44px;text-align:center;font-size:13px;font-weight:700}.chip.on{border:2px solid var(--cyan);box-shadow:0 0 12px #22d9f540}.chip em{display:block;font-style:normal;font-size:11.5px;font-weight:600;margin-top:2px}.chip.off{color:#8c9cc0}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--in);border-radius:12px;padding:3px;font-size:13.5px;margin-bottom:10px;color:#a9b9d8}.tabs button{padding:10px 2px;border-radius:10px;text-align:center}.tabs .on{background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}.tabs.in{background:none;border:1px solid var(--line)}.tabs.in .on{background:#0f3a4d;color:var(--cyan)}
+.vr{display:flex;align-items:center;gap:13px;margin:9px 0 10px}.ar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none;color:#07101f;background:#a9b9d8}.ar svg{width:36px;height:36px;stroke-width:3}.ar.UP{background:var(--up)}.ar.DOWN{background:#ff536a}.ar.no{background:var(--amber)}
+.big{font-size:40px;font-weight:800;line-height:1;letter-spacing:-1px}.wd{font-size:17px;font-weight:650;margin-top:4px}.by{font-size:12.5px;color:var(--dim);margin-top:2px}
+.sg{margin-left:auto;text-align:right;font-size:12px;color:var(--dim)}.sg b{display:block;color:var(--amber);font-size:15px}.bars{display:flex;gap:3px;justify-content:flex-end;margin-top:4px}.bars i{width:15px;height:6px;border-radius:3px;background:#22365a}.bars .f{background:var(--amber)}
+.fr{font-size:14px;color:var(--soft);margin-bottom:11px}.fr b{color:#fff}.pb{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px}.pl{display:flex;justify-content:space-between;font-size:13px;font-weight:650;margin-top:6px;color:#b4c1dc}
+.box{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.box div{background:var(--in);border-radius:12px;padding:9px 12px}.box span{font-size:12.5px;color:var(--dim);display:block}.box b{font-size:19px}
+.ax{font-size:10.5px;fill:#8fa2c7}.tg{font-size:11px;font-weight:700}.lb{font-size:11px;fill:#c5d3ef;font-weight:650}
+.lg{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--soft);margin:6px 2px 9px}.lg.c{justify-content:center;gap:24px}.lg i{display:inline-block;width:13px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.ex{font-size:13.5px;color:var(--soft);background:var(--in);border-radius:12px;padding:9px 12px}.ex b{color:#fff}.ex b.u{color:var(--up)}.ex b.w{color:var(--amber)}
+.fx{display:grid;grid-template-columns:repeat(3,1fr);padding:11px 6px;text-align:center}.fx div+div{border-left:1px solid var(--line)}.fx span,.fx em{display:block;font-size:12px;color:var(--dim);font-style:normal}.fx b{font-size:17px}
+.ts{width:100%;font-size:13px;color:#ffd899;border:1px solid #5b4727;background:#1c170f;border-radius:14px;padding:12px 13px;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}.ts u{white-space:nowrap}
+.note{font-size:13px;color:#cfe0ff;background:var(--in);border:1px solid #24406d;border-radius:14px;padding:10px 13px;margin-bottom:10px}
+.gauge{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#ff5470,#6b3650 35%,#3a4a6d 50%,#1f6b52 65%,#2ee68a)}.gauge i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff;margin-left:-2px}.gl{display:flex;justify-content:space-between;font-size:12px}.gn{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-top:12px}
+.t{display:grid;grid-template-columns:42px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.t:first-child{border-top:0;padding-top:4px}.t h3{margin:0;font-size:12.5px;color:var(--dim);font-weight:650;display:flex;justify-content:space-between;gap:8px}.t strong{display:block;font-size:15.5px;line-height:1.28;margin:2px 0 3px}
+.bd{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:800}.g{background:#0f3a2c;color:var(--up)}.r{background:#47192a;color:var(--down)}.n{background:#24324f;color:var(--soft)}.a{background:#43320f;color:var(--amber)}
+.who{border-radius:99px;padding:3px 11px;font-size:12.5px;font-weight:700}.ChatGPT{background:#0f3a4d;color:var(--cyan)}.Grok{background:#33275c;color:var(--violet)}
+.im{border-top:1px solid var(--line)}.im:first-of-type{margin-top:12px}.im summary{list-style:none;cursor:pointer;padding:12px 0}.im summary::-webkit-details-marker{display:none}.ih{display:flex;justify-content:space-between;font-size:16px}.ih span{font-size:13.5px;font-weight:700}.ih span::after{content:" ⌄";color:var(--dim)}.im[open] .ih span::after{content:" ⌃"}
+.ib{position:relative;height:12px;border-radius:6px;background:#142444;margin:8px 0 6px;overflow:hidden}.ib::after{content:"";position:absolute;left:50%;top:0;width:2px;height:100%;background:#8fa2c7;margin-left:-1px}.ib i{position:absolute;top:0;height:100%}.ib .g{background:var(--up)}.ib .r{background:#ff5470}
+.ai{background:var(--in);border-radius:12px;padding:11px 12px;margin-bottom:10px}.ai h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;font-size:13px}.ai p+p{margin-top:7px}.ai a{display:inline-block;color:var(--cyan);font-size:13px;padding:8px 14px 2px 0;overflow-wrap:anywhere}
+.date{width:54px;height:54px;border-radius:14px;background:var(--in);display:grid;place-items:center;align-content:center;font-weight:800;font-size:19px;line-height:1.05}.date em{font-style:normal;font-size:11px;color:var(--dim);font-weight:650}.ev{grid-template-columns:54px 1fr}.pill{border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:700}
+.dots{display:flex;gap:8px;margin:12px 0 4px}.dots i{flex:1;height:40px;border-radius:11px;display:grid;place-items:center;font:800 19px sans-serif}.dots .e{border:1.5px dashed #2b4169;color:#8c9cc0;font-size:12px;font-weight:600}
+.row{display:grid;grid-template-columns:58px 1fr 1fr 40px;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}.row.h0{border:0;padding:0 0 7px;font-size:12px;color:var(--dim)}.row small{display:block;font-size:12px;color:var(--dim)}.ok{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px}
+.b{margin:12px 0}.b div{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}.b div b{font-size:16px}.b p,.pg{margin:0;height:14px;border-radius:7px;background:#142444;overflow:hidden}.b p i,.pg i{display:block;height:100%;border-radius:7px}.pg{height:12px;margin:12px 0 6px}.pg i{background:linear-gradient(90deg,#12b6d6,#8a3df0)}
+.tb{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.2fr;font-size:14px}.tb>*{padding:9px 0;border-top:1px solid var(--line)}.tb .hh{border:0;color:var(--dim);font-size:12px;padding:0 0 6px}
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15.5px}.li.f0{border-top:0}.li small{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}.li>span{flex:1}.li em{font-style:normal;font-size:13.5px;font-weight:700}.li.sm{padding:9px 0 9px 12px;font-size:14px}
+.dt{width:11px;height:11px;border-radius:50%;flex:none}.gd{background:var(--up)}.wt{background:var(--amber)}.bad{background:#ff536a}
+details.grp summary{list-style:none;cursor:pointer}details.grp summary::-webkit-details-marker{display:none}details.grp summary .li::after{content:"⌄";color:var(--dim);font-size:18px}details.grp[open] summary .li::after{content:"⌃"}
+.hs{display:flex;gap:3px;margin:12px 0 6px}.hs i{flex:1;height:26px;border-radius:4px;background:var(--up)}.hs .x{background:#ff536a}
+.qa{border-top:1px solid var(--line);padding:14px 0}.qa:first-child{border-top:0;padding-top:4px}.qa b{display:block;font-size:16px;margin-bottom:5px}.qa p{margin:0;font-size:14.5px;line-height:1.45;color:var(--soft)}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));width:min(456px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);background:#081428;border:1px solid var(--line);border-radius:22px;padding:6px}nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:17px;font-size:12.5px;color:#b4c1dc}nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}
+.ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:379px){.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
+.hr{display:flex;gap:7px}.gear{padding:0;width:38px;height:38px;display:grid;place-items:center}.gear .ic{width:19px;height:19px}
+.pk{display:flex;justify-content:space-between;align-items:center}.pf0{display:flex;justify-content:space-between;width:100%;color:#fff}.pf0 span{color:var(--cyan);font-weight:700}.del{width:100%;text-align:center;color:var(--down);font-size:14px}
+.pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
+.tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 2px}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
+.pt{display:grid;grid-template-columns:1.2fr .7fr 1fr 1fr;align-items:center;font-size:12px;color:var(--dim);padding-bottom:3px}.pt.c3{grid-template-columns:1fr 1fr 1fr}.pt>*+*{text-align:right}.pt.ln{border-top:1px solid var(--line);padding:5px 0;font-size:14px}.pt.ln span:first-child{color:#fff;font-weight:700}.pt i{width:19px;height:19px;border-radius:50%;display:inline-grid;place-items:center;font:700 11px sans-serif;color:#fff;margin-right:7px}
+.tabs.cu{margin:0;width:104px}.tabs.cu button{padding:5px 2px}button.pt{width:100%}.pt.sel{background:#0f2a45;box-shadow:-5px 0 0 #0f2a45,-8px 0 0 var(--cyan)}.pt b.w{color:var(--amber)}.buy{margin-bottom:10px}.buy .tabs{margin:8px 0}.buy .tabs button{padding:7px 2px}.av2{font-size:21px;font-weight:750}.av2 span{color:var(--dim)}.fx2{display:grid;grid-template-columns:1fr 1fr;margin:6px 0}.fx2 span{display:block;font-size:12.5px;color:var(--dim)}.fx2 b{font-size:19px}
+.dn{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:12px 0 9px}.dn i{aspect-ratio:1;border-radius:50%;border:2px solid var(--c);background:var(--c)}.dn .o{background:none;border-color:var(--o)}
+.why{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.why .bd{width:36px;height:36px;font-size:15px}.why b{font-size:15px;display:block}.why em{font-style:normal;font-size:12px;color:var(--dim);text-align:right}.why em strong{display:block;font-size:15px;color:#fff}
+.mini{display:flex;align-items:center;gap:12px;width:100%}.mini .ar{width:44px;height:44px}.mini .ar svg{width:27px;height:27px}.mini .x{flex:1}.mini .x b{font-size:18px;display:block;line-height:1.3}.mini u{color:var(--cyan);font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+.mvt,.mvb{display:flex;align-items:center}.mvt{justify-content:space-between;font-size:13px;color:var(--soft)}.mvt strong{color:#fff}.mvb{gap:12px;margin:9px 0}.mvb .ar{width:44px;height:44px}.mvb .ar svg{width:27px;height:27px}.mvb b{font-size:27px;line-height:1.1;letter-spacing:-.5px}.mvb small,.mvr span{display:block;font-size:13px;color:var(--dim)}.mvr{font-size:15px;line-height:1.4;color:#fff}.mvg{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.mvg i{font-style:normal;font-size:12.5px;font-weight:650;border:1px solid #2b4169;background:var(--in);border-radius:99px;padding:5px 11px;color:#cfe0ff}
+.mv summary{list-style:none;cursor:pointer}.mv summary::-webkit-details-marker{display:none}.mvo{display:flex;justify-content:space-between;color:var(--cyan);font-weight:700;font-size:13.5px;margin-top:12px}.mvo::before{content:"See details"}.mvo::after{content:"⌄"}.mv[open] .mvo::before{content:"Close"}.mv[open] .mvo::after{content:"⌃"}.mvs{border-top:1px solid var(--line);display:grid;grid-template-columns:58px 1fr;gap:10px;padding:10px 0;font-size:14px}summary+.mvs{margin-top:12px}.mvs em{font-style:normal;color:var(--dim)}.mvs b{color:#fff}.mvs a{color:var(--cyan);font-weight:700;text-decoration:none}.mvs small{display:block;color:var(--dim);font-size:12.5px}
+.up2{display:block;width:100%;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff}
+</style>
+</head>
 <body>
-<header class="app-header"><div class="brand"><div class="brand-mark" aria-hidden="true">X</div><div><h1>CryptoPredict X</h1><div class="brand-sub">Independent forecast monitor</div></div></div><span class="asset-chip" id="asset-chip">BTC · SLICE A</span></header>
-<div class="layout">
-<nav class="side-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button><button class="nav-btn" data-view="sources" aria-selected="false">Sources</button></nav>
-<main>
-<section class="view active" id="view-overview" aria-labelledby="overview-title">
-<div class="section-head"><h2 id="overview-title">Market overview</h2><span class="small" id="generated-at">—</span></div>
-<div class="card price-card" id="market-card"><div class="price-label">BTC · USD</div><div class="price" id="last-price">—</div><div class="status-line" id="market-status">Waiting for public ledger data</div></div>
-<div class="section-head"><div class="info-row"><h2>Forecast snapshot</h2><button class="info-btn" data-info="overview-help" aria-expanded="false" aria-controls="overview-help" aria-label="About forecast snapshot">i</button></div></div>
-<div class="info-panel" id="overview-help">Each horizon shows independently recorded baseline, Chronos and TimesFM outputs; the separate ETF-flow E1 and all-sources S1 challengers are shown at 24h when available. Probabilities are shown in UP / DOWN / NEUTRAL order. The uncertainty band is separate; it is not a calibrated confidence interval. No combined model is displayed. Only BTC is currently shown in Slice A; other assets remain unavailable until their data and evaluation gates pass. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
-<div id="overview-forecasts"></div>
-</section>
-<section class="view" id="view-forecasts" aria-labelledby="forecasts-title">
-<div class="view-title" id="forecasts-title">Forecasts</div>
-<div class="info-row section-head"><h2>Probability and uncertainty</h2><button class="info-btn" data-info="forecast-help" aria-expanded="false" aria-controls="forecast-help" aria-label="About probabilities and uncertainty">i</button></div>
-<div class="info-panel" id="forecast-help">UP, DOWN and NEUTRAL probabilities are model outputs and sum to 100%. ETF-flow E1 is a separate 24h challenger, not an ensemble. Forecasts are hidden after their target time. The uncertainty band is calculated separately from the horizon-specific neutral threshold. Regime probabilities, where available, are rule-based and uncalibrated; they are not trading probabilities.</div>
-<div id="all-forecasts"></div></section>
-<section class="view" id="view-evidence" aria-labelledby="evidence-title">
-<div class="view-title" id="evidence-title">Evidence</div>
-<div class="info-row section-head"><h2>Historical evaluation</h2><button class="info-btn" data-info="evidence-help" aria-expanded="false" aria-controls="evidence-help" aria-label="About historical evaluation">i</button></div>
-<div class="info-panel" id="evidence-help">Metrics are descriptive until enough out-of-sample observations exist. Always inspect n beside every metric. Small samples are not promotion evidence. Baselines, Chronos and TimesFM remain separate; no combined model is approved.</div>
-<div id="accuracy-tables"></div><div class="card"><div class="section-head"><h2>Ledger counts</h2></div><div class="grid-3" id="ledger-counts"></div></div>
-</section>
-<section class="view" id="view-system" aria-labelledby="system-title">
-<div class="view-title" id="system-title">System</div>
-<div class="info-row section-head"><h2>Operational status</h2><button class="info-btn" data-info="system-help" aria-expanded="false" aria-controls="system-help" aria-label="About system status">i</button></div>
-<div class="info-panel" id="system-help">The dashboard reads the public ledger summary only. Missing or stale critical market data must not be interpreted as a valid forecast. Context-only sources do not override market-data eligibility. Market source: Hyperliquid public market data. Forecast ledger: public Git ledger. Page mode: read-only; no trading controls.</div>
-<div class="card"><div class="system-grid" id="system-grid"></div></div>
-</section>
-<section class="view" id="view-sources" aria-labelledby="sources-title">
-<div class="view-title" id="sources-title">Sources</div>
-<div class="info-row section-head"><h2>Data received</h2><button class="info-btn" data-info="sources-help" aria-expanded="false" aria-controls="sources-help" aria-label="About source monitoring">i</button></div>
-<div class="info-panel" id="sources-help">OK: the source sends data in time. STALE: its data is too old, missing, or its collection is not running; the reason is shown. Weight today is the influence of the source in the experimental S1 forecast. Every source is tested again once a day on its own history, and a source that has not been shown to help gets 0%. A stale source is never used, even if it has a weight.</div>
-<div class="status-line"><span id="sources-checked">Not checked yet</span><button class="refresh-btn" data-refresh-sources>Check again</button></div>
-<div id="source-list"></div>
-</section>
-</main></div>
-<nav class="mobile-nav" aria-label="Main navigation"><button class="nav-btn" data-view="overview" aria-selected="true">Overview</button><button class="nav-btn" data-view="forecasts" aria-selected="false">Forecasts</button><button class="nav-btn" data-view="evidence" aria-selected="false">Evidence</button><button class="nav-btn" data-view="system" aria-selected="false">System</button><button class="nav-btn" data-view="sources" aria-selected="false">Sources</button></nav>
-<footer class="footer">CryptoPredict X · Read-only research interface · No automated trading</footer>
+<header><div class="hd"><img src="icons/icon-96.png" width="38" height="38" alt=""><h1 id="title">CryptoPredict <b>X</b></h1></div><div class="hr"><button class="help gear" id="gear" data-go="settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="help" id="help" data-go="help">? Help</button></div></header>
+<main id="app" aria-live="polite"><p class="card">Loading…</p></main>
+<!-- Outside the part that is drawn again: a phone redraws the page when it comes back from the file list. No file type filter: some phones hide CSV files with it. -->
+<input type="file" id="pf" multiple hidden>
+<nav id="nav" aria-label="Main menu"></nav>
+<noscript><p class="card">This app needs JavaScript.</p></noscript>
 <script>
 "use strict";
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
-const MODEL_NAMES={"B0-always-neutral":"Baseline · Neutral","B1-class-prior":"Baseline · Class prior","B2-persistence":"Baseline · Persistence","C1-chronos3-tiny":"Chronos","C2-timesfm2.5":"TimesFM 2.5","E1-etf-flow":"ETF flows · E1","S1-raw-sources":"All sources · S1 (experimental)"};
-const MODEL_ORDER=["B0-always-neutral","B1-class-prior","B2-persistence","C1-chronos3-tiny","C2-timesfm2.5","E1-etf-flow","S1-raw-sources"];
-const DAY_ONLY=["E1-etf-flow","S1-raw-sources"],HORIZONS=["1h","4h","24h"],CLASSES=["UP","DOWN","NEUTRAL"],$=id=>document.getElementById(id);
-const LEDGER_BASE=DATA_URL.replace("summary.json","");
-const ETF_ASSETS=["BTC","HYPE","LINK"],HOUR=3600000,LATE_MS=2*HOUR,LATE_FLOW_DAYS=4;
-const SOURCE_NAMES={btc:"Bitcoin price",funding:"Funding rates",longshort:"Long/short",hypefunding:"HYPE funding",open_interest:"Bitcoin open interest",okx_liquidations:"Liquidations",deribit_dvol:"Bitcoin volatility index",deribit_options:"Options open interest",oil:"Oil",usd:"US dollar",gold:"Gold",yield10y:"US 10-year yield",yield2y:"US 2-year yield",nasdaq:"Nasdaq",sp500:"S&P 500",ninemag:"Nine big tech stocks",strc:"STRC",global:"Crypto market size",coinmarketcap:"Crypto market size",onchain:"Bitcoin network difficulty",usdt_supply:"USDT supply",fng:"Fear & Greed",foufi:"Foufi",cryptonews:"Crypto news",macrogeo:"Economy news",geopolitics:"World news",regulatory:"Regulation news",decrypt:"Crypto news",cryptoslate:"Crypto news",sec_press:"Press releases",cftc_press:"Press releases",fed_press:"Press releases",ecb_press:"Press releases",mstr_8k:"MicroStrategy filings",sosovalue:"Crypto news",bitcoinmagazine:"Crypto news",gdelt_geo_shock:"World events",binance_liquidation_sample:"Liquidations"};
-let etfLatest={};
-// Strict UTC times: an impossible or future date is never "Received". 5 minutes of clock difference is allowed.
-const SKEW_MS=5*60000;
+const BACKUP_URL="https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1";
+const ETF_URL="https://cryptoetf.today",HOUR=3600000,DAY=24*HOUR,LATE_MS=2*HOUR,SKEW_MS=5*60000;
+const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LINK","HYPE"];
+const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"]};
+const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
+// The first sub-page of each page is its start page.
+const SUB={overview:{forecast:"Forecast",trend:"3 months",yesterday:"Check yesterday"},news:{today:"Today",etf:"ETF money",calendar:"Coming events"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
+const WORD={UP:["▲","Up","u"],DOWN:["▼","Down","d"],NEUTRAL:["●","Flat",""]};
+const ARROW={UP:'<path d="M12 20V4M5 11l7-7 7 7"/>',DOWN:'<path d="M12 4v16M5 13l7 7 7-7"/>',NEUTRAL:'<path d="M4 12h16M14 6l6 6-6 6"/>',YES:'<path d="M5 13l5 5L19 7"/>',NO:'<path d="M6 6l12 12M18 6L6 18"/>'};
+const SOURCE_NAMES={btc:"Bitcoin price",btc_volume:"Bitcoin trading volume",btc_volatility:"Bitcoin price swings",btc_share:"Bitcoin share of the market",global:"Crypto market size",funding:"Funding rates",longshort:"Long and short positions",hypefunding:"HYPE funding rates",open_interest:"Open Bitcoin contracts",okx_liquidations:"Forced sales of positions",deribit_dvol:"Expected Bitcoin price swings",deribit_options:"Open Bitcoin options",onchain:"Bitcoin network difficulty",usdt_supply:"USDT supply",usdc_supply:"USDC supply",cryptonews:"Crypto news",decrypt:"Crypto news",cryptoslate:"Crypto news",fng:"Fear and greed",foufi:"Foufi",oil:"Oil",usd:"US dollar",gold:"Gold",yield10y:"US 10-year interest rate",yield2y:"US 2-year interest rate",vix:"Fear index for US stocks",credit_stress:"Stress in company loans",dollar_liquidity:"Dollars in the system",econ_calendar:"Economic calendar",macrogeo:"Economy news",fed_press:"US central bank announcements",ecb_press:"European central bank announcements",geopolitics:"World news",nasdaq:"Nasdaq",sp500:"S&P 500",ninemag:"Nine big tech stocks",strc:"STRC",mstr_8k:"MicroStrategy announcements",regulatory:"Regulation news",sec_press:"SEC announcements",cftc_press:"CFTC announcements"};
+const SOURCE_TYPES={"Crypto market":["btc","btc_volume","btc_volatility","btc_share","global","funding","longshort","hypefunding","open_interest","okx_liquidations","deribit_dvol","deribit_options","onchain","usdt_supply","usdc_supply"],"Crypto news and mood":["cryptonews","decrypt","cryptoslate","fng","foufi"],"Macroeconomy":["oil","usd","gold","yield10y","yield2y","vix","credit_stress","dollar_liquidity","econ_calendar","macrogeo","fed_press","ecb_press"],"Geopolitics":["geopolitics"],"Companies and stocks":["nasdaq","sp500","ninemag","strc","mstr_8k"],"Regulation":["regulatory","sec_press","cftc_press"]};
+const RETIRED=["coinmarketcap","sosovalue","bitcoinmagazine","gdelt_geo_shock","binance_liquidation_sample"];
+// US central bank decisions, 14:00 in New York (official calendar).
+const FED=["2027-01-27T19:00:00Z","2027-03-17T18:00:00Z","2027-04-28T18:00:00Z","2027-06-09T18:00:00Z","2027-07-28T18:00:00Z","2027-09-15T18:00:00Z","2027-10-27T18:00:00Z","2027-11-17T19:00:00Z"];
+
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const finite=v=>typeof v==="number"&&Number.isFinite(v);
+// Strict UTC times: an impossible date gives NaN.
 function utcMs(v){
  if(typeof v!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(v))return NaN;
  const t=Date.parse(v);
  return Number.isFinite(t)&&new Date(t).toISOString().slice(0,19)===v.slice(0,19)?t:NaN;
 }
-const dayMs=v=>typeof v==="string"&&v.length===10?utcMs(v+"T00:00:00Z"):NaN;
-const inFuture=(t,nowMs)=>t-nowMs>SKEW_MS;
-function marketSource(s,nowMs){
- const t=utcMs(s?.last_bar?.end_utc),row={name:"Hyperliquid BTC prices",expected:"Every 30 minutes",last:"—",note:""};
- if(!Number.isFinite(t))return{...row,status:"Unknown",note:s?"Last bar has no usable time":"Public ledger summary not available"};
- if(inFuture(t,nowMs))return{...row,status:"Unknown",note:"Last bar time is in the future"};
- return{...row,status:nowMs-t>LATE_MS?"Late":"Received",last:localTime(s.last_bar.end_utc)+" · "+age(s.last_bar.end_utc)};
+// A time that is broken, in the future or more than 2 hours old is never fresh.
+const fresh=(v,now)=>{const t=utcMs(v);return Number.isFinite(t)&&t-now<=SKEW_MS&&now-t<=LATE_MS;};
+const fmt=(t,o)=>new Intl.DateTimeFormat("en-GB",o).format(new Date(t));
+const clock=t=>fmt(t,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}),date=t=>fmt(t,{day:"numeric",month:"short"});
+const dayWord=(t,now)=>{const d=x=>fmt(x,{year:"numeric",month:"2-digit",day:"2-digit"});return d(t)===d(now)?"today":d(t)===d(now+DAY)?"tomorrow":d(t)===d(now-DAY)?"yesterday":date(t);};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const usd=(v,d=0)=>finite(v)?"$"+v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+const pct=v=>finite(v)?(Math.abs(v)<.05?"0.0":(v>0?"+":"−")+Math.abs(v).toFixed(1))+"%":"—";
+const money=v=>{if(!finite(v))return"—";const a=Math.abs(v);return(a<.05?"":v<0?"−":"+")+"$"+(a>=1000?(a/1000).toFixed(1)+"B":a>=10?a.toFixed(0)+"M":a.toFixed(1)+"M");};
+const icon=d=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
+const card=(html,c="")=>'<section class="card '+c+'">'+html+'</section>';
+const tabs=(items,on,attr,c="")=>'<div class="tabs '+c+'">'+Object.entries(items).map(([k,n])=>'<button '+attr+'="'+esc(k)+'" aria-pressed="'+(k===on)+'" class="'+(k===on?"on":"")+'">'+esc(n)+'</button>').join("")+'</div>';
+const callOf=x=>{const w=WORD[x]||["","—",""];return '<b class="'+w[2]+'">'+w[0]+" "+w[1]+'</b>';};
+const tick=ok=>'<span class="ok '+(ok?"g":"r")+'" role="img" aria-label="'+(ok?"right":"wrong")+'">'+(ok?"✓":"✕")+'</span>';
+const empty=(title,text)=>card('<h2>'+title+'</h2><p class="p">'+text+'</p>',"warn");
+
+/* Overview */
+const good=f=>!!f&&!!WORD[f.call]&&finite(f.move_pct)&&Array.isArray(f.prices)&&f.prices.length===9&&f.prices.every(finite)&&Array.isArray(f.probs)&&f.probs.length===3&&f.probs.every(p=>finite(p)&&p>=0&&p<=1)&&Math.abs(f.probs[0]+f.probs[1]+f.probs[2]-1)<.01;
+function signal(probs){const p=Math.max(...probs);return p<.5?["Weak",1]:p<.65?["Medium",2]:["Strong",3];}
+function moveWord(f){
+ const m=f.move_pct,agrees=(f.call==="UP"&&m>=.05)||(f.call==="DOWN"&&m<=-.05);
+ return f.call==="NEUTRAL"?"Flat, a small move":(agrees&&Math.abs(m)<1?"Slightly "+WORD[f.call][1].toLowerCase():WORD[f.call][1]);
 }
-function etfSource(asset,entry,nowMs){
- const row={name:asset+" ETF flows",expected:"Each trading day",last:"—",note:""};
- if(!entry||entry.state==="unknown")return{...row,status:"Unknown",note:"Ledger file not read"};
- if(entry.state==="none")return{...row,status:"No data yet",note:asset==="BTC"?"No record in this month or the last one":"No public record yet; this collection step is not switched on"};
- const r=entry.row,made=utcMs(r.created_at),flow=dayMs(r.last_flow_date),seen=utcMs(r.snapshot_first_seen_utc);
- const last=[Number.isFinite(seen)?"New data "+localTime(r.snapshot_first_seen_utc):"",Number.isFinite(flow)?"flow date "+r.last_flow_date:""].filter(Boolean).join(" · ");
- const out={...row,last:last||"—"};
- if(r.status!=="OK")return{...out,status:"Late",note:"Last check failed: "+String(r.status||"no status")};
- if(![made,flow,seen].every(Number.isFinite))return{...out,status:"Unknown",note:"Record has no usable date"};
- if([made,flow,seen].some(t=>inFuture(t,nowMs)))return{...out,status:"Unknown",note:"Record has a date in the future"};
- if(nowMs-made>LATE_MS)return{...out,status:"Late",note:"No record for more than 2 hours"};
- if(Math.floor((nowMs-flow)/86400000)>LATE_FLOW_DAYS)return{...out,status:"Late",note:"Flow date is more than 4 days old"};
- return{...out,status:"Received",note:"Checked "+age(r.created_at)};
+// Bitcoin is the main part of the page data; the other coins are in "more".
+const asset=(d,c)=>c==="BTC"?d.page:d.page?.more?.[c];
+// The owner's rule: a forecast for a coin other than Bitcoin always has this mark.
+const TEST='<span class="pill a">Test</span>';
+const coinUsd=v=>usd(v,v>=1000?0:2);
+// The hourly update has few points. Where the price of each minute exists, it takes their place. Both come from Hyperliquid.
+function withLive(list,live,now){
+ const L=(live||[]).filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])&&x[1]>0&&x[0]<=now),a=L[0]?.[0],z=L.at(-1)?.[0];
+ return[...(list||[]).filter(x=>x[0]<=now&&!(x[0]>=a&&x[0]<=z)),...L].sort((x,y)=>x[0]-y[0]);
 }
-// V1 and V2 sources: the hourly run writes one status per source into summary.json (models/source_weights.py).
-function rawSources(s,nowMs){
- const c=s?.sources,at=utcMs(c?.checked_at),blank={last:"—",group:"V1 and V2 sources",weight:null};
- if(!c)return[{...blank,name:"V1 and V2 sources",status:"STALE",note:"No status received yet"}];
- if(c.error||!Array.isArray(c.rows)||!c.rows.length)return[{...blank,name:"V1 and V2 sources",status:"STALE",note:c.error||"No status received"}];
- const late=!Number.isFinite(at)||inFuture(at,nowMs)||nowMs-at>LATE_MS;
- return c.rows.map(x=>({name:(SOURCE_NAMES[x.id]||x.id)+" · "+x.provider,group:x.group,weight:x.weight,
-  last:x.last_data_utc?localTime(x.last_data_utc)+" · "+age(x.last_data_utc):"—",
-  status:x.status==="ok"&&!late?"OK":"STALE",note:late?"No check for more than 2 hours":x.status==="ok"?"":x.reason||"No reason given"}));
+function coinRow(d,on,now,live={}){
+ const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.filter(x=>last[0]-x[0]>=23*HOUR&&last[0]-x[0]<=DAY)[0]||list[0];
+ const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
+ return '<div class="four">'+COINS.map(c=>{
+  const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
+  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(c==="BTC"?x.price:live[c]?.at(-1)?.[1]??x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+WORD[f.call][2]+'">'+WORD[f.call][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
+ }).join("")+'</div>';
 }
-function sourceRows(s,etf,nowMs=Date.now()){
- const simple=(row,group,weight=null)=>({...row,group,weight,status:row.status==="Received"?"OK":"STALE",note:row.status==="Received"?"":row.note||row.status});
- return[simple(marketSource(s,nowMs),"Prices and ETF"),
-  ...ETF_ASSETS.map(a=>simple(etfSource(a,etf[a],nowMs),"Prices and ETF",a==="BTC"?s?.sources?.etf_weight:null)),...rawSources(s,nowMs)];
+function niceStep(range){const p=10**Math.floor(Math.log10(range/3));return[1,2,5,10].map(x=>x*p).find(s=>range/s<=4);}
+const STEPS=(part,h,name)=>Object.keys(HZ).filter(x=>parseInt(x)<=parseInt(h)&&good(part.models?.[name]?.[x]));
+const rangeLine=(part,h,name,i)=>[[utcMs(part.origin_utc),part.price],...STEPS(part,h,name).map(x=>[utcMs(part.origin_utc)+parseInt(x)*HOUR,part.models[name][x].prices[i]])];
+// The value of a line at a time between two of its points.
+function valueAt(a,t){const j=a.findIndex(x=>x[0]>=t);if(j<1)return a[Math.max(j,0)][1];const[p,q]=[a[j-1],a[j]];return p[1]+(q[1]-p[1])*(t-p[0])/(q[0]-p[0]);}
+// One forecast from its start to its end, with the real price inside it.
+function chart(prices,part,h,now,coin){
+ const o=utcMs(part.origin_utc),end=o+parseInt(h)*HOUR,start=o;
+ const L=[0,2,4,6,8].map(i=>rangeLine(part,h,"chronos",i)),tf=good(part.models.timesfm?.[h])?rangeLine(part,h,"timesfm",4):[],mt=good(part.models.maths?.[h])?rangeLine(part,h,"maths",4):[];
+ const act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now)),all=[...L.flat(),...tf,...mt,...act].map(x=>x[1]);
+ let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
+ const W=372,H=250,l=6,r=66,t0=12,b=24,X=t=>l+(t-start)/(end-start)*(W-l-r),Y=v=>t0+(hi-v)/(hi-lo)*(H-t0-b),P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
+ const poly=(a,c,col,op)=>'<polygon points="'+P(a)+" "+P([...c].reverse())+'" fill="'+col+'" opacity="'+op+'"/>',path=(a,col,w,dash="")=>a.length>1?'<polyline points="'+P(a)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+' stroke-linejoin="round" stroke-linecap="round"/>':"";
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+COIN[coin][0]+' forecast range for '+HZ[h]+' and the real price">';
+ const st=niceStep(hi-lo),dec=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),ax=v=>v>=10000?"$"+(v/1000).toFixed(st>=1000?0:st>=100?1:2)+"k":usd(v,dec);
+ for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">'+ax(v)+'</text>';
+ const up="#2ee68a",dn="#ff5470",last=act.at(-1),running=now<end&&last&&X(last[0])-l>40&&W-r-X(last[0])>40;
+ s+=poly(L[4],L[3],up,.2)+poly(L[3],L[2],up,.38)+poly(L[2],L[1],dn,.38)+poly(L[1],L[0],dn,.2)+path(L[4],up,1.3)+path(L[3],up,1.3)+path(L[1],dn,1.3)+path(L[0],dn,1.3)+path(L[2],"#fff",2.4,"6 4")+path(tf,"#b9a5ff",2.6,"2 4")+path(mt,"#ffc05c",2.4,"9 6");
+ if(running)s+='<line x1="'+X(last[0]).toFixed(1)+'" x2="'+X(last[0]).toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#6b7fa6" stroke-dasharray="2 3"/>';
+ s+=path(act,"#22d9f5",2.6);
+ if(last)s+='<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="5.5" fill="#22d9f5" stroke="#061022" stroke-width="2"/>';
+ const tags=[[L[4],up],[L[3],up],[L[2],"#fff"],[L[1],dn],[L[0],dn],[tf,"#b9a5ff"],[act.length>1?act:[],"#22d9f5"]].filter(x=>x[0].length>1).map(([a,c])=>[a.at(-1)[1],c]).sort((a,c)=>c[0]-a[0]);
+ // Labels keep a distance of 19 and stay inside the picture.
+ const ys=[];tags.forEach(([v],i)=>ys.push(Math.max(Y(v),i?ys[i-1]+19:t0)));for(let i=ys.length-1,max=H-10;i>=0;i--,max-=19)ys[i]=Math.min(ys[i],max);
+ tags.forEach(([v,c],i)=>{const live=c==="#22d9f5";s+='<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="'+(live?c:"#081428")+'" stroke="'+c+'"/><text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+(live?"#04101f":c)+'">'+coinUsd(v)+'</text>';});
+ for(const[t,a]of[[start,"start"],[end,"end"]])s+='<text x="'+X(t).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+a+'" class="ax">'+esc(cap(dayWord(t,now)))+" "+clock(t)+'</text>';
+ if(running&&X(last[0])>105&&X(last[0])<195)s+='<text x="'+X(last[0]).toFixed(1)+'" y="'+(H-7)+'" text-anchor="middle" class="ax" style="fill:#22d9f5;font-weight:700">'+clock(last[0])+'</text>';
+ return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span>'+(mt.length?'<span><i style="background:repeating-linear-gradient(90deg,#ffc05c 0 5px,transparent 5px 8px)"></i>Maths (test)</span>':"")+'<span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range</span></div>';
 }
-function sourceList(rows,s){
- const stale=rows.filter(r=>r.status!=="OK").length,groups=[...new Set(rows.map(r=>r.group))],w=s?.sources?.weights_at;
- return '<div class="card"><strong>'+(rows.length-stale)+' OK · '+stale+' stale</strong><div class="small">Source weights: '+(w?'assessed '+esc(localTime(w)):'not assessed yet')+'</div></div>'+
-  groups.map(g=>'<div class="section-head"><h2>'+esc(g)+'</h2></div><article class="card">'+rows.filter(r=>r.group===g).map(sourceCard).join('')+'</article>').join('');
+// The forecast on the graph: the one of the start of the day (24 hours), of 2 hours ago (4 hours), or the latest.
+function graphPart(a,h,now){
+ const f=a.forecasts,p=h==="24h"?f.today:h==="4h"?f.recent:null,o=utcMs(p?.origin_utc);
+ return p&&good(p.models?.chronos?.[h])&&o<=now&&o+parseInt(h)*HOUR>now?p:f.latest;
 }
-function sourceCard(r){
- return '<div class="model-row"><div class="model-top"><span class="model-name">'+esc(r.name)+'</span><span class="status-pill'+(r.status==="OK"?"":" warn")+'">'+esc(r.status)+'</span></div><div class="small">Last data: '+esc(r.last)+(finite(r.weight)?' · Weight today: '+(r.weight*100).toFixed(0)+'%':'')+(r.note?'<br>'+esc(r.note):'')+'</div></div>';
+function track(prices,part,h,now){
+ const o=utcMs(part.origin_utc),last=(prices||[]).filter(([t])=>t>o&&t<=now).at(-1);
+ if(!last)return"";
+ const lo=valueAt(rangeLine(part,h,"chronos",0),last[0]),hi=valueAt(rangeLine(part,h,"chronos",8),last[0]),v=last[1];
+ return v>hi?'<b class="w">Higher than expected.</b> It is above the range.':v<lo?'<b class="w">Lower than expected.</b> It is below the range.':'<b class="u">As expected.</b> The price is inside the range.';
 }
-let sourcesSummary=null,sourcesCheckedAt=null;
-function renderSources(){
- if(sourcesCheckedAt===null){setHtmlIfChanged("source-list",'<div class="empty">Checking sources…</div>');return;}
- $("sources-checked").textContent="Status as of "+localTime(new Date(sourcesCheckedAt).toISOString());
- setHtmlIfChanged("source-list",sourceList(sourceRows(sourcesSummary,etfLatest,sourcesCheckedAt),sourcesSummary));
+/* The 3-month Bitcoin trend, a test. The shares are those of the old data, 2015 to 2023: docs/trend-3m-protocol-v1.md, section 2. */
+const TREND={UP:["Probably up","UP","u","higher",79,61,"up"],DOWN:["Probably down","DOWN","d","lower",70,39,"down"],NONE:["Not clear","NEUTRAL","","higher",55,61,""]};
+// Weight, name, and the words for a push up, no push and a push down.
+const PUSH={dollar:[30,"Dollar","Goes down strongly","Normal, no push","Goes up strongly"],rate2y:[20,"US interest rate","Goes down strongly","Normal, no push","Goes up strongly"],tension:[20,"World tension","Much lower than usual","Normal, no push","Much higher than usual"],usdt:[15,"New USDT","Grows strongly","Normal, no push","Grows very little or falls"],btc:[15,"Bitcoin trend","Goes up strongly","No clear direction","Goes down strongly"]};
+function trendNow(d,now){
+ const x=d.page?.trend,end=utcMs(x?.day+"T00:00:00Z")+DAY;
+ return x&&Object.hasOwn(TREND,x.call)&&finite(x.score)&&Math.abs(x.score)<=1&&Object.keys(PUSH).every(k=>[-1,0,1].includes(x.push?.[k]))&&end-now<=SKEW_MS&&now-end<=3*DAY?x:null;
 }
-function ledgerMonths(nowMs){const d=new Date(nowMs);return[0,1].map(back=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-back,1)).toISOString().slice(0,7));}
-async function latestRow(dir,nowMs=Date.now()){
- try{
-  for(const month of ledgerMonths(nowMs)){
-   const res=await fetch(LEDGER_BASE+dir+month+".jsonl?t="+Math.floor(nowMs/300000),{cache:"no-store"});
-   if(res.status===404)continue;
-   if(!res.ok)return{state:"unknown"};
-   const lines=(await res.text()).split("\n").filter(Boolean);
-   if(lines.length)return{state:"row",row:JSON.parse(lines[lines.length-1])};
+function trendMini(d,now){
+ const x=trendNow(d,now);if(!x)return"";
+ const w=TREND[x.call],side=x.call==="UP"?1:x.call==="DOWN"?-1:0,n=Object.keys(PUSH).filter(k=>side&&x.push[k]===side).map(k=>PUSH[k][1].replace("US interest","interest")),list=n.length>1?n.slice(0,-1).join(", ")+" and "+n.at(-1):n[0];
+ return '<button class="card mini '+w[6]+'" data-go="overview/trend"><span class="ar '+w[1]+'">'+icon(ARROW[w[1]])+'</span><span class="x"><span class="s">Bitcoin, next 3 months '+TEST+'</span><b class="'+w[2]+'">'+w[0]+'</b><span class="s">'+(list?cap(list.replace(/World|New/g,s=>s.toLowerCase())):"The sources show no common direction")+'</span></span><u>See why ›</u></button>';
+}
+function trendPage(d,now){
+ const x=trendNow(d,now),test='<button class="ts" data-go="help"><span>Test phase: not proven yet. The rules were chosen on these same past years (2015 to 2023), with only about 18 separate cases.</span><u>Help</u></button>';
+ if(!x)return empty("No 3-month trend now","One of the five sources is missing or too old. The app tries again every hour.")+test;
+ const w=TREND[x.call],n=Math.round(w[4]/10),down=x.call==="DOWN";
+ return card('<div class="k">Bitcoin, <strong>next 3 months</strong> '+TEST+'</div><div class="vr"><div class="ar '+w[1]+'">'+icon(ARROW[w[1]])+'</div><div><div class="big '+w[2]+'" style="font-size:31px">'+w[0]+'</div>'+(w[2]?'<div class="by">Signal: '+Math.round(Math.abs(x.score)*100)+' of 100 points</div>':"")+'</div></div>'+
+  (w[2]?'<div class="dn" role="img" aria-label="'+n+' of 10" style="--c:'+(down?"#ff536a":"#2ee68a")+';--o:'+(down?"#2ee68a":"#ff536a")+'">'+'<i></i>'.repeat(n)+'<i class="o"></i>'.repeat(10-n)+'</div>':"")+
+  '<div class="fr" style="margin:0">With a signal like this, Bitcoin was <b class="'+w[2]+'">'+w[3]+'</b> 3 months later in <b>'+w[4]+'%</b> of past cases. Normal is '+w[5]+'%.</div>',w[6])+
+  card('<div class="k" style="margin-bottom:8px"><strong>Why?</strong></div>'+Object.entries(PUSH).map(([k,p])=>{const s=x.push[k];return'<div class="why"><span class="bd '+(s>0?"g":s<0?"r":"n")+'">'+(s>0?"▲":s<0?"▼":"●")+'</span><span><b>'+p[1]+'</b><span class="s">'+p[3-s]+'</span></span><em><strong>'+p[0]+'%</strong>weight</em></div>';}).join("")+
+  '<p class="s" style="margin:8px 0 0">▲ and ▼ show the push on Bitcoin. “Strongly” is compared with the last 12 months. Data up to '+date(utcMs(x.day+"T12:00:00Z"))+'. Our own calculation from data of the ECB, the US Treasury, Caldara and Iacoviello (tension), Coin Metrics (USDT, CC BY-NC 4.0) and Bitstamp.</p>')+test;
+}
+/* An unusual Bitcoin move, explained by the Muse AI: models/move_alerts.py. It changes no forecast. */
+const MOVE_TYPE={political_threat:"Political threat",less_tension:"Less tension in the world",central_bank:"Central bank",inflation_data:"Inflation or jobs data",crypto_praise:"Praise for crypto",law_or_ban:"Law or ban",hack_or_failure:"Hack or failure",etf_money:"ETF money",large_buy_or_sale:"Large buy or sale",options_expiry:"End of options",forced_trades:"Forced trades",bitcoin_technology:"Bitcoin technology",other:"Other"};
+const MOVE_TAG={words:"💬 Only words",decision:"✔ Real decision",short:"⏱ Short term: 1 to 24 hours",medium:"⏱ Medium term: 2 days to 4 weeks",long:"⏱ Long term: 1 month or more"};
+const many=(n,w)=>n+" "+w+(n===1?"":"s");
+function moveCard(d,prices,ui,now){
+ const x=d.move,at=utcMs(x?.alert_utc),start=utcMs(x?.move_start_utc);
+ if(!x||!(now-at>=-SKEW_MS&&now-at<=DAY)||!(start<=at)||![x.price_before,x.price_alert].every(p=>finite(p)&&p>0)||!finite(x.move_pct)||Math.abs(x.move_pct)<3||(x.price_alert>x.price_before)!==x.move_pct>0)return"";
+ const up=x.move_pct>0,sources=(Array.isArray(x.sources)?x.sources:[]).filter(s=>s&&typeof s.name==="string"&&/^https:\/\/[^\s<>"'\\]+$/.test(s.url)&&Number.isFinite(utcMs(s.published_utc)));
+ const known=typeof x.reason==="string"&&x.reason&&Object.hasOwn(MOVE_TYPE,x.news_type)&&sources.length>0;
+ const head='<div class="mvt"><span>⚡ <strong>Unusual move</strong> '+TEST+'</span><span>'+cap(dayWord(at,now))+", "+clock(at)+'</span></div><div class="mvb"><span class="ar '+(up?"UP":"DOWN")+'">'+icon(ARROW[up?"UP":"DOWN"])+'</span><div><b class="'+(up?"u":"d")+'">'+pct(x.move_pct)+' in 1 hour</b><small>Bitcoin, '+coinUsd(x.price_before)+" → "+coinUsd(x.price_alert)+'</small></div></div>';
+ const why=(t,l)=>'<div class="mvr"><span>'+l+'</span>'+t+'</div>',tone=up?"up":"down";
+ // Muse looks again after 2 hours, and the owner approves each of its messages by hand.
+ if(!known)return card(head+why(x.stage==="update"?"No clear reason found. Many fast moves come from forced trades, without news.":now-at<3*HOUR?"Looking for the reason… The final answer comes in about 2 hours.":"No clear reason yet.","Reason"),"mv "+tone);
+ const day=t=>date(t)===date(at)?clock(t):date(t)+", "+clock(t),row=(t,b,s)=>'<div class="mvs"><em>'+t+'</em><span>'+b+'<small>'+s+'</small></span></div>';
+ const event=utcMs(x.event_utc),wait=Math.round((start-event)/60000),h=Math.floor(wait/60),gap=wait<1?"At the same time as the news":cap([h?many(h,"hour"):"",wait%60?many(wait%60,"minute"):""].filter(Boolean).join(" "))+" after the news";
+ const last=prices.filter(p=>p[0]>at&&p[0]<=now).at(-1),stay=last?Math.round((last[1]-x.price_before)/(x.price_alert-x.price_before)*100):0;
+ const tags=[MOVE_TAG[x.words_or_decision],MOVE_TAG[x.duration]].filter(Boolean).map(t=>'<i>'+t+'</i>').join("");
+ return '<details class="card mv '+tone+'" data-grp="move"'+(ui.open.includes("move")?" open":"")+'><summary>'+head+why(esc(x.reason),"Probable reason")+(tags?'<div class="mvg">'+tags+'</div>':"")+'<div class="mvo"></div></summary>'+
+  (Number.isFinite(event)&&event<=start?row(day(event),"<b>The news</b>","Type: "+MOVE_TYPE[x.news_type]):"")+row(day(start),"<b>The move starts</b>",Number.isFinite(event)&&event<=start?gap:"Type: "+MOVE_TYPE[x.news_type])+
+  sources.slice(0,2).map((s,i,a)=>row(day(utcMs(s.published_utc)),'<a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.name)+' ↗</a>',a.length===1?"1 source":"Source "+(i+1)+" of "+a.length)).join("")+
+  (last?row("Now",'<b>'+coinUsd(last[1])+": "+(stay>110?"the move went further":stay>=90?"the full move stayed":stay>10?stay+"% of the move stayed":"the move is gone")+'</b>',"Price at "+clock(last[0])):"")+
+  '<p class="s" style="margin:4px 0 0">Reason found by Muse AI on the internet. It can be wrong. It does not change the forecast.</p></details>';
+}
+function overview(d,sub,ui,now){
+ if(sub==="trend")return tabs(SUB.overview,sub,"data-sub")+trendPage(d,now);
+ const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=portfolio(d,ui,now)+dca(ui,now)+coinRow(d,coin,now,ui.live)+(sub==="forecast"&&coin==="BTC"?moveCard(d,a?.prices||[],ui,now):""),views=tabs(SUB.overview,sub,"data-sub"),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
+ if(sub==="yesterday"){
+  const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"];
+  if(!y||!good(c)||!y.real||!WORD[y.real.result])return row+views+empty("No check today",coin==="BTC"?"The forecast of yesterday or its result is missing.":"We check a forecast 24 hours after it was made. The first check for "+name+" comes one day after its first forecast.")+test;
+  const ok=c.call===y.real.result,o=utcMs(y.origin_utc),lo=c.prices[0],hi=c.prices[8],p=(a.prices||[]).find(x=>x[0]===o+DAY)?.[1]??y.price*(1+y.real.move_pct/100),where=p>hi?"above that range":p<lo?"below that range":"inside that range";
+  return row+card('<div class="k">Was yesterday\'s '+name+' forecast right?</div><div class="vr"><div class="ar '+(ok?"UP":"no")+'">'+icon(ok?ARROW.YES:ARROW.NO)+'</div><div><div class="big '+(ok?"u":"w")+'">'+(ok?"Yes":"No")+'</div><div class="wd">Forecast: '+WORD[c.call][1]+' · Real: '+WORD[y.real.result][1]+'</div></div></div><div class="box"><div><span>Chronos</span><b>'+pct(c.move_pct)+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+(good(t)?pct(t.move_pct):"—")+'</b></div><div><span>Real</span><b class="'+WORD[y.real.result][2]+'">'+pct(y.real.move_pct)+'</b></div></div>',ok?"up":"warn")+
+   card(views+chart(a.prices,y,"24h",now,coin)+'<div class="ex">On '+date(o)+' at '+clock(o)+', Chronos expected <b>'+coinUsd(lo)+'</b> to <b>'+coinUsd(hi)+'</b>. The real price ended at <b>'+coinUsd(p)+'</b>, '+where+'.</div>')+test;
+ }
+ const f=a?.forecasts?.latest,c=f?.models?.chronos?.[h],t=f?.models?.timesfm?.[h],o=utcMs(f?.origin_utc),end=o+parseInt(h)*HOUR,hz=tabs(HZ,h,"data-h","in");
+ if(!f||!fresh(f.origin_utc,now))return row+views+empty(f||coin==="BTC"?"No forecast now":"No "+name+" forecast yet",f||coin==="BTC"?"The last update is too old, so we do not show a forecast.":"It comes with one of the next hourly updates.")+test;
+ if(!good(c))return row+views+hz+empty("No forecast for "+HZ[h],"Chronos gave no forecast in the last update.")+test;
+ if(end<=now){ // between the end of the 1-hour forecast and the next update: show how it ended
+  const p=(a.prices||[]).filter(([t])=>t>o&&t<=end).at(-1),known=p&&end-p[0]<=5*60000;
+  return row+card(views+hz+'<div class="k"><strong>'+(known?"How did the last hour end?":"The last forecast has ended")+'</strong></div>'+(known?'<div class="ex" style="margin:7px 0">'+track(a.prices,f,h,end).replace(" is "," was ")+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(o,now)+" at "+clock(o)+'</div>'+chart(a.prices,f,h,now,coin)+'<div class="ex" style="margin:9px 0 0">'+(now<end+20*60000?'The new forecast comes at about <b>'+clock(end+14*60000)+'</b>.':'The new forecast is late.')+'</div>')+test;
+ }
+ const[sig,n]=signal(c.probs),share=c.probs.map(p=>Math.round(p*100)),same=good(t)&&t.call===c.call,g=graphPart(a,h,now),ok=track(a.prices,g,h,now),tone=c.call==="UP"?"up":c.call==="DOWN"?"down":"";
+ return row+card('<div class="k">'+name+' in the next '+HZ[h].replace("1 hour","hour")+(coin==="BTC"?"":" "+TEST)+'</div><div class="vr"><div class="ar '+c.call+'">'+icon(ARROW[c.call])+'</div><div><div class="big '+WORD[c.call][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+coinUsd(f.price)+' at '+clock(o)+' → <b>'+coinUsd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div><div class="fr" style="margin:11px 0 0">8 chances in 10: between <b>'+coinUsd(c.prices[0])+'</b> and <b>'+coinUsd(c.prices[8])+'</b></div>',tone)+
+  (good(t)&&!same?card('<b class="w">TimesFM disagrees</b><p class="p">Chronos says '+WORD[c.call][1]+', but the second AI says '+WORD[t.call][1]+'. Be more careful with this forecast.</p>',"warn"):"")+(coin==="BTC"?trendMini(d,now):"")+
+  card(views+hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin))+
+  '<section class="card fx"><div><span>Second AI</span>'+(good(t)?'<b class="'+WORD[t.call][2]+'">'+WORD[t.call][0]+" "+pct(t.move_pct)+'</b><em class="'+(same?"":"w")+'">TimesFM '+(same?"agrees":"disagrees")+'</em>':'<b>—</b><em>No TimesFM now</em>')+'</div><div><span>Updated</span><b>'+clock(utcMs(d.generated_at))+'</b><em>'+dayWord(utcMs(d.generated_at),now)+'</em></div><div><span>Next update</span><b>'+clock(o+HOUR+10*60000)+'</b><em>every hour</em></div></section>'+test;
+}
+
+/* My portfolio. The files are read in this browser and stay in it: no amount leaves the device. */
+const HELD=["BTC","ETH","LINK","HYPE","SOL"],CASH=["EUR","EURC","USD","USDC","USDT","IDR"],PF_FROM="2026-04-10",PF_RANGE={"30":"1 month","91":"3 months","all":"Since April"};
+const PF_NAME={revolut:"Revolut",neverless:"Neverless"},PF_ICON={...COIN,SOL:["Solana","#7a4be0","S"]};
+const dayOf=t=>new Date(t).toISOString().slice(0,10),stop=m=>{throw new Error(m);};
+// Some exports have broken letters ("â‚¬" in place of "€"): this repairs them.
+function repair(s){if(!/[\u00c2\u00e2]/.test(s)||/[^\u0000-\u00ff]/.test(s))return s;try{return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(s,c=>c.charCodeAt(0)));}catch(e){return s;}}
+function csvRows(text){
+ const out=[];let row=[],cell="",q=false;const s=repair(text.replace(/^\ufeff/,""));
+ for(let i=0;i<s.length;i++){const c=s[i];
+  if(q){if(c==='"'){if(s[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=c;}
+  else if(c==='"')q=true;else if(c===","){row.push(cell);cell="";}else if(c==="\n"){row.push(cell.replace(/\r$/,""));out.push(row);row=[];cell="";}else cell+=c;}
+ if(q)stop("The file is cut off.");
+ if(cell||row.length){row.push(cell.replace(/\r$/,""));out.push(row);}
+ const[h,...body]=out.filter(x=>x.some(y=>y.trim()));
+ return(body||[]).map((x,i)=>{if(x.length!==h.length)stop("Line "+(i+2)+" is not complete.");return Object.fromEntries(h.map((k,j)=>[k.trim(),x[j].trim()]));});
+}
+// Strict English numbers. "1.908,30" is an error, never a wrong number.
+function amount(s,line){
+ const m=/^(€|\$)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s(IDR))?$/.exec(String(s).trim());
+ if(!m||(m[1]&&m[3]))stop("Line "+line+": we cannot read “"+String(s).slice(0,30)+"”. Export the file in English, with euros, dollars or rupiah.");
+ return{v:Number(m[2].replace(/,/g,"")),cur:m[3]||{"€":"EUR","$":"USD"}[m[1]]||""};
+}
+function localTime(s,line){
+ const m=/^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}), (\d{1,2}):(\d\d):(\d\d) (AM|PM)$/.exec(s.replace(/\s/g," ")),mo=m?"JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[1])/3+1:0;
+ if(!m||mo<1||mo%1)stop("Line "+line+": we cannot read the date “"+s.slice(0,30)+"”.");
+ const two=x=>String(x).padStart(2,"0");return m[3]+"-"+two(mo)+"-"+two(m[2])+"T"+two(m[4]%12+(m[7]==="PM"?12:0))+":"+m[5]+":"+m[6];
+}
+// The official rate of the day. At a weekend, the last one before it, at most 7 days old.
+function rateOf(rates,day,cur){
+ if(cur==="USD")return 1;
+ for(let i=0;i<8;i++){const x=rates[dayOf(Date.parse(day+"T00:00:00Z")-i*DAY)];if(x&&x.USD>0&&(cur==="EUR"||x[cur]>0))return cur==="EUR"?x.USD:x.USD/x[cur];}
+ return stop("There is no "+cur+" exchange rate for "+day+".");
+}
+// Each price must be near the real market price of its day. A wrong currency is always far away.
+function nearMarket(market,coin,day,price,line){
+ const near=[-1,0,1].map(i=>market[coin]?.[dayOf(Date.parse(day+"T00:00:00Z")+i*DAY)]).filter(Boolean);
+ if(!near.length)stop("Line "+line+": there is no market price of "+coin+" for "+day+".");
+ if(!(price>=Math.min(...near.map(x=>x.l))*.88&&price<=Math.max(...near.map(x=>x.h))*1.12))stop("Line "+line+": the "+coin+" price "+usd(price,2)+" is far from the market price of "+day+". The currency can be wrong.");
+}
+// One result row: [UTC time, coin, change of the quantity, dollars paid, move, day]. Dollars are null for a sale.
+// "day" is the day of the payment as Revolut writes it. The euro rate uses it, so a new time zone changes nothing. Neverless writes UTC: no "day" is needed.
+// "move" is "in" or "out" when the coins only change place: that is not a purchase or a sale.
+// Revolut writes the time of the phone. Without this, a purchase of this evening could be on the wrong side of now.
+const utcOf=local=>new Date(local).toISOString().slice(0,19);
+function readRevolut(list,rates,market){
+ const rows=[],other={};
+ list.forEach((x,i)=>{
+  const n=i+2,coin=x.Symbol,type=x.Type,local=localTime(x.Date,n),t=utcOf(local),day=local.slice(0,10);
+  if(CASH.includes(coin)||type==="Stake"||type==="Unstake")return;           // money, or a move inside Revolut
+  const q=amount(x.Quantity,n).v;
+  if(/ reward$/.test(type)){if(HELD.includes(coin))rows.push([t,coin,q,0]);else other[coin]=(other[coin]||0)+q;return;}
+  const buy=/^(Buy|Receive)( - Revolut X)?$/.test(type),sell=/^(Sell|Send)( - Revolut X)?$/.test(type);
+  if(!buy&&!sell)stop("Line "+n+": “"+type.slice(0,30)+"” is a new type. We do not know it yet.");
+  const p=amount(x.Price,n),v=amount(x.Value,n),fee=x.Fees?amount(x.Fees,n):{v:0,cur:p.cur};
+  if(!p.cur||p.cur!==v.cur||(fee.v&&!fee.cur))stop("Line "+n+": the currency is missing or not the same.");
+  if(Math.abs(q*p.v-v.v)>Math.max(.011,v.v*.01)+p.v*1e-8)stop("Line "+n+": quantity × price is not the value.");
+  const rate=rateOf(rates,day,p.cur);
+  // Revolut takes the fee out of the coins: the value is all the money paid, and fewer coins arrive than the file says.
+  const got=buy?q-(fee.v?fee.v*rateOf(rates,day,fee.cur)/(p.v*rate):0):-q;
+  if(got<0&&buy)stop("Line "+n+": the fee is more than the purchase.");
+  if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+got;return;}
+  nearMarket(market,coin,day,p.v*rate,n);
+  const move=/^Receive/.test(type)?"in":/^Send/.test(type)?"out":"";
+  rows.push([t,coin,got,buy?v.v*rate:null,move,day]);
+ });
+ return{rows,other};
+}
+function readNeverless(list,rates,market){
+ const rows=[],other={},ids=new Set();
+ const add=(t,coin,q,paid,move)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,...(move?[move]:[])]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
+ list.forEach((x,i)=>{
+  const n=i+2,t=x.Date.slice(0,19),day=t.slice(0,10);
+  if(!Number.isFinite(utcMs(x.Date)))stop("Line "+n+": we cannot read the date.");
+  if(!x.ID||ids.has(x.ID))stop("Line "+n+": this row is in the file two times.");ids.add(x.ID);
+  if(!["Deposit","Trade","Withdrawal"].includes(x.Type))stop("Line "+n+": “"+x.Type.slice(0,30)+"” is a new type. We do not know it yet.");
+  const inn=x["Asset received"],out=x["Asset sent"],fee=x["Asset of the fee"];
+  if(inn){
+   const q=amount(x["Amount received"],n).v,gift=x.Type==="Deposit"&&/interest|reward/i.test(x.Description);let paid=0;
+   if(HELD.includes(inn)&&!gift){const p=amount(x["USD price of asset received"],n).v;nearMarket(market,inn,day,p,n);paid=q*p;}
+   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"");
   }
-  return{state:"none"};
- }catch(e){return{state:"unknown"};}
+  if(out)add(t,out,-amount(x["Amount sent"],n).v,null,x.Type==="Withdrawal"?"out":"");
+  if(fee)add(t,fee,-amount(x.Fee,n).v,null);
+ });
+ return{rows,other};
 }
-const latestEtfRow=(asset,nowMs)=>latestRow("features/etf/"+asset+"/",nowMs);
-async function latestSummary(nowMs=Date.now()){
- try{const res=await fetch(DATA_URL+"?t="+Math.floor(nowMs/300000),{cache:"no-store"});return res.ok?await res.json():null;}catch(e){return null;}
+const fileType=list=>{const x=list[0]||{};return"Symbol"in x&&"Quantity"in x&&"Fees"in x?"revolut":"Asset received"in x&&"USD price of asset received"in x&&"ID"in x?"neverless":stop("This is not a Revolut crypto statement or a Neverless statement.");};
+const fileDays=(type,list)=>{const d=list.map((x,i)=>(type==="revolut"?localTime(x.Date,i+2):x.Date).slice(0,10)).sort();return[d[0],d.at(-1)];};
+// Average cost for each coin: a sale removes its part of the cost. "est" is the part of the cost that is a market price.
+function pool(){
+ const H={},step=([,c,q,paid],est=0)=>{
+  const h=H[c]??={q:0,cost:0,est:0};
+  if(q>=0){h.q+=q;h.cost+=paid;h.est+=est;return;}
+  if(h.q+q<-1e-6*Math.max(1,h.q))stop("The file sells more "+c+" than it buys. Export it from your first purchase.");
+  const left=Math.max(0,1+q/h.q)||0;h.cost*=left;h.est*=left;h.q=Math.max(0,h.q+q);
+ };
+ return{H,step};
 }
-async function loadSources(){
- const [summary,...rows]=await Promise.all([latestSummary(),...ETF_ASSETS.map(a=>latestEtfRow(a))]);
- sourcesSummary=summary;ETF_ASSETS.forEach((a,i)=>{etfLatest[a]=rows[i];});sourcesCheckedAt=Date.now();renderSources();
+// All rows of all files in the order of time. Coins that leave one app and arrive in the other keep their cost:
+// the same coin, at most 10% less (fees), and at most 3 days later. An app clock can differ by some hours.
+// An arrival is never moved behind a sale in its own app: these coins were there for the sale. It then counts at its market price.
+function ledger(files){
+ const rows=files.flatMap((f,i)=>f.rows.map((x,k)=>({x,i,k,t:x[0]}))),ms=t=>Date.parse(t+"Z"),outs=rows.filter(r=>r.x[4]==="out"),by=(a,b)=>a.t<b.t?-1:a.t>b.t?1:0,sold=(r,t)=>rows.some(s=>s.i===r.i&&s.x[1]===r.x[1]&&s.x[2]<0&&s.t>=r.t&&s.t<=t);
+ for(const r of rows.filter(r=>r.x[4]==="in").sort(by)){
+  const o=outs.filter(o=>!o.pair&&o.x[1]===r.x[1]&&-o.x[2]>=r.x[2]*(1-1e-9)&&-o.x[2]*.9<=r.x[2]&&ms(r.t)-ms(o.t)<=3*DAY&&ms(o.t)-ms(r.t)<=(o.i===r.i?0:14*HOUR)&&!sold(r,o.t)).sort((a,b)=>a.x[2]===b.x[2]?by(b,a):b.x[2]-a.x[2])[0];
+  if(o){o.pair=r.pair={cost:0,est:0};if(o.t>r.t)r.t=o.t;r.late=1;}
+ }
+ return rows.sort((a,b)=>by(a,b)||(a.late||0)-(b.late||0)||a.i-b.i||a.k-b.k);
 }
-const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const finite=v=>typeof v==="number"&&Number.isFinite(v);
-const localTime=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?"Unavailable":new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(d)+" local";};
-const age=iso=>{const d=Date.parse(iso);if(!Number.isFinite(d))return"Unavailable";const m=Math.max(0,Math.floor((Date.now()-d)/60000));return m<60?m+" min ago":Math.floor(m/60)+" h "+(m%60)+" min ago";};
-const pct=v=>finite(v)?(v*100).toFixed(1)+"%":"—";
-const currency=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n):"—";};
-const band=v=>finite(v)?"±"+(v*100).toFixed(2)+"%":"Uncertainty unavailable";
-function validProbabilities(probs){
- return Array.isArray(probs)&&probs.length===3&&probs.every(v=>finite(v)&&v>=0&&v<=1)&&
-  Math.abs(probs.reduce((a,b)=>a+b,0)-1)<=0.00001;
+// Counts the rows until a time. A row in the future waits.
+function counter(files){
+ const rows=ledger(files),P=files.map(()=>pool());let n=0;
+ const until=time=>{
+  for(;n<rows.length&&rows[n].t<=time;n++){
+   const{x,i,pair}=rows[n],h=P[i].H[x[1]],cost=h?.cost||0,est=h?.est||0;
+   if(pair&&x[4]==="in")P[i].step([x[0],x[1],x[2],pair.cost],pair.est);
+   else P[i].step(x,x[4]==="in"?x[3]:0);
+   if(pair&&x[4]==="out"){pair.cost=cost-P[i].H[x[1]].cost;pair.est=est-P[i].H[x[1]].est;}
+  }
+  return P.map(p=>p.H);
+ };
+ return{until};
 }
-function eligibleForecast(f,nowMs=Date.now()){
- return MODEL_ORDER.includes(f.model)&&HORIZONS.includes(f.horizon)&&
-  (!DAY_ONLY.includes(f.model)||f.horizon==="24h")&&
-  typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&
-  Date.parse(f.target_utc)>nowMs&&validProbabilities(f.probs);
+const LAST="9999",second=now=>new Date(now).toISOString().slice(0,19);
+const holdings=(file,time=LAST)=>file?counter([file]).until(time)[0]:{};
+// A new file replaces the old one, so nothing is counted two times. It must cover the same time.
+function importFile(type,list,rates,market,old,now=Date.now()){
+ const[from,to]=fileDays(type,list);
+ if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
+ if(old&&(from>old.from||to<old.to))stop("This "+PF_NAME[type]+" file starts later or ends earlier than the one you have ("+old.from+" to "+old.to+"). Export all dates.");
+ const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market),file={type,from,to,n:list.length,...got};
+ holdings(file);return file;
 }
-function eligible(s,nowMs=Date.now()){return(s.latest||[]).filter(f=>eligibleForecast(f,nowMs));}
-function eligibleMetrics(s){return(s.metrics||[]).filter(r=>MODEL_ORDER.includes(r.model)&&HORIZONS.includes(r.horizon)&&(!DAY_ONLY.includes(r.model)||r.horizon==="24h"));}
-function modelRow(f){
- const p=f.probs.map(Number),sum=p.reduce((a,b)=>a+b,0);if(Math.abs(sum-1)>.00001)return"";
- const call=CLASSES[p.indexOf(Math.max(...p))];
- return '<div class="model-row"><div class="model-top"><span class="model-name">'+esc(MODEL_NAMES[f.model]||f.model)+'</span><span class="model-call '+call+'">'+call+' · '+pct(Math.max(...p))+'</span></div><div class="probbar" role="img" aria-label="UP '+pct(p[0])+', DOWN '+pct(p[1])+', NEUTRAL '+pct(p[2])+'">'+p.map(v=>'<span style="width:'+(v*100).toFixed(2)+'%"></span>').join('')+'</div><div class="prob-labels"><span>UP '+pct(p[0])+'</span><span>DOWN '+pct(p[1])+'</span><span>NEUTRAL '+pct(p[2])+'</span></div><div class="model-foot"><span>'+esc(band(f.band))+'</span><span>Target '+esc(localTime(f.target_utc))+'</span></div></div>';
+const pfFiles=ui=>Object.values(ui.pf||{}).filter(Boolean);
+function evolution(files,candles,live,now){
+ const today=dayOf(now),count=counter(files),last={},out=[];
+ for(let t=Date.parse(PF_FROM+"T00:00:00Z");dayOf(t)<=today;t+=DAY){
+  const day=dayOf(t);let v=0,paid=0,ok=true;
+  for(const c of HELD){const x=day===today?live[c]?.[0]:candles[c]?.[day]?.c;if(x)last[c]=x;}
+  for(const H of count.until(day===today?second(now):day+"T23:59:59")){for(const[c,h]of Object.entries(H)){if(h.q>0&&!last[c])ok=false;v+=h.q*(last[c]||0);paid+=h.cost;}}
+  if(ok)out.push([t,v,paid]);
+ }
+ return out;
 }
-function horizonCard(s,h){
- const rows=eligible(s).filter(f=>f.horizon===h).sort((a,b)=>MODEL_ORDER.indexOf(a.model)-MODEL_ORDER.indexOf(b.model));
- const header=rows.length?rows.length+" eligible model"+(rows.length===1?"":"s"):"No eligible forecast";
- const expired=(s.latest||[]).some(f=>f.horizon===h&&typeof f.target_utc==="string"&&Number.isFinite(Date.parse(f.target_utc))&&Date.parse(f.target_utc)<=Date.now());
- const empty=expired?'<div class="empty">NO_PREDICTION · Forecast targets have elapsed. Reload this page to fetch the latest public ledger summary.</div>':'<div class="empty">NO_PREDICTION · No eligible forecast is available for this horizon.</div>';
- return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="target">'+esc(header)+'</span></div>'+(rows.map(modelRow).join('')||empty)+'</article>';
+const dollars=(v,sign)=>(sign?(Math.round(v)>0?"+":Math.round(v)<0?"−":""):v<0?"−":"")+"$"+Math.round(Math.abs(v)).toLocaleString("en-US"),tint=v=>Math.round(v)>0?"u":Math.round(v)<0?"d":"";
+function evoChart(all,range){
+ const S=range==="all"?all:all.slice(-Number(range)-1);if(S.length<2)return"";
+ const W=360,H=180,l=2,r=54,top=10,b=20,ys=S.flatMap(x=>[x[1],x[2]]),max=Math.max(...ys),min=range==="all"?0:Math.min(...ys),pad=(max-min)*.07||1,hi=max+pad,lo=Math.max(0,min-pad),a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b),L=i=>S.map(x=>X(x[0]).toFixed(1)+","+Y(x[i]).toFixed(1)).join(" ");
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Value of my portfolio and what I paid"><defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d9f5" stop-opacity=".35"/><stop offset="1" stop-color="#22d9f5" stop-opacity="0"/></linearGradient></defs>';
+ const st=niceStep(hi-lo);for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)if(v>0)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/>';let ax="";for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)if(v>0)ax+='<text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax" stroke="#081426" stroke-width="4" paint-order="stroke">'+dollars(v)+'</text>';
+ s+='<polygon points="'+l+','+(H-b)+' '+L(1)+' '+(W-r)+','+(H-b)+'" fill="url(#pg)"/><polyline points="'+L(2)+'" fill="none" stroke="#a9b9d8" stroke-width="1.6" stroke-dasharray="5 4"/><polyline points="'+L(1)+'" fill="none" stroke="#22d9f5" stroke-width="2.4" stroke-linejoin="round"/><circle cx="'+(W-r)+'" cy="'+Y(S.at(-1)[1]).toFixed(1)+'" r="4.5" fill="#22d9f5"/>'+ax;
+ const v=S.at(-1)[1],p=S.at(-1)[2];let yv=Y(v),yp=Y(p);if(Math.abs(yv-yp)<18){const m=Math.min(Math.max((yv+yp)/2,top+9),H-b-9);[yv,yp]=v>=p?[m-9,m+9]:[m+9,m-9];}
+ s+='<rect x="'+(W-r+7)+'" y="'+(yv-9).toFixed(1)+'" width="47" height="18" rx="5" fill="#22d9f5"/><text x="'+(W-r+30.5)+'" y="'+(yv+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+dollars(v)+'</text><text x="'+(W-r+30.5)+'" y="'+(yp+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#a9b9d8">'+dollars(p)+'</text>';
+ for(const[i,k]of[[0,"start"],[.5,"middle"],[1,"end"]])s+='<text x="'+X(a+(z-a)*i).toFixed(1)+'" y="'+(H-5)+'" text-anchor="'+k+'" class="ax">'+(i===1?"Today":date(a+(z-a)*i))+'</text>';
+ return s+'</svg><div class="lg c"><span><i style="background:#22d9f5"></i>Value</span><span><i style="background:#a9b9d8"></i>What you paid</span></div>';
 }
-function metricTables(s){
- const rows=eligibleMetrics(s);
- return HORIZONS.map(h=>{
-  const data=rows.filter(r=>r.horizon===h&&r.all&&Number(r.all.n)>0);
-  const table=data.length?'<div class="table-wrap"><table><thead><tr><th>Model</th><th>n</th><th>Accuracy</th><th>Log loss</th><th>Brier</th></tr></thead><tbody>'+data.map(r=>'<tr><td>'+esc(MODEL_NAMES[r.model]||r.model)+'</td><td>'+esc(r.all.n)+'</td><td>'+pct(r.all.accuracy)+'</td><td>'+(finite(r.all.log_loss)?r.all.log_loss.toFixed(3):"—")+'</td><td>'+(finite(r.all.brier)?r.all.brier.toFixed(3):"—")+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">No resolved outcomes yet for this horizon.</div>';
-  return '<article class="card"><div class="horizon-title"><strong>'+h.toUpperCase()+'</strong><span class="small">'+data.length+' models with resolved outcomes</span></div>'+table+'</article>';
- }).join('');
+/* My average price (DCA). It uses the same rows and the same rule as the portfolio. */
+const BUY={"50":"€50","100":"€100","250":"€250","500":"€500"};
+const allApps=(files,time)=>{const H={};counter(files).until(time).forEach(P=>Object.entries(P).forEach(([c,h])=>{const x=H[c]??={q:0,cost:0,est:0};x.q+=h.q;x.cost+=h.cost;x.est+=h.est;}));return H;};
+// The same rows with the cost in euros: each payment at the official rate of its own day.
+// A Revolut file saved by an older version has no days. The app never guesses them: the file must be added again.
+const oldFile=f=>f.type!=="neverless"&&f.rows.some(x=>x[3]&&!x[5]);
+const inEuros=(files,rates)=>files.map(f=>({...f,rows:f.rows.map(x=>[x[0],x[1],x[2],x[3]?x[3]/rateOf(rates,x[5]||x[0].slice(0,10),"EUR"):x[3],...x.slice(4)])}));
+// What one more purchase of "euros" does to the average cost, at the price of now. Fees are not in it.
+const afterBuy=(q,cost,price,money)=>(cost+money)/(q+money/price);
+function dcaChart(files,c,ui,now,rates,eur,m){
+ const count=counter(files),today=dayOf(now),S=[];
+ for(let t=Date.parse(PF_FROM+"T00:00:00Z");dayOf(t)<=today;t+=DAY){
+  const day=dayOf(t),last=day===today,p=last?ui.px.live[c][0]:ui.px.candles?.[c]?.[day]?.c;let q=0,cost=0;
+  for(const H of count.until(last?second(now):day+"T23:59:59")){q+=H[c]?.q||0;cost+=H[c]?.cost||0;}
+  let rate=1;if(eur)try{rate=rateOf(rates,day,"EUR");}catch(e){rate=0;} // a day without a rate is not in the graph
+  if(p&&rate)S.push([t,p/rate,q>1e-9?cost/q:null]);
+ }
+ if(S.length<2)return"";
+ const W=360,H=150,l=2,r=58,top=10,b=20,ys=S.flatMap(x=>x[2]===null?[x[1]]:[x[1],x[2]]),max=Math.max(...ys),min=Math.min(...ys),pad=(max-min)*.08||max*.01||1,hi=max+pad,lo=Math.max(0,min-pad),a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b),L=(P,i)=>'<polyline points="'+P.map(x=>X(x[0]).toFixed(1)+","+Y(x[i]).toFixed(1)).join(" ")+'" fill="none" stroke="'+(i===1?"#22d9f5":"#ffc05c")+'" stroke-width="2.3" stroke-linejoin="round"/>';
+ // Days without this coin have no average: the line stops there.
+ const parts=[[]];for(const x of S)if(x[2]===null)parts.push([]);else parts.at(-1).push(x);
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Price of '+c+' and my average price">',ax="";const st=niceStep(hi-lo);
+ for(let v=Math.ceil(lo/st)*st;v<hi;v+=st){s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/>';if(Y(v)>18)ax+='<text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax" stroke="#081426" stroke-width="4" paint-order="stroke">'+m(v)+'</text>';}
+ s+=L(S,1)+parts.filter(P=>P.length>1).map(P=>L(P,2)).join("")+ax;
+ const p=S.at(-1)[1],v=S.at(-1)[2]??p;let y1=Y(p),y2=Y(v);if(Math.abs(y1-y2)<20){const k=Math.min(Math.max((y1+y2)/2,top+10),H-b-10);[y1,y2]=p>=v?[k-10,k+10]:[k+10,k-10];}
+ for(const[y,x,f]of[[y1,p,"#22d9f5"],[y2,v,"#ffc05c"]])s+='<rect x="'+(W-r+4)+'" y="'+(y-9).toFixed(1)+'" width="54" height="18" rx="5" fill="'+f+'"/><text x="'+(W-r+31)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+m(x)+'</text>';
+ return s+'<text x="'+l+'" y="'+(H-5)+'" class="ax">'+date(a)+'</text><text x="'+(W-r)+'" y="'+(H-5)+'" text-anchor="end" class="ax">Today</text></svg><div class="lg c"><span><i style="background:#22d9f5"></i>Price</span><span><i style="background:#ffc05c"></i>My average</span></div>';
 }
-function setHtmlIfChanged(id,html){const el=$(id);if(el.innerHTML!==html)el.innerHTML=html;}
-function metric(label,value){return '<div class="metric"><div class="metric-label">'+label+'</div><div class="metric-value">'+esc(value)+'</div></div>';}
-function showError(message){
- $("market-status").innerHTML='<span class="status-pill warn">DATA UNAVAILABLE</span><span>'+esc(message)+'</span>';
- $("overview-forecasts").innerHTML='<div class="empty">NO_PREDICTION · No verified ledger summary is available.</div>';
- $("all-forecasts").innerHTML='<div class="empty">NO_PREDICTION · Forecast data unavailable.</div>';
- $("accuracy-tables").innerHTML='<div class="empty">Historical metrics unavailable.</div>';
+function dca(ui,now){
+ const files=pfFiles(ui),live=ui.px?.live||{},U=allApps(files,second(now)),mine=HELD.filter(c=>U[c]?.q>0);
+ if(!mine.length||now-ui.px?.at>LATE_MS||mine.some(c=>!live[c]))return""; // the portfolio card above says why
+ let rate=0,E=null,euro=null;const old=files.some(oldFile);try{rate=rateOf(ui.px.fx||{},dayOf(now),"EUR");if(!old){euro=inEuros(files,ui.px.fx);E=allApps(euro,second(now));}}catch(e){rate=0;E=null;}
+ const eur=ui.cur==="EUR"&&!!E,g=eur?"€":"$",H=eur?E:U,m=v=>g+v.toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2});
+ mine.sort((a,b)=>U[b].q*live[b][0]-U[a].q*live[a][0]);
+ const c=mine.includes(ui.dca)?ui.dca:mine[0],av=k=>H[k].cost/H[k].q,px=k=>live[k][0]/(eur?rate:1),a=av(c),p=px(c),est=mine.reduce((s,k)=>s+U[k].est,0);
+ const head='<details class="card pf" data-grp="dca"'+(ui.open.includes("dca")?" open":"")+'><summary><div class="k pk"><strong>My average price (DCA)</strong><span class="more">Details</span></div></summary>';
+ const rows='<div class="pk" style="margin:9px 0 6px"><span class="s">Tap a coin to see its graph</span>'+(E?tabs({USD:"$",EUR:"€"},eur?"EUR":"USD","data-cur","in cu"):"")+'</div><div class="pt"><span>Coin</span><span>Average</span><span>Now</span><span>Difference</span></div>'+
+  mine.map(k=>{const i=PF_ICON[k],d=av(k)>0?(px(k)/av(k)-1)*100:NaN;return'<button class="pt ln'+(k===c?" sel":"")+'" data-dca="'+k+'" aria-pressed="'+(k===c)+'"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+k+'</span><b class="w">'+m(av(k))+'</b><b>'+m(px(k))+'</b><b class="'+(d>0?"u":d<0?"d":"")+'">'+pct(d)+'</b></button>';}).join("");
+ const graph='<div class="k" style="margin:13px 0 4px"><strong>'+PF_ICON[c][0]+'</strong> <span class="s">price and my average</span></div>'+dcaChart(eur?euro:files,c,ui,now,ui.px.fx,eur,m);
+ let more='<p class="s" style="margin:9px 0 0">The euro rate is not available now, so you see dollars only.</p>';
+ if(rate){
+  const money=Number(ui.buy),next=afterBuy(H[c].q,H[c].cost,p,money*(eur?1:rate)),rise=x=>pct((x/p-1)*100);
+  const paid=k=>mine.reduce((s,x)=>s+k[x].cost,0),mean=E?paid(U)/paid(E):NaN,value=mine.reduce((s,x)=>s+U[x].q*live[x][0],0),effect=value/rate-value/mean,flat=!(Math.abs(effect)>=.5);
+  more='<div class="ex buy"><div class="pk"><b>If I buy more '+c+'</b><span class="s">at the price of now</span></div>'+tabs(BUY,ui.buy,"data-buy","in")+'<div class="av2 w">'+m(a)+' <span>→</span> <b class="'+(next<a?"u":"w")+'">'+m(next)+'</b></div>'+
+   (next>p?'To be at zero, '+c+' must rise <b>'+rise(next)+'</b> <span class="s">(without this purchase '+rise(a)+')</span>':c+' is now above your average. A purchase now makes your average higher.')+'</div>'+
+   (finite(mean)?'<div class="ex"><div class="pk"><b>Euro and dollar</b><span class="s">€1 =</span></div><div class="fx2"><div><span>When I paid (average)</span><b>$'+(Math.round(mean*1000)/1000).toFixed(3)+'</b></div><div><span>Now</span><b>$'+(Math.round(rate*1000)/1000).toFixed(3)+'</b></div></div>'+(flat?'The rate is almost the same. It changes nothing for you.':effect>0?'The dollar is stronger now. This adds about <b class="u">+€'+Math.round(effect).toLocaleString("en-US")+'</b> to my portfolio.':'The dollar is weaker now. This takes about <b class="d">−€'+Math.round(-effect).toLocaleString("en-US")+'</b> from my portfolio.')+'</div>':"")+
+   (old?'<button class="ts" data-go="settings" style="margin:10px 0 0"><span>To see your average in euros, add your Revolut file again one time.</span><u>Settings</u></button>':"")+
+   '<p class="s" style="margin:9px 0 0">Official euro rate of each day, not the exact rate of your app. Fees of a new purchase are not included.'+(Math.round(est)>0?' A part of the cost is not exact: these coins came from another place, so we use their price of that day.':"")+'</p>';
+ }
+ return head+rows+graph+more+'</details>';
 }
-let lastSummary=null;
-function render(s){
- lastSummary=s;
- const last=s.last_bar,barTime=last?.end_utc,barMs=Date.parse(barTime||""),stale=!Number.isFinite(barMs)||(Date.now()-barMs)>7200000;
- $("asset-chip").textContent=(s.asset||"BTC")+" · SLICE A";$("generated-at").textContent="Updated "+age(s.generated_at);
- $("last-price").textContent=last?currency(last.close):"—";
- $("market-status").innerHTML=last?'<span class="dot '+(stale?"warn":"")+'"></span><span>'+(stale?"STALE MARKET DATA":"MARKET DATA FRESH")+'</span><span>Last closed bar '+esc(localTime(barTime))+' · '+esc(age(barTime))+'</span>':'<span class="status-pill warn">NO MARKET DATA</span>';
- $("market-card").classList.toggle("warning-card",stale);
- const viewData=stale?{...s,latest:[]}:s;
- const warning=stale?'<div class="card warning-card"><b>NO_PREDICTION</b><div class="small">Critical market data is stale or missing. Forecasts are withheld until fresh closed-bar data is available. Reload this page to fetch the latest public ledger summary.</div></div>':"";
- $("overview-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
- $("all-forecasts").innerHTML=warning||HORIZONS.map(h=>horizonCard(viewData,h)).join('');
- setHtmlIfChanged("accuracy-tables",metricTables(s));
- $("ledger-counts").innerHTML=metric("Forecasts",s.counts?.forecasts??"—")+metric("Resolved",s.counts?.resolved??"—")+metric("Pending",s.counts?.pending??"—");
- const system=[["Last closed bar",last?localTime(barTime):"Unavailable"],["Data age",last?age(barTime):"Unavailable"],["Last summary",s.generated_at?localTime(s.generated_at):"Unavailable"],["Summary age",s.generated_at?age(s.generated_at):"Unavailable"],["Forecast records",s.counts?.forecasts??"Unavailable"],["Resolved outcomes",s.counts?.resolved??"Unavailable"],["Market state",stale?"STALE / NO_PREDICTION":"FRESH"],["Data source","Hyperliquid"]];
- $("system-grid").innerHTML=system.map(([a,b])=>'<div class="system-item"><div class="metric-label">'+esc(a)+'</div><div class="metric-value">'+esc(b)+'</div></div>').join('');
+function portfolio(d,ui,now){
+ const files=pfFiles(ui),head=x=>'<div class="k pk"><strong>My portfolio</strong><span class="s">'+x+'</span></div>';
+ if(!files.length)return'<button class="card pf0" data-go="settings"><strong>My portfolio</strong><span>+ Add</span></button>';
+ const live=ui.px?.live||{},H=allApps(files,second(now));
+ const mine=HELD.filter(c=>H[c]?.q>0);
+ if(!ui.px||now-ui.px.at>LATE_MS||mine.some(c=>!live[c]))return card(head("")+'<p class="p">'+(ui.pxError||ui.px?"We cannot get the prices now. The app tries again.":"Loading prices…")+'</p>');
+ const R=mine.map(c=>{const[p,prev]=live[c],q=H[c].q,f=asset(d,c)?.forecasts?.latest,m=f?.models?.chronos?.[ui.h],ok=good(m)&&finite(f.price)&&f.price>0&&fresh(f.origin_utc,now)&&utcMs(f.origin_utc)+parseInt(ui.h)*HOUR>now;return{c,v:q*p,cost:H[c].cost,day:prev>0?q*(p-prev):0,f:ok?[0,4,8].map(i=>q*p*(m.prices[i]/f.price-1)):null};}).sort((a,b)=>b.v-a.v);
+ const sum=g=>R.reduce((s,x)=>s+g(x),0),v=sum(x=>x.v),day=sum(x=>x.day),paid=sum(x=>x.cost),est=sum(x=>H[x.c].est),gain=v-paid,any=R.some(x=>x.f),[lo,mid,hi]=[0,1,2].map(i=>sum(x=>x.f?x.f[i]:0));
+ return'<details class="card pf" data-grp="pf"'+(ui.open.includes("pf")?" open":"")+'><summary><div class="k pk"><strong>My portfolio</strong><span class="more">Details</span></div><div class="pfh"><div><span>Now</span><b>'+dollars(v)+'</b><em class="'+tint(day)+'">'+dollars(day,1)+' in 24h</em></div><div><span>Forecast effect, '+HZ[ui.h]+'</span>'+(any?'<b class="'+tint(mid)+'">'+dollars(mid,1)+'</b><em>'+dollars(v+lo)+' to '+dollars(v+hi)+'</em>':'<b>—</b><em>No forecast now</em>')+'</div></div></summary>'+
+  tabs(PF_RANGE,ui.range,"data-range","in pr")+evoChart(evolution(files,ui.px.candles||{},live,now),ui.range)+
+  '<div class="pg2"><span>You paid <b>'+dollars(paid)+'</b></span><span>Gain or loss <b class="'+tint(gain)+'">'+dollars(gain,1)+(paid>0?" ("+pct(gain/paid*100)+")":"")+'</b></span></div>'+
+  '<div class="pt"><span>Coin</span><span>Share</span><span>Now</span><span>Next '+HZ[ui.h].replace(" hours","h").replace(" hour","h")+'</span></div>'+R.map(x=>{const i=PF_ICON[x.c];return'<div class="pt ln"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+x.c+'</span><span>'+Math.round(x.v/v*100)+'%</span><b>'+dollars(x.v)+'</b><b class="'+(x.f?tint(x.f[1]):"")+'">'+(x.f?dollars(x.f[1],1):"—")+'</b></div>';}).join("")+
+  '<p class="s" style="margin:9px 0 0">'+(Math.round(est)>0?dollars(est)+' of “You paid” is not exact: these coins came from another place, so we use their price of that day. ':"")+'Test phase: the forecasts are not proven yet. The range counts all coins at their low or their high together. <button data-go="settings"><u>Update my files</u></button></p></details>';
 }
-function selectView(name){document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+name));document.querySelectorAll(".nav-btn").forEach(btn=>btn.setAttribute("aria-selected",String(btn.dataset.view===name)));}
-document.addEventListener("click",event=>{
- const nav=event.target.closest("[data-view]");if(nav){selectView(nav.dataset.view);if(nav.dataset.view==="sources"){renderSources();loadSources();}return;}
- if(event.target.closest("[data-refresh-sources]")){loadSources();return;}
- const info=event.target.closest("[data-info]");if(info){const panel=$(info.dataset.info);if(!panel)return;const open=!panel.classList.contains("open");panel.classList.toggle("open",open);info.setAttribute("aria-expanded",String(open));}
+function settings(d,sub,ui,now=Date.now()){
+ const q=v=>v?v.toLocaleString("en-US",{maximumFractionDigits:v>=1?4:6}):"—",H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k],second(now))])),mine=HELD.filter(c=>Object.values(H).some(h=>h[c]?.q>0));
+ const file=(k,i)=>{const f=ui.pf?.[k];return line(PF_NAME[k],f?f.n+" lines, "+date(Date.parse(f.from))+" "+f.from.slice(0,4)+" to "+date(Date.parse(f.to))+" "+f.to.slice(0,4):"Crypto statement, CSV file",f?"gd":"wt",f?"Added":"No file",i?"":"f0");};
+ const more=Object.entries(PF_NAME).map(([k,n])=>{const o=Object.entries(ui.pf?.[k]?.other||{}).filter(x=>x[1]>1e-6).map(x=>esc(x[0]));return o.length?n+": "+o.join(", "):"";}).filter(Boolean).join(". ");
+ return card('<h2>My portfolio</h2><p class="p">Add your Revolut and Neverless files. Export them in English, with all dates. A new file replaces the old one.</p>'+file("revolut",0)+file("neverless",1)+'<button class="up2" data-pick="1"'+(ui.busy?" disabled":"")+'>'+(ui.busy?"Reading…":"Add files")+'</button>'+(ui.msg||[]).map(m=>'<p class="ex" style="margin-top:9px"><b class="'+(m[0]?"u":"w")+'">'+(m[0]?"Done. ":"Not added. ")+'</b>'+esc(m[1])+'</p>').join(""))+
+  (mine.length?card('<div class="k"><strong>Check: is this the same in your two apps?</strong></div><div class="pt c3"><span>Coin</span><span>Revolut</span><span>Neverless</span></div>'+mine.map(c=>'<div class="pt ln c3"><span><i style="background:'+PF_ICON[c][1]+'">'+PF_ICON[c][2]+'</i>'+c+'</span>'+["revolut","neverless"].map(k=>'<b>'+q(H[k][c]?.q)+'</b>').join("")+'</div>').join("")+(more?'<p class="s" style="margin:9px 0 0">Not counted, very small or no price: '+more+'.</p>':""))+'<button class="card del" data-pfdel="1">'+(ui.del?"Tap again to delete":"Delete my portfolio from this device")+'</button>':"")+
+  '<div class="note">The app never sends your files. Your portfolio is saved only in this browser, on this device. On another device, add the files again.</div>';
+}
+
+/* News */
+function mood(x){return x>=.5?["▲","Good","g","u"]:x>=.2?["▲","A bit good","g","u"]:x<=-.5?["▼","Bad","r","d"]:x<=-.2?["▼","A bit bad","r","d"]:["●","Neutral","n",""];}
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const recaps=d=>(d.news?.rows||[]).filter(r=>r.status==="ok"&&r.recap?.status==="ok").map(r=>({name:r.source==="grok"?"Grok":"ChatGPT",...r.recap}));
+const web=u=>{try{const x=new URL(u);return x.protocol==="https:"?x:null;}catch(e){return null;}};
+// The four types of news, and one more for the news of a single coin.
+const TYPES={macro:["Macro","Interest rates, inflation, dollar"],geopolitics:["Geopolitics","Wars, trade, governments"],crypto:["Coins","Crypto market, ETFs, rules"],micro:["Micro","Companies and stocks"]};
+const part=(r,k,c)=>k==="own"?r.coins[c]:r.sections[k];
+// The push of one type on one coin in one recap: score (−2 to +2) times its share of the total. All types together give the mood.
+function push(r,k,c){const own=c==="BTC"?0:r.coins[c].own_weight,p=part(r,k,c);return p.score*(k==="own"?own:p.weight*(100-own)/100)/100;}
+function strength(x){const a=Math.abs(x),up=x>0;return a<.03?["●","No clear effect","n",""]:[up?"▲":"▼",(a<.12?"Small push ":a<.35?"Medium push ":"Strong push ")+(up?"up":"down"),up?"g":"r",up?"u":"d"];}
+function impact(rs,c,ui){
+ const who=COIN[c][0],rows=[...Object.keys(TYPES),...(c==="BTC"?[]:["own"])].map(k=>({k,x:mean(rs.map(r=>push(r,k,c)))})).sort((a,b)=>Math.abs(b.x)-Math.abs(a.x));
+ const top=rows[0],n=k=>k==="own"?who+" only":TYPES[k][0],w0=strength(top.x);
+ return card('<div class="k">What moves '+who+' today?</div><h2>'+(w0[2]==="n"?"Nothing big today":n(top.k)+" pushes the price "+(top.x>0?"up":"down"))+'</h2><p class="p">Tap a type to see why and to read the sources.</p>'+rows.map(({k,x})=>{
+  const w=strength(x),b=Math.min(50,Math.abs(x)*83),id="news-"+k,title=rs.map(r=>part(r,k,c).title).find(Boolean),signs=new Set(rs.map(r=>Math.sign(part(r,k,c).score)).filter(Boolean));
+  return '<details class="im" data-grp="'+id+'"'+(ui.open.includes(id)?" open":"")+'><summary><div class="ih"><b>'+n(k)+'</b><span class="'+w[3]+'">'+w[0]+" "+w[1]+'</span></div><div class="ib"><i class="'+w[2]+'" style="'+(x>0?"left:50%":"right:50%")+";width:"+(w[2]==="n"?0:b).toFixed(1)+'%"></i></div><div class="s">'+(title?esc(title):k==="own"?"News about "+who+" itself":TYPES[k][1])+(signs.size>1?' · <span class="w">the AIs disagree</span>':"")+'</div></summary>'+rs.map(r=>{
+   const p=part(r,k,c),m=mood(p.score),links=(p.links||[]).map(web).filter(Boolean),text=p.simple?[p.simple]:p.facts||[];
+   return '<div class="ai"><h3><span class="who '+r.name+'">'+r.name+'</span><span class="'+m[3]+'">'+m[0]+" "+m[1]+'</span></h3>'+(text.length?text.map(t=>'<p class="p">'+esc(t)+'</p>').join(""):'<p class="p">No important news.</p>')+links.map(u=>'<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(u.hostname.replace(/^www\./,""))+' ›</a>').join("")+'</div>';
+  }).join("")+'</details>';}).join("")+'<div class="gl s" style="margin-top:10px"><span>◀ Pushes down</span><span>Pushes up ▶</span></div>');
+}
+function today(d,ui,now){
+ const rs=recaps(d),c=ui.coin,who=COIN[c][0];
+ if(!rs.length)return empty("No news recap now","The AIs have not sent a new recap. They read the news every morning.");
+ const at=x=>mean(rs.map(r=>r.totals[x])),m=mood(at(c)),scores=rs.map(r=>r.totals[c]),moods=scores.map(x=>mood(x)[2]),split=new Set(moods).size>1,pos=x=>Math.min(98,Math.max(2,50+x*25));
+ return '<div class="four">'+COINS.map(x=>{const w=mood(at(x));return '<button class="chip'+(x===c?" on":"")+'" data-coin="'+x+'" aria-pressed="'+(x===c)+'">'+x+'<em class="'+w[3]+'">'+w[0]+" "+w[1]+'</em></button>';}).join("")+'</div>'+
+  card('<div class="k">News mood for '+who+' today</div><h2>'+(m[2]==="n"?"No clear direction":m[1]+" for "+who)+'</h2><p class="p">'+(rs.length>1?"Two AIs read the news every morning. Today they "+(split?"do not agree.":"agree."):"Only "+rs[0].name+" sent a recap today.")+'</p>'+rs.map(r=>{const x=r.totals[c],w=mood(x);return '<div class="gn"><span class="who '+r.name+'">'+r.name+'</span><span class="'+w[3]+'">'+w[0]+" "+w[1]+'</span></div><div class="gauge"><i style="left:'+pos(x).toFixed(1)+'%"></i></div>';}).join("")+'<div class="gl"><span class="d">Very bad</span><span class="s">Neutral</span><span class="u">Very good</span></div>')+
+  impact(rs,c,ui)+
+  '<div class="note">News helps you understand the day. It does <b>not</b> change the forecast yet.</div><div class="s mid">Read by AI: '+rs.map(r=>r.name+" "+dayWord(utcMs(r.posted_at),now)+" at "+clock(utcMs(r.posted_at))).join(" · ")+'</div>';
+}
+const PERIOD={days:"Day",weeks:"Week",months:"Month"};
+function etf(d,ui){
+ const c=ui.coin,e={...d.page?.etf?.[c],days:ui.etf?.[c]},have=Object.fromEntries(Object.entries(PERIOD).filter(([p])=>e?.[p]?.length)),k=have[ui.period]?ui.period:Object.keys(have)[0]||"weeks",chips='<div class="four">'+COINS.map(x=>'<button class="chip'+(x===c?" on":"")+'" data-coin="'+x+'" aria-pressed="'+(x===c)+'">'+x+'</button>').join("")+'</div>';
+ const g=(e?.[k]||[]).filter(x=>finite(x?.[1])&&Number.isFinite(utcMs(x[0]+"T00:00:00Z")));
+ if(!g.length)return chips+empty("No "+c+" ETF numbers yet","We show them here as soon as we have them.");
+ const flow=v=>Math.abs(v)<.05?["NEUTRAL","","","Almost no money in or out ","#a9b9d8"]:v>0?["UP","u","up","Money came in ","#2ee68a"]:["DOWN","d","down","Money left ","#ff5470"],last=g.at(-1)[1],[way,tone,edge,said]=flow(last),n=g.length,noun=PERIOD[k].toLowerCase(),day=x=>utcMs(x+"T00:00:00Z"),D=(x,o)=>fmt(day(x),{timeZone:"UTC",...o});
+ const mx=Math.max(0,...g.map(x=>x[1])),mn=Math.min(0,...g.map(x=>x[1])),sc=150/((mx-mn)||1),y0=22+mx*sc,w=360/n,bw=Math.min(w*.66,38);
+ const svg='<svg viewBox="0 0 360 226" width="100%" role="img" aria-label="ETF money per '+noun+'"><line x1="0" x2="360" y1="'+y0.toFixed(1)+'" y2="'+y0.toFixed(1)+'" stroke="#4a5f8a"/>'+g.map(([t,v],i)=>{const h=Math.max(3,Math.abs(v)*sc),y=v>=0?y0-h:y0,col=flow(v)[4],x=i*w+w/2,m=k==="months";
+  return '<rect x="'+(x-bw/2).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="4" fill="'+col+'" opacity="'+(i===n-1?1:.75)+'"/><text x="'+x.toFixed(1)+'" y="'+(v>=0?y-6:y+h+14).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+col+'">'+money(v).replace("$","").replace("M","")+'</text><text x="'+x.toFixed(1)+'" y="'+(m?214:209)+'" text-anchor="middle" class="ax" style="font-size:12px">'+D(t,m?{month:"short"}:{day:"numeric"})+'</text>'+(m?"":'<text x="'+x.toFixed(1)+'" y="222" text-anchor="middle" class="ax">'+D(t,{month:"short"})+'</text>');}).join("")+'</svg>';
+ const box=(name,p)=>{const v=e[p]?.at(-1)?.[1];return !finite(v)?"":'<div><span>'+name+'</span><b class="'+flow(v)[1]+'">'+money(v)+'</b></div>';};
+ return chips+card('<div class="k">'+COIN[c][0]+' ETF money</div><div class="vr"><div class="ar '+way+'">'+icon(ARROW[way])+'</div><div><div class="big '+tone+'">'+money(last)+'</div><div class="wd">'+said+(k==="days"?"on "+D(g.at(-1)[0],{weekday:"short",day:"numeric",month:"short"}):k==="months"?"during "+D(g.at(-1)[0],{month:"long"}):"during the week of "+D(g.at(-1)[0],{day:"numeric",month:"short"}))+'</div></div></div>',edge)+
+  card(tabs(have,k,"data-period","in")+'<div class="s">Money in and out per '+noun+', in million dollars</div>'+svg+'<div class="lg c"><span><i style="background:#2ee68a"></i>Money came in</span><span><i style="background:#ff5470"></i>Money left</span></div><div class="ex">'+g.filter(x=>x[1]>0).length+' of the last '+n+' '+noun+'s had more money in than out.'+(k==="days"?" Only days with trading count.":"")+'</div>')+
+  card('<div class="box">'+box("Last full week","weeks")+box("Last full month","months")+'</div>')+
+  '<div class="note">ETF money does <b>not</b> change the main forecast yet. We are testing it.</div><div class="s mid">'+(have.days?"The number of a day comes the next morning.":"")+' A new week or month comes about two days after it ends.<br>'+(have.days?"Source":"Each day, and the source")+' of the data: <a href="'+ETF_URL+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">cryptoetf.today</a></div>';
+}
+function calendar(d,now){
+ const LEVEL={1:["Low","n"],2:["Medium","a"],3:["High","r"]},seen=new Set();
+ const next=recaps(d).flatMap(r=>r.events||[]).map(e=>({t:utcMs(e.time_utc),name:e.name,level:LEVEL[e.importance]})).filter(e=>e.t>now&&e.level&&!seen.has(e.t)&&seen.add(e.t)).sort((a,b)=>a.t-b.t);
+ const fed=FED.map(utcMs).find(t=>t>now),later=fed?[{t:fed,name:"US interest rate decision",text:"The US central bank decides if borrowing money costs more or less. This often moves Bitcoin.",level:LEVEL[3]}]:[];
+ const row=e=>'<div class="t ev"><div class="date">'+fmt(e.t,{day:"numeric"})+'<em>'+fmt(e.t,{month:"short"})+'</em></div><div><h3><span>'+fmt(e.t,{weekday:"short"})+" "+clock(e.t)+'</span><span class="pill '+e.level[1]+'">'+e.level[0]+'</span></h3><strong>'+esc(e.name)+'</strong>'+(e.text?'<p class="p">'+e.text+'</p>':"")+'</div></div>';
+ const first=next[0],hours=first?Math.round((first.t-now)/HOUR):0;
+ return (first?card('<div class="k">Next event</div><h2>'+(hours<1?"In less than 1 hour":"In "+hours+" hour"+(hours===1?"":"s"))+'</h2><p class="p">'+esc(first.name)+'</p>',"warn"):card('<h2>No big event found</h2><p class="p">The AIs found no event for the next hours.</p>'))+
+  (next.length?card('<div class="k"><strong>Next 24 hours</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
+  '<div class="note"><b>High, Medium, Low</b> show how strongly an event can move the price. They do not say up or down.</div><div class="s mid">All times are your local time</div>';
+}
+const news=(d,sub,ui,now)=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now):today(d,ui,now));
+
+/* Results */
+function results(d,sub,ui){
+ const h=ui.h,coin=ui.coin,who=COIN[coin][0],all=asset(d,coin)?.results,r=all?.[h],head=tabs(SUB.results,sub,"data-sub")+'<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',hz=tabs(HZ,h,"data-h","in");
+ if(!r)return head+empty(coin==="BTC"?"No results now":"No "+who+" results yet",coin==="BTC"?"The results are missing in the last update.":"They start when the first forecasts end.");
+ if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>');
+ if(sub==="week"){
+  const D=r.days||[],n=D.length,right=m=>D.filter(x=>x[m]?.right).length;
+  if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
+  return head+card('<div class="k">Chronos, '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast for '+who+'</div><h2 style="font-size:31px">'+right("chronos")+' of '+n+' right</h2><p class="p">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.</p><div class="dots">'+D.map(x=>'<i class="'+(x.chronos.right?"g":"r")+'">'+(x.chronos.right?"✓":"✕")+'</i>').join("")+'<i class="e">soon</i>'.repeat(Math.max(0,7-n))+'</div>')+
+   card(hz+'<div class="row h0"><span>Day</span><span>Forecast</span><span>Real</span><span></span></div>'+[...D].reverse().map(x=>'<div class="row"><b>'+date(utcMs(x.origin_utc))+'</b><span>'+callOf(x.chronos.call)+'<small>'+pct(x.chronos.move_pct)+'</small></span><span>'+callOf(x.real)+'<small>'+pct(x.real_pct)+'</small></span>'+tick(x.chronos.right)+'</div>').join(""))+
+   card('<div class="box"><div><span>Chronos</span><b>'+right("chronos")+' of '+n+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+right("timesfm")+' of '+n+'</b></div></div>')+
+   '<div class="note"><b>Flat</b> means a small move. For 24 hours, this is less than about 1% to 2%. The limit changes with the market.</div>';
+ }
+ const share=(x,n)=>n?Math.round(100*x/n):0,bar=(name,x,col)=>'<div class="b"><div><span>'+name+'</span><b>'+share(x,r.checks)+'%</b></div><p><i style="width:'+share(x,r.checks)+'%;background:'+col+'"></i></p></div>',days=all["24h"]?.days_checked||0,early=days<30;
+ const table=Object.keys(HZ).filter(x=>all[x]?.checks).map(x=>{const q=all[x],a=q.right.chronos,b=q.right.simple;return '<span>'+HZ[x]+'</span><b>'+share(a,q.checks)+'%</b><span>'+share(b,q.checks)+'%</span>'+(a>b?'<b class="u">▲ ahead</b>':a<b?'<b class="d">▼ behind</b>':'<b>● same</b>');}).join("");
+ return head+card('<div class="k">Can I trust the forecast?</div><h2 style="font-size:29px">'+(early?"Too early to say":"Look at the numbers")+'</h2><p class="p">We have checked '+(early?"only ":"")+days+' day'+(days===1?"":"s")+'. '+(early?"We need at least 30.":"The formal test is not finished, so the forecast is not proven.")+'</p><div class="pg"><i style="width:'+Math.min(100,days/30*100).toFixed(0)+'%"></i></div><div class="gl s"><span>'+days+' day'+(days===1?"":"s")+'</span><span>30 days</span></div>',"warn")+
+  card('<div class="k" style="margin-bottom:10px"><strong>How often is the direction right?</strong></div>'+hz+bar("Chronos",r.right.chronos,"#f2f6ff")+bar("TimesFM",r.right.timesfm,"#b9a5ff")+bar("Best simple guess, no AI",r.right.simple,"#6b7fa6")+'<div class="ex">The AI is useful only if it beats the simple guess for a long time.</div>')+
+  card('<div class="k" style="margin-bottom:9px"><strong>Chronos against the simple guess</strong></div><div class="tb"><span class="hh">Time</span><span class="hh">Chronos</span><span class="hh">Simple guess</span><span class="hh"></span>'+table+'</div>')+
+  card('<div class="k"><strong>Did the price stay in the expected range?</strong></div><h2>'+r.in_range+' of '+r.checks+' times</h2><p class="p">Chronos expects 8 times out of 10.</p>')+
+  '<div class="note">There are '+r.checks+' checks for '+HZ[h]+', at most one per hour.'+(h==="1h"?"":" They overlap, so they count as fewer separate checks.")+'</div>';
+}
+
+/* Status */
+const line=(name,small,c,text,x="")=>'<div class="li '+x+'"><i class="dt '+c+'"></i><span>'+esc(name)+(small?'<small>'+esc(small)+'</small>':"")+'</span><em class="'+({gd:"u",wt:"w",bad:"d"}[c])+'">'+esc(text)+'</em></div>';
+function sourceRows(d,now){
+ const s=d.sources,late=!s||!!s.error||!fresh(s.checked_at,now);
+ return (Array.isArray(s?.rows)?s.rows:[]).filter(r=>!RETIRED.includes(r.id)).map(r=>{
+  const ok=!late&&r.status==="ok",wait=!late&&!ok&&r.reason==="No data yet";
+  return{id:r.id,name:SOURCE_NAMES[r.id]||r.id,by:r.provider,c:ok?"gd":wait?"wt":"bad",text:ok?"Works":wait?"Soon":"Problem",why:ok||wait?"":late?"No check for more than 2 hours":r.reason||"No reason given"};
+ });
+}
+function sourceGroups(rows){
+ const known=Object.values(SOURCE_TYPES).flat(),types={...SOURCE_TYPES,"Other":rows.map(r=>r.id).filter(i=>!known.includes(i))};
+ return Object.entries(types).map(([name,ids])=>[name,rows.filter(r=>ids.includes(r.id))]).filter(g=>g[1].length);
+}
+// The weekly private backup. An unknown answer is never "Works".
+function backupLine(at,now){
+ const known=Number.isFinite(at)&&at<=now+SKEW_MS,ok=known&&now-at<=8*DAY;
+ return["Weekly backup",known?"Last good backup: "+date(at)+", "+clock(at):at===null?"No good backup found":"We cannot check it now",ok?"gd":"wt",ok?"Works":known||at===null?"Missing":"Not known"];
+}
+function status(d,sub,ui,now){
+ const head=tabs(SUB.status,sub,"data-sub"),rows=sourceRows(d,now),ok=rows.filter(r=>r.c==="gd").length,wait=rows.filter(r=>r.c==="wt").length,bad=rows.length-ok-wait;
+ const count=[ok+" work",wait?wait+" wait for first data":"",bad?bad+" with a problem":""].filter(Boolean).join(", ");
+ if(sub==="sources")return head+(rows.length?card('<div class="k">Where the data comes from</div><h2 style="font-size:31px">'+ok+' of '+rows.length+' work</h2><p class="p">'+(wait?wait+" new source"+(wait===1?" waits":"s wait")+" for first data. ":"")+(bad?bad+" source"+(bad===1?" has":"s have")+" a problem.":"")+'</p><div class="pg"><i style="width:'+Math.round(100*ok/rows.length)+'%"></i></div>')+
+  card('<div class="s">Tap a type to open it</div>'+sourceGroups(rows).map(([name,g])=>{const n=g.filter(r=>r.c==="gd").length,c=g.some(r=>r.c==="bad")?"bad":n<g.length?"wt":"gd";return '<details class="grp" data-grp="'+esc(name)+'"'+(ui.open.includes(name)?" open":"")+'><summary>'+line(name,"",c,n+" of "+g.length)+'</summary>'+g.map(r=>line(r.name,r.by+(r.why?" · "+r.why:""),r.c,r.text,"sm")).join("")+'</details>';}).join(""))+
+  '<div class="note">Today, the forecast uses only the <b>Bitcoin price</b>. We collect and test the other sources. A source can join the forecast only if it makes it better.</div>':empty("No source check","The status of the sources is missing in the last update."));
+ const f=d.page?.forecasts?.latest,live=!!f&&fresh(f.origin_utc,now)&&fresh(d.generated_at,now),ai=m=>live&&good(f.models?.[m]?.["24h"]),price=fresh(d.last_bar?.end_utc,now);
+ const rec=(id,name)=>{const r=(d.news?.rows||[]).find(x=>x.source===id),o=r?.status==="ok",t=utcMs(r?.recap?.posted_at);return[name+" news recap",Number.isFinite(t)?cap(dayWord(t,now))+", "+clock(t):r?.reason||"",o?"gd":"wt",o?"Works":"Late"];};
+ const parts=[["Bitcoin price","",price?"gd":"bad",price?"Works":"Problem"],["Chronos forecast","Main forecast",ai("chronos")?"gd":"bad",ai("chronos")?"Works":"Problem"],["TimesFM forecast","Second forecast",ai("timesfm")?"gd":"wt",ai("timesfm")?"Works":"Problem"],rec("chatgpt","ChatGPT"),rec("grok","Grok"),["Data sources",count||"No check",bad||!rows.length?"wt":"gd",ok+" of "+rows.length],backupLine(ui.backup,now)];
+ const worst=parts.some(p=>p[2]==="bad")?2:parts.some(p=>p[2]==="wt")?1:0,wrong=parts.filter(p=>p[2]!=="gd").map(p=>p[0]).join(", "),up=d.page?.updates||[],done=up.filter(Boolean).length,at=utcMs(d.generated_at),next=(Math.floor(now/HOUR)+(now%HOUR<10*60000?0:1))*HOUR+10*60000;
+ return head+card('<div class="k">Is the app working?</div><div class="vr"><span class="ok '+["g","a","r"][worst]+'" style="width:54px;height:54px;font-size:26px">'+["✓","!","✕"][worst]+'</span><h2 style="font-size:28px;margin:0">'+["Yes, all good","Yes, with a small problem","No, something stopped"][worst]+'</h2></div>'+(worst?'<p class="p">Look at: '+esc(wrong)+'.</p>':""),["up","warn","down"][worst])+
+  card('<div class="box"><div><span>Last update</span><b>'+(Number.isFinite(at)?clock(at):"—")+'</b></div><div><span>Next update</span><b>about '+clock(next)+'</b></div></div>')+
+  (up.length?card('<div class="k"><strong>Updates in the last '+up.length+' hours</strong></div><h2>'+done+' of '+up.length+'</h2><div class="hs">'+up.map(x=>'<i class="'+(x?"":"x")+'"></i>').join("")+'</div><div class="gl s"><span>'+up.length+' hours ago</span><span>Now</span></div>'):"")+
+  card(parts.map((p,i)=>line(...p,i?"":"f0")).join(""))+'<div class="note">If something stops, this page turns orange or red and says what is wrong.</div>';
+}
+
+const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink and Hyperliquid can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Where is my portfolio saved?","Only on this device, in this browser. The app never sends it. If you delete the browser data, add your files again."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."],["What is the 3-month trend?","A test that looks at five sources: the dollar, the US 2-year interest rate, world tension, new USDT and the trend of Bitcoin itself. It says where Bitcoin went more often after similar situations in the past. The weights of the sources that push the same way give the points, minus the others: “Probably up” needs 15, “Probably down” needs 45. It gives no price, it is updated once a day, and it does not change the forecasts for 1, 4 and 24 hours."],["What is an unusual move?","Bitcoin moved more than 3% in 1 hour. The Muse AI then looks for the reason on the internet. We compare the move with our own prices, and news from after the start of the move is not accepted as a reason. The reason can still be wrong. The card stays for 24 hours and does not change a forecast."]];
+const help=()=>card(HELP.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join(""))+'<div class="note">This app is information only. It is not financial advice.</div>';
+const PAGES={overview,news,results,status,settings,help};
+function route(hash){
+ const[p,s]=String(hash||"").replace(/^#/,"").split("/"),page=Object.hasOwn(PAGES,p)?p:"overview",subs=SUB[page];
+ return{page,sub:Object.hasOwn(subs,s)?s:Object.keys(subs)[0]};
+}
+function view(d,r,ui,now){
+ if(r.page==="help")return help();
+ if(r.page==="settings")return settings(d,"",ui,now);
+ if(!d)return empty("No data now","The app cannot read its data. Check your internet connection. It tries again by itself.");
+ // A broken value on one page never leaves an empty screen.
+ try{return PAGES[r.page](d,r.sub,ui,now);}catch(e){return empty("This page has a problem","The last update has data that the app cannot read. The other pages can still work.");}
+}
+
+// The end of the last good backup. GitHub can change an old run later, so an end more than an hour after the start is not used.
+function backupEnd(runs){
+ const r=runs.find(x=>x?.status==="completed"&&x.conclusion==="success");if(!r)return null;
+ const a=utcMs(r.run_started_at),z=utcMs(r.updated_at);return z>=a&&z-a<=HOUR?z:a;
+}
+
+/* The browser part */
+let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:[]};
+const el=id=>document.getElementById(id);
+function draw(){
+ if(!loaded)return;
+ const r=route(location.hash),html=view(data,r,ui,Date.now());
+ if(html!==shown)el("app").innerHTML=shown=html;
+ if(!["help","settings"].includes(r.page))before=r.page+"/"+r.sub;
+ const side=["help","settings"].includes(r.page);el("title").innerHTML=side?(r.page==="help"?"Help":"Settings"):"CryptoPredict <b>X</b>";el("help").textContent=side?"✕ Close":"? Help";el("help").dataset.go=side?before:"help";
+ el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
+}
+// The time of the last good backup, read once an hour. A failed read keeps the last answer: its age is checked.
+async function loadBackup(){
+ if(Date.now()-backupRead<HOUR)return;backupRead=Date.now();
+ try{const res=await fetch(BACKUP_URL,{cache:"no-store"});if(!res.ok)throw new Error("HTTP "+res.status);const runs=(await res.json()).workflow_runs;if(!Array.isArray(runs))throw new Error("no list");ui.backup=backupEnd(runs);}catch(e){backupRead=Date.now()-HOUR+4*60000;}
+ draw();
+}
+// The last days of ETF money: private, so only this app gives them, after the login. Each read checks the login again: a failed read
+// or another page removes them at once, and an old answer never comes back. Without them, the week and month stay.
+let etfAsk=0;
+async function loadEtf(){
+ const r=route(location.hash),ask=++etfAsk;if(r.page!=="news"||r.sub!=="etf"){ui.etf=null;return;}
+ let x=null;try{const res=await fetch("private/etf-days",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);x=await res.json();if(!COINS.some(c=>Array.isArray(x?.[c])))x=null;}catch(e){x=null;}
+ if(ask===etfAsk){ui.etf=x;draw();}
+}
+// The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
+const HL_URL="https://api.hyperliquid.xyz/info";
+async function loadLive(){
+ const coin=ui.coin;if(!COINS.includes(coin)||route(location.hash).page!=="overview")return;
+ try{
+  const now=Date.now(),res=await fetch(HL_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin,interval:"1m",startTime:now-3*HOUR,endTime:now}})});
+  if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!Array.isArray(x))throw new Error("no list");
+  // A bar counts at its end. The bar of this minute counts now.
+  ui.live[coin]=x.map(b=>[Math.min(b.t+60000,now),Number(b.c)]);
+ }catch(e){/* the last prices stay, each with its own time */}
+ draw();
+}
+// The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
+const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
+const keep=()=>{if(Object.values(ui.pf).some(Boolean))localStorage.setItem(PF_KEY,JSON.stringify(ui.pf));else localStorage.removeItem(PF_KEY);};
+try{for(const k of["cpx_portfolio_v1","cpx_portfolio_v2"])localStorage.removeItem(k);const x=JSON.parse(localStorage.getItem(PF_KEY)||"{}");for(const k in PF_NAME)if(Array.isArray(x[k]?.rows)){holdings(x[k]);ui.pf[k]={...x[k],type:k};}}catch(e){/* no saved portfolio */}
+async function getJson(url,body,tries=2){
+ let res;try{res=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x===null)throw new Error("empty answer");return x;}
+ catch(e){if(!tries)throw e;await new Promise(r=>setTimeout(r,3000));return getJson(url,body,tries-1);} // a busy price service refuses, or answers "null"
+}
+// One download for all files and the graph, used for one hour. It starts in 2025, so it tells nothing about a file.
+const PF_OLD=Date.parse("2025-01-01T00:00:00Z");let history=null;
+async function dailyPrices(from,now){
+ if(history&&history.from<=from&&now-history.at<HOUR)return history.prices;
+ from=Math.min(from,PF_OLD);
+ const all=await Promise.all(HELD.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:from,endTime:now}})));
+ const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
+ history={from,at:now,prices};return prices;
+}
+// The official euro and rupiah rates, used for one hour by the import and by the average price.
+let official=null;
+async function dailyRates(from,now){
+ from=Math.min(from,PF_OLD);
+ if(official&&official.from<=from&&now-official.at<HOUR)return official.rates;
+ const x=await getJson(FX_URL+dayOf(from)+".."+dayOf(now)+"?base=EUR&symbols=USD,IDR");official={from,at:now,rates:x.rates};return x.rates;
+}
+async function loadPrices(){
+ if(!pfFiles(ui).length)return;
+ try{
+  const now=Date.now(),[[meta,ctx],candles]=await Promise.all([getJson(HL_URL,{type:"metaAndAssetCtxs"}),dailyPrices(Date.parse(PF_FROM)-3*DAY,now)]);
+  const live={};for(const c of HELD){const x=ctx[meta.universe.findIndex(u=>u.name===c)],p=Number(x?.markPx);if(p>0)live[c]=[p,Number(x.prevDayPx)];}
+  ui.px={at:now,live,candles,fx:official?.rates};ui.pxError=false;
+ }catch(e){ui.pxError=true;}
+ draw();
+ // The prices are on the page first. Without the euro rates, the average price is in dollars.
+ try{const fx=await dailyRates(Math.min(...pfFiles(ui).map(f=>Date.parse(f.from)-8*DAY)),Date.now());if(ui.px&&ui.px.fx!==fx){ui.px.fx=fx;draw();}}catch(e){/* the last good rates stay */}
+}
+async function addFiles(files){
+ ui.busy=true;ui.msg=[];ui.del=false;draw();
+ for(const f of files){
+  try{
+   if(f.size>5e6)stop("The file is too big.");
+   const list=csvRows(await f.text()),type=fileType(list),[from]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
+   try{[rates,market]=await Promise.all([type==="revolut"?dailyRates(a,Date.now()):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
+   const file=importFile(type,list,rates,market,ui.pf[type]),before=ui.pf[type];ui.pf[type]=file;
+   try{keep();}catch(e){ui.pf[type]=before;stop("This browser does not let the app save data.");}
+   ui.msg.push([true,PF_NAME[type]+": "+file.n+" lines read."]);
+  }catch(e){ui.msg.push([false,f.name.slice(0,60)+": "+e.message]);}
+ }
+ ui.busy=false;draw();loadPrices();
+}
+// One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
+let reading=null;
+const load=()=>{loadBackup();loadLive();loadEtf();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+async function readData(){
+ try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
+ loaded=true;draw();
+}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;const s=b.dataset;
+ if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
+ else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}
+ else if(s.pick)el("pf").click();
+ else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
-function revalidateRenderedSummary(){if(lastSummary)render(lastSummary);}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")revalidateRenderedSummary();});
-window.addEventListener("focus",revalidateRenderedSummary);
-setInterval(revalidateRenderedSummary,60000);
-fetch(DATA_URL+"?t="+Math.floor(Date.now()/300000),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Ledger HTTP "+r.status);return r.json();}).then(render).catch(e=>showError(e.message||"Unable to read public ledger"));
-</script></body></html>
+document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
+document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
+window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
+setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
+// An open page checks the age of its forecast every minute, without a new download.
+setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();
+ const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)loadData();},60000); // the new forecast is due: look for it each minute
+load();
+</script>
+</body>
+</html>
