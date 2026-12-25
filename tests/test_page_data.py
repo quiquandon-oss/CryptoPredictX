@@ -332,7 +332,42 @@ def test_the_maths_line_is_there_from_the_first_day_and_reads_no_later_price(mon
     assert line({t: p for t, p in bars.items() if t <= old}, old) == line(bars, old)
 
 
-def test_no_maths_line_for_other_coins_and_a_fault_never_stops_the_page(tmp_path, monkeypatch, capsys):
+def test_model_1_has_24_hours_only_and_reads_no_later_price():
+    end = 1_798_156_800_000                                             # 25 Dec 2026, 00:00 UTC
+    bars = {end - i * INTERVAL_MS: 50000 + 300 * ((i * 7919) % 13) for i in range(-96, 31 * 96 + 97)}
+    base = {(o, h, "B1-class-prior"): {"origin_ms": o, "horizon": h, "k": 0.4, "sigma": 0.005, "band": 0.01} for o in (end, end + HOUR_MS) for h in pd.HORIZONS}
+
+    def line(b, o):
+        part = {"origin_utc": iso(o), "price": b[o], "models": {}}
+        pd.add_model_one(part, base, b)
+        return part["models"]
+
+    assert set(line(bars, end)["m1"]) == {"24h"} and len(line(bars, end)["m1"]["24h"]["prices"]) == 9
+    assert line({t: p for t, p in bars.items() if t <= end}, end) == line(bars, end)
+    assert line(bars, end + HOUR_MS) == {}
+    pd.add_model_one(None, base, bars)
+
+
+def test_every_coin_gets_both_test_lines_and_a_fault_in_one_never_stops_the_page(tmp_path, monkeypatch, capsys):
+    seen = []
+    monkeypatch.setattr(pd, "add_maths", lambda part, f, b: seen.append(part))
+
+    def broken(part, f, b):
+        raise ValueError("secret 123.45")
+
+    broken.__name__ = "add_model_one"
+    monkeypatch.setattr(pd, "add_model_one", broken)
+    root = ledger(tmp_path)
+    for kind in ("forecasts", "outcomes"):
+        if (root / kind / "BTC").is_dir():
+            shutil.copytree(root / kind / "BTC", root / kind / "ETH", dirs_exist_ok=True)
+    shutil.copytree(root / "candles" / "hyperliquid-perp" / "BTC", root / "candles" / "hyperliquid-perp" / "ETH", dirs_exist_ok=True)
+    page = pd.build(root, NOW, lambda: COINS)
+    out = capsys.readouterr().out
+    assert "ETH" in page["more"] and len(seen) == 8 and "ETH add_model_one left out" in out and "123.45" not in out
+
+
+def test_the_test_lines_are_not_in_the_results_and_need_the_simple_forecast(tmp_path, monkeypatch, capsys):
     assert pd.price_stats.MODEL not in pd.AI.values()                 # the results compare the same models as before
     part = {"origin_utc": iso(1_798_149_600_000), "price": 1.0, "models": {}}
     pd.add_maths(part, {}, {})

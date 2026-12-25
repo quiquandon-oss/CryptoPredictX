@@ -78,6 +78,11 @@ const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("ov
  const on=show("overview",m),off=show("overview"),line=/<polyline [^>]*stroke="#ffc05c"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Maths \(test\)<\/span>/;
  assert(on.match(line).length===1&&!line.test(off)&&name.test(on));
  assert(on.replace(line,"").replace(name,"")===off);} // the orange line and its name are the only difference
+{const m=make();for(const f of Object.values(m.page.forecasts))f.models.m1={"24h":f.models.timesfm["24h"]};
+ const on=show("overview",m,{h:"24h"}),off=show("overview",make(),{h:"24h"}),line=/<polyline [^>]*stroke="#ff8ad8"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Model 1 range \(test\)<\/span>/;
+ assert(on.match(line).length===2&&!line.test(off)&&name.test(on));
+ assert(on.replace(line,"").replace(name,"")===off); // the two lines and their name are the only difference
+ for(const h of["1h","4h"])assert.equal(show("overview",m,{h}),show("overview",make(),{h}));}
 const n=make();n.page.forecasts.latest.models.timesfm={};has(show("overview",n),"No TimesFM now");
 """)
 

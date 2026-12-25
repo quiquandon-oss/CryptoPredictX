@@ -32,7 +32,7 @@ from models.etf_features import daily_flows, features, read_snapshots, visible_s
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
-from models import price_stats
+from models import model_one, price_stats
 
 try:
     from models import trend_card
@@ -81,19 +81,32 @@ def forecast_part(forecasts: dict[Key, dict[str, Any]], bars: dict[int, float], 
 
 
 def add_maths(part: dict[str, Any] | None, forecasts: dict[Key, dict[str, Any]], bars: dict[int, float]) -> None:
-    """The price model of decision 99 in the graph (Bitcoin only). It reads no price after the start of the forecast,
-    so an older start gives the same line as on that day. It is not part of the results."""
+    """The price model of decision 99 in the graph. It reads no price after the start of the forecast, so an older start
+    gives the same line as on that day. It learned from Bitcoin only; the other coins use the same settings (decision 178).
+    It is not part of the results."""
     if not part:
         return
     settings, origin, rows = json.loads(price_stats.SETTINGS.read_text()), int(dt.datetime.fromisoformat(part["origin_utc"].replace("Z", "+00:00")).timestamp() * 1000), {}
     for h in HORIZONS:
         base = forecasts.get((origin, h, price_stats.BASE_MODEL))
         if base:
-            f = price_stats.forecast(settings, bars, base)
-            rows[h] = {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
-                       "prices": [round(part["price"] * math.exp(q), digits(part["price"])) for q in f["quantiles"]]}
+            rows[h] = shown(part, price_stats.forecast(settings, bars, base))
     if rows:
         part["models"]["maths"] = rows
+
+
+def shown(part: dict[str, Any], f: dict[str, Any]) -> dict[str, Any]:
+    return {"call": call(f), "probs": [round(p, 4) for p in f["probs"]], "move_pct": move(f["quantiles"][4]),
+            "prices": [round(part["price"] * math.exp(q), digits(part["price"])) for q in f["quantiles"]]}
+
+
+def add_model_one(part: dict[str, Any] | None, forecasts: dict[Key, dict[str, Any]], bars: dict[int, float]) -> None:
+    """The range of model 1 in the graph (decision 178): 24 hours only, for starts at 00, 06, 12 and 18 UTC as in its test.
+    It was tested on Bitcoin only. It is not part of the results."""
+    origin = int(dt.datetime.fromisoformat(part["origin_utc"].replace("Z", "+00:00")).timestamp() * 1000) if part else 1
+    base = forecasts.get((origin, model_one.HORIZON, model_one.BASE_MODEL))
+    if part and base and origin % model_one.STEP_MS == 0:
+        part["models"]["m1"] = {model_one.HORIZON: shown(part, model_one.forecast(json.loads(model_one.SETTINGS.read_text()), bars, base))}
 
 
 def yesterday_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[str, Any]], bars: dict[int, float],
@@ -195,12 +208,12 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
     parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
              "today": forecast_part(forecasts, bars, first), "recent": forecast_part(forecasts, bars, last - RECENT_MS)}
-    if asset == ASSET:
+    for add in (add_maths, add_model_one):
         for name, part in parts.items():
             try:
-                add_maths(part, forecasts, bars)
-            except Exception as e:  # the test line never stops the page
-                print(f"page data: no maths line for {name} ({type(e).__name__})")
+                add(part, forecasts, bars)
+            except Exception as e:  # a test line never stops the page
+                print(f"page data: {asset} {add.__name__} left out for {name} ({type(e).__name__})")
     return {"prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
             "forecasts": parts,
             "results": {h: results_part(forecasts, outcomes, h) for h in HORIZONS}}, issued
