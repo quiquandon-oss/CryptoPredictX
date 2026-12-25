@@ -111,7 +111,9 @@ assert(portfolio(d,{...ui,pf:{}},now).includes("+ Add"));""")
 def test_the_portfolio_never_leaves_the_browser():
     browser = SCRIPT.split("/* The browser part */")[1]
     calls = re.findall(r"getJson\((.*?)\)", browser)
-    assert len(calls) == 5 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    week = 'HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"15m",startTime:now-7*DAY-HOUR,endTime:now}}'
+    assert week in calls                                    # the prices around past events: fixed text, no data of the owner
+    assert len(calls) == 6 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser

@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "site/index.html").read_text(enc
 
 HARNESS = r"""
 const vm=require("node:vm"),assert=require("node:assert/strict");
-let live=null,asked=[],door=0,now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
+let muse=null,live=null,asked=[],door=0,now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
 class TestDate extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const els=new Map(),listeners={},timers={};
 const el=id=>{if(!els.has(id)){const e={_h:"",writes:0,dataset:{},textContent:""};Object.defineProperty(e,"innerHTML",{get(){return this._h;},set(v){this._h=v;this.writes++;}});els.set(id,e);}return els.get(id);};
@@ -18,7 +18,7 @@ const f=()=>({call:"DOWN",probs:[.3,.5,.2],move_pct:-.6,prices:[1,2,3,4,5,6,7,8,
 const models=()=>({"1h":f(),"4h":f(),"24h":f()});
 const good={generated_at:"2026-12-24T15:11:00Z",page:{prices:[],forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48000,models:{chronos:models(),timesfm:models()}}}}};
 const box={Date:TestDate,URL,Intl,console,location:{hash:""},scrollTo(){},document:{visibilityState:"visible",getElementById:el,addEventListener:(n,c)=>{listeners[n]=c;}},window:{addEventListener:(n,c)=>{listeners[n]=c;}},setInterval:(c,ms)=>{timers[ms]=c;},
- fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url==="private/muse"){door++;return{ok:false,status:404};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
+ fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url==="private/muse"){door++;return{ok:!!muse,status:404,json:async()=>muse};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
 const settle=()=>new Promise(r=>setImmediate(()=>setImmediate(r))),app=()=>el("app").innerHTML;
 (async()=>{
 """
@@ -42,6 +42,16 @@ def test_the_door_of_muse_is_asked_only_where_its_cards_are():
     run(r"""answer=good;START
 assert.equal(door,1);for(const[hash,n]of[["#news/today",2],["#news/calendar",3],["#news/etf",3],["#results",3],["#status",3],["#overview",4]]){box.location.hash=hash;listeners.hashchange();await settle();assert.equal(door,n,hash);}
 assert.equal(fetches,2);""") # one for the data, one for the private ETF numbers
+
+
+def test_the_prices_around_past_events_are_read_only_when_there_are_results():
+    run(r"""answer=good;live=[{t:now-9e5,c:"48000"}];box.location.hash="#news/calendar";START
+const week=()=>asked.filter(q=>q.req?.interval==="15m");assert.equal(week().length,0);
+muse={results:{rows:[{time_utc:"2026-12-23T13:30:00Z",name:"Test event",real:1,expected:null,unit:"percent",url:"https://www.bea.gov/a"}]}};
+for(let i=0;i<3;i++){listeners.hashchange();await settle();}
+assert.equal(week().length,1);assert.equal(week()[0].req.coin,"BTC");assert.equal(week()[0].req.startTime,now-7*864e5-36e5);assert(app().includes("Test event"));
+now+=16*60000;listeners.hashchange();await settle();assert.equal(week().length,2);
+now+=16*60000;box.location.hash="#news/today";listeners.hashchange();await settle();assert.equal(week().length,2);""")
 
 
 def test_the_page_is_not_written_again_when_nothing_changes():
