@@ -1,6 +1,6 @@
 # G5 pass mark, version 5.2 (complete text)
 
-Status: **draft.** Version 5 had the ChatGPT PASS on 25 Dec 2026 (`68bea55`). Version 5.1 changed model 1 only. Version 5.2 adds the longer live reports (section 5a). It needs a new PASS. Linear: QUI-81. This file replaces versions 1 to 4. After the PASS and the freeze, a change makes the test invalid.
+Status: **version 5.2, to be frozen with `docs/g5-settings.json`.** ChatGPT PASS on 25 Dec 2026 on `0bfdc11`; merged as `cde763a` (owner decision 154). Linear: QUI-81. This file replaces versions 1 to 4. After the freeze, a change makes the test invalid.
 
 **Question:** does one model give better 24 h UP / DOWN / NEUTRAL chances for Bitcoin than the strongest simple baseline?
 

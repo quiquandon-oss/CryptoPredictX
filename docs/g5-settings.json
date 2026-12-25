@@ -1,0 +1,55 @@
+{
+ "reference": "B3",
+ "origins": 7095,
+ "baseline_loss": {
+  "B0": 3.049060011408988,
+  "B1": 1.1089193038259497,
+  "B2": 3.147932460209072,
+  "B3": 1.084689850224754,
+  "B4": 1.0940977824366098
+ },
+ "penalty_loss": {
+  "M1": {
+   "1.0": 1.0774020191350708,
+   "10.0": 1.0768235757091174,
+   "100.0": 1.0743207404151087,
+   "1000.0": 1.0778578727920607
+  },
+  "M3": {
+   "1.0": 1.0998834970656053,
+   "10.0": 1.0976203258684658,
+   "100.0": 1.0868011448685164,
+   "1000.0": 1.0794888523821695
+  }
+ },
+ "l2": {
+  "M1": 100.0,
+  "M3": 1000.0
+ },
+ "missing_bars": 0.00039936102236421724,
+ "control": {
+  "days": 2190,
+  "share_over_2_percent": 0.0027397260273972603,
+  "largest": 0.031110885080973594
+ },
+ "files": {
+  "bitstamp.csv": "bcaf48039dc2c0dc8add1a711dca16d65c265d3f6a0bacad5dc5123d6b3aed7c",
+  "btc_day.csv": "d06b35fecaf731c223eb529009cbb3c5aa71541e199357ef6f3af37178fa4fc1",
+  "eurusd.csv": "5371a9527b508db2299de092c287f5dfb5947f12c555548b6facad4deeebd905",
+  "y2.csv": "ea1b7a32e2d14985c78a194cfe2c3452cb2909f5c350467c2ea426ba0626fb54",
+  "y10.csv": "096d420e723cb28a226c254f1ea6b4ff2ee48ad0d8ed02e0a7bf68228b111f31",
+  "gpr.csv": "4d2583ddd47445a9e03a43e45b73130acbf7b9508161aaa34992f337ae7e5443",
+  "usdt_cap.csv": "58dce470c0bbd0da07419a3e6e260e77dc624c96242cdc88f6100141a663489b"
+ },
+ "code": {
+  "docs/g5-pass-mark-v5.md": "c09e49db22c473fda99e38e41cc5e227cb0bfc9c773cd659d05c8a8bc898528e",
+  "models/g5_history.py": "011ce7195a5ddb6a8864e72dad8bfdd5e68798f45a3d535c980ff65637151aae",
+  "models/g5_inputs.py": "b228ce65ba66316ad773ef2d84a7b7c28d04a331af0a1799ce302594b4f6cb30",
+  "models/challengers.py": "88868e4c8b950246b52ca2fd86852d0aa34f8381efa0b900e9df22128be05f11",
+  "models/worker/worker.py": "e4f6c14e3e41fe84f7f441b002875bc4cf51ece29cabacd2aa64374dab70900f",
+  "models/worker/contract.py": "1c4c3a44a7bbe9420b5f624f97ba2fb3428b6f577e415f5ff47a27eaac861122",
+  "models/worker/requirements.lock.linux-amd64": "100f7239d0dece38e0ca0d55800dc6d4643d4b99b11f4a2c382a55eea40a11cf",
+  "research/g5_data.py": "e07bdc45a92f54cabcb0baa6a32570d05f65e3fa8a2936d740ade9e5aa059be9",
+  "research/g5_test.py": "6268bcb3de958f803ec322ecbcb06dd3ce9090f85f471022378bf249fb2d7809"
+ }
+}
