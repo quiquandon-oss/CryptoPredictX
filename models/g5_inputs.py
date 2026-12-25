@@ -1,6 +1,6 @@
 """G5 history test: the inputs of M2 (TimesFM) and M3 (five raw sources), and the live check (QUI-81).
 
-Text: docs/g5-pass-mark-v5.md, sections 2a, 3 and 5. The scoring rules are in models/g5_history.py.
+Text: docs/g5-pass-mark-v5.md, sections 2a, 3, 5 and 5a. The scoring rules are in models/g5_history.py.
 Nothing here reads the internet or opens the sealed period.
 """
 from __future__ import annotations
@@ -147,3 +147,19 @@ def live_check(live: np.ndarray, history: np.ndarray, days: int) -> dict[str, fl
     limit = past - 1.96 * math.sqrt(se * se + s * s)
     return {"pass": now > 0 and now >= limit, "why": "", "present": present, "live": now, "history": past, "se": se, "s": s,
             "windows": len(means), "limit": limit}
+
+
+def long_check(live: np.ndarray, history: np.ndarray, days: int) -> dict[str, float | bool | str]:
+    """Section 5a: the reports after the first check. `live` holds every 6-hour step since the first live origin.
+
+    `long_term` can be true at day 180 and 365 only. The blocks of 14 days take the overlap of the forecasts into account.
+    """
+    if days not in (90, 180, 365) or len(live) != days * 4:
+        raise ValueError("reports at day 90, 180 and 365")
+    present, need = int((~np.isnan(live)).sum()), math.ceil(days * 4 * .9)
+    now, se, _ = g.bootstrap(live)
+    past, past_se, _ = g.bootstrap(history)
+    low, limit = now - 1.96 * se, past - 1.96 * math.hypot(se, past_se)
+    proven = present >= need and low > 0 and now >= limit
+    return {"long_term": bool(days >= 180 and proven), "scheduled": days * 4, "present": present, "needed": need, "separate_days": days,
+            "live": now, "se": se, "low": low, "high": now + 1.96 * se, "history": past, "limit": limit}

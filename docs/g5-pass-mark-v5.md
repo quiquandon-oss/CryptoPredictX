@@ -1,6 +1,6 @@
-# G5 pass mark, version 5.1 (complete text)
+# G5 pass mark, version 5.2 (complete text)
 
-Status: **draft.** Version 5 had the ChatGPT PASS on 25 Dec 2026 (`68bea55`). Version 5.1 changes model 1 only and needs a new PASS. Linear: QUI-81. This file replaces versions 1 to 4. After the PASS and the freeze, a change makes the test invalid.
+Status: **draft.** Version 5 had the ChatGPT PASS on 25 Dec 2026 (`68bea55`). Version 5.1 changed model 1 only. Version 5.2 adds the longer live reports (section 5a). It needs a new PASS. Linear: QUI-81. This file replaces versions 1 to 4. After the PASS and the freeze, a change makes the test invalid.
 
 **Question:** does one model give better 24 h UP / DOWN / NEUTRAL chances for Bitcoin than the strongest simple baseline?
 
@@ -177,6 +177,26 @@ No advantage is visible at 7 or 30 days, and M1 has almost the same gain with an
 - SE = bootstrap standard error of the history mean (section 4).
 - S = sample standard deviation (n − 1) of the mean gain in windows of 120 steps. The windows lie side by side from the start of the candidate's test period. A rest at the end is not used. A window needs 108 gains. Fewer than three windows: no confirmation.
 - One look at day 30. If it fails, one extension to day 60 with the same rules (240 steps, 216 gains). Then the result is final.
+- This is a **first check** only. It never supports the words "long term", "stable" or "lasting".
+
+### 5a. Longer live reports (`long_check`; owner decision 150, 25 Dec 2026)
+
+- Reports at day 90, 180 and 365, counted from the first live origin of the candidate. A failed first check stops them.
+- The model, its settings, the reference and these rules stay as frozen. Nothing is tuned with live results. A changed model starts again at day 0, and its results are never added to the old ones.
+- Each report shows: planned forecasts, forecasts with an outcome, missing ones with the reason, number of days, mean gain, its 95% range, and the calibration (information only).
+- **Overlap:** four forecasts per day look at almost the same 24 hours. The number of days is the honest upper limit of separate cases, not the number of forecasts. The range comes from the bootstrap of section 4 with blocks of 14 days: mean ± 1.96 × standard error.
+
+| Day | What we may say |
+| --- | --- |
+| 30 or 60 | first check passed or failed |
+| 90 | report only, still provisional |
+| 180 | "long-term advantage for 24-hour forecasts", only if the three conditions below are true |
+| 365 | the same three conditions again. If they fail, the words are taken back |
+
+Conditions: (1) at least 90% of the planned forecasts have an outcome; (2) the lower end of the 95% range is above zero; (3) agreement: live mean ≥ history mean − 1.96 × √(SE live² + SE history²).
+
+- **What this can show:** on the development years the standard error of M1 was 0.27% for about 1,770 days. That gives about 0.85% for 180 days and 0.6% for 365 days. So a gain must be near 1.7% after 180 days, or near 1.2% after 365 days, to be visible. A true gain of 1% can stay unproven.
+- This test has one horizon: 24 hours. No sentence about 7 or 30 days can come from it.
 
 ## 6. Freeze and order of the steps
 

@@ -109,6 +109,28 @@ def test_live_check():
         gi.live_check(good, past, 60)
 
 
+def test_long_term_needs_180_days_and_a_range_above_zero():
+    rng = np.random.default_rng(5)
+    past, live = rng.normal(.02, .1, 120 * 20), rng.normal(.02, .1, 365 * 4)
+    assert not gi.long_check(live[:360], past, 90)["long_term"]                    # good, but too early
+    r = gi.long_check(live[:720], past, 180)
+    assert r["long_term"] and r["low"] == pytest.approx(r["live"] - 1.96 * r["se"]) and r["low"] > 0
+    assert (r["scheduled"], r["needed"], r["separate_days"]) == (720, 648, 180)
+    assert gi.long_check(live, past, 365)["long_term"] and gi.long_check(live, past, 365)["needed"] == 1314
+    few = live[:720].copy()
+    few[:72] = np.nan
+    assert gi.long_check(few, past, 180)["long_term"]
+    few[72] = np.nan
+    assert not gi.long_check(few, past, 180)["long_term"]
+    # The same numbers, each one repeated for two weeks: far fewer separate cases, so no proof.
+    slow = np.repeat(rng.normal(.02, .1, 13), 56)[:720]
+    assert gi.long_check(slow, past, 180)["se"] > 3 * r["se"] and not gi.long_check(slow, past, 180)["long_term"]
+    assert not gi.long_check(live[:720], past + .1, 180)["long_term"]              # far below the history
+    for wrong in ((live[:120], 30), (live[:719], 180)):
+        with pytest.raises(ValueError):
+            gi.long_check(wrong[0], past, wrong[1])
+
+
 def test_too_few_origins_cannot_pass_the_calibration():
     p, y = np.full((499, 3), 1 / 3), np.arange(499) % 3
     assert g.calibration(p, y) == [math.inf] * 3
