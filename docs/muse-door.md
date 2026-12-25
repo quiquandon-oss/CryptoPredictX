@@ -17,7 +17,7 @@ The owner opened it on 25 Dec 2026 (decisions 159 to 162). A new version goes li
 - **Checks:** the same as `models/muse_cards.py`. A test sends the same cases to both programs and compares the answers.
 - **Order:** each update gets a time in milliseconds that is later than the lists shown before it. So the last update counts, also for two updates in the same second.
 - **Fast moves:** the rules of `models/move_alerts.py`. Both prices must fit the Hyperliquid prices of that time. Nobody approves these messages by hand, so a source counts only from an official site or a well-known newsroom; without a good one, the move is shown without a reason. Each message is saved once.
-- **Results:** the real number needs an official page. The expected number needs an official or well-known source; without one it is left out. The app compares the two numbers itself and takes the Bitcoin move from Hyperliquid. No forecast reads the results.
+- **Results:** the real number needs an official page. The expected number needs an official or well-known source that was published before the event (`expected_utc`); without one it is left out. The app compares the two numbers itself and takes the Bitcoin move from Hyperliquid. No forecast reads the results.
 - **All or nothing:** each update is one single save. If it fails, both cards stay as they were.
 - **History:** a copy of each update is saved first as `v/<time>-<id>`. The program never deletes or changes one.
 - **Limit:** 30 updates per day. The free plan allows 1,000 saves per day.

@@ -289,21 +289,22 @@ def test_the_move_types_and_limits_are_those_of_the_hourly_reader():
     assert f"MIN_MOVE={ma.MIN_MOVE:g}," in s and "PRICE_GAP=.005," in s and ma.PRICE_GAP == 0.005 and "BAR=15*60000," in s and ma.AROUND_MS == 15 * 60000
 
 
-R = {"time_utc": "2026-12-23T13:30:00Z", "name": "US economic growth", "real": 3.1, "expected": 2.6, "unit": "percent", "url": "https://www.bea.gov/a", "expected_url": "https://www.reuters.com/a"}
+R = {"time_utc": "2026-12-23T13:30:00Z", "name": "US economic growth", "real": 3.1, "expected": 2.6, "unit": "percent", "url": "https://www.bea.gov/a", "expected_url": "https://www.reuters.com/a", "expected_utc": "2026-12-23T08:00:00Z"}
 
 
 def test_results_are_kept_and_only_good_numbers_with_good_sources_count():
     node("const R=" + json.dumps(R) + r""";
 const e=env(),put=async a=>tool("send_results",a,e),seen=async()=>(await tool("read_cards",{},e)).structuredContent;
 await tool("update_cards",{events:[EVENT]},e);
-const older={...R,time_utc:"2026-12-22T15:00:00Z",name:"Home sales",real:4.05,expected:null,unit:"million"};delete older.expected_url;
+const older={...R,time_utc:"2026-12-22T15:00:00Z",name:"Home sales",real:4.05,expected:null,unit:"million"};delete older.expected_url;delete older.expected_utc;
 let r=await put({results:[older,R]});assert.deepEqual(r.structuredContent.saved,["results"]);assert.deepEqual(r.structuredContent.problems,[]);
 let s=await seen();assert.deepEqual(s.results,{posted_at:"2026-12-24T14:00:00.000Z",rows:[R,older]});assert.deepEqual(s.events.rows,[EVENT]);
 const w=e.MUSE.writes.slice(-2);assert(w[0].startsWith("v/")&&w[1]==="results");assert.deepEqual(JSON.parse(e.MUSE.m.get(w[0])).results,[R,older]);
 // A bad expected number or source: the real number stays, the expected one is left out and named.
-for(const bad of[{expected_url:"https://example.com/a"},{expected_url:undefined},{expected:"2.6"},{expected:2.60001}]){
+for(const bad of[{expected_url:"https://example.com/a"},{expected_url:undefined},{expected:"2.6"},{expected:2.60001},{expected_utc:undefined},{expected_utc:"x"},{expected_utc:"2026-12-23T13:30:00Z"},{expected_utc:"2026-12-23T13:30:01Z"},{expected_utc:"2026-12-24T09:00:00Z"}]){
  r=(await put({test:true,results:[{...R,...bad}]})).structuredContent;assert.deepEqual([r.accepted,r.test,r.saved],[true,true,[]]);assert.match(r.problems[0],/^results 1: the expected number was left out: /);
- const{rows}=readResults([{...R,...bad}],NOW);assert.equal(rows[0].expected,null);assert(!("expected_url" in rows[0]));assert.equal(rows[0].real,3.1);}
+ const{rows}=readResults([{...R,...bad}],NOW);assert.equal(rows[0].expected,null);assert(!("expected_url" in rows[0])&&!("expected_utc" in rows[0]));assert.equal(rows[0].real,3.1);}
+const just=readResults([{...R,expected_utc:"2026-12-23T13:29:59Z"}],NOW);assert.deepEqual([just.rows[0].expected,just.rows[0].expected_utc,just.problems],[2.6,"2026-12-23T13:29:59Z",[]]);assert.match(readResults([{...R,expected_utc:R.time_utc}],NOW).problems[0],/not from before the event/);
 // A bad entry is left out; if nothing is good, the old list stays.
 const n=e.MUSE.writes.length,wrong=[{time_utc:"2026-12-17T13:59:59Z"},{time_utc:"2026-12-24T14:00:01Z"},{time_utc:"x"},{name:""},{name:"See https://a.example"},{real:null},{real:"3"},{real:2e6},{real:NaN},{unit:"x"},{unit:"constructor"},{url:"https://www.reuters.com/a"},{url:"javascript:alert(1)"}];
 for(const x of wrong){r=(await put({results:[{...R,...x}]})).structuredContent;assert.deepEqual([r.accepted,r.saved,r.problems.length],[false,[],1],JSON.stringify(x));}
