@@ -1,6 +1,6 @@
-# G5 pass mark, version 5 (complete text)
+# G5 pass mark, version 5.1 (complete text)
 
-Status: **draft, waits for one review of text and code together.** Linear: QUI-81. This file replaces versions 1 to 4. After the PASS and the freeze, a change makes the test invalid.
+Status: **draft.** Version 5 had the ChatGPT PASS on 25 Dec 2026 (`68bea55`). Version 5.1 changes model 1 only and needs a new PASS. Linear: QUI-81. This file replaces versions 1 to 4. After the PASS and the freeze, a change makes the test invalid.
 
 **Question:** does one model give better 24 h UP / DOWN / NEUTRAL chances for Bitcoin than the strongest simple baseline?
 
@@ -11,10 +11,11 @@ Status: **draft, waits for one review of text and code together.** Linear: QUI-8
 | `models/g5_history.py` | prices, labels, baselines, M1, scores, luck test, pass rules |
 | `models/g5_inputs.py` | raw sources (M3), TimesFM part (M2), live check |
 | `research/g5_data.py` | downloads |
+| `research/g5_horizons.py` | a look at 7 and 30 days, development years only (section 3a) |
 | `research/g5_test.py` | the steps, the choice of the settings, the lock of the sealed period |
 | `tests/test_g5_history.py`, `tests/test_g5_inputs.py` | tests with invented numbers |
 
-**No real score exists.** Only counts of real data to 31 Dec 2023 were made (section 2). All tests use invented numbers.
+**No score of the closed period exists.** The scores of the development years are in section 3a. All tests use invented numbers.
 
 ## Changes from version 4
 
@@ -38,13 +39,18 @@ The pass mark, the periods, the luck test and the closed test period are the sam
 
 Chronos-3 is not a candidate: its weights are from 30 Nov 2026, so no clean history is long enough. Owner decision 144 (25 Dec 2026): "yes, measure Chronos only on live forecasts". The app already does this: it stores each Chronos forecast before the outcome is known, scores it, and writes the live scores to `summary.json` (`models/challengers.py`, `crates/cpx-ledger/src/report.rs`). This stays as it is. These live scores are an observation: they have no pass mark here, they are not part of the Holm rule, and they allow no claim. A claim about Chronos needs a new test with its own rules.
 
-**M1** (`History.features`, `Logistic`, `m1`). Seven inputs at each origin:
+**M1** (`History.features`, `History.calendar`, `Logistic`, `m1`). Twelve inputs at each origin:
 
 1. ln(24-hour volatility / 30-day volatility)
 2. ln(7-day volatility / 30-day volatility)
 3. ln(k), the band factor of the live protocol
 4. to 6. return of the last 1, 7 and 30 days / (30-day volatility × √(number of 15-minute bars))
 7. the absolute value of input 4
+8. share of the next 24 hours that is Saturday or Sunday (UTC)
+9. the same share for the last 24 hours
+10. to 12. the hour of the origin: 06, 12 or 18 UTC (1 or 0 each; 00 UTC has no input)
+
+Inputs 8 to 12 are new in version 5.1 (owner decision 148, 25 Dec 2026). They are known before the origin. They were chosen once, before any score of them, and are the only idea that was tried.
 
 Volatility = sample standard deviation of the 15-minute log returns. The 24-hour value needs all returns. The 7- and 30-day values need 99% of them.
 Model: regression with three classes and an L2 penalty on the weights, not on the constant. Inputs are standardised with the mean and deviation of the training rows. It has no random part. Penalty: section 3. Then each chance p becomes 0.01 + 0.97 p, as live.
@@ -57,7 +63,7 @@ Model: regression with three classes and an L2 penalty on the weights, not on th
 - Model `google/timesfm-2.5-200m-pytorch`, revision `1d952420fba87f3c6dee4f240de0f1a0fbc790e3`. The program stops if the SHA-256 of `model.safetensors` is not `2f776efe6245e42b24bc4153ffdf61810140210e4bd3b01fb21f7aa779ab6ce8`.
 - **Clean date.** The same file is in commit `d418f3e8a8fa79d655b391c158f0ee8d68fe68c9` of 1 Oct 2025, 22:16 UTC. A file cannot hold prices that did not exist when it was made. So the end date of its training data is not needed for a test that starts on 2 Oct 2025. What we must trust is the commit date shown by Hugging Face.
 
-**M3** (`source_inputs`, `m3`). The same regression with 17 inputs: the seven of M1 and the ten of section 2a. It has its own penalty.
+**M3** (`source_inputs`, `m3`). The same regression with 22 inputs: the twelve of M1 and the ten of section 2a. It has its own penalty.
 
 ## 2. Prices
 
@@ -114,6 +120,28 @@ Not in M3 for other reasons: Fear & Greed (starts 1 Feb 2018), Deribit funding (
 - **Penalty** of M1 and of M3: 1, 10, 100 or 1,000, the one with the lowest mean log loss from 2019 to 2023. A tie goes to the larger one.
 - All these means use the same origins: those where every baseline and every setting has a forecast (`choose`).
 - The step `development` does this once and writes `docs/g5-settings.json` with all tried values, the file checksums and the code checksums. It runs after the PASS on this text and code.
+
+## 3a. What the development years showed (25 Dec 2026)
+
+Gain against the best baseline, 2019 to 2023, 7,095 origins. The penalty was chosen on the same years, so the numbers are a little too good.
+
+| 24 hours, reference B3 | Gain | Standard error | Direction only (against 50/50) |
+| --- | --- | --- | --- |
+| M1 of version 5, without calendar | −0.02% | 0.20 | −0.37% |
+| **M1 of version 5.1** | **+0.96%** | 0.27 | −0.56% |
+| M3 with the new M1 | +0.48% | 0.20 | −0.09% |
+
+- The gain is about **the size of a move**: calmer weekends. No model shows an advantage for the direction.
+- M2 has no score here, because TimesFM may know these years.
+
+Look at longer horizons (`research/g5_horizons.py`; owner decision 148). This is an observation, not part of the test. No model is chosen from it.
+
+| Horizon | Separate outcomes | M1 of version 5.1 | M3 |
+| --- | --- | --- | --- |
+| 7 days | about 200 | +0.33% (error 0.95) | −1.19% (error 1.47) |
+| 30 days | about 46 | −2.10% (error 3.00) | −2.72% (error 2.66) |
+
+No advantage is visible at 7 or 30 days, and the calendar changes nothing there. With so few separate outcomes, only a large advantage could be seen.
 
 ## 4. Score and luck
 
