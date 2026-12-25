@@ -120,7 +120,7 @@ SAME = [
     {"events": [EVENT], "voices": [VOICE]}, {"events": []}, {"voices": []}, {}, {"events": {}}, {"events": None}, {"events": [EVENT] * 11}, {"events": [3, EVENT]}, {"events": [None]},
     {"events": [E(time_utc="2026-12-31T13:30:00Z"), EVENT], "voices": [V(said_utc="2026-12-24T07:00:00Z"), VOICE]},
     *({"events": [E(**c), EVENT]} for c in (
-        {"time_utc": "2026-12-24T13:59:59Z"}, {"time_utc": "2026-12-24T14:00:00Z"}, {"time_utc": "2027-01-01T14:00:00Z"}, {"time_utc": "2027-01-01T14:00:01Z"}, {"time_utc": "Friday"}, {"time_utc": None},
+        {"time_utc": "2026-12-24T13:59:59Z"}, {"time_utc": "2026-12-24T14:00:00Z"}, {"time_utc": "2026-12-31T14:00:00Z"}, {"time_utc": "2026-12-31T14:00:01Z"}, {"time_utc": "2026-12-31T00:00:00Z", "all_day": True}, {"time_utc": "2027-01-01T00:00:00Z", "all_day": True}, {"time_utc": "Friday"}, {"time_utc": None},
         {"time_utc": "2026-12-32T00:00:00Z"}, {"time_utc": "2026-02-30T00:00:00Z"}, {"time_utc": "2026-12-30T19:00:00.5Z"}, {"time_utc": "2026-12-30T19:00:00+01:00"}, {"time_utc": "2026-12-30T24:00:00Z"},
         {"time_utc": "2026-12-24T00:00:00Z", "all_day": True}, {"time_utc": "2026-12-23T00:00:00Z", "all_day": True}, {"all_day": True}, {"all_day": 1}, {"all_day": None},
         {"importance": 4}, {"importance": 0}, {"importance": True}, {"importance": "2"}, {"importance": None},

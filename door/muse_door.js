@@ -47,7 +47,7 @@ const CHECK={
  events(e,now){
   const at=time(e.time_utc),day=e.all_day===undefined?false:e.all_day,url=link(e.url,OFFICIAL,"an official");
   if(typeof day!=="boolean"||(day&&Math.floor(at/1000)%86400!==0))no("bad all_day");
-  if(at<now-(day?DAY:0)||at>now+8*DAY)no("not in the next 7 days");
+  if(at<now-(day?DAY:0)||at>now+7*DAY)no("not in the next 7 days");
   if(![1,2,3].includes(e.importance))no("bad importance");
   return{time_utc:iso(at),all_day:day,importance:e.importance,name:text(e.name,60,"name"),why:text(e.why,120,"why"),url};
  },
