@@ -46,6 +46,13 @@ def test_the_door_and_the_app_check_the_login_in_the_same_way():
     assert part(DOOR) == part(ROOT / "site/_worker.js")
 
 
+def test_the_door_and_the_app_read_the_cards_in_the_same_way():
+    def part(path):
+        s = path.read_text()
+        return s[s.index("async function shown"):s.index("\n}\n", s.index("async function shown"))]
+    assert part(DOOR) == part(ROOT / "site/_worker.js")
+
+
 def test_the_lists_are_the_same_as_in_the_hourly_reader():
     s = DOOR.read_text()
     for name, want in (("TOPICS", mc.TOPICS), ("OFFICIAL", mc.OFFICIAL), ("NEWS", mc.NEWS)):
@@ -91,6 +98,22 @@ const later=NOW+36e5;await tool("update_cards",{voices:[]},e,{now:later,token:aw
 assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00Z",rows:[]}});
 const old=[...e.MUSE.m.keys()].filter(k=>k.startsWith("v/"));assert.equal(old.length,2);assert.deepEqual(JSON.parse(e.MUSE.m.get(old[0])),{posted_at:at,events:[EVENT],voices:[VOICE]});
 assert(e.MUSE.writes[0].startsWith("v/2026-12-24T14:00:00Z-")); // the copy first
+""")
+
+
+def test_a_failed_update_leaves_both_cards_as_they_were():
+    node(r"""
+const old={...EVENT,name:"Old event"},was={...VOICE,text:"Old voice."},seen=async e=>(await tool("read_cards",{},e)).structuredContent;
+const later=NOW+36e5,o={now:later,token:await pass({exp:later/1000+60})};
+for(const start of[[{events:[old],voices:[was]}],[{events:[old]},{voices:[was]}],[]])for(const args of[{events:[EVENT],voices:[VOICE]},{events:[EVENT]},{voices:[VOICE]}]){
+ // Every save of the update fails once: the first, then the second, until no save is left to fail.
+ for(let fail=1,done=false;!done;fail++){
+  const e=env();for(const a of start)assert(!(await tool("update_cards",a,e)).isError);
+  const before=await seen(e),put=e.MUSE.put;let n=0;e.MUSE.put=async function(k,v){if(++n===fail)throw new Error("inside text");return put.call(this,k,v);};
+  const r=await tool("update_cards",args,e,o),after=await seen(e);
+  if(r.isError)assert.deepEqual(after,before);
+  else{done=true;assert.equal(n,2);for(const k of["events","voices"])assert.deepEqual(after[k],args[k]?{posted_at:"2026-12-24T15:00:00Z",rows:args[k]}:before[k]);}
+ }}
 """)
 
 

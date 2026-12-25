@@ -2,7 +2,7 @@
 // A small MCP server at /mcp. Cloudflare Access gives the login, with its own application: a pass for the door does not open
 // the app, and a pass for the app does not open the door. There is no secret. The checks are those of models/muse_cards.py.
 // Settings: ACCESS_TEAM, ACCESS_AUD (of the door), DOOR_OPEN ("yes" opens the updates), and the storage MUSE (Workers KV):
-//   events, voices   the list that the app shows      v/<time>-<id>   each accepted update, never changed or deleted
+//   events, voices, both   the lists that the app shows      v/<time>-<id>   the copy of each update, never changed or deleted
 const TOPICS=["trade","interest_rates","crypto_rules","war_and_peace","government_money","bitcoin","other"],WORDS=["words","decision","unknown"];
 // The date of an event must come from the place that makes it.
 const OFFICIAL=["federalreserve.gov","bls.gov","bea.gov","census.gov","dol.gov","treasury.gov","eia.gov","whitehouse.gov","congress.gov","supremecourt.gov","sec.gov","cftc.gov","ecb.europa.eu","ec.europa.eu","consilium.europa.eu","bankofengland.co.uk","boj.or.jp","stats.gov.cn","opec.org","nyse.com","nasdaq.com","cmegroup.com","deribit.com","ismworld.org"];
@@ -82,9 +82,11 @@ const TOOLS=[
    events:list("events","Events of the next 7 days that can move Bitcoin.",{time_utc:utc("Time of the event. For a whole day: 00:00:00 of that date."),all_day:{type:"boolean"},importance:{type:"integer",enum:[1,2,3],description:"1 low, 2 medium, 3 high: how strongly it can move the price, never up or down."},name:str(60,"The event in simple words."),why:str(120,"Why it can matter, in simple words."),url:str(400,"Official page with the date. Allowed sites: "+OFFICIAL.join(", "))},["time_utc","importance","name","why","url"]),
    voices:list("voices","Important statements or decisions of the last 24 hours.",{said_utc:utc("When it was said or decided."),who:str(40,"Person or office."),text:str(160,"What was said, in your own simple words."),words_or_decision:{type:"string",enum:WORDS},topic:{type:"string",enum:TOPICS},source:str(40,"Name of the source."),url:str(400,"Official page or known newsroom. Allowed sites: the official sites and "+NEWS.join(", ")),published_utc:utc("When the source published it.")},["said_utc","who","text","words_or_decision","topic","source","url","published_utc"])}}}];
 
-async function read(env){
- const [events,voices]=await Promise.all(["events","voices"].map(k=>env.MUSE.get(k,"json")));
- return{events:events??null,voices:voices??null};
+// Each update is one single save: one card in its own place, two cards together in "both". So nothing can change halfway.
+// For each card, the newer list counts.
+async function shown(store){
+ const [both,events,voices]=await Promise.all(["both","events","voices"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
+ return{events:newer(both?.events,events),voices:newer(both?.voices,voices)};
 }
 async function update(args,env,now){
  if(args.test!==undefined&&typeof args.test!=="boolean")throw new Refused("bad test mark");
@@ -93,7 +95,8 @@ async function update(args,env,now){
  const today=await env.MUSE.list({prefix:"v/"+posted_at.slice(0,10),limit:PER_DAY});
  if(today.keys.length>=PER_DAY)throw new Refused("too many updates today, try again tomorrow");
  await env.MUSE.put("v/"+posted_at+"-"+crypto.randomUUID().slice(0,8),JSON.stringify({posted_at,...lists})); // the copy first, then the cards
- for(const k of kinds)await env.MUSE.put(k,JSON.stringify({posted_at,rows:lists[k]}));
+ const card=k=>({posted_at,rows:lists[k]});
+ await env.MUSE.put(...(kinds.length>1?["both",JSON.stringify({events:card("events"),voices:card("voices")})]:[kinds[0],JSON.stringify(card(kinds[0]))]));
  return{accepted:true,test:false,saved:kinds,problems,note:"The app shows it within about one minute."};
 }
 const said=(x,isError=false)=>({content:[{type:"text",text:JSON.stringify(x)}],...(isError?{isError:true}:{structuredContent:x})});
@@ -101,7 +104,7 @@ async function call(params,env,now){
  const args=params.arguments??{};
  if(!isObject(args))return said({error:"bad arguments"},true);
  try{
-  if(params.name==="read_cards")return said(await read(env));
+  if(params.name==="read_cards")return said(await shown(env.MUSE));
   if(env.DOOR_OPEN!=="yes")return said({error:"updates are switched off by the owner"},true);
   return said(await update(args,env,now));
  }catch(e){return said({error:e instanceof Refused?e.message:"not saved, try again later"},true);}
