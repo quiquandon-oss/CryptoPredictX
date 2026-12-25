@@ -199,7 +199,7 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
     for source in SOURCES:
         failed, rejected = "", ""           # the read of this run failed / the newest recap is not valid
         try:
-            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: (c[1], c[0])):
+            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: (c[1], len(c[0]), c[0])):
                 if posted > now + dt.timedelta(minutes=5) or "cpx-news-recap" not in body:
                     continue
                 try:
@@ -222,7 +222,8 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                 rows.append(row)
         except Exception as e:  # one source never stops the other
             failed = str(e) if isinstance(e, RuntimeError) else type(e).__name__
-        last = max((r for r in rows if r["source"] == source), key=lambda r: r["posted_at"], default=None)
+        # `posted_at` has whole seconds. Recaps are stored in the order of posting, so on a tie the last stored one is newer.
+        last = max(((r["posted_at"], i, r) for i, r in enumerate(rows) if r["source"] == source), default=(None,))[-1]
         reason = failed or rejected
         if not reason and (last is None or now - parse_time(last["posted_at"]) > FRESH):
             reason = "No recap in the last 26 hours"

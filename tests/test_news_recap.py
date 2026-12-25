@@ -117,6 +117,18 @@ def test_each_recap_is_stored_once_and_the_newest_one_of_the_day_is_shown(tmp_pa
     assert s["asset"] == "BTC" and s["news"]["rows"][0]["recap"]["sections"]["crypto"]["score"] == 2
 
 
+@pytest.mark.parametrize("old,new,gap", [("998", "999", 0), ("999", "1000", 0), ("b", "a", 400)])   # GitHub gives seconds, Linear milliseconds
+@pytest.mark.parametrize("together", [True, False])
+def test_the_later_recap_of_the_same_second_is_shown(tmp_path, old, new, gap, together):
+    first, second = (old, POSTED, body()), (new, POSTED + dt.timedelta(milliseconds=gap), body())
+    if not together:
+        nr.run(tmp_path, NOW, readers([first]))
+    for hours in (1, 2, 3):
+        row = nr.run(tmp_path, NOW + dt.timedelta(hours=hours), readers([second, first]))["rows"][0]
+        assert (row["status"], row["recap"]["ref"]) == ("ok", new)
+    assert [x["ref"] for x in nr.stored(tmp_path)] == [old, new]
+
+
 def test_a_later_failure_note_does_not_hide_the_good_recap_of_the_day(tmp_path):
     later = POSTED + dt.timedelta(hours=2)
     note = {"schema": nr.SCHEMA, "date": "2026-12-25", "cutoff_utc": nr.iso(later), "status": "failed", "sections": {}, "coins": {}}
