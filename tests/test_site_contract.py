@@ -73,7 +73,7 @@ def test_the_overview_shows_direction_percent_signal_and_both_models():
     node(r"""
 const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet","8 chances in 10");not(h,"TimesFM disagrees");
 const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);has(show("overview",d),"TimesFM disagrees","Chronos says Down, but the second AI says Up");
-const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Up</div>',"Medium");
+const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Direction not clear</div>',"Medium");
 {const m=make();for(const f of Object.values(m.page.forecasts))f.models.maths=f.models.timesfm;
  const on=show("overview",m),off=show("overview"),line=/<polyline [^>]*stroke="#ffc05c"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Maths \(test\)<\/span>/;
  assert(on.match(line).length===1&&!line.test(off)&&name.test(on));
@@ -424,4 +424,24 @@ h=show(C,make(),U([R({name:"Older one"}),R({time_utc:"2026-12-23T15:00:00Z",name
 for(const x of[{time_utc:"2026-12-10T13:30:00Z"},{time_utc:"2026-12-29T13:30:00Z"},{time_utc:"x"},{name:1},{real:"3"},{unit:"constructor"},{url:"javascript:alert(1)"}])not(show(C,make(),U([R(x)])),"What happened","This page has a problem");
 for(const x of[null,{},{results:null},{results:{rows:"x"}},{results:{rows:[null]}}])assert.equal(show(C,make(),{muse:x}),show(C,make()));
 not(show(C,make(),U([R({name:"<img src=x onerror=alert(1)>"})])),"<img");for(const p of["overview","news/today","results/week"])assert.equal(show(p,make(),U([R()])),show(p,make()));
+""")
+
+
+def test_an_arrow_is_shown_only_for_a_clear_direction():
+    """Decision 185: up and down 5 points apart, and a middle forecast that goes the same way."""
+    node(r"""
+const f=(call,up,down,m)=>({...F(call,m),probs:[up,down,1-up-down]});
+for(const[x,want]of[[f("DOWN",.3,.47,-.6),"DOWN"],[f("DOWN",.33,.38,-.05),"DOWN"],[f("DOWN",.3301,.38,-.6),"UNCLEAR"],[f("DOWN",.3,.47,.1),"UNCLEAR"],[f("DOWN",.3,.47,-.04),"UNCLEAR"],
+ [f("UP",.43,.38,.05),"UP"],[f("UP",.4299,.38,.6),"UNCLEAR"],[f("UP",.5,.3,-.1),"UNCLEAR"],[f("NEUTRAL",.2,.2,0),"NEUTRAL"]])assert.equal(shownCall(x),want,JSON.stringify(x));
+for(const[gap,ok]of[[.0499,0],[.04996,0],[.049999,0],[.05,1],[.050001,1],[.0501,1]])for(const low of[.2,.3,.33,.37])for(const c of["UP","DOWN"]){
+ const x=c==="UP"?f(c,low+gap,low,.6):f(c,low,low+gap,-.6);assert.equal(shownCall(x),ok?c:"UNCLEAR",c+gap+" "+low);}
+assert(!good({...F("UP",1),call:"UNCLEAR"})); // never a call in the data
+const both=(c,t)=>{const d=make(),m=d.page.forecasts.latest.models;m.chronos={"24h":c};m.timesfm={"24h":t};return d;},tie=f("DOWN",.366,.369,-.05);
+let h=show("overview",both(tie,F("NEUTRAL",-.1)));
+has(h,"Direction not clear","↕ −0.1%",'class="ar NEUTRAL"',"Down 37%","Up 37%","Chronos sees no clear direction, but the second AI says Flat");not(h,"Slightly down",'class="ar DOWN"',"▼ −0.1%");
+h=show("overview",both(tie,tie));has(h,"TimesFM agrees");not(h,"TimesFM disagrees");
+h=show("overview",both(F("DOWN",-.6),tie));has(h,"Slightly down","▼ −0.6%","Chronos says Down, but the second AI sees no clear direction");
+h=show("overview",both(F("DOWN",-2),F("DOWN",-2)));has(h,">Down</div>");
+// The stored call stays on the check of yesterday.
+const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;has(show("overview/yesterday",y),"Forecast: Down");
 """)
