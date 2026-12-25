@@ -123,6 +123,10 @@ Not in M3 for other reasons: Fear & Greed (starts 1 Feb 2018), Deribit funding (
 
 ## 3a. What the development years showed (25 Dec 2026)
 
+**Exception to the order of section 6.** Version 5 had its PASS before `development` ran. The new inputs of version 5.1 were scored on the development years before the review of version 5.1. The owner allowed this one try and the look at longer horizons (decision 148, 25 Dec 2026: "yes, improve model 1 once before the final test but also check if it is improving middle or long term"). The design was pushed in commit `6f462bf` before its first score.
+
+**The numbers of this section are no proof.** They come from the years on which the choices were made. Only section 4, on the closed period, can give a pass. `development` runs again on the version that has the PASS, and only that run is frozen.
+
 Gain against the best baseline, 2019 to 2023, 7,095 origins. The penalty was chosen on the same years, so the numbers are a little too good.
 
 | 24 hours, reference B3 | Gain | Standard error | Direction only (against 50/50) |
@@ -136,12 +140,16 @@ Gain against the best baseline, 2019 to 2023, 7,095 origins. The penalty was cho
 
 Look at longer horizons (`research/g5_horizons.py`; owner decision 148). This is an observation, not part of the test. No model is chosen from it.
 
-| Horizon | Separate outcomes | M1 of version 5.1 | M3 |
-| --- | --- | --- | --- |
-| 7 days | about 200 | +0.33% (error 0.95) | −1.19% (error 1.47) |
-| 30 days | about 46 | −2.10% (error 3.00) | −2.72% (error 2.66) |
+| Horizon, reference | Separate outcomes | Model | Penalty | Gain | Standard error | Direction only (error) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 days, B1 | about 200 | M1 without calendar | 1,000 | +0.34% | 0.95 | −0.85% (1.89) |
+| | | M1 of version 5.1 | 1,000 | +0.33% | 0.95 | −0.86% (1.90) |
+| | | M3 | 1,000 | −1.19% | 1.47 | −3.12% (2.20) |
+| 30 days, B3 | about 46 | M1 without calendar | 1,000 | −2.10% | 3.00 | −7.25% (6.76) |
+| | | M1 of version 5.1 | 1,000 | −2.10% | 3.00 | −7.27% (6.76) |
+| | | M3 | 1,000 | −2.72% | 2.66 | −6.47% (5.96) |
 
-No advantage is visible at 7 or 30 days, and the calendar changes nothing there. With so few separate outcomes, only a large advantage could be seen.
+No advantage is visible at 7 or 30 days, and M1 has almost the same gain with and without the calendar. With so few separate outcomes, only a large advantage could be seen.
 
 ## 4. Score and luck
 
@@ -172,7 +180,7 @@ No advantage is visible at 7 or 30 days, and the calendar changes nothing there.
 
 ## 6. Freeze and order of the steps
 
-1. PASS on this text and code, on one exact version.
+1. PASS on this text and code, on one exact version. (Version 5.1: see the exception in section 3a.)
 2. `development` on data up to 31 Dec 2023. The owner sees the result in simple words.
 3. **Freeze:** one commit with this text, the code and `docs/g5-settings.json`. ChatGPT checks that commit.
 4. The owner types a separate yes.
