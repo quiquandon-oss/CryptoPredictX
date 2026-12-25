@@ -469,5 +469,8 @@ const t=(n,days)=>({checks:n,days,first_utc:"2026-12-26T18:00:00Z",right:{model:
 const d=make();d.page.results["1h"]={...res,tests:{maths:t(100,5)}};d.page.results["24h"]={...res,tests:{maths:t(100,40),m1:t(0,0)}};
 const a=show("results/all",d,{h:"1h"});has(a,"The two test models","100 checks","41%","38%","37%","81%","78%","Only for 24 hours.","Too few checks to judge.");
 has(show("results/all",d,{h:"24h"}),"First result: 26 Dec, after","Too few checks to judge.");
-d.page.results["24h"].tests.m1=t(100,30);const z=show("results/all",d,{h:"24h"});not(z,"Too few checks");not(z,"First result");assert.equal(/NaN|undefined/.test(a+z),false);
+d.page.results["24h"].tests.m1=t(100,30);const z=show("results/all",d,{h:"24h"});not(z,"Too few checks");not(z,"First result");
+d.page.results["24h"].tests={maths:t(100,40)};has(show("results/all",d,{h:"24h"}),"No result yet.","Too few checks to judge.");
+for(const h of["1h","4h"]){d.page.results[h]={...res,tests:{maths:t(100,40)}};const y=show("results/all",d,{h});has(y,"Only for 24 hours.");not(y,"Too few checks");}
+assert.equal(/NaN|undefined/.test(a+z),false);
 """)

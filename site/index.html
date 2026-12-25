@@ -614,7 +614,7 @@ function testModels(T,h){
   if(!t)return line(k==="m1"&&h!=="24h"?"Only for 24 hours.":"No result yet.");
   if(!t.checks)return line("First result: "+date(utcMs(t.first_utc))+", after "+clock(utcMs(t.first_utc)));
   return top+'<div class="tb" style="grid-template-columns:1.5fr 1fr 1fr"><span class="hh"></span><span class="hh">Right</span><span class="hh">In the range</span><b style="color:'+col+'">'+name+'</b><b>'+share(t.right.model,t.checks)+'</b><b>'+share(t.in_range.model,t.checks)+'</b><span>Chronos</span><span>'+share(t.right.chronos,t.checks)+'</span><span>'+share(t.in_range.chronos,t.checks)+'</span><span>Simple guess</span><span>'+share(t.right.simple,t.checks)+'</span><span>—</span></div>';},
-  few=Object.values(T).some(t=>t.days<30);
+  few=(h==="24h"?["maths","m1"]:["maths"]).some(k=>!(T[k]?.days>=30)); // model 1 is only for 24 hours
  return card('<div class="k"><strong>The two test models</strong> '+TEST+'</div><p class="p" style="margin:6px 0 0">Compared with Chronos on the same hours.</p>'+part("maths")+part("m1")+'<div class="ex" style="margin-top:14px">'+(few?"Too few checks to judge. ":"")+'A good range is right 8 times out of 10.</div>');
 }
 function results(d,sub,ui){
