@@ -1,0 +1,162 @@
+{
+ "made_at": "2026-12-25T13:36:41+00:00",
+ "settings_sha256": "9378dd08766abd25a93ef98b61d81e4d12f5eaacb28d0313732fb921e6c962f8",
+ "missing_bars": 0.0003658878028914681,
+ "control": {
+  "days": 3273,
+  "share_over_2_percent": 0.0018331805682859762,
+  "largest": 0.031110885080973594
+ },
+ "share_source_counts_as_0": {
+  "eurusd_5": 0.0,
+  "eurusd_30": 0.0,
+  "y2_5": 0.0,
+  "y2_30": 0.0,
+  "y10_5": 0.0,
+  "y10_30": 0.0,
+  "gpr_5": 0.0,
+  "gpr_30": 0.0,
+  "usdt_cap_5": 0.0,
+  "usdt_cap_30": 0.0
+ },
+ "files": {
+  "bitstamp.csv": "49855ed000b269ddba0c37c0dd76f71a2941f4f65ba7fd61088d2eff3c566339",
+  "btc_day.csv": "abd31c1b52ce0178d10840c07a671591ec81c58cfee6c7676218fb5d20d701d6",
+  "eurusd.csv": "e10a68e602f9bdfd504601c87a38999e6501508657fc50386428b4c8c8f09062",
+  "y2.csv": "22ea18a5698c462ebd3d890b9718658007e1525636f293766658ee5846f1fba2",
+  "y10.csv": "2013039d176957ab693baf95fdf52dd3dea35e586008d35aca23c8f586fbad0d",
+  "gpr.csv": "4b05821538471f629384e326a1b429aff4f5914827e62fc2e3d5ee4b6fea8e68",
+  "usdt_cap.csv": "ca88ec73b3bccbfa7558b8abac65754d40646359c31d6b37827629f9d6827897"
+ },
+ "timesfm_run": {
+  "weights_sha256": "2f776efe6245e42b24bc4153ffdf61810140210e4bd3b01fb21f7aa779ab6ce8",
+  "settings_sha256": "9378dd08766abd25a93ef98b61d81e4d12f5eaacb28d0313732fb921e6c962f8",
+  "sealed_set_sha256": "e01ede919d538fe9f484e98aae864a1cf99ad2d3d3ae05dde27253059043643e",
+  "origins": 1752,
+  "quantiles_sha256": "1558f44951a21d3b2a31606389be12aec4c0fbe341cbdf396618cf33e8adbf5a",
+  "versions": {
+   "chronos_checkpoint": "amazon/chronos-3-tiny",
+   "chronos_revision": "54f1ce6f9b179e4d276c025ba91ccb17c93df235",
+   "chronos_package": "3.0.0",
+   "timesfm_checkpoint": "google/timesfm-2.5-200m-pytorch",
+   "timesfm_revision": "1d952420fba87f3c6dee4f240de0f1a0fbc790e3",
+   "timesfm_package": "2.0.2"
+  }
+ },
+ "result": {
+  "M1": {
+   "scored": true,
+   "n": 4277,
+   "loss": {
+    "B0": 3.0614822810814686,
+    "B1": 1.1110182413496468,
+    "B2": 3.1000744787041343,
+    "B3": 1.0856188395750643,
+    "B4": 1.097169163250073,
+    "M1": 1.0586622942490624
+   },
+   "gain": 0.02695654532600191,
+   "se": 0.0038087252473141585,
+   "p": 9.999000099990002e-05,
+   "by_part": [
+    0.03120001822423565,
+    0.03633531725435957,
+    0.012923224664288727
+   ],
+   "calibration": [
+    0.020679410724504344,
+    0.01908804348441389,
+    0.0331572195209227
+   ],
+   "gain_direction": 0.0005255617312228426,
+   "p_direction": 0.42425757424257576,
+   "p_holm": 0.00029997000299970003,
+   "p_direction_holm": 1.0,
+   "rules": {
+    "luck": true,
+    "size": true,
+    "every_baseline": true,
+    "two_of_three_parts": true,
+    "calibration": true
+   },
+   "pass": true,
+   "pass_direction": false
+  },
+  "M2": {
+   "scored": true,
+   "n": 1748,
+   "loss": {
+    "B0": 3.0523665547678513,
+    "B1": 1.1130923922115703,
+    "B2": 3.0103988890591964,
+    "B3": 1.087095442192096,
+    "B4": 1.1005921907589993,
+    "M2": 1.0781174269076914
+   },
+   "gain": 0.008978015284404301,
+   "se": 0.006160504641297874,
+   "p": 0.0700929907009299,
+   "by_part": [
+    0.009868516883283104,
+    0.004172017706165563,
+    0.012990208439786915
+   ],
+   "calibration": [
+    0.02813203687866438,
+    0.05730335372788886,
+    0.030571623082029552
+   ],
+   "gain_direction": -0.015595786881025296,
+   "p_direction": 0.9663033696630337,
+   "p_holm": 0.0700929907009299,
+   "p_direction_holm": 1.0,
+   "rules": {
+    "luck": false,
+    "size": false,
+    "every_baseline": true,
+    "two_of_three_parts": true,
+    "calibration": false
+   },
+   "pass": false,
+   "pass_direction": false
+  },
+  "M3": {
+   "scored": true,
+   "n": 4277,
+   "loss": {
+    "B0": 3.0614822810814686,
+    "B1": 1.1110182413496468,
+    "B2": 3.1000744787041343,
+    "B3": 1.0856188395750643,
+    "B4": 1.097169163250073,
+    "M3": 1.065334497641222
+   },
+   "gain": 0.020284341933842567,
+   "se": 0.0028337184350261287,
+   "p": 9.999000099990002e-05,
+   "by_part": [
+    0.020445924502003866,
+    0.028728738222578605,
+    0.011368312677378317
+   ],
+   "calibration": [
+    0.022497977153989147,
+    0.0199141185567837,
+    0.044043416038375645
+   ],
+   "gain_direction": 5.232611333447366e-06,
+   "p_direction": 0.49265073492650735,
+   "p_holm": 0.00029997000299970003,
+   "p_direction_holm": 1.0,
+   "rules": {
+    "luck": true,
+    "size": true,
+    "every_baseline": true,
+    "two_of_three_parts": true,
+    "calibration": true
+   },
+   "pass": true,
+   "pass_direction": false
+  }
+ }
+}
