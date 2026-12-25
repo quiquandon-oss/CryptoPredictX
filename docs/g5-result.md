@@ -47,7 +47,19 @@ The one-time test of `docs/g5-pass-mark-v5.md`, version 5.3 (owner decisions 169
 
 ## Checks after the test
 
-These checks changed nothing. A second program with its own inputs, its own regression solver and its own score gives M1 the same gain: 2.48% on 4,277 forecasts. It uses the labels and B3 of the first program.
+These checks changed nothing. A second program, `research/g5_second_check.py`, has its own inputs, regression solver and score. It takes k, the labels and B3 from the first program. Its output:
+
+```
+forecasts 4277, gain +2.48%, loss M1 1.058662, loss B3 1.085619
+same places as g5-final-gains.json: True, largest difference of one gain 2.7e-07
+all 24 hours on a weekend    760  gain +8.0%  real NEUTRAL 49%  M1 45%  B3 32%
+partly weekend               910  gain +1.8%  real NEUTRAL 30%  M1 34%  B3 32%
+no weekend                  2607  gain +1.1%  real NEUTRAL 30%  M1 33%  B3 36%
+```
+
+Each single gain agrees with `docs/g5-final-gains.json`. The program was written after the result was known, so it can only find a calculation fault. It needs the price files, which are not in the repository; `research/g5_data.py` makes them, and their checksums are in `docs/g5-final-result.json`.
+
+The weekend table in simple form:
 
 | Forecasts of M1 | Number | Gain | Real NEUTRAL | M1 said | B3 said |
 | --- | --- | --- | --- | --- | --- |
