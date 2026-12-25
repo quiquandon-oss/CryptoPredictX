@@ -569,7 +569,10 @@ function calendar(d,now){
   (muse.length?eventCard(muse):"")+(next.length?card('<div class="k"><strong>'+(muse.length?"Also found by ChatGPT and Grok":"Next 24 hours")+'</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
   '<div class="note"><b>High, Medium, Low</b> show how strongly an event can move the price. They do not say up or down.</div><div class="s mid">All times are your local time</div>';
 }
-const news=(d,sub,ui,now)=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now):today(d,ui,now));
+// Muse can write through GitHub (hourly data) or through its own door (ui.muse). For each card, the newer list counts.
+const newerList=(own,old)=>Array.isArray(own?.rows)&&Number.isFinite(utcMs(own.posted_at))&&!(utcMs(old?.posted_at)>=utcMs(own.posted_at))?own:old;
+const newestMuse=(d,own)=>({...d,muse:{events:newerList(own?.events,d.muse?.events),voices:newerList(own?.voices,d.muse?.voices)}});
+const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now):today(d,ui,now));
 
 /* Results */
 function results(d,sub,ui){
@@ -673,6 +676,10 @@ async function loadEtf(){
  let x=null;try{const res=await fetch("private/etf-days",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);x=await res.json();if(!COINS.some(c=>Array.isArray(x?.[c])))x=null;}catch(e){x=null;}
  if(ask===etfAsk){ui.etf=x;draw();}
 }
+async function loadMuse(){
+ const r=route(location.hash);if(r.page!=="news"||r.sub==="etf")return;
+ try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
+}
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
 const HL_URL="https://api.hyperliquid.xyz/info";
 async function loadLive(){
@@ -736,7 +743,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadPrices();loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -751,7 +758,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();});
+window.addEventListener("hashchange",()=>{ui.etf=null;draw();loadLive();loadEtf();loadMuse();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
