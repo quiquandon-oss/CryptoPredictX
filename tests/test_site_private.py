@@ -54,6 +54,18 @@ assert.equal((await ask(t,"/private/other")).status,404);assert.equal((await ask
 """)
 
 
+def test_the_owner_reads_the_muse_cards_and_nobody_can_write_them_here():
+    node(r"""
+const t=await pass(),kv={get:async k=>({events:{posted_at:"2026-12-24T10:00:00Z",rows:[1]},voices:null})[k]},e={...env,MUSE:kv};
+assert.equal((await ask(null,"/private/muse",e)).status,403);assert.equal((await ask(await pass({aud:["b".repeat(64)]}),"/private/muse",e)).status,403);
+const r=await ask(t,"/private/muse",e);assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"private, no-store");assert.deepEqual(await r.json(),{events:{posted_at:"2026-12-24T10:00:00Z",rows:[1]},voices:null});
+const L=(h,x)=>({posted_at:"2026-12-24T"+h+":00:00Z",rows:[x]}),all={both:{events:L("11","both"),voices:L("11","both")},events:L("10","old"),voices:L("12","new")};
+assert.deepEqual(await (await ask(t,"/private/muse",{...env,MUSE:{get:async k=>all[k]??null}})).json(),{events:L("11","both"),voices:L("12","new")});
+assert.equal((await ask(t,"/private/muse",e,"POST")).status,405);assert.equal((await ask(t,"/private/muse")).status,404);
+assert.equal((await ask(t,"/private/muse",{...env,MUSE:{get:async()=>{throw new Error("inside text")}}})).status,502);
+""")
+
+
 def test_a_provider_fault_never_shows_old_or_wrong_numbers():
     node(r"""
 const t=await pass();const one=[{date:D(2),netFlowUsdM:5}];provider=a=>({btc:()=>new Response("inside text",{status:429}),eth:()=>Response.json({wrong:1}),link:()=>say("BTC",one),hyp:()=>say("HYP",one,{isError:true})})[a]();

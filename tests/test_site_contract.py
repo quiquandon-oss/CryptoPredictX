@@ -45,7 +45,7 @@ def test_the_page_reads_only_the_public_ledger():
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
         "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/"}
-    assert HTML.count("fetch(") == 5 and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+    assert HTML.count("fetch(") == 6 and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -265,7 +265,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadPrices=()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -380,6 +380,11 @@ const old=D([],[V()]);old.page.prices=old.page.prices.slice(0,80);not(show(N,old
 for(const v of[{said_utc:"2026-12-23T15:00:00Z"},{said_utc:"2026-12-24T16:00:00Z"},{said_utc:"x"},{who:1},{text:null},{topic:"constructor"},{url:"javascript:alert(1)"}])not(show(N,D([],[V(v)])),"Important voices","This page has a problem");
 for(const e of[{time_utc:"2026-12-24T15:00:00Z"},{time_utc:"2027-01-20T15:00:00Z"},{time_utc:"x"},{importance:9},{name:null},{why:1},{url:"http://a.example"}])not(show(C,D([E(e)],[])),"Next 7 days","This page has a problem");
 for(const m of[null,{},{events:null,voices:3},{events:{posted_at:"x",rows:[E()]},voices:{rows:"x"}},{events:{posted_at:"2026-12-24T09:00:00Z",rows:[null]},voices:{rows:[null]}}]){const d=make();d.muse=m;for(const p of[C,N])assert.equal(show(p,d),show(p,make()));}
+// Muse can also write through its own door: for each card, the newer list counts.
+const both=D([E()],[V()]),door={events:{posted_at:"2026-12-24T10:00:00Z",rows:[E({name:"From the door"})]},voices:{posted_at:"2026-12-24T08:59:00Z",rows:[V({text:"Older text."})]}};
+has(show(C,both,{muse:door}),"From the door");not(show(C,both,{muse:door}),"Notes of the US");has(show(N,both,{muse:door}),"New taxes could start.");not(show(N,both,{muse:door}),"Older text.");
+has(show(N,make(),{muse:door}),"Older text.");has(show(C,both,{muse:{events:{posted_at:"2026-12-24T10:00:00Z",rows:[]}}}),"Options end");not(show(C,both,{muse:{events:{posted_at:"2026-12-24T10:00:00Z",rows:[]}}}),"Next 7 days");
+for(const bad of[null,"x",{events:null},{events:{posted_at:"x",rows:[]}},{events:{posted_at:"2026-12-24T10:00:00Z",rows:3}}])assert.equal(show(C,both,{muse:bad}),show(C,both));
 const x="<img src=x onerror=alert(1)>";not(show(N,D([],[V({who:x,text:x,source:x})])),"<img");not(show(C,D([E({name:x,why:x})],[])),"<img");
 for(const p of["overview","overview/yesterday","results/week"])assert.equal(show(p,D([E()],[V()])),show(p,make()));
 """)
