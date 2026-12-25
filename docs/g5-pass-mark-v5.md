@@ -1,6 +1,6 @@
-# G5 pass mark, version 5.2 (complete text)
+# G5 pass mark, version 5.3 (complete text)
 
-Status: **version 5.2, to be frozen with `docs/g5-settings.json`.** ChatGPT PASS on 25 Dec 2026 on `0bfdc11`; merged as `cde763a` (owner decision 154). Linear: QUI-81. This file replaces versions 1 to 4. After the freeze, a change makes the test invalid.
+Status: **version 5.3, to be frozen with `docs/g5-settings.json`.** Version 5.2 had its ChatGPT PASS on 25 Dec 2026 on `0bfdc11` and was frozen (owner decisions 154 and 158). Linear: QUI-81. This file replaces versions 1 to 5.2. After the freeze, a change makes the test invalid. **Version 5.3 is such a change. It counts only after a new PASS and a new yes of the owner:** see the next section.
 
 **Question:** does one model give better 24 h UP / DOWN / NEUTRAL chances for Bitcoin than the strongest simple baseline?
 
@@ -16,6 +16,15 @@ Status: **version 5.2, to be frozen with `docs/g5-settings.json`.** ChatGPT PASS
 | `tests/test_g5_history.py`, `tests/test_g5_inputs.py` | tests with invented numbers |
 
 **No score of the closed period exists.** The scores of the development years are in section 3a. All tests use invented numbers.
+
+## Why version 5.3: one download address (25 Dec 2026)
+
+- The owner allowed the final test (decision 169). The sealed set was downloaded once with version 5.2. Two of its seven files stop on 23 May 2026 and hold 874 of 1,083 days: `usdt_cap` and `btc_day`. The public copy of Coin Metrics on GitHub is no longer updated.
+- The test was stopped there. **There is no TimesFM run, no forecast, no score and no result for the sealed period.** Only file names, row counts, first and last dates and checksums were read. The program would also have refused to go on: the control price needs 99% of the days.
+- Change 1: both series now come from the data service of the same provider, `community-api.coinmetrics.io`, with the same names (`CapMrktCurUSD`, `PriceUSD`). For all days up to 31 Dec 2023, both places give the same text for each value: 3,374 of 3,374 and 4,383 of 4,383 days.
+- Change 2: the download stops if a daily file ends more than 10 days before the end of the period.
+- Not changed: models, inputs, sources, settings, periods, reference, score and pass mark. `development` gives the same numbers again.
+- The first set is not used. The sealed period is downloaded once more, as one complete set.
 
 ## Changes from version 4
 
@@ -103,7 +112,7 @@ Our use: private and not commercial. The public repository holds only scores, se
 | ECB | [Usage policy](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html): free reuse if the source is quoted and the statistics are not modified | allowed, name the source |
 | US Treasury | No licence text on the pages we read. Our reading: work of the US government, without copyright in the US (17 U.S.C. § 105) | allowed, our reading |
 | World tension | [Index page](https://www.matteoiacoviello.com/gpr.htm): Creative Commons BY | allowed, name the authors: Caldara and Iacoviello (2022), "Measuring Geopolitical Risk", American Economic Review 112(4) |
-| Coin Metrics | [Repository](https://github.com/coinmetrics/data) and [documentation](https://kb.talostrading.com/coinmetrics/packages/coin-metrics-community-data): CC BY-NC 4.0 | allowed, name the source, not for commercial use |
+| Coin Metrics | Data service `community-api.coinmetrics.io/v4`, [documentation](https://kb.talostrading.com/coinmetrics/packages/coin-metrics-community-data): CC BY-NC 4.0 | allowed, name the source, not for commercial use |
 | [Coinbase](https://www.coinbase.com/legal/market_data), [Cboe](https://www.cboe.com/terms) | see "Changes from version 4" | **not used** |
 
 This is not legal advice. If the app becomes commercial, Bitstamp and Coin Metrics need a new check.

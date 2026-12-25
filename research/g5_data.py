@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 UTC = dt.timezone.utc
 STEP = 900
-CM = "https://raw.githubusercontent.com/coinmetrics/data/master/csv/"
+CM = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
+MAX_LATE = 10                    # days between the last row of a file and the end of the asked period
 
 
 def get(url: str) -> bytes:
@@ -90,8 +91,13 @@ def tension(first: str, last: str) -> dict[str, list]:
 
 def coin_metrics(asset: str, names: dict[str, str]):
     def read(first: str, last: str) -> dict[str, list]:
-        rows = table(f"{CM}{asset}.csv")
-        return {name: [(r["time"][:10], r[metric]) for r in rows] for name, metric in names.items()}
+        out = {}
+        for name, metric in names.items():
+            a = json.loads(get(f"{CM}?assets={asset}&metrics={metric}&frequency=1d&start_time={first}&end_time={last}&page_size=10000"))
+            if a.get("next_page_token"):
+                raise SystemExit(f"{name}: the answer has more than one page")
+            out[name] = [(r["time"][:10], r.get(metric)) for r in a["data"]]
+        return out
     return read
 
 
@@ -115,6 +121,8 @@ def download(folder: Path, what: list[str], sealed: bool) -> None:
         for read in SOURCES:
             for name, rows in read(first, last).items():
                 clean = sorted({d: v for d, v in rows if first <= d <= last and v not in (None, "")}.items())
+                if not clean or (dt.date.fromisoformat(last) - dt.date.fromisoformat(clean[-1][0])).days > MAX_LATE:
+                    raise SystemExit(f"{name}: the file of the provider ends too early: {clean[-1][0] if clean else 'no row'}")
                 print(save(folder, name, clean), flush=True)
 
 
