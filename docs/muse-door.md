@@ -13,6 +13,7 @@ Owner decision 153, 25 Dec 2026. Program: `door/muse_door.js`. It is a small MCP
 - **Login:** Cloudflare Access with managed OAuth, on the door's own address and with its own application for the owner only. The program checks the signed pass again. A pass for the door does not open the app.
 - **Reach:** the program has one storage and no other connection. It has no key and cannot read the app, the portfolio, GitHub or the forecasts.
 - **Checks:** the same as `models/muse_cards.py`. A test sends the same cases to both programs and compares the answers.
+- **Order:** each update gets a time in milliseconds that is later than the lists shown before it. So the last update counts, also for two updates in the same second.
 - **All or nothing:** each update is one single save. If it fails, both cards stay as they were.
 - **History:** a copy of each update is saved first as `v/<time>-<id>`. The program never deletes or changes one.
 - **Limit:** 30 updates per day. The free plan allows 1,000 saves per day.

@@ -93,11 +93,11 @@ def test_an_update_is_kept_forever_and_changes_only_the_lists_that_were_sent():
     node(r"""
 const e=env();assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:null,voices:null});
 const r=await tool("update_cards",{events:[EVENT],voices:[VOICE]},e);assert(!r.isError);assert.deepEqual(r.structuredContent.saved,["events","voices"]);assert.deepEqual(JSON.parse(r.content[0].text),r.structuredContent);
-const at="2026-12-24T14:00:00Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]}});
+const at="2026-12-24T14:00:00.000Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]}});
 const later=NOW+36e5;await tool("update_cards",{voices:[]},e,{now:later,token:await pass({exp:later/1000+60})});
-assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00Z",rows:[]}});
+assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00.000Z",rows:[]}});
 const old=[...e.MUSE.m.keys()].filter(k=>k.startsWith("v/"));assert.equal(old.length,2);assert.deepEqual(JSON.parse(e.MUSE.m.get(old[0])),{posted_at:at,events:[EVENT],voices:[VOICE]});
-assert(e.MUSE.writes[0].startsWith("v/2026-12-24T14:00:00Z-")); // the copy first
+assert(e.MUSE.writes[0].startsWith("v/2026-12-24T14:00:00.000Z-")); // the copy first
 """)
 
 
@@ -112,8 +112,23 @@ for(const start of[[{events:[old],voices:[was]}],[{events:[old]},{voices:[was]}]
   const before=await seen(e),put=e.MUSE.put;let n=0;e.MUSE.put=async function(k,v){if(++n===fail)throw new Error("inside text");return put.call(this,k,v);};
   const r=await tool("update_cards",args,e,o),after=await seen(e);
   if(r.isError)assert.deepEqual(after,before);
-  else{done=true;assert.equal(n,2);for(const k of["events","voices"])assert.deepEqual(after[k],args[k]?{posted_at:"2026-12-24T15:00:00Z",rows:args[k]}:before[k]);}
+  else{done=true;assert.equal(n,2);for(const k of["events","voices"])assert.deepEqual(after[k],args[k]?{posted_at:"2026-12-24T15:00:00.000Z",rows:args[k]}:before[k]);}
  }}
+""")
+
+
+def test_updates_in_the_same_moment_keep_their_order():
+    node(r"""
+// The clock stands still for all updates, or goes back a little between them.
+const seen=async e=>(await tool("read_cards",{},e)).structuredContent,E=n=>({...EVENT,name:"Event "+n}),V=n=>({...VOICE,text:"Voice "+n+"."});
+for(const back of[0,1,400]){
+ const e=env(),want={events:null,voices:null};let n=0;
+ for(const kinds of[["events","voices"],["events"],["events","voices"],["voices"],["voices"],["events"],["events","voices"],["events","voices"]]){
+  n++;const args={};if(kinds.includes("events"))want.events=(args.events=[E(n)]);if(kinds.includes("voices"))want.voices=(args.voices=[V(n)]);
+  assert(!(await tool("update_cards",args,e,{now:NOW+5000-back*n})).isError);const x=await seen(e);assert.deepEqual({events:x.events?.rows??null,voices:x.voices?.rows??null},want,back+" "+n);
+ }
+ assert.equal([...e.MUSE.m.keys()].filter(k=>k.startsWith("v/")).length,8);
+}
 """)
 
 

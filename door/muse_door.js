@@ -90,8 +90,10 @@ async function shown(store){
 }
 async function update(args,env,now){
  if(args.test!==undefined&&typeof args.test!=="boolean")throw new Refused("bad test mark");
- const{lists,problems}=check(args,now),posted_at=iso(now),kinds=Object.keys(lists);
+ const{lists,problems}=check(args,now),kinds=Object.keys(lists);
  if(args.test||!kinds.length)return{accepted:kinds.length>0,test:args.test===true,saved:[],problems};
+ // The time has milliseconds and is always later than the lists shown now, so two updates in the same moment keep their order.
+ const old=await shown(env.MUSE),posted_at=new Date(Math.max(now,...Object.values(old).map(x=>x?Date.parse(x.posted_at)+1:0))).toISOString();
  const today=await env.MUSE.list({prefix:"v/"+posted_at.slice(0,10),limit:PER_DAY});
  if(today.keys.length>=PER_DAY)throw new Refused("too many updates today, try again tomorrow");
  await env.MUSE.put("v/"+posted_at+"-"+crypto.randomUUID().slice(0,8),JSON.stringify({posted_at,...lists})); // the copy first, then the cards
