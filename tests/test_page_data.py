@@ -3,7 +3,9 @@ import datetime as dt
 import json
 import math
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -347,3 +349,16 @@ def test_the_trend_is_added_and_a_fault_never_stops_the_page(tmp_path, monkeypat
     monkeypatch.setattr(pd.trend_card, "current", broken)
     page = pd.build(tmp_path, NOW, lambda: COINS)
     assert page["trend"] is None and page["forecasts"]["latest"] and "123.45" not in capsys.readouterr().out
+
+
+def test_a_trend_that_cannot_start_does_not_stop_the_page(tmp_path):
+    """The hourly run of 25 Dec 2026: a private folder with the name `research` took the place of ours."""
+    root, code = ledger(tmp_path / "ledger"), tmp_path / "code"
+    shutil.copytree(Path(pd.__file__).parent, code / "models")
+    (code / "research").mkdir()
+    run = "import datetime as dt; from models import page_data as pd; from pathlib import Path; " \
+          f"pd.run(Path({str(root)!r}), dt.datetime.fromisoformat({NOW.isoformat()!r}), lambda: [])"
+    done = subprocess.run([sys.executable, "-c", run], cwd=code, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-800:]
+    page = json.loads((root / "summary.json").read_text())["page"]
+    assert page["trend"] is None and page["forecasts"]["latest"] and "trend cannot start" in done.stdout
