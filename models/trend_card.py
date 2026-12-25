@@ -107,7 +107,7 @@ def alone(last: dt.date) -> dict[str, Any]:
 def current(root: Path, now: dt.datetime, calculate: Callable[[dt.date], dict[str, Any]] = alone) -> dict[str, Any] | None:
     """One calculation per day. If it fails, the last trend stays with its own day and the next run tries again."""
     before, last = previous(root), now.date() - dt.timedelta(days=1)
-    if before and (before["day"] >= last.isoformat() or now.hour < FROM_HOUR):
+    if now.hour < FROM_HOUR or (before and before["day"] >= last.isoformat()):
         return before
     try:
         return calculate(last)

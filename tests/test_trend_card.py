@@ -114,7 +114,6 @@ def test_the_first_run_and_a_failure(tmp_path, world, capsys):
         raise OSError("raw 123.45")
 
     assert tc.current(tmp_path, NOW, broken) is None                                                          # no git, no page, no source
-    assert tc.current(tmp_path, NOW.replace(hour=0), read)["day"] == "2026-12-23"                             # nothing yet: do not wait
     old = {"day": "2026-12-22", "call": "NONE"}
     assert tc.current(published(tmp_path, old), NOW, broken) == old and "123.45" not in capsys.readouterr().out
 
@@ -142,3 +141,13 @@ def test_a_slow_or_failed_calculation_is_stopped_and_the_old_trend_stays(tmp_pat
     assert tc.current(root, NOW) == old
     out = capsys.readouterr().out
     assert said in out and "123.45" not in out
+
+
+@pytest.mark.parametrize("old", [None, {"day": "2026-12-22", "call": "UP"}])
+def test_no_calculation_before_the_values_of_the_day_before_are_known(tmp_path, old):
+    asked = []
+    root = published(tmp_path, old) if old else tmp_path
+    calculate = lambda last: asked.append(last) or {"day": last.isoformat()}
+    for hour, minute in ((0, 0), (tc.FROM_HOUR - 1, 59)):
+        assert tc.current(root, NOW.replace(hour=hour, minute=minute), calculate) == old and not asked
+    assert tc.current(root, NOW.replace(hour=tc.FROM_HOUR, minute=0), calculate) == {"day": "2026-12-23"} and asked == [LAST]
