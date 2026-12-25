@@ -98,17 +98,81 @@ def test_other_text_is_rejected_and_only_https_links_are_kept():
     assert nr.parse(body(d), POSTED)["sections"]["crypto"]["links"] == ["https://ok.example/x"]
 
 
-def test_a_recap_is_stored_once_and_the_first_one_of_the_day_counts(tmp_path):
+def test_each_recap_is_stored_once_and_the_newest_one_of_the_day_is_shown(tmp_path):
     (tmp_path / "summary.json").write_text('{"asset": "BTC"}')
-    second = changed(("sections", "crypto", "score"), 2)
-    r = readers([("2", POSTED + dt.timedelta(minutes=5), body(second)), ("1", POSTED, body())], [("g", POSTED, body(text=GROK_TEXT))])
-    nr.run(tmp_path, NOW, r)
-    first = (tmp_path / "context/news/2026-12.jsonl").read_bytes()
-    nr.run(tmp_path, NOW + dt.timedelta(hours=1), r)
-    assert (tmp_path / "context/news/2026-12.jsonl").read_bytes() == first
-    assert [(x["source"], x["ref"]) for x in nr.stored(tmp_path)] == [("chatgpt", "1"), ("grok", "g")]
+    file, first, grok = tmp_path / "context/news/2026-12.jsonl", ("1", POSTED, body()), [("g", POSTED, body(text=GROK_TEXT))]
+    shown = lambda: [(x["status"], x["recap"]["ref"]) for x in json.loads((tmp_path / "summary.json").read_text())["news"]["rows"]]
+    nr.run(tmp_path, NOW, readers([first], grok))
+    before = file.read_bytes()
+    nr.run(tmp_path, NOW + dt.timedelta(hours=1), readers([first], grok))
+    assert file.read_bytes() == before and shown() == [("ok", "1"), ("ok", "g")]
+    later = POSTED + dt.timedelta(hours=5)
+    again = {**changed(("sections", "crypto", "score"), 2), "cutoff_utc": nr.iso(later)}
+    for hours in (6, 7):                                     # stored once, also when it is read again
+        nr.run(tmp_path, POSTED + dt.timedelta(hours=hours), readers([("2", later, body(again)), first], grok))
+        assert [(x["source"], x["ref"], x["date"]) for x in nr.stored(tmp_path)] == [
+            ("chatgpt", "1", "2026-12-25"), ("grok", "g", "2026-12-25"), ("chatgpt", "2", "2026-12-25")]
+        assert file.read_bytes().startswith(before) and shown() == [("ok", "2"), ("ok", "g")]
     s = json.loads((tmp_path / "summary.json").read_text())
-    assert s["asset"] == "BTC" and [x["status"] for x in s["news"]["rows"]] == ["ok", "ok"]
+    assert s["asset"] == "BTC" and s["news"]["rows"][0]["recap"]["sections"]["crypto"]["score"] == 2
+
+
+def github(*comments):
+    app = {"slug": nr.CHATGPT_APP}
+    rows = [{"id": i, "created_at": t, "updated_at": t, "body": b, "performed_via_github_app": app} for i, t, b in comments]
+    return {"chatgpt": lambda now: nr.read_chatgpt(now, {}, lambda *a: rows), "grok": lambda now: []}
+
+
+def linear(*comments):
+    nodes = [{"id": i, "createdAt": t, "editedAt": None, "body": b} for i, t, b in comments]
+    reply = {"data": {"issue": {"comments": {"nodes": nodes}}}}
+    return {"chatgpt": lambda now: [], "grok": lambda now: nr.read_grok(now, {"CPX_LINEAR_READ_KEY": "k"}, lambda *a: reply)}
+
+
+def check_shown(path, readers, row, old, new, first=None):
+    if first:                                                # the older one alone, in an earlier run
+        nr.run(path, NOW, first)
+    for hours in (1, 2, 3):
+        shown = nr.run(path, NOW + dt.timedelta(hours=hours), readers)["rows"][row]
+        assert (shown["status"], shown["recap"]["ref"]) == ("ok", str(new))
+    assert [x["ref"] for x in nr.stored(path)] == [str(old), str(new)]
+
+
+@pytest.mark.parametrize("old,new", [(998, 999), (999, 1000)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize("together", [True, False])
+def test_the_later_chatgpt_recap_of_the_same_second_is_shown(tmp_path, old, new, newest_first, together):
+    a, b = (old, nr.iso(POSTED), body()), (new, nr.iso(POSTED), body())
+    check_shown(tmp_path, github(*([b, a] if newest_first else [a, b])), 0, old, new, None if together else github(a))
+
+
+@pytest.mark.parametrize("old,new", [("a", "b"), ("b", "a")])     # the ids say nothing about time
+@pytest.mark.parametrize("ms", ["000", "400"])                    # the same millisecond, or 400 ms later
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize("together", [True, False])
+def test_the_later_grok_recap_of_the_same_moment_is_shown(tmp_path, old, new, ms, newest_first, together):
+    second = nr.iso(POSTED)[:-1]
+    a, b = (old, second + ".000Z", body()), (new, f"{second}.{ms}Z", body())
+    other = ("note", nr.iso(POSTED - dt.timedelta(hours=1)), "an older note on the page")
+    order = [b, a, other] if newest_first else [other, a, b]
+    check_shown(tmp_path, linear(*order), 1, old, new, None if together else linear(other, a))
+
+
+def test_two_linear_comments_alone_in_one_millisecond_are_read_as_newest_first(tmp_path):
+    t = nr.iso(POSTED)
+    check_shown(tmp_path, linear(("a", t, body()), ("b", t, body())), 1, "b", "a")
+
+
+def test_a_later_failure_note_does_not_hide_the_good_recap_of_the_day(tmp_path):
+    later = POSTED + dt.timedelta(hours=2)
+    note = {"schema": nr.SCHEMA, "date": "2026-12-25", "cutoff_utc": nr.iso(later), "status": "failed", "sections": {}, "coins": {}}
+    row = nr.run(tmp_path, POSTED + dt.timedelta(hours=3), readers([("1", POSTED, body()), ("2", later, body(note))]))["rows"][0]
+    assert (row["status"], row["recap"]["ref"], len(nr.stored(tmp_path))) == ("ok", "1", 1)
+    # The other way round: a good recap replaces the note of the morning.
+    good = {**changed(("status",), "ok"), "cutoff_utc": nr.iso(later)}
+    early = {**note, "cutoff_utc": nr.iso(POSTED)}
+    row = nr.run(tmp_path / "b", POSTED + dt.timedelta(hours=3), readers([("1", POSTED, body(early)), ("2", later, body(good))]))["rows"][0]
+    assert (row["status"], row["recap"]["ref"]) == ("ok", "2")
 
 
 def test_a_failure_is_visible_and_never_stops_the_other_writer(tmp_path):

@@ -2,7 +2,8 @@
 
 Owner decisions 37 and 40, 24 Dec 2026. Each hourly run reads both places, checks the data block of a new recap,
 appends it once to the public ledger (`context/news/<YYYY-MM>.jsonl`) and puts the latest recap of each source with
-an ok/stale status into `summary.json` for the News page. Collection only: no model reads a recap.
+an ok/stale status into `summary.json` for the News page. A writer can post again on the same day: every recap stays
+stored and the newest one is shown (owner decision 160, 25 Dec 2026). Collection only: no model reads a recap.
 A section or coin may have a short `title` and `simple` text in easy words; an unusable one is left out.
 
     python -m models.news_recap run <ledger>
@@ -163,7 +164,8 @@ def _http(url: str, headers: dict[str, str], payload: Any = None, opener: Callab
 def read_chatgpt(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
     token = env.get("GITHUB_TOKEN", "")
     rows = http(f"{GITHUB_URL}?per_page=100&since={iso(now - LOOKBACK)}", {"Authorization": "Bearer " + token} if token else {})
-    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "", CHATGPT_APP) for c in rows
+    # Oldest first. GitHub gives whole seconds, and its comment numbers grow with time.
+    return [(str(c["id"]), parse_time(c["created_at"]), c["body"] or "", CHATGPT_APP) for c in sorted(rows, key=lambda c: int(c["id"]))
             if (c.get("performed_via_github_app") or {}).get("slug") == CHATGPT_APP and c["created_at"] == c["updated_at"]]
 
 
@@ -175,8 +177,12 @@ def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] 
     issue = (r.get("data") or {}).get("issue") if isinstance(r, dict) and not r.get("errors") else None
     if not issue:
         raise RuntimeError("Linear did not return the page")
-    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor")))
-            for c in issue["comments"]["nodes"] if not c["editedAt"]]
+    # Oldest first. The ids of Linear say nothing about time, so its own order is kept for comments of the same
+    # millisecond. Linear orders by time but does not document the direction: the first and the last comment show it.
+    nodes = issue["comments"]["nodes"]
+    if nodes and parse_time(nodes[0]["createdAt"]) >= parse_time(nodes[-1]["createdAt"]):
+        nodes = nodes[::-1]
+    return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor"))) for c in nodes if not c["editedAt"]]
 
 
 def _app(bot: Any) -> str | None:
@@ -198,7 +204,7 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
     for source in SOURCES:
         failed, rejected = "", ""           # the read of this run failed / the newest recap is not valid
         try:
-            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: (c[1], c[0])):
+            for ref, posted, body, app in sorted(readers[source](now), key=lambda c: c[1]):  # stable: on a tie the reader's order counts
                 if posted > now + dt.timedelta(minutes=5) or "cpx-news-recap" not in body:
                     continue
                 try:
@@ -209,7 +215,9 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                         rejected = f"Recap not accepted: {e}"
                     continue
                 rejected = ""
-                if any(r["source"] == source and r["date"] == recap["date"] for r in rows):
+                # A new recap on the same day is added and the newest one is shown (owner decision 160). A later note
+                # that the writer could not read the news does not hide a good recap of that day.
+                if any(r["source"] == source and (r["ref"] == ref or recap["status"] != "ok" and r["date"] == recap["date"]) for r in rows):
                     continue
                 row = {"schema": SCHEMA, "source": source, "ref": ref, "seen_at": iso(now), "app": app, **recap}
                 path = ledger / "context/news" / f"{now:%Y-%m}.jsonl"
@@ -219,7 +227,8 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                 rows.append(row)
         except Exception as e:  # one source never stops the other
             failed = str(e) if isinstance(e, RuntimeError) else type(e).__name__
-        last = max((r for r in rows if r["source"] == source), key=lambda r: r["posted_at"], default=None)
+        # `posted_at` has whole seconds. Recaps are stored in the order of posting, so on a tie the last stored one is newer.
+        last = max(((r["posted_at"], i, r) for i, r in enumerate(rows) if r["source"] == source), default=(None,))[-1]
         reason = failed or rejected
         if not reason and (last is None or now - parse_time(last["posted_at"]) > FRESH):
             reason = "No recap in the last 26 hours"
