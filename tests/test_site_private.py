@@ -13,9 +13,9 @@ import worker,{lastDays,loggedIn} from "%s";
 const TEAM="team.cloudflareaccess.com",AUD="a".repeat(64),RSA={name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},make=()=>crypto.subtle.generateKey({...RSA,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,["sign","verify"]);
 const good=await make(),other=await make(),b64=x=>Buffer.from(x).toString("base64url"),S=Math.floor(Date.now()/1000);
 const pass=async(p={},h={},key=good)=>{const t=b64(JSON.stringify({alg:"RS256",kid:"k1",...h}))+"."+b64(JSON.stringify({iss:"https://"+TEAM,aud:[AUD],exp:S+600,...p}));return t+"."+b64(await crypto.subtle.sign(RSA.name,key.privateKey,Buffer.from(t)));};
-const env={ACCESS_TEAM:TEAM,ACCESS_AUD:AUD,CRYPTOETF_KEY:"dummy"},jwk={...await crypto.subtle.exportKey("jwk",good.publicKey),kid:"k1"},calls=[];
-const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);let provider=()=>Response.json({days:Array.from({length:30},(_,i)=>({date:D(29-i),netFlowUsdM:i+1}))});
-globalThis.fetch=async(u,o)=>{calls.push([String(u),o]);return String(u).includes("/access/certs")?Response.json({keys:[jwk]}):provider(String(u));};
+const env={ACCESS_TEAM:TEAM,ACCESS_AUD:AUD},jwk={...await crypto.subtle.exportKey("jwk",good.publicKey),kid:"k1"},calls=[];
+const D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);const say=(symbol,days,o={})=>new Response("event: message\ndata: "+JSON.stringify({result:{content:[{type:"text",text:JSON.stringify({symbol,windowDays:30,days})}],...o},jsonrpc:"2.0",id:1})+"\n\n",{headers:{"content-type":"text/event-stream"}});let provider=a=>say(a.toUpperCase(),Array.from({length:30},(_,i)=>({date:D(29-i),netFlowUsdM:i+1})));
+globalThis.fetch=async(u,o)=>{calls.push([String(u),o]);return String(u).includes("/access/certs")?Response.json({keys:[jwk]}):provider(JSON.parse(o.body).params.arguments.asset);};
 const ask=(token,path="/private/etf-days",e=env,method="GET")=>worker.fetch(new Request("https://app.example"+path,{method,headers:token?{"cf-access-jwt-assertion":token}:{}}),e);
 """
 
@@ -43,21 +43,22 @@ assert.equal(await loggedIn(new Request("https://x",{headers:{"cf-access-jwt-ass
 """)
 
 
-def test_the_owner_gets_eight_days_and_the_key_goes_only_to_the_provider():
+def test_the_owner_gets_eight_days_and_nothing_about_the_owner_leaves():
     node(r"""
 const t=await pass(),r=await ask(t),x=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"private, no-store");
 assert.deepEqual(Object.keys(x).sort(),["BTC","ETH","HYPE","LINK"]);assert(Object.values(x).every(v=>v.length===8&&v.at(-1)[0]===D(1)));
-const p=calls.filter(c=>c[1]?.headers?.["x-api-key"]);assert.equal(p.length,4);assert(p.every(c=>/^https:\/\/api\.cryptoetf\.today\/v1\/flows\/(btc|eth|link|hyp)$/.test(c[0])));assert(!JSON.stringify(x).includes("dummy"));
+const p=calls.filter(c=>c[0].includes("cryptoetf"));assert.equal(p.length,4);assert(p.every(c=>c[0]==="https://mcp.cryptoetf.today/mcp"));assert.deepEqual(p.map(c=>JSON.parse(c[1].body).params.arguments.asset).sort(),["btc","eth","hyp","link"]);
+assert(p.every(c=>!JSON.stringify(c[1]).includes(t)&&Object.keys(c[1].headers).sort().join()==="accept,content-type")); // no login pass and no key goes to the provider
 await ask(t);assert.equal(calls.filter(c=>c[0].includes("cryptoetf")).length,4); // used for 30 minutes
-assert.equal((await ask(t,"/private/other")).status,404);assert.equal((await ask(t,"/private/etf-days",env,"POST")).status,405);assert.equal((await ask(t,"/private/etf-days",{...env,CRYPTOETF_KEY:""})).status,503);
+assert.equal((await ask(t,"/private/other")).status,404);assert.equal((await ask(t,"/private/etf-days",env,"POST")).status,405);
 """)
 
 
 def test_a_provider_fault_never_shows_old_or_wrong_numbers():
     node(r"""
-const t=await pass();provider=u=>u.endsWith("btc")?new Response("dummy key refused",{status:401}):Response.json({wrong:1});
-const r=await ask(t);assert.equal(r.status,502);assert.equal((await r.text()).includes("dummy"),false);
-provider=u=>u.endsWith("eth")?Response.json({days:[{date:D(2),netFlowUsdM:5}]}):new Response("",{status:500});
+const t=await pass();const one=[{date:D(2),netFlowUsdM:5}];provider=a=>({btc:()=>new Response("inside text",{status:429}),eth:()=>Response.json({wrong:1}),link:()=>say("BTC",one),hyp:()=>say("HYP",one,{isError:true})})[a]();
+const r=await ask(t);assert.equal(r.status,502);assert.equal(await r.text(),'{"error":"no numbers now"}');
+provider=a=>a==="eth"?Response.json({result:{content:[{type:"text",text:JSON.stringify({symbol:"ETH",days:one})}]}}):new Response("",{status:500});
 """ + r"""
 const y=await (await ask(t)).json();assert.deepEqual(y,{ETH:[[D(2),5]]});
 const now=Date.parse("2026-12-22T09:00:00Z"),f=(date,netFlowUsdM)=>({date,netFlowUsdM});
