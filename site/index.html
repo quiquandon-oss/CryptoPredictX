@@ -165,11 +165,19 @@ const STEPS=(part,h,name)=>Object.keys(HZ).filter(x=>parseInt(x)<=parseInt(h)&&g
 const rangeLine=(part,h,name,i)=>[[utcMs(part.origin_utc),part.price],...STEPS(part,h,name).map(x=>[utcMs(part.origin_utc)+parseInt(x)*HOUR,part.models[name][x].prices[i]])];
 // The value of a line at a time between two of its points.
 function valueAt(a,t){const j=a.findIndex(x=>x[0]>=t);if(j<1)return a[Math.max(j,0)][1];const[p,q]=[a[j-1],a[j]];return p[1]+(q[1]-p[1])*(t-p[0])/(q[0]-p[0]);}
+// The wider test range after a US central bank decision: from the cone at that moment to the stored range at the end.
+function decisionLines(part,h,L,end){
+ const d=part.decision,r=d?.ranges?.[h],at=utcMs(d?.at);
+ if(!Array.isArray(r)||r.length!==2||!r.every(v=>finite(v)&&v>0)||!(at>=utcMs(part.origin_utc)&&at<end))return[];
+ return[0,1].map(k=>{const M=L[2],w=t=>Math.abs(valueAt(L[k*4],t)-valueAt(M,t)),more=Math.max(0,(r[k]-valueAt(M,end))**2-w(end)**2);
+  return Array.from({length:25},(_,i)=>{const t=at+(end-at)*i/24;return[t,valueAt(M,t)+(k?1:-1)*Math.sqrt(w(t)**2+more*i/24)];});});
+}
 // One forecast from its start to its end, with the real price inside it.
 function chart(prices,part,h,now,coin){
  const o=utcMs(part.origin_utc),end=o+parseInt(h)*HOUR,start=o;
  const L=[0,2,4,6,8].map(i=>rangeLine(part,h,"chronos",i)),tf=good(part.models.timesfm?.[h])?rangeLine(part,h,"timesfm",4):[],mt=good(part.models.maths?.[h])?rangeLine(part,h,"maths",4):[],m1=good(part.models.m1?.[h])?[0,8].map(i=>rangeLine(part,h,"m1",i)):[];
- const act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now)),all=[...L.flat(),...tf,...mt,...m1.flat(),...act].map(x=>x[1]);
+ const us=decisionLines(part,h,L,end),usAt=utcMs(part.decision?.at);
+ const act=(prices||[]).filter(([t])=>t>=start&&t<=Math.min(end,now)),all=[...us.flat(),...L.flat(),...tf,...mt,...m1.flat(),...act].map(x=>x[1]);
  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;
  const W=372,H=250,l=6,r=66,t0=12,b=24,X=t=>l+(t-start)/(end-start)*(W-l-r),Y=v=>t0+(hi-v)/(hi-lo)*(H-t0-b),P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
  const poly=(a,c,col,op)=>'<polygon points="'+P(a)+" "+P([...c].reverse())+'" fill="'+col+'" opacity="'+op+'"/>',path=(a,col,w,dash="")=>a.length>1?'<polyline points="'+P(a)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+' stroke-linejoin="round" stroke-linecap="round"/>':"";
@@ -178,6 +186,7 @@ function chart(prices,part,h,now,coin){
  for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/><text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax">'+ax(v)+'</text>';
  const up="#2ee68a",dn="#ff5470",last=act.at(-1),running=now<end&&last&&X(last[0])-l>40&&W-r-X(last[0])>40;
  s+=poly(L[4],L[3],up,.2)+poly(L[3],L[2],up,.38)+poly(L[2],L[1],dn,.38)+poly(L[1],L[0],dn,.2)+path(L[4],up,1.3)+path(L[3],up,1.3)+path(L[1],dn,1.3)+path(L[0],dn,1.3)+path(L[2],"#fff",2.4,"6 4")+path(tf,"#b9a5ff",2.6,"2 4")+path(mt,"#ffc05c",2.4,"9 6")+m1.map(a=>path(a,"#ff8ad8",2.4,"9 6")).join("");
+ if(us.length){const x=X(usAt),left=x<40,right=x>W-r-105;s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#fff06a" stroke-width="1.2" opacity=".75"/><text x="'+(x+(left?46:right?-5:5)).toFixed(1)+'" y="'+(t0+7)+'"'+(right?' text-anchor="end"':"")+' style="fill:#fff06a;font-size:11.5px;font-weight:700">US decision '+clock(usAt)+'</text>'+us.map(a=>path(a,"#fff06a",2.4,"3 5")).join("");}
  if(running)s+='<line x1="'+X(last[0]).toFixed(1)+'" x2="'+X(last[0]).toFixed(1)+'" y1="'+t0+'" y2="'+(H-b)+'" stroke="#6b7fa6" stroke-dasharray="2 3"/>';
  s+=path(act,"#22d9f5",2.6);
  if(last)s+='<circle cx="'+X(last[0]).toFixed(1)+'" cy="'+Y(last[1]).toFixed(1)+'" r="5.5" fill="#22d9f5" stroke="#061022" stroke-width="2"/>';
@@ -187,7 +196,7 @@ function chart(prices,part,h,now,coin){
  tags.forEach(([v,c],i)=>{const live=c==="#22d9f5";s+='<rect x="'+(W-r+5)+'" y="'+(ys[i]-8.5).toFixed(1)+'" width="60" height="17" rx="5" fill="'+(live?c:"#081428")+'" stroke="'+c+'"/><text x="'+(W-r+35)+'" y="'+(ys[i]+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="'+(live?"#04101f":c)+'">'+coinUsd(v)+'</text>';});
  for(const[t,a]of[[start,"start"],[end,"end"]])s+='<text x="'+X(t).toFixed(1)+'" y="'+(H-7)+'" text-anchor="'+a+'" class="ax">'+esc(cap(dayWord(t,now)))+" "+clock(t)+'</text>';
  if(running&&X(last[0])>105&&X(last[0])<195)s+='<text x="'+X(last[0]).toFixed(1)+'" y="'+(H-7)+'" text-anchor="middle" class="ax" style="fill:#22d9f5;font-weight:700">'+clock(last[0])+'</text>';
- return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span>'+(mt.length?'<span><i style="background:repeating-linear-gradient(90deg,#ffc05c 0 5px,transparent 5px 8px)"></i>Maths (test)</span>':"")+(m1.length?'<span><i style="background:repeating-linear-gradient(90deg,#ff8ad8 0 5px,transparent 5px 8px)"></i>Model 1 range (test)</span>':"")+'<span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range</span></div>'+(coin!=="BTC"&&(mt.length||m1.length)?'<p class="s" style="margin:10px 0 0">'+[mt.length&&"Maths",m1.length&&"Model 1"].filter(Boolean).join(" and ")+' learned from Bitcoin only. Not tested for '+COIN[coin][0]+'.</p>':"");
+ return s+'</svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#fff"></i>Chronos</span><span><i style="background:#b9a5ff"></i>TimesFM</span>'+(mt.length?'<span><i style="background:repeating-linear-gradient(90deg,#ffc05c 0 5px,transparent 5px 8px)"></i>Maths (test)</span>':"")+(m1.length?'<span><i style="background:repeating-linear-gradient(90deg,#ff8ad8 0 5px,transparent 5px 8px)"></i>Model 1 range (test)</span>':"")+(us.length?'<span><i style="background:repeating-linear-gradient(90deg,#fff06a 0 3px,transparent 3px 6px)"></i>US decision range (test)</span>':"")+'<span><i style="background:linear-gradient(90deg,#2ee68a 50%,#ff5470 50%)"></i>Range</span></div>'+(us.length?'<p class="s" style="margin:10px 0 0">The US central bank '+(now<usAt?"decides":"decided")+' at '+clock(usAt)+'. After such a decision, Bitcoin often moves more than usual, up or down.</p>':"")+(coin!=="BTC"&&(mt.length||m1.length)?'<p class="s" style="margin:10px 0 0">'+[mt.length&&"Maths",m1.length&&"Model 1"].filter(Boolean).join(" and ")+' learned from Bitcoin only. Not tested for '+COIN[coin][0]+'.</p>':"");
 }
 // The forecast on the graph: the one of the start of the day (24 hours), of 2 hours ago (4 hours), or the latest.
 function graphPart(a,h,now){
