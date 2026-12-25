@@ -12,10 +12,10 @@
     "resolved": 2488,
     "unresolved": 0
   },
-  "generated_at": "2026-12-25T07:12:42Z",
+  "generated_at": "2026-12-25T07:31:26Z",
   "last_bar": {
-    "close": "49721.0",
-    "end_utc": "2026-12-25T07:00:00Z"
+    "close": "49457.0",
+    "end_utc": "2026-12-25T07:30:00Z"
   },
   "latest": [
     {
@@ -1120,7 +1120,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-25T07:12:45Z",
+    "checked_at": "2026-12-25T07:31:30Z",
     "weights_at": "2026-12-25T00:14:38Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1541,104 +1541,104 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-25T07:12:49Z",
+    "checked_at": "2026-12-25T07:31:33Z",
     "rows": [
       {
         "source": "chatgpt",
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "chatgpt",
-          "ref": "8058375012",
-          "seen_at": "2026-12-25T07:12:49Z",
           "app": "chatgpt-codex-connector",
-          "date": "2026-12-25",
-          "posted_at": "2026-12-25T06:26:18Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "HYPE": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "LINK": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            }
+          },
           "cutoff_utc": "2026-12-25T06:25:52Z",
-          "status": "ok",
+          "date": "2026-12-25",
+          "events": [
+            {
+              "importance": 2,
+              "name": "Deribit quarterly BTC and ETH options expiry",
+              "time_utc": "2026-12-25T08:00:00Z"
+            }
+          ],
+          "posted_at": "2026-12-25T06:26:18Z",
+          "ref": "8058375012",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": 0,
-              "weight": 100,
               "confidence": 0.65,
+              "facts": [
+                "Bitcoin rose close to 5% over 24 hours and traded near $49,500 in a Christmas Day market update (Weltio, published 2026-12-25 05:15 UTC; market report). The move is already visible in prices, so it does not by itself give a fresh directional signal.",
+                "Deribit's quarterly BTC and ETH options are due to settle at 08:00 UTC today (calendar listing checked 2026-12-25; expiry details; second calendar reference). A large expiry during a holiday session may add short-term price swings, but it does not show which way price will move.",
+                "The holiday session has thin traditional-market participation; US stock markets are closed on Christmas Day (Kiplinger, published 2026-12-19; holiday economic calendar). This can make crypto moves less liquid and less reliable."
+              ],
               "links": [
                 "https://weltio.co/en/2026/12/25/bitcoin-zcash-christmas-aave-record/",
                 "https://coinmarketcap.radio.fm/calendar/btc-eth-options-expiry-2026-12-25/",
                 "https://www.tokenpost.com/news/investing/38488",
                 "https://www.kiplinger.com/investing/economy/this-weeks-economic-calendar"
               ],
-              "facts": [
-                "Bitcoin rose close to 5% over 24 hours and traded near $49,500 in a Christmas Day market update (Weltio, published 2026-12-25 05:15 UTC; market report). The move is already visible in prices, so it does not by itself give a fresh directional signal.",
-                "Deribit's quarterly BTC and ETH options are due to settle at 08:00 UTC today (calendar listing checked 2026-12-25; expiry details; second calendar reference). A large expiry during a holiday session may add short-term price swings, but it does not show which way price will move.",
-                "The holiday session has thin traditional-market participation; US stock markets are closed on Christmas Day (Kiplinger, published 2026-12-19; holiday economic calendar). This can make crypto moves less liquid and less reliable."
-              ]
-            },
-            "macro": {
               "score": 0,
-              "weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
-            },
-            "micro": {
-              "score": 0,
-              "weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
+              "weight": 100
             },
             "geopolitics": {
-              "score": 0,
-              "weight": 0,
               "confidence": 0.6,
+              "facts": [],
               "links": [],
-              "facts": []
+              "score": 0,
+              "weight": 0
+            },
+            "macro": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "weight": 0
+            },
+            "micro": {
+              "confidence": 0.6,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "weight": 0
             }
           },
-          "coins": {
-            "ETH": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
-            },
-            "SOL": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.6,
-              "links": [],
-              "facts": []
-            }
-          },
-          "events": [
-            {
-              "time_utc": "2026-12-25T08:00:00Z",
-              "name": "Deribit quarterly BTC and ETH options expiry",
-              "importance": 2
-            }
-          ],
+          "seen_at": "2026-12-25T07:12:49Z",
+          "source": "chatgpt",
+          "status": "ok",
           "totals": {
             "BTC": 0.0,
             "ETH": 0.0,
-            "SOL": 0.0,
+            "HYPE": 0.0,
             "LINK": 0.0,
-            "HYPE": 0.0
+            "SOL": 0.0
           }
         }
       },
@@ -1647,130 +1647,4185 @@
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "grok",
-          "ref": "982619f2-da34-4590-b6bb-d323a6a3b25d",
-          "seen_at": "2026-12-25T07:12:49Z",
           "app": null,
-          "date": "2026-12-25",
-          "posted_at": "2026-12-25T06:32:18Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.7,
+              "facts": [
+                "US spot Ethereum ETFs saw $36.4 million net inflows on December 24, led by the Grayscale Ethereum Mini Trust after two prior days of outflows. (2026-12-25T05:15Z). Modest positive flows provide limited support relative to Bitcoin."
+              ],
+              "links": [
+                "https://econotimes.com/Grayscale-Fund-Receives-36-4-Million-as-Ether-ETF-Flows-Turn-Positive-1789735"
+              ],
+              "own_weight": 25,
+              "score": 0.5,
+              "simple": "US Ethereum exchange-traded funds took in 36 million dollars on December 24 after recent outflows. The amount is small compared with Bitcoin funds.",
+              "title": "Ethereum funds see modest inflows"
+            },
+            "HYPE": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 10,
+              "score": 0,
+              "simple": "Hyperliquid continues regular buybacks from trading fees but no sudden new event was reported in the past day.",
+              "title": "No new Hyperliquid news"
+            },
+            "LINK": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.65,
+              "facts": [
+                "US spot Solana ETFs recorded $4.1 million net inflows on December 24, entirely from Grayscale’s GSOL, the first positive day since mid-December. (updated 2026-12-25). Small inflows end a period of flat or negative flows."
+              ],
+              "links": [
+                "https://www.f1ow.com/etf-flows/sol"
+              ],
+              "own_weight": 15,
+              "score": 0.5,
+              "simple": "US Solana funds received 4 million dollars on December 24, the first positive day in a while. The size is limited.",
+              "title": "Solana funds post small inflow"
+            }
+          },
           "cutoff_utc": "2026-12-25T06:31:00Z",
-          "status": "ok",
+          "date": "2026-12-25",
+          "events": [
+            {
+              "importance": 2,
+              "name": "Deribit Bitcoin options expiry (~$9-11B)",
+              "time_utc": "2026-12-25T08:00:00Z"
+            },
+            {
+              "importance": 1,
+              "name": "US markets closed for Christmas",
+              "time_utc": "2026-12-25T00:00:00Z"
+            }
+          ],
+          "posted_at": "2026-12-25T06:32:18Z",
+          "ref": "982619f2-da34-4590-b6bb-d323a6a3b25d",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": 1,
-              "weight": 55,
               "confidence": 0.75,
-              "links": [
-                "https://defillama.com/etfs",
-                "https://econotimes.com/Bitcoin-Rises-4-92-as-Crypto-Market-Value-Reaches-1-82-Trillion-1789734"
-              ],
-              "title": "Bitcoin ETFs see strong inflows as price bounces on short covering",
               "facts": [
                 "US spot Bitcoin ETFs recorded $281.7 million net inflows on December 24, the second consecutive day of positive flows after earlier outflows. (as of 2026-12-24). Stronger institutional demand supports Bitcoin price in the short term.",
                 "Bitcoin rose approximately 4.8% to around $49,300 over 24 hours, aided by short liquidations totaling hundreds of millions across major exchanges amid thin holiday liquidity. (2026-12-25T05:15Z). The bounce reflects covering of short positions rather than broad new accumulation.",
                 "Roughly $9-11 billion in Bitcoin options on Deribit expire around 08:00 UTC on December 25 during low-volume holiday trading. Multiple reports including prior Bloomberg coverage. The expiry can amplify volatility if hedging activity hits thin markets."
-              ]
-            },
-            "macro": {
-              "score": 0,
-              "weight": 15,
-              "confidence": 0.6,
-              "links": [],
-              "title": "No new economic data released",
-              "simple": "No fresh inflation or central bank news came out in the past day. Markets already know about high inflation that may lead to higher interest rates later.",
-              "facts": [
-                "No important new macroeconomic data or central bank announcements were published in the last 24 hours. Prior PCE inflation figures from November continue to support expectations of Fed rate hikes in early 2027, but this information is already known to the market."
-              ]
-            },
-            "micro": {
-              "score": 0,
-              "weight": 10,
-              "confidence": 0.5,
-              "links": [],
-              "title": "Quiet company news for crypto",
-              "simple": "No major announcements from Bitcoin-related companies or tech firms that would move the price today.",
-              "facts": [
-                "No significant company-specific news from major crypto-related firms, miners, or tech companies that would move Bitcoin in the next 24 hours."
-              ]
+              ],
+              "links": [
+                "https://defillama.com/etfs",
+                "https://econotimes.com/Bitcoin-Rises-4-92-as-Crypto-Market-Value-Reaches-1-82-Trillion-1789734"
+              ],
+              "score": 1,
+              "title": "Bitcoin ETFs see strong inflows as price bounces on short covering",
+              "weight": 55
             },
             "geopolitics": {
-              "score": 0,
-              "weight": 20,
               "confidence": 0.7,
-              "links": [],
-              "title": "No new global tensions",
-              "simple": "The trade agreement between the United States and China remains in place with no new problems reported.",
               "facts": [
                 "No major new geopolitical developments in the last 24 hours. The previously announced US-China trade truce extension remains in effect with no fresh escalations reported."
-              ]
+              ],
+              "links": [],
+              "score": 0,
+              "simple": "The trade agreement between the United States and China remains in place with no new problems reported.",
+              "title": "No new global tensions",
+              "weight": 20
+            },
+            "macro": {
+              "confidence": 0.6,
+              "facts": [
+                "No important new macroeconomic data or central bank announcements were published in the last 24 hours. Prior PCE inflation figures from November continue to support expectations of Fed rate hikes in early 2027, but this information is already known to the market."
+              ],
+              "links": [],
+              "score": 0,
+              "simple": "No fresh inflation or central bank news came out in the past day. Markets already know about high inflation that may lead to higher interest rates later.",
+              "title": "No new economic data released",
+              "weight": 15
+            },
+            "micro": {
+              "confidence": 0.5,
+              "facts": [
+                "No significant company-specific news from major crypto-related firms, miners, or tech companies that would move Bitcoin in the next 24 hours."
+              ],
+              "links": [],
+              "score": 0,
+              "simple": "No major announcements from Bitcoin-related companies or tech firms that would move the price today.",
+              "title": "Quiet company news for crypto",
+              "weight": 10
             }
           },
-          "coins": {
-            "ETH": {
-              "score": 0.5,
-              "own_weight": 25,
-              "confidence": 0.7,
-              "links": [
-                "https://econotimes.com/Grayscale-Fund-Receives-36-4-Million-as-Ether-ETF-Flows-Turn-Positive-1789735"
-              ],
-              "title": "Ethereum funds see modest inflows",
-              "simple": "US Ethereum exchange-traded funds took in 36 million dollars on December 24 after recent outflows. The amount is small compared with Bitcoin funds.",
-              "facts": [
-                "US spot Ethereum ETFs saw $36.4 million net inflows on December 24, led by the Grayscale Ethereum Mini Trust after two prior days of outflows. (2026-12-25T05:15Z). Modest positive flows provide limited support relative to Bitcoin."
-              ]
-            },
-            "SOL": {
-              "score": 0.5,
-              "own_weight": 15,
-              "confidence": 0.65,
-              "links": [
-                "https://www.f1ow.com/etf-flows/sol"
-              ],
-              "title": "Solana funds post small inflow",
-              "simple": "US Solana funds received 4 million dollars on December 24, the first positive day in a while. The size is limited.",
-              "facts": [
-                "US spot Solana ETFs recorded $4.1 million net inflows on December 24, entirely from Grayscale’s GSOL, the first positive day since mid-December. (updated 2026-12-25). Small inflows end a period of flat or negative flows."
-              ]
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "facts": []
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 10,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No new Hyperliquid news",
-              "simple": "Hyperliquid continues regular buybacks from trading fees but no sudden new event was reported in the past day.",
-              "facts": []
-            }
-          },
-          "events": [
-            {
-              "time_utc": "2026-12-25T08:00:00Z",
-              "name": "Deribit Bitcoin options expiry (~$9-11B)",
-              "importance": 2
-            },
-            {
-              "time_utc": "2026-12-25T00:00:00Z",
-              "name": "US markets closed for Christmas",
-              "importance": 1
-            }
-          ],
+          "seen_at": "2026-12-25T07:12:49Z",
+          "source": "grok",
+          "status": "ok",
           "totals": {
             "BTC": 0.55,
             "ETH": 0.537,
-            "SOL": 0.543,
+            "HYPE": 0.495,
             "LINK": 0.55,
-            "HYPE": 0.495
+            "SOL": 0.543
           }
         }
       }
     ]
+  },
+  "page": {
+    "schema": "cpx-page/1",
+    "generated_at": "2026-12-25T07:31:37Z",
+    "prices": [
+      [
+        1798097400000,
+        47833.0
+      ],
+      [
+        1798098300000,
+        47800.0
+      ],
+      [
+        1798099200000,
+        47819.0
+      ],
+      [
+        1798100100000,
+        47932.0
+      ],
+      [
+        1798101000000,
+        48045.0
+      ],
+      [
+        1798101900000,
+        48026.0
+      ],
+      [
+        1798102800000,
+        48076.0
+      ],
+      [
+        1798103700000,
+        48120.0
+      ],
+      [
+        1798104600000,
+        48179.0
+      ],
+      [
+        1798105500000,
+        48207.0
+      ],
+      [
+        1798106400000,
+        48234.0
+      ],
+      [
+        1798107300000,
+        48280.0
+      ],
+      [
+        1798108200000,
+        48281.0
+      ],
+      [
+        1798109100000,
+        48318.0
+      ],
+      [
+        1798110000000,
+        48214.0
+      ],
+      [
+        1798110900000,
+        48213.0
+      ],
+      [
+        1798111800000,
+        48226.0
+      ],
+      [
+        1798112700000,
+        48289.0
+      ],
+      [
+        1798113600000,
+        48299.0
+      ],
+      [
+        1798114500000,
+        48270.0
+      ],
+      [
+        1798115400000,
+        48363.0
+      ],
+      [
+        1798116300000,
+        48470.0
+      ],
+      [
+        1798117200000,
+        48491.0
+      ],
+      [
+        1798118100000,
+        48530.0
+      ],
+      [
+        1798119000000,
+        48628.0
+      ],
+      [
+        1798119900000,
+        48669.0
+      ],
+      [
+        1798120800000,
+        48576.0
+      ],
+      [
+        1798121700000,
+        48567.0
+      ],
+      [
+        1798122600000,
+        48378.0
+      ],
+      [
+        1798123500000,
+        48465.0
+      ],
+      [
+        1798124400000,
+        49048.0
+      ],
+      [
+        1798125300000,
+        49870.0
+      ],
+      [
+        1798126200000,
+        49555.0
+      ],
+      [
+        1798127100000,
+        49318.0
+      ],
+      [
+        1798128000000,
+        49364.0
+      ],
+      [
+        1798128900000,
+        49728.0
+      ],
+      [
+        1798129800000,
+        49634.0
+      ],
+      [
+        1798130700000,
+        49728.0
+      ],
+      [
+        1798131600000,
+        49783.0
+      ],
+      [
+        1798132500000,
+        49737.0
+      ],
+      [
+        1798133400000,
+        49684.0
+      ],
+      [
+        1798134300000,
+        49751.0
+      ],
+      [
+        1798135200000,
+        49577.0
+      ],
+      [
+        1798136100000,
+        49197.0
+      ],
+      [
+        1798137000000,
+        48899.0
+      ],
+      [
+        1798137900000,
+        48624.0
+      ],
+      [
+        1798138800000,
+        48672.0
+      ],
+      [
+        1798139700000,
+        48409.0
+      ],
+      [
+        1798140600000,
+        48426.0
+      ],
+      [
+        1798141500000,
+        48349.0
+      ],
+      [
+        1798142400000,
+        48343.0
+      ],
+      [
+        1798143300000,
+        48245.0
+      ],
+      [
+        1798144200000,
+        48338.0
+      ],
+      [
+        1798145100000,
+        48408.0
+      ],
+      [
+        1798146000000,
+        48581.0
+      ],
+      [
+        1798146900000,
+        48522.0
+      ],
+      [
+        1798147800000,
+        48484.0
+      ],
+      [
+        1798148700000,
+        48464.0
+      ],
+      [
+        1798149600000,
+        48581.0
+      ],
+      [
+        1798150500000,
+        48817.0
+      ],
+      [
+        1798151400000,
+        49384.0
+      ],
+      [
+        1798152300000,
+        48911.0
+      ],
+      [
+        1798153200000,
+        49030.0
+      ],
+      [
+        1798154100000,
+        49188.0
+      ],
+      [
+        1798155000000,
+        49121.0
+      ],
+      [
+        1798155900000,
+        49308.0
+      ],
+      [
+        1798156800000,
+        49194.0
+      ],
+      [
+        1798157700000,
+        49111.0
+      ],
+      [
+        1798158600000,
+        49170.0
+      ],
+      [
+        1798159500000,
+        49277.0
+      ],
+      [
+        1798160400000,
+        49325.0
+      ],
+      [
+        1798161300000,
+        49486.0
+      ],
+      [
+        1798162200000,
+        49300.0
+      ],
+      [
+        1798163100000,
+        49429.0
+      ],
+      [
+        1798164000000,
+        49542.0
+      ],
+      [
+        1798164900000,
+        49465.0
+      ],
+      [
+        1798165800000,
+        49482.0
+      ],
+      [
+        1798166700000,
+        49479.0
+      ],
+      [
+        1798167600000,
+        49353.0
+      ],
+      [
+        1798168500000,
+        49241.0
+      ],
+      [
+        1798169400000,
+        49215.0
+      ],
+      [
+        1798170300000,
+        49422.0
+      ],
+      [
+        1798171200000,
+        49348.0
+      ],
+      [
+        1798172100000,
+        49283.0
+      ],
+      [
+        1798173000000,
+        49248.0
+      ],
+      [
+        1798173900000,
+        49320.0
+      ],
+      [
+        1798174800000,
+        49340.0
+      ],
+      [
+        1798175700000,
+        49538.0
+      ],
+      [
+        1798176600000,
+        49702.0
+      ],
+      [
+        1798177500000,
+        49720.0
+      ],
+      [
+        1798178400000,
+        49688.0
+      ],
+      [
+        1798179300000,
+        49703.0
+      ],
+      [
+        1798180200000,
+        49719.0
+      ],
+      [
+        1798181100000,
+        49668.0
+      ],
+      [
+        1798182000000,
+        49721.0
+      ],
+      [
+        1798182900000,
+        49761.0
+      ],
+      [
+        1798183800000,
+        49457.0
+      ]
+    ],
+    "forecasts": {
+      "latest": {
+        "origin_utc": "2026-12-25T07:00:00Z",
+        "price": 49721.0,
+        "models": {
+          "chronos": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2901,
+                0.3198,
+                0.3901
+              ],
+              "move_pct": -0.03,
+              "prices": [
+                49384.7,
+                49511.6,
+                49597.9,
+                49656.6,
+                49705.2,
+                49766.8,
+                49824.6,
+                49898.7,
+                50017.1
+              ]
+            },
+            "4h": {
+              "call": "UP",
+              "probs": [
+                0.3706,
+                0.2963,
+                0.333
+              ],
+              "move_pct": 0.09,
+              "prices": [
+                48910.2,
+                49261.9,
+                49480.1,
+                49631.5,
+                49767.5,
+                49930.8,
+                50083.0,
+                50285.2,
+                50644.3
+              ]
+            },
+            "24h": {
+              "call": "UP",
+              "probs": [
+                0.388,
+                0.355,
+                0.257
+              ],
+              "move_pct": 0.07,
+              "prices": [
+                46706.3,
+                47950.0,
+                48702.9,
+                49264.1,
+                49755.7,
+                50376.7,
+                50974.0,
+                51856.5,
+                53626.2
+              ]
+            }
+          },
+          "timesfm": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3074,
+                0.274,
+                0.4186
+              ],
+              "move_pct": -0.0,
+              "prices": [
+                49424.7,
+                49566.2,
+                49626.0,
+                49670.9,
+                49720.5,
+                49798.5,
+                49835.4,
+                49910.2,
+                50001.8
+              ]
+            },
+            "4h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2661,
+                0.2955,
+                0.4384
+              ],
+              "move_pct": -0.0,
+              "prices": [
+                49091.4,
+                49332.2,
+                49477.9,
+                49587.3,
+                49720.0,
+                49825.1,
+                49923.7,
+                50062.8,
+                50296.6
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2695,
+                0.2531,
+                0.4774
+              ],
+              "move_pct": 0.11,
+              "prices": [
+                48111.3,
+                48825.0,
+                49200.3,
+                49528.1,
+                49773.4,
+                50031.2,
+                50327.8,
+                50666.9,
+                51228.9
+              ]
+            }
+          },
+          "maths": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.28,
+                0.3539,
+                0.3661
+              ],
+              "move_pct": -0.05,
+              "prices": [
+                49398.5,
+                49500.7,
+                49574.5,
+                49637.6,
+                49696.7,
+                49755.9,
+                49819.3,
+                49893.6,
+                49996.8
+              ]
+            },
+            "4h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2883,
+                0.3208,
+                0.3908
+              ],
+              "move_pct": -0.05,
+              "prices": [
+                49071.3,
+                49285.6,
+                49440.7,
+                49573.6,
+                49698.2,
+                49823.0,
+                49957.0,
+                50114.2,
+                50333.0
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3012,
+                0.2178,
+                0.4811
+              ],
+              "move_pct": 0.29,
+              "prices": [
+                48476.3,
+                48947.9,
+                49290.7,
+                49585.5,
+                49862.7,
+                50141.5,
+                50441.4,
+                50794.7,
+                51288.8
+              ]
+            }
+          }
+        }
+      },
+      "yesterday": {
+        "origin_utc": "2026-12-24T07:00:00Z",
+        "price": 47610.0,
+        "models": {
+          "chronos": {
+            "1h": {
+              "call": "DOWN",
+              "probs": [
+                0.2989,
+                0.4892,
+                0.2119
+              ],
+              "move_pct": -0.13,
+              "prices": [
+                47191.6,
+                47328.0,
+                47418.2,
+                47487.9,
+                47545.9,
+                47611.3,
+                47676.0,
+                47757.0,
+                47887.8
+              ]
+            },
+            "4h": {
+              "call": "DOWN",
+              "probs": [
+                0.3259,
+                0.4487,
+                0.2253
+              ],
+              "move_pct": -0.19,
+              "prices": [
+                46791.8,
+                47081.5,
+                47262.6,
+                47398.0,
+                47520.3,
+                47657.9,
+                47793.4,
+                47980.1,
+                48295.3
+              ]
+            },
+            "24h": {
+              "call": "DOWN",
+              "probs": [
+                0.2968,
+                0.467,
+                0.2362
+              ],
+              "move_pct": -0.69,
+              "prices": [
+                45257.0,
+                46117.0,
+                46603.7,
+                46968.9,
+                47283.4,
+                47634.3,
+                48006.5,
+                48580.1,
+                49795.3
+              ]
+            }
+          },
+          "timesfm": {
+            "1h": {
+              "call": "DOWN",
+              "probs": [
+                0.2321,
+                0.5007,
+                0.2672
+              ],
+              "move_pct": -0.15,
+              "prices": [
+                47240.6,
+                47363.4,
+                47435.3,
+                47472.1,
+                47538.9,
+                47598.1,
+                47628.4,
+                47697.7,
+                47812.8
+              ]
+            },
+            "4h": {
+              "call": "DOWN",
+              "probs": [
+                0.2027,
+                0.515,
+                0.2823
+              ],
+              "move_pct": -0.35,
+              "prices": [
+                46882.5,
+                47087.0,
+                47244.1,
+                47348.1,
+                47445.1,
+                47527.1,
+                47629.5,
+                47756.2,
+                47924.6
+              ]
+            },
+            "24h": {
+              "call": "DOWN",
+              "probs": [
+                0.1961,
+                0.4067,
+                0.3972
+              ],
+              "move_pct": -0.5,
+              "prices": [
+                45874.8,
+                46520.3,
+                46884.3,
+                47174.8,
+                47372.7,
+                47560.8,
+                47768.9,
+                48006.1,
+                48313.5
+              ]
+            }
+          },
+          "maths": {
+            "1h": {
+              "call": "DOWN",
+              "probs": [
+                0.3305,
+                0.3597,
+                0.3098
+              ],
+              "move_pct": -0.01,
+              "prices": [
+                47386.6,
+                47460.9,
+                47514.5,
+                47560.4,
+                47603.3,
+                47646.2,
+                47692.2,
+                47746.1,
+                47821.0
+              ]
+            },
+            "4h": {
+              "call": "UP",
+              "probs": [
+                0.3671,
+                0.3469,
+                0.286
+              ],
+              "move_pct": 0.02,
+              "prices": [
+                47105.4,
+                47281.7,
+                47409.3,
+                47518.6,
+                47621.0,
+                47723.6,
+                47833.6,
+                47962.6,
+                48142.2
+              ]
+            },
+            "24h": {
+              "call": "UP",
+              "probs": [
+                0.4023,
+                0.3873,
+                0.2104
+              ],
+              "move_pct": 0.06,
+              "prices": [
+                45668.3,
+                46336.0,
+                46823.5,
+                47244.1,
+                47640.6,
+                48040.5,
+                48472.1,
+                48982.0,
+                49698.2
+              ]
+            }
+          }
+        },
+        "real": {
+          "result": "UP",
+          "move_pct": 4.43
+        }
+      },
+      "today": {
+        "origin_utc": "2026-12-25T00:00:00Z",
+        "price": 49194.0,
+        "models": {
+          "chronos": {
+            "1h": {
+              "call": "UP",
+              "probs": [
+                0.3631,
+                0.3549,
+                0.282
+              ],
+              "move_pct": -0.01,
+              "prices": [
+                48755.9,
+                48919.9,
+                49036.4,
+                49120.9,
+                49190.6,
+                49275.9,
+                49356.7,
+                49459.5,
+                49634.9
+              ]
+            },
+            "4h": {
+              "call": "UP",
+              "probs": [
+                0.3996,
+                0.3561,
+                0.2442
+              ],
+              "move_pct": 0.05,
+              "prices": [
+                48130.5,
+                48554.4,
+                48829.9,
+                49035.4,
+                49218.4,
+                49446.5,
+                49656.5,
+                49931.5,
+                50393.8
+              ]
+            },
+            "24h": {
+              "call": "DOWN",
+              "probs": [
+                0.3516,
+                0.4005,
+                0.2479
+              ],
+              "move_pct": -0.43,
+              "prices": [
+                46004.7,
+                47165.7,
+                47912.0,
+                48482.0,
+                48983.9,
+                49606.9,
+                50229.4,
+                51156.5,
+                53022.5
+              ]
+            }
+          },
+          "timesfm": {
+            "1h": {
+              "call": "DOWN",
+              "probs": [
+                0.3012,
+                0.3596,
+                0.3392
+              ],
+              "move_pct": -0.07,
+              "prices": [
+                48831.8,
+                48978.1,
+                49051.2,
+                49104.5,
+                49162.0,
+                49241.8,
+                49305.0,
+                49398.7,
+                49538.9
+              ]
+            },
+            "4h": {
+              "call": "DOWN",
+              "probs": [
+                0.2519,
+                0.3893,
+                0.3588
+              ],
+              "move_pct": -0.19,
+              "prices": [
+                48384.1,
+                48657.7,
+                48838.9,
+                48957.2,
+                49100.0,
+                49235.9,
+                49353.8,
+                49529.4,
+                49812.9
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2193,
+                0.3401,
+                0.4406
+              ],
+              "move_pct": -0.41,
+              "prices": [
+                47197.0,
+                47922.8,
+                48344.2,
+                48718.3,
+                48990.1,
+                49270.3,
+                49592.1,
+                49961.8,
+                50541.1
+              ]
+            }
+          },
+          "maths": {
+            "1h": {
+              "call": "DOWN",
+              "probs": [
+                0.347,
+                0.4219,
+                0.2311
+              ],
+              "move_pct": -0.07,
+              "prices": [
+                48679.0,
+                48842.6,
+                48961.0,
+                49062.3,
+                49157.2,
+                49252.3,
+                49354.2,
+                49473.8,
+                49640.1
+              ]
+            },
+            "4h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2683,
+                0.3594,
+                0.3722
+              ],
+              "move_pct": -0.13,
+              "prices": [
+                48483.6,
+                48704.1,
+                48863.7,
+                49000.4,
+                49128.6,
+                49257.2,
+                49395.0,
+                49556.9,
+                49782.2
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3508,
+                0.2513,
+                0.3979
+              ],
+              "move_pct": 0.39,
+              "prices": [
+                47696.0,
+                48269.7,
+                48687.7,
+                49047.7,
+                49386.6,
+                49727.8,
+                50095.5,
+                50529.2,
+                51137.0
+              ]
+            }
+          }
+        }
+      },
+      "recent": {
+        "origin_utc": "2026-12-25T05:00:00Z",
+        "price": 49340.0,
+        "models": {
+          "chronos": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3124,
+                0.3129,
+                0.3747
+              ],
+              "move_pct": -0.01,
+              "prices": [
+                49007.0,
+                49133.2,
+                49220.2,
+                49282.8,
+                49334.6,
+                49397.5,
+                49459.6,
+                49537.4,
+                49670.4
+              ]
+            },
+            "4h": {
+              "call": "UP",
+              "probs": [
+                0.3398,
+                0.3393,
+                0.3209
+              ],
+              "move_pct": -0.02,
+              "prices": [
+                48438.9,
+                48805.1,
+                49025.8,
+                49186.5,
+                49328.4,
+                49496.6,
+                49655.8,
+                49865.5,
+                50228.1
+              ]
+            },
+            "24h": {
+              "call": "DOWN",
+              "probs": [
+                0.3465,
+                0.376,
+                0.2775
+              ],
+              "move_pct": -0.26,
+              "prices": [
+                46388.7,
+                47520.8,
+                48223.2,
+                48750.2,
+                49211.9,
+                49768.5,
+                50318.6,
+                51122.2,
+                52710.8
+              ]
+            }
+          },
+          "timesfm": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3438,
+                0.2603,
+                0.3959
+              ],
+              "move_pct": 0.03,
+              "prices": [
+                49069.2,
+                49193.1,
+                49253.1,
+                49303.2,
+                49357.2,
+                49426.9,
+                49472.4,
+                49554.6,
+                49670.6
+              ]
+            },
+            "4h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2902,
+                0.2445,
+                0.4652
+              ],
+              "move_pct": 0.07,
+              "prices": [
+                48791.5,
+                49033.2,
+                49167.2,
+                49257.0,
+                49376.3,
+                49479.0,
+                49577.5,
+                49709.7,
+                49940.2
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.285,
+                0.2255,
+                0.4895
+              ],
+              "move_pct": 0.34,
+              "prices": [
+                47778.4,
+                48540.3,
+                48947.5,
+                49278.7,
+                49506.0,
+                49742.1,
+                50010.4,
+                50310.9,
+                50820.4
+              ]
+            }
+          },
+          "maths": {
+            "1h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.2868,
+                0.2849,
+                0.4283
+              ],
+              "move_pct": 0.0,
+              "prices": [
+                49086.9,
+                49173.8,
+                49236.6,
+                49290.3,
+                49340.5,
+                49390.8,
+                49444.7,
+                49507.8,
+                49595.5
+              ]
+            },
+            "4h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3105,
+                0.277,
+                0.4125
+              ],
+              "move_pct": 0.05,
+              "prices": [
+                48772.4,
+                48974.2,
+                49120.2,
+                49245.3,
+                49362.5,
+                49480.1,
+                49606.1,
+                49754.0,
+                49959.8
+              ]
+            },
+            "24h": {
+              "call": "NEUTRAL",
+              "probs": [
+                0.3039,
+                0.22,
+                0.4761
+              ],
+              "move_pct": 0.29,
+              "prices": [
+                48075.4,
+                48554.5,
+                48902.9,
+                49202.6,
+                49484.3,
+                49767.7,
+                50072.7,
+                50432.0,
+                50934.6
+              ]
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "1h": {
+        "checks": 140,
+        "right": {
+          "chronos": 49,
+          "timesfm": 54,
+          "simple": 57
+        },
+        "in_range": 115,
+        "days_checked": 6,
+        "days": [
+          {
+            "origin_utc": "2026-12-19T15:00:00Z",
+            "real": "NEUTRAL",
+            "real_pct": -0.08,
+            "chronos": {
+              "call": "NEUTRAL",
+              "move_pct": -0.01,
+              "right": true
+            },
+            "timesfm": {
+              "call": "NEUTRAL",
+              "move_pct": -0.01,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-20T15:00:00Z",
+            "real": "UP",
+            "real_pct": 0.46,
+            "chronos": {
+              "call": "UP",
+              "move_pct": 0.05,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.09,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-21T15:00:00Z",
+            "real": "UP",
+            "real_pct": 0.23,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.11,
+              "right": false
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.12,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-22T15:00:00Z",
+            "real": "UP",
+            "real_pct": 0.18,
+            "chronos": {
+              "call": "UP",
+              "move_pct": 0.02,
+              "right": true
+            },
+            "timesfm": {
+              "call": "UP",
+              "move_pct": 0.07,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-23T15:00:00Z",
+            "real": "NEUTRAL",
+            "real_pct": 0.18,
+            "chronos": {
+              "call": "NEUTRAL",
+              "move_pct": 0.05,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.18,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-24T15:00:00Z",
+            "real": "UP",
+            "real_pct": 0.64,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.18,
+              "right": false
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.17,
+              "right": false
+            }
+          }
+        ]
+      },
+      "4h": {
+        "checks": 137,
+        "right": {
+          "chronos": 60,
+          "timesfm": 52,
+          "simple": 49
+        },
+        "in_range": 117,
+        "days_checked": 6,
+        "days": [
+          {
+            "origin_utc": "2026-12-19T15:00:00Z",
+            "real": "DOWN",
+            "real_pct": -0.9,
+            "chronos": {
+              "call": "NEUTRAL",
+              "move_pct": -0.02,
+              "right": false
+            },
+            "timesfm": {
+              "call": "NEUTRAL",
+              "move_pct": 0.07,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-20T15:00:00Z",
+            "real": "UP",
+            "real_pct": 1.53,
+            "chronos": {
+              "call": "UP",
+              "move_pct": 0.04,
+              "right": true
+            },
+            "timesfm": {
+              "call": "UP",
+              "move_pct": 0.01,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-21T15:00:00Z",
+            "real": "DOWN",
+            "real_pct": -0.56,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.08,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.14,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-22T15:00:00Z",
+            "real": "NEUTRAL",
+            "real_pct": -0.37,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.01,
+              "right": false
+            },
+            "timesfm": {
+              "call": "UP",
+              "move_pct": 0.08,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-23T15:00:00Z",
+            "real": "UP",
+            "real_pct": 0.67,
+            "chronos": {
+              "call": "NEUTRAL",
+              "move_pct": 0.03,
+              "right": false
+            },
+            "timesfm": {
+              "call": "NEUTRAL",
+              "move_pct": -0.1,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-24T15:00:00Z",
+            "real": "DOWN",
+            "real_pct": -0.77,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.19,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.43,
+              "right": true
+            }
+          }
+        ]
+      },
+      "24h": {
+        "checks": 117,
+        "right": {
+          "chronos": 60,
+          "timesfm": 47,
+          "simple": 40
+        },
+        "in_range": 96,
+        "days_checked": 5,
+        "days": [
+          {
+            "origin_utc": "2026-12-19T15:00:00Z",
+            "real": "DOWN",
+            "real_pct": -2.37,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.52,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.25,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-20T15:00:00Z",
+            "real": "DOWN",
+            "real_pct": -2.35,
+            "chronos": {
+              "call": "DOWN",
+              "move_pct": -0.07,
+              "right": true
+            },
+            "timesfm": {
+              "call": "DOWN",
+              "move_pct": -0.08,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-21T15:00:00Z",
+            "real": "NEUTRAL",
+            "real_pct": 0.87,
+            "chronos": {
+              "call": "UP",
+              "move_pct": 0.17,
+              "right": false
+            },
+            "timesfm": {
+              "call": "UP",
+              "move_pct": 0.21,
+              "right": false
+            }
+          },
+          {
+            "origin_utc": "2026-12-22T15:00:00Z",
+            "real": "UP",
+            "real_pct": 2.49,
+            "chronos": {
+              "call": "UP",
+              "move_pct": 0.15,
+              "right": true
+            },
+            "timesfm": {
+              "call": "UP",
+              "move_pct": 0.07,
+              "right": true
+            }
+          },
+          {
+            "origin_utc": "2026-12-23T15:00:00Z",
+            "real": "UP",
+            "real_pct": 5.28,
+            "chronos": {
+              "call": "NEUTRAL",
+              "move_pct": -0.4,
+              "right": false
+            },
+            "timesfm": {
+              "call": "NEUTRAL",
+              "move_pct": 0.24,
+              "right": false
+            }
+          }
+        ]
+      }
+    },
+    "updates": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "coins": {
+      "ETH": {
+        "price": 1568.01,
+        "change_24h_pct": 1.1
+      },
+      "LINK": {
+        "price": 7.9018,
+        "change_24h_pct": 1.26
+      },
+      "HYPE": {
+        "price": 70.249,
+        "change_24h_pct": 1.29
+      }
+    },
+    "etf": {
+      "BTC": {
+        "weeks": [
+          [
+            "2026-11-30",
+            -1798.8
+          ],
+          [
+            "2026-12-07",
+            570.6
+          ],
+          [
+            "2026-12-14",
+            -905.4
+          ]
+        ],
+        "months": []
+      },
+      "ETH": {
+        "weeks": [
+          [
+            "2026-11-30",
+            -364.8
+          ],
+          [
+            "2026-12-07",
+            -21.8
+          ],
+          [
+            "2026-12-14",
+            47.8
+          ]
+        ],
+        "months": []
+      },
+      "LINK": {
+        "weeks": [
+          [
+            "2026-11-30",
+            -0.7
+          ],
+          [
+            "2026-12-07",
+            -0.5
+          ],
+          [
+            "2026-12-14",
+            0.0
+          ]
+        ],
+        "months": []
+      },
+      "HYPE": {
+        "weeks": [
+          [
+            "2026-11-30",
+            0.8
+          ],
+          [
+            "2026-12-07",
+            0.5
+          ],
+          [
+            "2026-12-14",
+            9.8
+          ]
+        ],
+        "months": []
+      }
+    },
+    "trend": null,
+    "more": {
+      "ETH": {
+        "prices": [
+          [
+            1798097400000,
+            1550.8
+          ],
+          [
+            1798098300000,
+            1551.6
+          ],
+          [
+            1798099200000,
+            1553.2
+          ],
+          [
+            1798100100000,
+            1561.2
+          ],
+          [
+            1798101000000,
+            1560.6
+          ],
+          [
+            1798101900000,
+            1565.5
+          ],
+          [
+            1798102800000,
+            1567.2
+          ],
+          [
+            1798103700000,
+            1568.5
+          ],
+          [
+            1798104600000,
+            1571.4
+          ],
+          [
+            1798105500000,
+            1567.7
+          ],
+          [
+            1798106400000,
+            1572.9
+          ],
+          [
+            1798107300000,
+            1571.2
+          ],
+          [
+            1798108200000,
+            1569.0
+          ],
+          [
+            1798109100000,
+            1570.3
+          ],
+          [
+            1798110000000,
+            1566.9
+          ],
+          [
+            1798110900000,
+            1563.8
+          ],
+          [
+            1798111800000,
+            1562.6
+          ],
+          [
+            1798112700000,
+            1562.2
+          ],
+          [
+            1798113600000,
+            1563.3
+          ],
+          [
+            1798114500000,
+            1563.5
+          ],
+          [
+            1798115400000,
+            1565.0
+          ],
+          [
+            1798116300000,
+            1566.9
+          ],
+          [
+            1798117200000,
+            1568.7
+          ],
+          [
+            1798118100000,
+            1567.5
+          ],
+          [
+            1798119000000,
+            1569.1
+          ],
+          [
+            1798119900000,
+            1571.3
+          ],
+          [
+            1798120800000,
+            1567.4
+          ],
+          [
+            1798121700000,
+            1571.3
+          ],
+          [
+            1798122600000,
+            1566.0
+          ],
+          [
+            1798123500000,
+            1563.5
+          ],
+          [
+            1798124400000,
+            1574.5
+          ],
+          [
+            1798125300000,
+            1600.1
+          ],
+          [
+            1798126200000,
+            1593.6
+          ],
+          [
+            1798127100000,
+            1578.9
+          ],
+          [
+            1798128000000,
+            1577.5
+          ],
+          [
+            1798128900000,
+            1583.7
+          ],
+          [
+            1798129800000,
+            1578.1
+          ],
+          [
+            1798130700000,
+            1579.9
+          ],
+          [
+            1798131600000,
+            1581.5
+          ],
+          [
+            1798132500000,
+            1580.3
+          ],
+          [
+            1798133400000,
+            1580.1
+          ],
+          [
+            1798134300000,
+            1579.5
+          ],
+          [
+            1798135200000,
+            1572.0
+          ],
+          [
+            1798136100000,
+            1567.5
+          ],
+          [
+            1798137000000,
+            1556.5
+          ],
+          [
+            1798137900000,
+            1544.7
+          ],
+          [
+            1798138800000,
+            1545.3
+          ],
+          [
+            1798139700000,
+            1537.8
+          ],
+          [
+            1798140600000,
+            1537.7
+          ],
+          [
+            1798141500000,
+            1534.6
+          ],
+          [
+            1798142400000,
+            1533.2
+          ],
+          [
+            1798143300000,
+            1530.2
+          ],
+          [
+            1798144200000,
+            1538.3
+          ],
+          [
+            1798145100000,
+            1542.5
+          ],
+          [
+            1798146000000,
+            1545.1
+          ],
+          [
+            1798146900000,
+            1547.1
+          ],
+          [
+            1798147800000,
+            1546.5
+          ],
+          [
+            1798148700000,
+            1546.4
+          ],
+          [
+            1798149600000,
+            1548.1
+          ],
+          [
+            1798150500000,
+            1556.7
+          ],
+          [
+            1798151400000,
+            1565.0
+          ],
+          [
+            1798152300000,
+            1553.4
+          ],
+          [
+            1798153200000,
+            1556.5
+          ],
+          [
+            1798154100000,
+            1560.5
+          ],
+          [
+            1798155000000,
+            1558.3
+          ],
+          [
+            1798155900000,
+            1562.5
+          ],
+          [
+            1798156800000,
+            1560.5
+          ],
+          [
+            1798157700000,
+            1555.7
+          ],
+          [
+            1798158600000,
+            1557.4
+          ],
+          [
+            1798159500000,
+            1559.0
+          ],
+          [
+            1798160400000,
+            1560.1
+          ],
+          [
+            1798161300000,
+            1566.1
+          ],
+          [
+            1798162200000,
+            1560.8
+          ],
+          [
+            1798163100000,
+            1564.5
+          ],
+          [
+            1798164000000,
+            1568.8
+          ],
+          [
+            1798164900000,
+            1567.8
+          ],
+          [
+            1798165800000,
+            1566.9
+          ],
+          [
+            1798166700000,
+            1566.1
+          ],
+          [
+            1798167600000,
+            1562.7
+          ],
+          [
+            1798168500000,
+            1559.8
+          ],
+          [
+            1798169400000,
+            1561.1
+          ],
+          [
+            1798170300000,
+            1565.3
+          ],
+          [
+            1798171200000,
+            1564.1
+          ],
+          [
+            1798172100000,
+            1564.8
+          ],
+          [
+            1798173000000,
+            1563.3
+          ],
+          [
+            1798173900000,
+            1564.5
+          ],
+          [
+            1798174800000,
+            1563.3
+          ],
+          [
+            1798175700000,
+            1568.2
+          ],
+          [
+            1798176600000,
+            1571.7
+          ],
+          [
+            1798177500000,
+            1574.6
+          ],
+          [
+            1798178400000,
+            1573.4
+          ],
+          [
+            1798179300000,
+            1572.3
+          ],
+          [
+            1798180200000,
+            1573.4
+          ],
+          [
+            1798181100000,
+            1571.7
+          ],
+          [
+            1798182000000,
+            1572.8
+          ],
+          [
+            1798182900000,
+            1574.7
+          ],
+          [
+            1798183800000,
+            1567.7
+          ]
+        ],
+        "forecasts": {
+          "latest": {
+            "origin_utc": "2026-12-25T07:00:00Z",
+            "price": 1572.8,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2612,
+                    0.2789,
+                    0.46
+                  ],
+                  "move_pct": -0.0,
+                  "prices": [
+                    1564.0,
+                    1567.6,
+                    1569.8,
+                    1571.5,
+                    1572.7,
+                    1574.2,
+                    1575.6,
+                    1577.3,
+                    1580.2
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3159,
+                    0.3621,
+                    0.322
+                  ],
+                  "move_pct": -0.06,
+                  "prices": [
+                    1544.9,
+                    1556.4,
+                    1563.0,
+                    1567.9,
+                    1571.8,
+                    1576.0,
+                    1580.2,
+                    1585.5,
+                    1594.3
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3454,
+                    0.3699,
+                    0.2847
+                  ],
+                  "move_pct": -0.13,
+                  "prices": [
+                    1474.9,
+                    1516.3,
+                    1539.9,
+                    1557.0,
+                    1570.8,
+                    1585.7,
+                    1600.8,
+                    1622.1,
+                    1664.4
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3853,
+                    0.2669,
+                    0.3478
+                  ],
+                  "move_pct": 0.06,
+                  "prices": [
+                    1564.2,
+                    1567.8,
+                    1570.1,
+                    1571.5,
+                    1573.7,
+                    1576.1,
+                    1577.9,
+                    1580.2,
+                    1583.6
+                  ]
+                },
+                "4h": {
+                  "call": "UP",
+                  "probs": [
+                    0.4187,
+                    0.2684,
+                    0.3129
+                  ],
+                  "move_pct": 0.23,
+                  "prices": [
+                    1552.4,
+                    1562.2,
+                    1568.1,
+                    1572.0,
+                    1576.4,
+                    1580.4,
+                    1584.6,
+                    1590.3,
+                    1599.3
+                  ]
+                },
+                "24h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3453,
+                    0.2815,
+                    0.3733
+                  ],
+                  "move_pct": 0.29,
+                  "prices": [
+                    1515.5,
+                    1540.6,
+                    1554.9,
+                    1567.0,
+                    1577.3,
+                    1587.2,
+                    1599.5,
+                    1613.7,
+                    1636.4
+                  ]
+                }
+              }
+            }
+          },
+          "yesterday": {
+            "origin_utc": "2026-12-24T07:00:00Z",
+            "price": 1540.6,
+            "models": {
+              "chronos": {},
+              "timesfm": {}
+            }
+          },
+          "today": {
+            "origin_utc": "2026-12-25T00:00:00Z",
+            "price": 1560.5,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3669,
+                    0.3017,
+                    0.3314
+                  ],
+                  "move_pct": 0.05,
+                  "prices": [
+                    1548.9,
+                    1553.8,
+                    1556.9,
+                    1559.3,
+                    1561.2,
+                    1563.4,
+                    1565.5,
+                    1568.1,
+                    1572.2
+                  ]
+                },
+                "4h": {
+                  "call": "UP",
+                  "probs": [
+                    0.4137,
+                    0.3345,
+                    0.2518
+                  ],
+                  "move_pct": 0.13,
+                  "prices": [
+                    1530.5,
+                    1543.5,
+                    1551.5,
+                    1557.4,
+                    1562.5,
+                    1568.5,
+                    1574.2,
+                    1581.5,
+                    1593.0
+                  ]
+                },
+                "24h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3802,
+                    0.356,
+                    0.2637
+                  ],
+                  "move_pct": 0.07,
+                  "prices": [
+                    1464.6,
+                    1505.8,
+                    1529.8,
+                    1547.2,
+                    1561.5,
+                    1578.6,
+                    1595.5,
+                    1619.3,
+                    1665.4
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3095,
+                    0.3903,
+                    0.3002
+                  ],
+                  "move_pct": -0.06,
+                  "prices": [
+                    1547.3,
+                    1552.0,
+                    1555.1,
+                    1557.1,
+                    1559.5,
+                    1562.3,
+                    1564.2,
+                    1567.3,
+                    1571.7
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3541,
+                    0.3967,
+                    0.2492
+                  ],
+                  "move_pct": -0.05,
+                  "prices": [
+                    1530.7,
+                    1541.9,
+                    1548.8,
+                    1553.6,
+                    1559.7,
+                    1565.5,
+                    1570.0,
+                    1576.8,
+                    1586.9
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3153,
+                    0.3813,
+                    0.3034
+                  ],
+                  "move_pct": -0.29,
+                  "prices": [
+                    1475.5,
+                    1506.6,
+                    1526.1,
+                    1542.4,
+                    1555.9,
+                    1569.1,
+                    1583.8,
+                    1600.5,
+                    1625.9
+                  ]
+                }
+              }
+            }
+          },
+          "recent": {
+            "origin_utc": "2026-12-25T05:00:00Z",
+            "price": 1563.3,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3282,
+                    0.2593,
+                    0.4125
+                  ],
+                  "move_pct": 0.05,
+                  "prices": [
+                    1554.7,
+                    1558.4,
+                    1560.8,
+                    1562.6,
+                    1564.1,
+                    1565.7,
+                    1567.3,
+                    1569.2,
+                    1572.4
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3331,
+                    0.3761,
+                    0.2909
+                  ],
+                  "move_pct": -0.07,
+                  "prices": [
+                    1532.8,
+                    1545.2,
+                    1552.4,
+                    1557.8,
+                    1562.2,
+                    1566.9,
+                    1571.6,
+                    1577.6,
+                    1587.0
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3351,
+                    0.3788,
+                    0.2861
+                  ],
+                  "move_pct": -0.2,
+                  "prices": [
+                    1466.8,
+                    1506.0,
+                    1528.9,
+                    1545.8,
+                    1560.2,
+                    1574.7,
+                    1589.7,
+                    1610.8,
+                    1651.2
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3123,
+                    0.3385,
+                    0.3493
+                  ],
+                  "move_pct": -0.02,
+                  "prices": [
+                    1553.2,
+                    1556.8,
+                    1559.1,
+                    1560.8,
+                    1563.0,
+                    1565.3,
+                    1567.0,
+                    1569.7,
+                    1573.3
+                  ]
+                },
+                "4h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3599,
+                    0.3096,
+                    0.3305
+                  ],
+                  "move_pct": 0.07,
+                  "prices": [
+                    1540.9,
+                    1550.6,
+                    1556.2,
+                    1559.8,
+                    1564.3,
+                    1568.6,
+                    1572.4,
+                    1577.9,
+                    1586.2
+                  ]
+                },
+                "24h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2873,
+                    0.3319,
+                    0.3808
+                  ],
+                  "move_pct": -0.12,
+                  "prices": [
+                    1496.5,
+                    1523.4,
+                    1538.4,
+                    1551.2,
+                    1561.5,
+                    1571.4,
+                    1582.5,
+                    1596.0,
+                    1615.9
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "results": {
+          "1h": {
+            "checks": 12,
+            "right": {
+              "chronos": 5,
+              "timesfm": 3,
+              "simple": 5
+            },
+            "in_range": 10,
+            "days_checked": 0,
+            "days": []
+          },
+          "4h": {
+            "checks": 9,
+            "right": {
+              "chronos": 4,
+              "timesfm": 0,
+              "simple": 4
+            },
+            "in_range": 9,
+            "days_checked": 0,
+            "days": []
+          },
+          "24h": {
+            "checks": 0,
+            "right": {
+              "chronos": 0,
+              "timesfm": 0,
+              "simple": 0
+            },
+            "in_range": 0,
+            "days_checked": 0,
+            "days": []
+          }
+        }
+      },
+      "LINK": {
+        "prices": [
+          [
+            1798097400000,
+            7.8041
+          ],
+          [
+            1798098300000,
+            7.8097
+          ],
+          [
+            1798099200000,
+            7.8187
+          ],
+          [
+            1798100100000,
+            7.8548
+          ],
+          [
+            1798101000000,
+            7.8483
+          ],
+          [
+            1798101900000,
+            7.8652
+          ],
+          [
+            1798102800000,
+            7.8595
+          ],
+          [
+            1798103700000,
+            7.8697
+          ],
+          [
+            1798104600000,
+            7.8664
+          ],
+          [
+            1798105500000,
+            7.8861
+          ],
+          [
+            1798106400000,
+            7.894
+          ],
+          [
+            1798107300000,
+            7.9039
+          ],
+          [
+            1798108200000,
+            7.9111
+          ],
+          [
+            1798109100000,
+            7.8944
+          ],
+          [
+            1798110000000,
+            7.8737
+          ],
+          [
+            1798110900000,
+            7.8772
+          ],
+          [
+            1798111800000,
+            7.8868
+          ],
+          [
+            1798112700000,
+            7.8863
+          ],
+          [
+            1798113600000,
+            7.8935
+          ],
+          [
+            1798114500000,
+            7.9162
+          ],
+          [
+            1798115400000,
+            7.9194
+          ],
+          [
+            1798116300000,
+            7.8978
+          ],
+          [
+            1798117200000,
+            7.9097
+          ],
+          [
+            1798118100000,
+            7.892
+          ],
+          [
+            1798119000000,
+            7.9057
+          ],
+          [
+            1798119900000,
+            7.9016
+          ],
+          [
+            1798120800000,
+            7.8686
+          ],
+          [
+            1798121700000,
+            7.8799
+          ],
+          [
+            1798122600000,
+            7.8869
+          ],
+          [
+            1798123500000,
+            7.8657
+          ],
+          [
+            1798124400000,
+            7.9297
+          ],
+          [
+            1798125300000,
+            8.0908
+          ],
+          [
+            1798126200000,
+            8.0668
+          ],
+          [
+            1798127100000,
+            7.9975
+          ],
+          [
+            1798128000000,
+            8.0313
+          ],
+          [
+            1798128900000,
+            8.0296
+          ],
+          [
+            1798129800000,
+            8.0232
+          ],
+          [
+            1798130700000,
+            7.9938
+          ],
+          [
+            1798131600000,
+            7.9939
+          ],
+          [
+            1798132500000,
+            7.9833
+          ],
+          [
+            1798133400000,
+            8.0014
+          ],
+          [
+            1798134300000,
+            7.9974
+          ],
+          [
+            1798135200000,
+            7.9584
+          ],
+          [
+            1798136100000,
+            7.9271
+          ],
+          [
+            1798137000000,
+            7.886
+          ],
+          [
+            1798137900000,
+            7.8252
+          ],
+          [
+            1798138800000,
+            7.8395
+          ],
+          [
+            1798139700000,
+            7.8003
+          ],
+          [
+            1798140600000,
+            7.7899
+          ],
+          [
+            1798141500000,
+            7.773
+          ],
+          [
+            1798142400000,
+            7.7692
+          ],
+          [
+            1798143300000,
+            7.7635
+          ],
+          [
+            1798144200000,
+            7.7736
+          ],
+          [
+            1798145100000,
+            7.7959
+          ],
+          [
+            1798146000000,
+            7.8121
+          ],
+          [
+            1798146900000,
+            7.8295
+          ],
+          [
+            1798147800000,
+            7.8526
+          ],
+          [
+            1798148700000,
+            7.8384
+          ],
+          [
+            1798149600000,
+            7.8582
+          ],
+          [
+            1798150500000,
+            7.8919
+          ],
+          [
+            1798151400000,
+            7.9552
+          ],
+          [
+            1798152300000,
+            7.8998
+          ],
+          [
+            1798153200000,
+            7.9057
+          ],
+          [
+            1798154100000,
+            7.9287
+          ],
+          [
+            1798155000000,
+            7.9179
+          ],
+          [
+            1798155900000,
+            7.9508
+          ],
+          [
+            1798156800000,
+            7.9255
+          ],
+          [
+            1798157700000,
+            7.9082
+          ],
+          [
+            1798158600000,
+            7.909
+          ],
+          [
+            1798159500000,
+            7.924
+          ],
+          [
+            1798160400000,
+            7.9252
+          ],
+          [
+            1798161300000,
+            7.9535
+          ],
+          [
+            1798162200000,
+            7.9303
+          ],
+          [
+            1798163100000,
+            7.9538
+          ],
+          [
+            1798164000000,
+            7.9659
+          ],
+          [
+            1798164900000,
+            7.9586
+          ],
+          [
+            1798165800000,
+            7.9545
+          ],
+          [
+            1798166700000,
+            7.9448
+          ],
+          [
+            1798167600000,
+            7.9133
+          ],
+          [
+            1798168500000,
+            7.8986
+          ],
+          [
+            1798169400000,
+            7.9058
+          ],
+          [
+            1798170300000,
+            7.9165
+          ],
+          [
+            1798171200000,
+            7.9075
+          ],
+          [
+            1798172100000,
+            7.9122
+          ],
+          [
+            1798173000000,
+            7.9089
+          ],
+          [
+            1798173900000,
+            7.9108
+          ],
+          [
+            1798174800000,
+            7.9047
+          ],
+          [
+            1798175700000,
+            7.9317
+          ],
+          [
+            1798176600000,
+            7.9512
+          ],
+          [
+            1798177500000,
+            7.9601
+          ],
+          [
+            1798178400000,
+            7.9331
+          ],
+          [
+            1798179300000,
+            7.9356
+          ],
+          [
+            1798180200000,
+            7.9278
+          ],
+          [
+            1798181100000,
+            7.9244
+          ],
+          [
+            1798182000000,
+            7.9262
+          ],
+          [
+            1798182900000,
+            7.9471
+          ],
+          [
+            1798183800000,
+            7.9009
+          ]
+        ],
+        "forecasts": {
+          "latest": {
+            "origin_utc": "2026-12-25T07:00:00Z",
+            "price": 7.9262,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2784,
+                    0.3078,
+                    0.4138
+                  ],
+                  "move_pct": -0.03,
+                  "prices": [
+                    7.8714,
+                    7.8922,
+                    7.9054,
+                    7.9154,
+                    7.9238,
+                    7.9334,
+                    7.9434,
+                    7.9561,
+                    7.9771
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3297,
+                    0.344,
+                    0.3263
+                  ],
+                  "move_pct": -0.04,
+                  "prices": [
+                    7.7885,
+                    7.843,
+                    7.8762,
+                    7.9013,
+                    7.9234,
+                    7.9479,
+                    7.9726,
+                    8.0047,
+                    8.0555
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2845,
+                    0.4378,
+                    0.2777
+                  ],
+                  "move_pct": -0.76,
+                  "prices": [
+                    7.3869,
+                    7.5769,
+                    7.6917,
+                    7.7813,
+                    7.8656,
+                    7.9385,
+                    8.0186,
+                    8.1337,
+                    8.3405
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3105,
+                    0.3386,
+                    0.3509
+                  ],
+                  "move_pct": -0.03,
+                  "prices": [
+                    7.8674,
+                    7.8896,
+                    7.9016,
+                    7.9131,
+                    7.9237,
+                    7.9371,
+                    7.9474,
+                    7.9612,
+                    7.984
+                  ]
+                },
+                "4h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3048,
+                    0.3292,
+                    0.366
+                  ],
+                  "move_pct": -0.01,
+                  "prices": [
+                    7.8033,
+                    7.8517,
+                    7.882,
+                    7.9003,
+                    7.9252,
+                    7.9446,
+                    7.9661,
+                    7.9951,
+                    8.0434
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2713,
+                    0.3647,
+                    0.3639
+                  ],
+                  "move_pct": -0.4,
+                  "prices": [
+                    7.554,
+                    7.6912,
+                    7.7692,
+                    7.8403,
+                    7.8948,
+                    7.9507,
+                    8.016,
+                    8.0886,
+                    8.2026
+                  ]
+                }
+              }
+            }
+          },
+          "yesterday": {
+            "origin_utc": "2026-12-24T07:00:00Z",
+            "price": 7.7543,
+            "models": {
+              "chronos": {},
+              "timesfm": {}
+            }
+          },
+          "today": {
+            "origin_utc": "2026-12-25T00:00:00Z",
+            "price": 7.9255,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3557,
+                    0.3597,
+                    0.2846
+                  ],
+                  "move_pct": -0.01,
+                  "prices": [
+                    7.8453,
+                    7.8755,
+                    7.8958,
+                    7.9114,
+                    7.9245,
+                    7.9392,
+                    7.9543,
+                    7.9727,
+                    8.0012
+                  ]
+                },
+                "4h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3907,
+                    0.3612,
+                    0.2481
+                  ],
+                  "move_pct": 0.02,
+                  "prices": [
+                    7.7572,
+                    7.8233,
+                    7.8662,
+                    7.8984,
+                    7.927,
+                    7.9625,
+                    7.9964,
+                    8.0399,
+                    8.1091
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3306,
+                    0.4206,
+                    0.2488
+                  ],
+                  "move_pct": -0.58,
+                  "prices": [
+                    7.3745,
+                    7.5794,
+                    7.7024,
+                    7.7963,
+                    7.8799,
+                    7.9716,
+                    8.0657,
+                    8.201,
+                    8.4433
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2998,
+                    0.4131,
+                    0.2872
+                  ],
+                  "move_pct": -0.12,
+                  "prices": [
+                    7.8433,
+                    7.8707,
+                    7.888,
+                    7.9033,
+                    7.916,
+                    7.9311,
+                    7.9456,
+                    7.9641,
+                    7.9916
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2913,
+                    0.4239,
+                    0.2848
+                  ],
+                  "move_pct": -0.22,
+                  "prices": [
+                    7.7585,
+                    7.8162,
+                    7.8531,
+                    7.8783,
+                    7.9078,
+                    7.9363,
+                    7.9613,
+                    7.9991,
+                    8.0545
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2812,
+                    0.4156,
+                    0.3033
+                  ],
+                  "move_pct": -0.7,
+                  "prices": [
+                    7.4674,
+                    7.6261,
+                    7.721,
+                    7.8037,
+                    7.8702,
+                    7.9388,
+                    8.019,
+                    8.107,
+                    8.2393
+                  ]
+                }
+              }
+            }
+          },
+          "recent": {
+            "origin_utc": "2026-12-25T05:00:00Z",
+            "price": 7.9047,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2963,
+                    0.2981,
+                    0.4056
+                  ],
+                  "move_pct": -0.0,
+                  "prices": [
+                    7.8506,
+                    7.8716,
+                    7.8851,
+                    7.8956,
+                    7.9044,
+                    7.914,
+                    7.9241,
+                    7.9369,
+                    7.9574
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3088,
+                    0.3832,
+                    0.308
+                  ],
+                  "move_pct": -0.14,
+                  "prices": [
+                    7.7519,
+                    7.809,
+                    7.8435,
+                    7.8701,
+                    7.8939,
+                    7.9194,
+                    7.9457,
+                    7.9796,
+                    8.0334
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2633,
+                    0.4634,
+                    0.2733
+                  ],
+                  "move_pct": -1.01,
+                  "prices": [
+                    7.343,
+                    7.5313,
+                    7.6455,
+                    7.7357,
+                    7.8245,
+                    7.894,
+                    7.9719,
+                    8.0846,
+                    8.2844
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2745,
+                    0.376,
+                    0.3495
+                  ],
+                  "move_pct": -0.09,
+                  "prices": [
+                    7.8477,
+                    7.8667,
+                    7.8778,
+                    7.8867,
+                    7.8978,
+                    7.9113,
+                    7.9208,
+                    7.9353,
+                    7.9582
+                  ]
+                },
+                "4h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3032,
+                    0.3238,
+                    0.373
+                  ],
+                  "move_pct": -0.04,
+                  "prices": [
+                    7.7862,
+                    7.8331,
+                    7.8623,
+                    7.8779,
+                    7.9017,
+                    7.9246,
+                    7.9441,
+                    7.975,
+                    8.022
+                  ]
+                },
+                "24h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2913,
+                    0.3439,
+                    0.3648
+                  ],
+                  "move_pct": -0.19,
+                  "prices": [
+                    7.5293,
+                    7.6801,
+                    7.7646,
+                    7.8345,
+                    7.8897,
+                    7.946,
+                    8.0086,
+                    8.0779,
+                    8.1885
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "results": {
+          "1h": {
+            "checks": 12,
+            "right": {
+              "chronos": 6,
+              "timesfm": 3,
+              "simple": 5
+            },
+            "in_range": 11,
+            "days_checked": 0,
+            "days": []
+          },
+          "4h": {
+            "checks": 9,
+            "right": {
+              "chronos": 1,
+              "timesfm": 2,
+              "simple": 5
+            },
+            "in_range": 8,
+            "days_checked": 0,
+            "days": []
+          },
+          "24h": {
+            "checks": 0,
+            "right": {
+              "chronos": 0,
+              "timesfm": 0,
+              "simple": 0
+            },
+            "in_range": 0,
+            "days_checked": 0,
+            "days": []
+          }
+        }
+      },
+      "HYPE": {
+        "prices": [
+          [
+            1798097400000,
+            69.352
+          ],
+          [
+            1798098300000,
+            69.286
+          ],
+          [
+            1798099200000,
+            69.081
+          ],
+          [
+            1798100100000,
+            69.336
+          ],
+          [
+            1798101000000,
+            69.436
+          ],
+          [
+            1798101900000,
+            69.543
+          ],
+          [
+            1798102800000,
+            69.673
+          ],
+          [
+            1798103700000,
+            69.433
+          ],
+          [
+            1798104600000,
+            69.533
+          ],
+          [
+            1798105500000,
+            69.456
+          ],
+          [
+            1798106400000,
+            69.621
+          ],
+          [
+            1798107300000,
+            69.516
+          ],
+          [
+            1798108200000,
+            69.685
+          ],
+          [
+            1798109100000,
+            69.667
+          ],
+          [
+            1798110000000,
+            69.62
+          ],
+          [
+            1798110900000,
+            69.568
+          ],
+          [
+            1798111800000,
+            69.332
+          ],
+          [
+            1798112700000,
+            69.251
+          ],
+          [
+            1798113600000,
+            68.972
+          ],
+          [
+            1798114500000,
+            69.013
+          ],
+          [
+            1798115400000,
+            69.073
+          ],
+          [
+            1798116300000,
+            69.207
+          ],
+          [
+            1798117200000,
+            69.219
+          ],
+          [
+            1798118100000,
+            69.091
+          ],
+          [
+            1798119000000,
+            69.397
+          ],
+          [
+            1798119900000,
+            69.297
+          ],
+          [
+            1798120800000,
+            69.107
+          ],
+          [
+            1798121700000,
+            69.175
+          ],
+          [
+            1798122600000,
+            68.722
+          ],
+          [
+            1798123500000,
+            68.907
+          ],
+          [
+            1798124400000,
+            69.151
+          ],
+          [
+            1798125300000,
+            69.736
+          ],
+          [
+            1798126200000,
+            69.393
+          ],
+          [
+            1798127100000,
+            69.097
+          ],
+          [
+            1798128000000,
+            69.011
+          ],
+          [
+            1798128900000,
+            69.167
+          ],
+          [
+            1798129800000,
+            69.177
+          ],
+          [
+            1798130700000,
+            69.497
+          ],
+          [
+            1798131600000,
+            69.556
+          ],
+          [
+            1798132500000,
+            69.628
+          ],
+          [
+            1798133400000,
+            69.579
+          ],
+          [
+            1798134300000,
+            69.337
+          ],
+          [
+            1798135200000,
+            69.142
+          ],
+          [
+            1798136100000,
+            68.966
+          ],
+          [
+            1798137000000,
+            68.45
+          ],
+          [
+            1798137900000,
+            68.347
+          ],
+          [
+            1798138800000,
+            68.468
+          ],
+          [
+            1798139700000,
+            68.413
+          ],
+          [
+            1798140600000,
+            68.661
+          ],
+          [
+            1798141500000,
+            68.661
+          ],
+          [
+            1798142400000,
+            68.353
+          ],
+          [
+            1798143300000,
+            68.333
+          ],
+          [
+            1798144200000,
+            68.533
+          ],
+          [
+            1798145100000,
+            68.837
+          ],
+          [
+            1798146000000,
+            69.105
+          ],
+          [
+            1798146900000,
+            69.059
+          ],
+          [
+            1798147800000,
+            69.11
+          ],
+          [
+            1798148700000,
+            69.458
+          ],
+          [
+            1798149600000,
+            69.504
+          ],
+          [
+            1798150500000,
+            69.711
+          ],
+          [
+            1798151400000,
+            70.674
+          ],
+          [
+            1798152300000,
+            70.041
+          ],
+          [
+            1798153200000,
+            70.046
+          ],
+          [
+            1798154100000,
+            70.138
+          ],
+          [
+            1798155000000,
+            70.111
+          ],
+          [
+            1798155900000,
+            70.385
+          ],
+          [
+            1798156800000,
+            70.352
+          ],
+          [
+            1798157700000,
+            70.342
+          ],
+          [
+            1798158600000,
+            70.245
+          ],
+          [
+            1798159500000,
+            70.23
+          ],
+          [
+            1798160400000,
+            70.073
+          ],
+          [
+            1798161300000,
+            70.13
+          ],
+          [
+            1798162200000,
+            69.943
+          ],
+          [
+            1798163100000,
+            70.267
+          ],
+          [
+            1798164000000,
+            70.229
+          ],
+          [
+            1798164900000,
+            70.251
+          ],
+          [
+            1798165800000,
+            70.216
+          ],
+          [
+            1798166700000,
+            70.449
+          ],
+          [
+            1798167600000,
+            70.44
+          ],
+          [
+            1798168500000,
+            70.618
+          ],
+          [
+            1798169400000,
+            70.461
+          ],
+          [
+            1798170300000,
+            70.414
+          ],
+          [
+            1798171200000,
+            70.357
+          ],
+          [
+            1798172100000,
+            70.193
+          ],
+          [
+            1798173000000,
+            70.385
+          ],
+          [
+            1798173900000,
+            70.386
+          ],
+          [
+            1798174800000,
+            70.369
+          ],
+          [
+            1798175700000,
+            70.332
+          ],
+          [
+            1798176600000,
+            70.248
+          ],
+          [
+            1798177500000,
+            70.616
+          ],
+          [
+            1798178400000,
+            70.757
+          ],
+          [
+            1798179300000,
+            70.8
+          ],
+          [
+            1798180200000,
+            70.724
+          ],
+          [
+            1798181100000,
+            70.607
+          ],
+          [
+            1798182000000,
+            70.571
+          ],
+          [
+            1798182900000,
+            70.473
+          ],
+          [
+            1798183800000,
+            70.333
+          ]
+        ],
+        "forecasts": {
+          "latest": {
+            "origin_utc": "2026-12-25T07:00:00Z",
+            "price": 70.571,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.303,
+                    0.2806,
+                    0.4164
+                  ],
+                  "move_pct": 0.01,
+                  "prices": [
+                    70.138,
+                    70.309,
+                    70.425,
+                    70.508,
+                    70.578,
+                    70.664,
+                    70.743,
+                    70.843,
+                    70.996
+                  ]
+                },
+                "4h": {
+                  "call": "UP",
+                  "probs": [
+                    0.3453,
+                    0.338,
+                    0.3166
+                  ],
+                  "move_pct": -0.01,
+                  "prices": [
+                    69.467,
+                    69.93,
+                    70.202,
+                    70.396,
+                    70.565,
+                    70.766,
+                    70.952,
+                    71.192,
+                    71.586
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3192,
+                    0.3499,
+                    0.3309
+                  ],
+                  "move_pct": -0.14,
+                  "prices": [
+                    66.731,
+                    68.44,
+                    69.325,
+                    69.949,
+                    70.47,
+                    71.069,
+                    71.619,
+                    72.388,
+                    73.935
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3011,
+                    0.3016,
+                    0.3973
+                  ],
+                  "move_pct": -0.03,
+                  "prices": [
+                    70.151,
+                    70.325,
+                    70.4,
+                    70.475,
+                    70.548,
+                    70.656,
+                    70.742,
+                    70.858,
+                    71.006
+                  ]
+                },
+                "4h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2624,
+                    0.3473,
+                    0.3903
+                  ],
+                  "move_pct": -0.09,
+                  "prices": [
+                    69.544,
+                    69.977,
+                    70.214,
+                    70.345,
+                    70.509,
+                    70.645,
+                    70.793,
+                    70.979,
+                    71.275
+                  ]
+                },
+                "24h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2014,
+                    0.3218,
+                    0.4768
+                  ],
+                  "move_pct": -0.21,
+                  "prices": [
+                    67.448,
+                    68.834,
+                    69.527,
+                    70.048,
+                    70.423,
+                    70.747,
+                    71.106,
+                    71.498,
+                    72.15
+                  ]
+                }
+              }
+            }
+          },
+          "yesterday": {
+            "origin_utc": "2026-12-24T07:00:00Z",
+            "price": 69.182,
+            "models": {
+              "chronos": {},
+              "timesfm": {}
+            }
+          },
+          "today": {
+            "origin_utc": "2026-12-25T00:00:00Z",
+            "price": 70.352,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2986,
+                    0.4105,
+                    0.291
+                  ],
+                  "move_pct": -0.12,
+                  "prices": [
+                    69.606,
+                    69.863,
+                    70.039,
+                    70.166,
+                    70.269,
+                    70.399,
+                    70.522,
+                    70.673,
+                    70.911
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3471,
+                    0.4313,
+                    0.2216
+                  ],
+                  "move_pct": -0.2,
+                  "prices": [
+                    68.775,
+                    69.343,
+                    69.706,
+                    69.975,
+                    70.211,
+                    70.507,
+                    70.778,
+                    71.122,
+                    71.685
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2862,
+                    0.4486,
+                    0.2652
+                  ],
+                  "move_pct": -0.9,
+                  "prices": [
+                    65.59,
+                    67.35,
+                    68.367,
+                    69.1,
+                    69.717,
+                    70.45,
+                    71.144,
+                    72.14,
+                    74.08
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.3091,
+                    0.4152,
+                    0.2757
+                  ],
+                  "move_pct": -0.12,
+                  "prices": [
+                    69.702,
+                    69.934,
+                    70.062,
+                    70.159,
+                    70.268,
+                    70.41,
+                    70.536,
+                    70.672,
+                    70.86
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.232,
+                    0.4725,
+                    0.2954
+                  ],
+                  "move_pct": -0.35,
+                  "prices": [
+                    68.973,
+                    69.442,
+                    69.718,
+                    69.892,
+                    70.106,
+                    70.305,
+                    70.481,
+                    70.718,
+                    71.08
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.1819,
+                    0.4315,
+                    0.3866
+                  ],
+                  "move_pct": -0.89,
+                  "prices": [
+                    66.55,
+                    67.922,
+                    68.659,
+                    69.259,
+                    69.728,
+                    70.138,
+                    70.601,
+                    71.105,
+                    71.943
+                  ]
+                }
+              }
+            }
+          },
+          "recent": {
+            "origin_utc": "2026-12-25T05:00:00Z",
+            "price": 70.369,
+            "models": {
+              "chronos": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2634,
+                    0.3447,
+                    0.3919
+                  ],
+                  "move_pct": -0.07,
+                  "prices": [
+                    69.844,
+                    70.03,
+                    70.157,
+                    70.248,
+                    70.321,
+                    70.413,
+                    70.5,
+                    70.606,
+                    70.775
+                  ]
+                },
+                "4h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2942,
+                    0.3967,
+                    0.3091
+                  ],
+                  "move_pct": -0.17,
+                  "prices": [
+                    69.125,
+                    69.589,
+                    69.869,
+                    70.073,
+                    70.25,
+                    70.457,
+                    70.651,
+                    70.899,
+                    71.31
+                  ]
+                },
+                "24h": {
+                  "call": "DOWN",
+                  "probs": [
+                    0.2907,
+                    0.3892,
+                    0.3201
+                  ],
+                  "move_pct": -0.46,
+                  "prices": [
+                    66.186,
+                    67.882,
+                    68.815,
+                    69.49,
+                    70.048,
+                    70.662,
+                    71.238,
+                    72.032,
+                    73.606
+                  ]
+                }
+              },
+              "timesfm": {
+                "1h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.3097,
+                    0.3305,
+                    0.3598
+                  ],
+                  "move_pct": -0.04,
+                  "prices": [
+                    69.893,
+                    70.085,
+                    70.172,
+                    70.257,
+                    70.342,
+                    70.456,
+                    70.549,
+                    70.667,
+                    70.847
+                  ]
+                },
+                "4h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2763,
+                    0.354,
+                    0.3697
+                  ],
+                  "move_pct": -0.08,
+                  "prices": [
+                    69.328,
+                    69.766,
+                    69.995,
+                    70.134,
+                    70.314,
+                    70.477,
+                    70.616,
+                    70.823,
+                    71.131
+                  ]
+                },
+                "24h": {
+                  "call": "NEUTRAL",
+                  "probs": [
+                    0.2038,
+                    0.3583,
+                    0.4379
+                  ],
+                  "move_pct": -0.4,
+                  "prices": [
+                    67.079,
+                    68.388,
+                    69.099,
+                    69.657,
+                    70.089,
+                    70.487,
+                    70.894,
+                    71.321,
+                    71.972
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "results": {
+          "1h": {
+            "checks": 12,
+            "right": {
+              "chronos": 5,
+              "timesfm": 6,
+              "simple": 6
+            },
+            "in_range": 11,
+            "days_checked": 0,
+            "days": []
+          },
+          "4h": {
+            "checks": 9,
+            "right": {
+              "chronos": 2,
+              "timesfm": 0,
+              "simple": 4
+            },
+            "in_range": 7,
+            "days_checked": 0,
+            "days": []
+          },
+          "24h": {
+            "checks": 0,
+            "right": {
+              "chronos": 0,
+              "timesfm": 0,
+              "simple": 0
+            },
+            "in_range": 0,
+            "days_checked": 0,
+            "days": []
+          }
+        }
+      }
+    }
   }
 }
