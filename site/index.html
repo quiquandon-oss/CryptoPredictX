@@ -135,8 +135,8 @@ function signal(probs){const p=Math.max(...probs);return p<.5?["Weak",1]:p<.65?[
 // It is only a way to show it: the stored call and its score do not change.
 function shownCall(f){
  if(f.call==="NEUTRAL")return f.call;
- const s=f.call==="UP"?1:-1;
- return Math.round((f.probs[0]-f.probs[1])*s*1e4)>=500&&f.move_pct*s>=.05?f.call:"UNCLEAR";
+ const s=f.call==="UP"?1:-1; // 1e-9: the computer calculates .38-.33 as .04999999999999999
+ return(f.probs[0]-f.probs[1])*s>=.05-1e-9&&f.move_pct*s>=.05?f.call:"UNCLEAR";
 }
 function moveWord(f){
  const c=shownCall(f);

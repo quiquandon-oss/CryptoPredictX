@@ -433,6 +433,8 @@ def test_an_arrow_is_shown_only_for_a_clear_direction():
 const f=(call,up,down,m)=>({...F(call,m),probs:[up,down,1-up-down]});
 for(const[x,want]of[[f("DOWN",.3,.47,-.6),"DOWN"],[f("DOWN",.33,.38,-.05),"DOWN"],[f("DOWN",.3301,.38,-.6),"UNCLEAR"],[f("DOWN",.3,.47,.1),"UNCLEAR"],[f("DOWN",.3,.47,-.04),"UNCLEAR"],
  [f("UP",.43,.38,.05),"UP"],[f("UP",.4299,.38,.6),"UNCLEAR"],[f("UP",.5,.3,-.1),"UNCLEAR"],[f("NEUTRAL",.2,.2,0),"NEUTRAL"]])assert.equal(shownCall(x),want,JSON.stringify(x));
+for(const[gap,ok]of[[.0499,0],[.04996,0],[.049999,0],[.05,1],[.050001,1],[.0501,1]])for(const low of[.2,.3,.33,.37])for(const c of["UP","DOWN"]){
+ const x=c==="UP"?f(c,low+gap,low,.6):f(c,low,low+gap,-.6);assert.equal(shownCall(x),ok?c:"UNCLEAR",c+gap+" "+low);}
 assert(!good({...F("UP",1),call:"UNCLEAR"})); // never a call in the data
 const both=(c,t)=>{const d=make(),m=d.page.forecasts.latest.models;m.chronos={"24h":c};m.timesfm={"24h":t};return d;},tie=f("DOWN",.366,.369,-.05);
 let h=show("overview",both(tie,F("NEUTRAL",-.1)));
