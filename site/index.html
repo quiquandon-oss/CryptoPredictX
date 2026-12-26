@@ -61,9 +61,10 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 details.grp summary{list-style:none;cursor:pointer}details.grp summary::-webkit-details-marker{display:none}details.grp summary .li::after{content:"⌄";color:var(--dim);font-size:18px}details.grp[open] summary .li::after{content:"⌃"}
 .hs{display:flex;gap:3px;margin:12px 0 6px}.hs i{flex:1;height:26px;border-radius:4px;background:var(--up)}.hs .x{background:#ff536a}
 .qa{border-top:1px solid var(--line);padding:14px 0}.qa:first-child{border-top:0;padding-top:4px}.qa b{display:block;font-size:16px;margin-bottom:5px}.qa p{margin:0;font-size:14.5px;line-height:1.45;color:var(--soft)}
-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));width:min(456px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);background:#081428;border:1px solid var(--line);border-radius:22px;padding:6px}nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:17px;font-size:12.5px;color:#b4c1dc}nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));width:min(456px,calc(100% - 24px));display:grid;grid-template-columns:repeat(5,1fr);background:#081428;border:1px solid var(--line);border-radius:22px;padding:6px}nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:17px;font-size:12.5px;color:#b4c1dc}.li.tc{padding:9px 0;gap:11px}.tc .bd{width:30px;height:30px;font-size:13px;flex:none}.tb.t4{grid-template-columns:.8fr 1fr 1fr 1fr;margin-top:8px}.st{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}.st div{display:flex;justify-content:space-between;gap:6px;border-top:1px solid var(--line);padding:7px 0;font-size:14px}
+nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}
 .ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:379px){.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
+@media(max-width:379px){nav button{font-size:11.5px}.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
 .hr{display:flex;gap:7px}.gear{padding:0;width:38px;height:38px;display:grid;place-items:center}.gear .ic{width:19px;height:19px}
 .lv{display:grid;grid-template-columns:1fr auto 58px;gap:10px;padding:9px 12px;font-size:14.5px;border-top:1px solid var(--line)}.lv em{font-style:normal;text-align:right}.lv.mine span,.lv.mine b{color:var(--violet)}.lv.now{grid-template-columns:1fr auto;background:#0d3b4d;border:1.5px solid var(--cyan);border-radius:12px;margin:6px 0;font-weight:800}
 .cr{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#1f6b52,#3a4a6d 45%,#7a5a1f 70%,#ff5470)}.cr i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff}.dt.no{background:#6b7fa6}
@@ -95,9 +96,9 @@ const BACKUP_URL="https://api.github.com/repos/quiquandon-oss/CryptoPredictX/act
 const ETF_URL="https://cryptoetf.today",HOUR=3600000,DAY=24*HOUR,LATE_MS=2*HOUR,SKEW_MS=5*60000;
 const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LINK","HYPE","SOL"];
 const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"],SOL:["Solana","#7a4be0","S"]};
-const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
+const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],analysis:["Analysis",'<path d="M7 3v4M7 15v5M4 7h6v8H4zM17 3v6M17 16v4M14 9h6v7h-6z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
 // The first sub-page of each page is its start page.
-const SUB={overview:{forecast:"Forecast",trend:"3 months",levels:"Levels",dca:"DCA",yesterday:"Yesterday"},news:{today:"Today",foufi:"Foufi",etf:"ETF money",calendar:"Coming events"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
+const SUB={overview:{forecast:"Forecast",trend:"3 months",dca:"DCA",yesterday:"Yesterday"},analysis:{technical:"Technical",levels:"Levels"},news:{today:"Today",foufi:"Foufi",etf:"ETF",calendar:"Events",stocks:"Stocks"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
 const WORD={UP:["▲","Up","u"],DOWN:["▼","Down","d"],NEUTRAL:["●","Flat",""]};
 const LOOK={...WORD,UNCLEAR:["↕","Not clear",""]}; // what the Overview shows; the data has only the three calls above
 const ARROW={UNCLEAR:'<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/>',UP:'<path d="M12 20V4M5 11l7-7 7 7"/>',DOWN:'<path d="M12 4v16M5 13l7 7 7-7"/>',NEUTRAL:'<path d="M4 12h16M14 6l6 6-6 6"/>',YES:'<path d="M5 13l5 5L19 7"/>',NO:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -258,7 +259,6 @@ function moveCard(d,prices,ui,now){
 function overview(d,sub,ui,now){
  const menu=tabs(SUB.overview,sub,"data-sub");
  if(sub==="trend")return menu+trendPage(d,now);
- if(sub==="levels")return menu+levelsPage(d,ui,now);
  if(sub==="dca")return menu+dcaPage(ui,now);
  const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=menu+(sub==="forecast"?portfolio(d,ui,now):"")+coinRow(d,coin,now,ui.live)+(sub==="forecast"&&coin==="BTC"?moveCard(d,a?.prices||[],ui,now):""),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
@@ -279,6 +279,80 @@ function overview(d,sub,ui,now){
  return row+card('<div class="k">'+name+' in the next '+HZ[h].replace("1 hour","hour")+(coin==="BTC"?"":" "+TEST)+'</div><div class="vr"><div class="ar '+(C==="UNCLEAR"?"NEUTRAL":C)+'">'+icon(ARROW[C])+'</div><div><div class="big '+LOOK[C][2]+'">'+pct(c.move_pct)+'</div><div class="wd">'+moveWord(c)+'</div><div class="by">Main AI: Chronos</div></div><div class="sg"><span>Signal</span><b>'+sig+'</b><div class="bars">'+[1,2,3].map(i=>'<i class="'+(i<=n?"f":"")+'"></i>').join("")+'</div></div></div><div class="fr">'+coinUsd(f.price)+' at '+clock(o)+' → <b>'+coinUsd(c.prices[4])+'</b> '+dayWord(end,now)+' at '+clock(end)+'</div><div class="pb"><i style="width:'+share[1]+'%;background:#ff5470"></i><i style="width:'+share[2]+'%;background:#7f8fb0"></i><i style="width:'+share[0]+'%;background:#2ee68a"></i></div><div class="pl"><span class="d">▼ Down '+share[1]+'%</span><span>● Flat '+share[2]+'%</span><span class="u">▲ Up '+share[0]+'%</span></div><div class="fr" style="margin:11px 0 0">8 chances in 10: between <b>'+coinUsd(c.prices[0])+'</b> and <b>'+coinUsd(c.prices[8])+'</b></div>',tone)+
   card(hz+'<div class="k"><strong>'+(g.origin_utc===f.origin_utc?"Forecast for the next "+HZ[h].replace("1 hour","hour"):"Is "+(h==="24h"?"today\'s":"the last")+" forecast on track?")+'</strong></div>'+(ok?'<div class="ex" style="margin:7px 0">'+ok+'</div>':"")+'<div class="s" style="margin-bottom:6px">Forecast made '+dayWord(utcMs(g.origin_utc),now)+" at "+clock(utcMs(g.origin_utc))+'</div>'+chart(a.prices,g,h,now,coin))+
   '<section class="card fx"><div><span>Second AI</span>'+(good(t)?'<b class="'+LOOK[T][2]+'">'+LOOK[T][0]+" "+pct(t.move_pct)+'</b><em class="'+(same?"":"w")+'">TimesFM '+(same?"agrees":"disagrees")+'</em>':'<b>—</b><em>No TimesFM now</em>')+'</div><div><span>Updated</span><b>'+clock(utcMs(d.generated_at))+'</b><em>'+dayWord(utcMs(d.generated_at),now)+'</em></div><div><span>Next update</span><b>'+clock(o+HOUR+10*60000)+'</b><em>every hour</em></div></section>'+test;
+}
+
+/* Technical analysis (owner decision 222): 8 common signs for each coin, from finished bars of Hyperliquid. A description of now: on old data the signs
+   did not tell the direction (docs/technical-analysis.md, research/technical_signs.py). It never enters a forecast. */
+const TF={"1h":["1 hour",HOUR,"hours"],"4h":["4 hours",4*HOUR,"periods of 4 hours"],"1d":["1 day",DAY,"days"]},TECH_BARS=500,TECH_WORD=s=>s>=4?["▲","Up","u","UP"]:s<=-4?["▼","Down","d","DOWN"]:["●","Mixed","","NEUTRAL"];
+const sma=(a,n,i=a.length-1)=>a.slice(i-n+1,i+1).reduce((s,x)=>s+x,0)/n,ema=(a,k)=>{let e=a[0];return a.map(x=>e+=k*(x-e));};
+// Bars are [time, open, high, low, close, volume]. A list with a hole, a wrong price or an old end gives no answer.
+function technical(all,step,now){
+ const B=(all||[]).filter(b=>b[0]+step<=now),n=B.length;
+ if(n<250||now-B.at(-1)[0]>3*step||B.some((b,i)=>!b.every(x=>finite(x))||!(b[3]>0)||b[2]<b[3]||(i&&b[0]-B[i-1][0]!==step)))return null;
+ const h=B.map(b=>b[2]),l=B.map(b=>b[3]),c=B.map(b=>b[4]),z=n-1,p=c[z],diff=c.map((x,i)=>i?x-c[i-1]:0),W=1/14;
+ const a20=sma(c,20),a50=sma(c,50),a200=sma(c,200),e26=ema(c,2/27),macd=ema(c,2/13).map((x,i)=>x-e26[i]),speed=macd[z]-ema(macd,.2)[z];
+ const gain=ema(diff.map(x=>Math.max(x,0)),W)[z],drop=ema(diff.map(x=>Math.max(-x,0)),W)[z],rsi=gain+drop?100*gain/(gain+drop):50;
+ const atr=ema(c.map((_,i)=>i?Math.max(h[i],c[i-1])-Math.min(l[i],c[i-1]):h[0]-l[0]),W),up=ema(c.map((_,i)=>i&&h[i]-h[i-1]>l[i-1]-l[i]?Math.max(h[i]-h[i-1],0):0),W),dn=ema(c.map((_,i)=>i&&l[i-1]-l[i]>h[i]-h[i-1]?Math.max(l[i-1]-l[i],0):0),W);
+ const adx=ema(up.map((x,i)=>x+dn[i]?100*Math.abs(x-dn[i])/(x+dn[i]):0),W)[z];
+ let sum=0;const obv=B.map((b,i)=>sum+=Math.sign(diff[i])*b[5]),mid=k=>{const i=z-25;return(Math.max(...h.slice(i-k,i))+Math.min(...l.slice(i-k,i)))/2;},s1=(mid(9)+mid(26))/2,s2=mid(52),hi=Math.max(s1,s2),lo=Math.min(s1,s2);
+ const sd=Math.sqrt(c.slice(-20).reduce((s,x)=>s+(x-a20)**2,0)/20);
+ const votes={long:Math.sign(p-a200),cross:Math.sign(a50-a200),short:Math.sign(p-a20),cloud:p>hi?1:p<lo?-1:0,strength:adx>=20?Math.sign(up[z]-dn[z]):0,rsi:rsi>55?1:rsi<45?-1:0,macd:Math.sign(speed),volume:Math.sign(obv[z]-sma(obv,20))};
+ return{votes,score:Object.values(votes).reduce((s,x)=>s+x,0),price:p,a20,a50,a200,rsi,adx,atr:atr[z],hi,lo,top:a20+2*sd,low:a20-2*sd,bars:B,lines:turns(B,atr[z]*.3)};
+}
+// Prices where the market turned in the last 180 bars: a high or a low that stands above or below the 5 bars on each side. Prices close together are one.
+function turns(B,gap){
+ const L=B.slice(-180),p=[];
+ for(let i=5;i<L.length-5;i++){const w=L.slice(i-5,i+6);if(L[i][2]===Math.max(...w.map(b=>b[2])))p.push(L[i][2]);if(L[i][3]===Math.min(...w.map(b=>b[3])))p.push(L[i][3]);}
+ const g=[];for(const x of p.sort((a,b)=>a-b))if(g.length&&x-g.at(-1).at(-1)<gap)g.at(-1).push(x);else g.push([x]);
+ return g.map(x=>x.reduce((s,v)=>s+v,0)/x.length);
+}
+const watched=(lines,p)=>({above:lines.filter(x=>x>p*1.002).slice(0,2),below:lines.filter(x=>x<p*.998).slice(-2).reverse()});
+function candleGraph(x,tf,watch){
+ const n=60,B=x.bars.slice(-n),all=x.bars.map(b=>b[4]),max=Math.max(...B.map(b=>b[2])),min=Math.min(...B.map(b=>b[3])),w=304/n,X=i=>2+i*w+w/2,Y=p=>8+(max-p)/((max-min)||1)*160,f=v=>v.toFixed(1),used=[];
+ const line=(k,col)=>'<path clip-path="url(#ta)" d="M'+B.map((_,i)=>f(X(i))+" "+f(Y(sma(all,k,all.length-n+i)))).join(" L")+'" fill="none" stroke="'+col+'" stroke-width="2"/>';
+ const label=(p,col)=>{if(p>max||p<min)return"";let y=Y(p)+4;while(used.some(u=>Math.abs(u-y)<11))y++;used.push(y);return'<line x1="2" x2="306" y1="'+f(Y(p))+'" y2="'+f(Y(p))+'" stroke="'+col+'" stroke-dasharray="4 4" opacity=".8"/><text x="309" y="'+f(y)+'" class="tg" fill="'+col+'">'+coinUsd(p)+'</text>';};
+ const when=i=>{const t=B[i][0];return tf==="1h"?fmt(t,{weekday:"short"})+" "+clock(t):fmt(t,{day:"numeric",month:"short",...(tf==="1d"?{timeZone:"UTC"}:{})});};
+ return'<svg viewBox="0 0 360 196" width="100%" role="img" aria-label="The last 60 bars"><clipPath id="ta"><rect x="0" y="6" width="308" height="164"/></clipPath>'+B.map((b,i)=>{const col=b[4]>=b[1]?"#2ee68a":"#ff5470";return'<path d="M'+f(X(i))+" "+f(Y(b[2]))+"V"+f(Y(b[3]))+'" stroke="'+col+'"/><rect x="'+f(X(i)-w*.33)+'" y="'+f(Y(Math.max(b[1],b[4])))+'" width="'+f(w*.66)+'" height="'+f(Math.max(1,Math.abs(Y(b[1])-Y(b[4]))))+'" fill="'+col+'"/>';}).join("")+
+  line(20,"#22d9f5")+line(50,"#ffbf5a")+line(200,"#b18cff")+[...watch.above].reverse().map(p=>label(p,"#ff5470")).join("")+watch.below.map(p=>label(p,"#2ee68a")).join("")+
+  [[0,"start",2],[30,"middle",X(30)],[n-1,"end",306]].map(([i,a,x])=>'<text x="'+f(x)+'" y="190" class="ax" text-anchor="'+a+'">'+when(i)+'</text>').join("")+'</svg>';
+}
+function technicalPage(ui,now){
+ const coin=ui.coin,name=COIN[coin][0],tf=Object.hasOwn(TF,ui.tf)?ui.tf:"1d",[word,step,unit]=TF[tf],get=(c,k)=>{const x=ui.tech?.[c+k];return x&&technical(x.bars,TF[k][1],now);};
+ const chips='<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',times=tabs(Object.fromEntries(Object.entries(TF).map(([k,v])=>[k,v[0]])),tf,"data-tf","in"),x=get(coin,tf);
+ if(!x)return chips+card(times+'<p class="p">'+(ui.tech?.[coin+tf]===undefined?"Loading prices…":"No "+name+" prices now. The app tries again by itself.")+'</p>');
+ const v=x.votes,V=Object.values(v),[up,down]=[1,-1].map(k=>V.filter(y=>y===k).length),flat=8-up-down,w=TECH_WORD(x.score),off=a=>pct((x.price/a-1)*100)+" against "+coinUsd(a),live=(ui.live?.[coin]||[]).at(-1),fresh1=live&&now-live[0]<=10*60000&&live[1]>0,price=fresh1?live[1]:x.price,watch=watched(x.lines,price);
+ const row=(k,a,b)=>'<div class="li tc">'+(k===null?"":'<span class="bd '+(k>0?"g":k<0?"r":"n")+'">'+(k>0?"▲":k<0?"▼":"●")+'</span>')+'<span>'+a+'<small>'+b+'</small></span></div>',sec=(h,...r)=>card('<div class="k"><strong>'+h+'</strong></div>'+r.join("")),lv=(n,p,c)=>'<div class="lv '+(c||"")+'"><span>'+n+'</span><b>'+coinUsd(p)+'</b>'+(c?"":'<em>'+pct((p/price-1)*100)+'</em>')+'</div>';
+ return chips+card(times+'<div class="k">'+name+' now, picture of '+word+'</div><div class="vr"><div class="ar '+w[3]+'">'+icon(ARROW[w[3]==="NEUTRAL"?"UNCLEAR":w[3]])+'</div><div><div class="big '+w[2]+'" style="font-size:31px">'+w[1]+'</div><div class="by">8 signs: '+up+' up, '+down+' down, '+flat+' neutral</div></div></div><div class="pb">'+[[down,"#ff536a"],[flat,"#7f8fb0"],[up,"#2ee68a"]].filter(y=>y[0]).map(y=>'<i style="width:'+y[0]*12.5+'%;background:'+y[1]+'"></i>').join("")+'</div><div class="pl"><span class="d">▼ Down '+down+'</span><span>● Neutral '+flat+'</span><span class="u">▲ Up '+up+'</span></div>',w[1]==="Up"?"up":w[1]==="Down"?"down":"")+
+  '<div class="note"><b>This describes the market now. It does not predict.</b> We tested the 8 signs on Bitcoin days from 2018 to 2023. One week after “Up”, the price was higher in 55% of cases; after “Down”, in 53%. Normal is 52%.</div>'+
+  card('<div class="k"><strong>The last 60 '+unit+'</strong></div>'+candleGraph(x,tf,watch)+'<div class="lg c" style="gap:14px"><span><i style="background:#22d9f5"></i>Short average</span><span><i style="background:#ffbf5a"></i>Middle</span><span><i style="background:#b18cff"></i>Long</span></div><div class="ex">Red dashes: hard to pass. Green dashes: should hold. The averages use the last 20, 50 and 200 '+unit+'.</div>')+
+  sec("Trend",row(v.long,"Price and long average",off(x.a200)),row(v.cross,"Middle and long average","The middle one is "+(v.cross>0?"above":v.cross<0?"below":"equal to")+" the long one"),row(v.short,"Price and short average",off(x.a20)),row(v.cloud,"Ichimoku cloud","Price is "+(v.cloud>0?"above":v.cloud<0?"below":"inside")+" the cloud ("+coinUsd(x.lo)+" to "+coinUsd(x.hi)+")"),row(v.strength,"Trend strength (ADX)",Math.round(x.adx)+" of 100: "+(x.adx>=25?"a clear trend ":x.adx>=20?"a weak trend ":"no trend")+(x.adx>=20?(v.strength>0?"up":v.strength<0?"down":""):"")))+
+  sec("Speed",row(v.rsi,"RSI",Math.round(x.rsi)+" of 100: "+(x.rsi>=70?"very high, many bought":x.rsi<=30?"very low, many sold":"normal")),row(v.macd,"MACD","The speed turns "+(v.macd>0?"up":v.macd<0?"down":"nowhere")))+
+  sec("Volume and size of moves",row(v.volume,"Volume (OBV)",v.volume?"Lately more volume when the price goes "+(v.volume>0?"up":"down"):"Volume is balanced"),row(null,"Usual move in "+word+" (ATR)",(100*x.atr/x.price).toFixed(1)+"%, about "+coinUsd(x.atr)),row(null,"Usual range (Bollinger)",coinUsd(x.low)+" to "+coinUsd(x.top)))+
+  sec("Prices to watch",[...watch.above].reverse().map(p=>lv("Hard to pass",p)).join("")+lv(name+(fresh1?" now":", last close"),price,"now")+watch.below.map(p=>lv("Should hold",p)).join(""),'<p class="s" style="margin:9px 0 0">Here the price turned before. It can pass them at any time.</p>')+
+  card('<div class="k"><strong>All coins now</strong></div><div class="tb t4"><span class="hh">Coin</span>'+Object.values(TF).map(t=>'<span class="hh">'+t[0]+'</span>').join("")+COINS.map(c=>'<b>'+c+'</b>'+Object.keys(TF).map(k=>{const y=get(c,k),q=y&&TECH_WORD(y.score);return'<span class="'+(q?q[2]:"")+'">'+(q?q[0]+" "+q[1]:"—")+'</span>';}).join("")).join("")+'</div>')+
+  '<div class="s mid">Prices of Hyperliquid, finished bars only. A day ends at midnight UTC.</div>';
+}
+function analysis(d,sub,ui,now){return tabs(SUB.analysis,sub,"data-sub")+(sub==="levels"?levelsPage(d,ui,now):technicalPage(ui,now));}
+
+/* Big tech stocks and Bitcoin (owner decision 224). Trading prices of Hyperliquid, not of the stock exchange. Information only. */
+const STOCKS={NVDA:"Nvidia",AVGO:"Broadcom",AAPL:"Apple",MSFT:"Microsoft",GOOGL:"Alphabet",AMZN:"Amazon",META:"Meta",TSLA:"Tesla",SPCX:"SpaceX"},SPAN={day:["1 day","15m",HOUR/4,96],week:["1 week","1h",HOUR,168],month:["1 month","4h",4*HOUR,180],quarter:["3 months","1d",DAY,90]};
+// Each line starts at 0%. Times without a trade keep the last price. A company without a price at the start, or without a new one, is left out and named.
+function compare(series,span){
+ const[,,step,n]=SPAN[span],btc=series?.BTC||[],T=btc.slice(-n-1).map(b=>b[0]);if(T.length<n*.9)return null;
+ const line=k=>{const s=series[k]||[];let j=0,p=null;const out=T.map(t=>{while(j<s.length&&s[j][0]<=t)p=s[j++][1];return p;}),a=out[0];return a>0&&T.at(-1)-s.at(-1)[0]<=Math.max(4*step,DAY)&&out.every(x=>x>0)?out.map(x=>(x/a-1)*100):null;};
+ const each=Object.fromEntries([...Object.keys(STOCKS),"ANTH"].map(k=>[k,line(k)])),have=Object.keys(STOCKS).filter(k=>each[k]);
+ return have.length<7?null:{T,btc:line("BTC"),anth:each.ANTH,each,have,mean:T.map((_,i)=>have.reduce((s,k)=>s+each[k][i],0)/have.length)};
+}
+function stocksPage(ui,now){
+ const span=Object.hasOwn(SPAN,ui.span)?ui.span:"month",kept=ui.stocks?.[span],old=kept&&now-kept.at>LATE_MS,x=kept&&!old?compare(kept.series,span):null,times=tabs(Object.fromEntries(Object.entries(SPAN).map(([k,v])=>[k,v[0]])),span,"data-span","in"),title='<div class="k" style="margin-bottom:9px"><strong>Big tech stocks and Bitcoin</strong></div>';
+ if(!x||!x.btc)return card(title+times+'<p class="p">'+(kept===undefined?"Loading prices…":"No stock prices now. The app tries again by itself.")+'</p>');
+ const end=a=>a.at(-1),n=x.have.length,L=[[n+" stocks","#e5e7eb",x.mean],["Bitcoin","#f7931a",x.btc],...(x.anth?[["Anthropic","#b18cff",x.anth]]:[])].sort((a,b)=>end(b[2])-end(a[2])),all=L.flatMap(l=>l[2]),max=Math.max(...all),min=Math.min(...all),m=x.T.length-1,X=i=>3+i*303/m,Y=v=>12+(max-v)/((max-min)||1)*150,f=v=>v.toFixed(1),gap=end(x.mean)-end(x.btc);let last=-99;
+ const when=t=>span==="day"?clock(t):fmt(t,{day:"numeric",month:"short"}),marks=L.map(l=>last=Math.max(Y(end(l[2]))+4,last+13)),push=Math.max(0,last-172);
+ const svg='<svg viewBox="0 0 360 194" width="100%" role="img" aria-label="Stocks and Bitcoin in %"><line x1="3" x2="306" y1="'+f(Y(0))+'" y2="'+f(Y(0))+'" stroke="#4a5f8a" stroke-dasharray="3 4"/>'+L.map(l=>'<path d="M'+l[2].map((v,i)=>f(X(i))+" "+f(Y(v))).join(" L")+'" fill="none" stroke="'+l[1]+'" stroke-width="2.3" stroke-linejoin="round"/>').join("")+L.map((l,i)=>'<text x="310" y="'+f(marks[i]-push)+'" class="tg" fill="'+l[1]+'">'+pct(end(l[2]))+'</text>').join("")+[0,.5,1].map((q,i)=>'<text x="'+f(X(q*m))+'" y="188" class="ax" text-anchor="'+["start","middle","end"][i]+'">'+when(x.T[Math.round(q*m)])+'</text>').join("")+'</svg>';
+ const rows=[...x.have,...(x.anth?["ANTH"]:[])].map(k=>[k==="ANTH"?"Anthropic":STOCKS[k],end(x.each[k]),k]).sort((a,b)=>b[1]-a[1]),out=[...Object.keys(STOCKS).filter(k=>!x.each[k]).map(k=>STOCKS[k]),...(x.anth?[]:["Anthropic"])];
+ return card(title+times+'<div class="wd" style="margin:2px 0 8px">'+(gap>1?"The stocks did better than Bitcoin.":gap<-1?"Bitcoin did better than the stocks.":"The stocks and Bitcoin moved almost the same.")+'</div>'+svg+'<div class="lg c" style="gap:16px">'+L.map(l=>'<span><i style="background:'+l[1]+'"></i>'+l[0]+'</span>').join("")+'</div><div class="ex">All lines start at 0% on '+date(x.T[0])+(span==="day"?" at "+clock(x.T[0]):"")+'. The white line is the average of the '+n+' stocks.'+(x.anth?" Anthropic is not in this average.":"")+(out.length?" No price now: "+out.join(", ")+".":"")+'</div>')+
+  card('<div class="k" style="margin-bottom:6px"><strong>Each company, '+SPAN[span][0]+'</strong></div><div class="st">'+rows.map(([a,v,k])=>'<div><span'+(k==="ANTH"?' style="color:var(--violet)"':"")+'>'+a+'</span><b class="'+(v>=.05?"u":v<=-.05?"d":"")+'">'+pct(v)+'</b></div>').join("")+'</div>')+
+  '<div class="note">This graph is information only. It does <b>not</b> change the forecast.</div><div class="s mid">Trading prices of Hyperliquid, day and night. They can differ from the prices of the stock exchange.</div>';
 }
 
 /* Levels and risk (owner decision 197). Prices of Hyperliquid, days in UTC. A description of now: no forecast and no advice. */
@@ -701,7 +775,7 @@ function calendar(d,now,ui){
 // Muse can write through GitHub (hourly data) or through its own door (ui.muse). For each card, the newer list counts.
 const newerList=(own,old)=>Array.isArray(own?.rows)&&Number.isFinite(utcMs(own.posted_at))&&!(utcMs(old?.posted_at)>=utcMs(own.posted_at))?own:old;
 const newestMuse=(d,own)=>({...d,muse:{events:newerList(own?.events,d.muse?.events),voices:newerList(own?.voices,d.muse?.voices)}});
-const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="foufi"?foufi(d,ui,now):sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):today(d,ui,now));
+const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="foufi"?foufi(d,ui,now):sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):sub==="stocks"?stocksPage(ui,now):today(d,ui,now));
 
 /* Results */
 const TESTED={maths:["Maths","#ffc05c"],m1:["Model 1","#ff8ad8"]};
@@ -772,11 +846,11 @@ function status(d,sub,ui,now){
   card(parts.map((p,i)=>line(...p,i?"":"f0")).join(""))+'<div class="note">If something stops, this page turns orange or red and says what is wrong.</div>';
 }
 
-const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink and Hyperliquid can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%. The sign ↕ means that up and down are almost equal, so the direction is not clear."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Where is my portfolio saved?","Only on this device, in this browser. The app never sends it. If you delete the browser data, add your files again."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."],["What is the 3-month trend?","A test that looks at five sources: the dollar, the US 2-year interest rate, world tension, new USDT and the trend of Bitcoin itself. It says where Bitcoin went more often after similar situations in the past. The weights of the sources that push the same way give the points, minus the others: “Probably up” needs 15, “Probably down” needs 45. It gives no price, it is updated once a day, and it does not change the forecasts for 1, 4 and 24 hours."],["What is an unusual move?","Bitcoin moved more than 3% in 1 hour. The Muse AI then looks for the reason on the internet. We compare the move with our own prices, and news from after the start of the move is not accepted as a reason. The reason can still be wrong. The card stays for 24 hours and does not change a forecast."]];
+const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink, Hyperliquid and Solana can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%. The sign ↕ means that up and down are almost equal, so the direction is not clear."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Where is my portfolio saved?","Only on this device, in this browser. The app never sends it. If you delete the browser data, add your files again."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."],["What is the 3-month trend?","A test that looks at five sources: the dollar, the US 2-year interest rate, world tension, new USDT and the trend of Bitcoin itself. It says where Bitcoin went more often after similar situations in the past. The weights of the sources that push the same way give the points, minus the others: “Probably up” needs 15, “Probably down” needs 45. It gives no price, it is updated once a day, and it does not change the forecasts for 1, 4 and 24 hours."],["What is the technical analysis?","It counts 8 signs that many traders watch, and says how many point up or down now. We tested them on old Bitcoin prices: they did not tell the direction. So use the page to understand the market, not to predict it. It does not change a forecast."],["What is an unusual move?","Bitcoin moved more than 3% in 1 hour. The Muse AI then looks for the reason on the internet. We compare the move with our own prices, and news from after the start of the move is not accepted as a reason. The reason can still be wrong. The card stays for 24 hours and does not change a forecast."]];
 const help=()=>card(HELP.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join(""))+'<div class="note">This app is information only. It is not financial advice.</div>';
-const PAGES={overview,news,results,status,settings,help};
+const PAGES={overview,analysis,news,results,status,settings,help};
 function route(hash){
- const[p,s]=String(hash||"").replace(/^#/,"").replace(/^foufi\b.*/,"news/foufi").split("/"),page=Object.hasOwn(PAGES,p)?p:"overview",subs=SUB[page];
+ const[p,s]=String(hash||"").replace(/^#/,"").replace(/^foufi\b.*/,"news/foufi").replace(/^overview\/levels$/,"analysis/levels").split("/"),page=Object.hasOwn(PAGES,p)?p:"overview",subs=SUB[page];
  return{page,sub:Object.hasOwn(subs,s)?s:Object.keys(subs)[0]};
 }
 function view(d,r,ui,now){
@@ -794,7 +868,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:["pf","move"]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},open:["pf","move"]};
 const el=id=>document.getElementById(id);
 // The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
@@ -829,7 +903,7 @@ async function loadFoufi(){
  draw();
 }
 async function loadMuse(){
- const r=route(location.hash);if(r.page!=="overview"&&(r.page!=="news"||r.sub==="etf"))return;
+ const r=route(location.hash);if(r.page!=="overview"&&(r.page!=="news"||["etf","stocks"].includes(r.sub)))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
  // The Bitcoin prices around the past events, at most once in 15 minutes.
  const now=Date.now();if(r.sub!=="calendar"||!ui.muse?.results?.rows?.length||now-ui.btc?.at<HOUR/4)return;
@@ -838,7 +912,7 @@ async function loadMuse(){
 // The price of each minute since the last hourly data, for the coin on the screen. Without it, the hourly prices stay.
 const HL_URL="https://api.hyperliquid.xyz/info";
 async function loadLive(){
- const coin=ui.coin;if(!COINS.includes(coin)||route(location.hash).page!=="overview")return;
+ const coin=ui.coin;if(!COINS.includes(coin)||!["overview","analysis"].includes(route(location.hash).page))return;
  try{
   const now=Date.now(),res=await fetch(HL_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin,interval:"1m",startTime:now-3*HOUR,endTime:now}})});
   if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!Array.isArray(x))throw new Error("no list");
@@ -884,12 +958,35 @@ async function loadPrices(){
 }
 // The Bitcoin levels, only on their page. The days are the same download as for the portfolio.
 async function loadLevels(){
- const r=route(location.hash);if(r.page!=="overview"||r.sub!=="levels")return;
+ const r=route(location.hash);if(r.page!=="analysis"||r.sub!=="levels")return;
  try{
   const now=Date.now(),candles=await dailyPrices(Date.parse(PF_FROM)-3*DAY,now),x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"1m",startTime:now-HOUR/4,endTime:now}}),price=Number(x.at(-1)?.c);
   if(!(price>0))throw new Error("no price");ui.lv={at:now,price,candles};
  }catch(e){ui.lv??=null;} // the last prices stay for 2 hours
  draw();
+}
+// The bars of the technical page: first the coin on the screen, then the others. A list is read again only when a new bar has ended.
+const reads=new Set();
+async function once(key,job){if(reads.has(key))return;reads.add(key);try{await job();}catch(e){/* the next timer tries again */}finally{reads.delete(key);}draw();}
+async function loadTech(){
+ const on=()=>{const r=route(location.hash);return r.page==="analysis"&&r.sub==="technical";},due=(k,step)=>{const x=ui.tech[k];return!x||Math.floor((Date.now()-20000)/step)!==Math.floor((x.at-20000)/step);};
+ for(const coin of[ui.coin,...COINS.filter(c=>c!==ui.coin)]){
+  if(!on())return;
+  await Promise.all(Object.entries(TF).filter(([tf,v])=>due(coin+tf,v[1])).map(([tf,v])=>once(coin+tf,async()=>{
+   const now=Date.now();try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:tf,startTime:now-TECH_BARS*v[1],endTime:now}});ui.tech[coin+tf]={at:now,bars:x.map(b=>[b.t,...[b.o,b.h,b.l,b.c,b.v].map(Number)])};}catch(e){ui.tech[coin+tf]??=null;}
+  })));
+ }
+}
+async function loadStocks(){
+ const r=route(location.hash),span=ui.span,[,interval,step,n]=SPAN[span];if(r.page!=="news"||r.sub!=="stocks"||(ui.stocks[span]?.full&&Date.now()-ui.stocks[span].at<5*60000))return;
+ await once(span,async()=>{
+  const now=Date.now(),list=[["BTC","BTC"],["ANTH","io:ANTH"],...Object.keys(STOCKS).map(k=>[k,"xyz:"+k])];
+  // One company without an answer never stops the others: it keeps its last prices, and the next minute asks again. Four at a time, for a busy price service.
+  let full=true;const kept=ui.stocks[span]?.series||{},got=[],ask=async([k,coin])=>{try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval,startTime:now-n*step-4*step,endTime:now}});if(!x.length)full=false;return[k,x.map(b=>[Math.min(b.t+step,now),Number(b.c)])];}catch(e){full=false;return[k,kept[k]||[]];}};
+  for(let i=0;i<list.length;i+=4)got.push(...await Promise.all(list.slice(i,i+4).map(ask)));
+  const series=Object.fromEntries(got);
+  if(compare(series,span))ui.stocks[span]={at:now,full,series};else ui.stocks[span]??=null;
+ });
 }
 async function addFiles(files){
  ui.busy=true;ui.msg=[];ui.del=false;draw();
@@ -907,7 +1004,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadStocks();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -917,17 +1014,17 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.film){ui.film=s.film;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();});
+window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadStocks();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
-setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();
+setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();loadTech();loadStocks();
  const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)loadData();},60000); // the new forecast is due: look for it each minute
 load();
 </script>
