@@ -101,7 +101,7 @@ const candles=Object.fromEntries(HELD.map(c=>[c,days(market[c]["2026-05-08"].l,m
 assert.deepEqual(at("2026-05-07"),[0,0]);near(at("2026-05-08")[0],20);near(at("2026-05-11")[0],60);near(at("2026-05-12")[0],74);near(at("2026-05-12")[1],20.16+40);
 const F={call:"UP",probs:[.6,.2,.2],move_pct:10,prices:[90,95,98,99,110,112,115,118,120]},d={page:{more:{LINK:{forecasts:{latest:{origin_utc:"2026-05-12T15:00:00Z",price:100,models:{chronos:{"24h":F}}}}}}}};
 const ui={h:"24h",range:"all",open:[],pf:{revolut:f},px:{at:now,live,candles}},h=portfolio(d,ui,now);
-for(const x of["$74","+$14 in 24h","+$2</b>","$72 to $79","You paid <b>$60","+$14 (+23.0%)","not proven yet"])assert(h.includes(x),x);
+for(const x of["$74","+$14 in 24h","+$2</b>","$72 to $79","You paid <b>$60","+$14 (+23.0%)"])assert(h.includes(x),x);
 assert(!/NaN|undefined/.test(h));
 // Old prices or an old forecast are never shown as current.
 assert(portfolio(d,ui,now+3*HOUR).includes("cannot get the prices"));assert(portfolio(d,{...ui,px:{...ui.px,at:now+3*HOUR}},now+3*HOUR).includes("No forecast now"));
@@ -209,7 +209,7 @@ a=sum([rev(buy+send(2)),nev(dep(2)+"\n"+dep(2,"2026-05-10T15:00:00Z","b"))]);nea
 // Too late, too many or another coin is not the same move.
 for(const f of[nev(dep(2,"2026-05-14T14:00:00Z")),nev(dep(2.5)),nev(dep(1))])assert(sum([rev(buy+send(2)),f])[2]>0);
 const n=nev(dep(2)+"\nc,Trade,2026-05-11T10:00:00Z,,50,USDC,0.5,SOL,,,1"),C=Object.fromEntries(HELD.map(c=>[c,market[c]])),h=portfolio({page:{}},{h:"24h",range:"all",open:[],pf:{neverless:n},px:{at:now,live:{SOL:[100,100]},candles:C}},now);
-near(sum([n])[2],150);assert(h.includes("$150 of “You paid” is not exact"));""")
+near(sum([n])[2],150);assert(h.includes("You paid <b>"));for(const x of["is not exact","not proven","Update my files"])assert.equal(h.includes(x),false,x); // owner decision 205""")
 
 
 def test_a_revolut_time_is_the_time_of_the_phone():

@@ -72,7 +72,7 @@ for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrict
 def test_the_overview_shows_direction_percent_signal_and_both_models():
     node(r"""
 const h=show("overview");has(h,"−0.6%","Slightly down","Weak","Down 47%","Main AI: Chronos","TimesFM agrees","$46,000","$52,000","not proven yet","8 chances in 10");not(h,"TimesFM disagrees");
-const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);has(show("overview",d),"TimesFM disagrees","Chronos says Down, but the second AI says Up");
+const d=make();d.page.forecasts.latest.models.timesfm=all("UP",.3);{const x=show("overview",d);has(x,"TimesFM disagrees");not(x,"but the second AI","Be more careful");} // one line below the graph, no own tile (owner decision 205)
 const e=make();e.page.forecasts.latest.models.chronos=all("UP",-.1);has(show("overview",e),'<div class="wd">Direction not clear</div>',"Medium");
 {const m=make();for(const f of Object.values(m.page.forecasts))f.models.maths=f.models.timesfm;
  const on=show("overview",m),off=show("overview"),line=/<polyline [^>]*stroke="#ffc05c"[^>]*>/g,name=/<span><i style="background:repeating[^>]*><\/i>Maths \(test\)<\/span>/;
@@ -469,9 +469,9 @@ for(const[gap,ok]of[[.0499,0],[.04996,0],[.049999,0],[.05,1],[.050001,1],[.0501,
 assert(!good({...F("UP",1),call:"UNCLEAR"})); // never a call in the data
 const both=(c,t)=>{const d=make(),m=d.page.forecasts.latest.models;m.chronos={"24h":c};m.timesfm={"24h":t};return d;},tie=f("DOWN",.366,.369,-.05);
 let h=show("overview",both(tie,F("NEUTRAL",-.1)));
-has(h,"Direction not clear","↕ −0.1%",'class="ar NEUTRAL"',"Down 37%","Up 37%","Chronos sees no clear direction, but the second AI says Flat");not(h,"Slightly down",'class="ar DOWN"',"▼ −0.1%");
+has(h,"Direction not clear","↕ −0.1%",'class="ar NEUTRAL"',"Down 37%","Up 37%","TimesFM disagrees");not(h,"Slightly down",'class="ar DOWN"',"▼ −0.1%");
 h=show("overview",both(tie,tie));has(h,"TimesFM agrees");not(h,"TimesFM disagrees");
-h=show("overview",both(F("DOWN",-.6),tie));has(h,"Slightly down","▼ −0.6%","Chronos says Down, but the second AI sees no clear direction");
+h=show("overview",both(F("DOWN",-.6),tie));has(h,"Slightly down","▼ −0.6%","TimesFM disagrees");
 h=show("overview",both(F("DOWN",-2),F("DOWN",-2)));has(h,">Down</div>");
 // The stored call stays on the check of yesterday.
 const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;has(show("overview/yesterday",y),"Forecast: Down");
