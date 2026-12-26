@@ -189,7 +189,7 @@ def test_each_coin_shows_only_its_own_forecast():
 const d=make();d.page.more={ETH:{prices:d.page.prices.map(([t,v])=>[t,v/30]),forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:1600,models:{chronos:{"24h":{...F("UP",1.5),prices:[1500,1520,1540,1560,1624,1650,1660,1680,1700]}}}}},results:{"1h":{...res,checks:0},"4h":res,"24h":{...res,right:{chronos:77,timesfm:50,simple:40}}}}};
 const h=show("overview",d,{coin:"ETH"});has(h,"Ethereum in the next 24 hours","+1.5%","$1,600","$1,624","$1,700","in the next 24 hours <span class=\"pill a\">Test</span>",">Test</span> 24h");not(h,"$48,960 at");not(show("overview",make()),">Test</span>");
 has(show("overview",d,{coin:"LINK"}),"No Chainlink forecast yet");has(show("overview/yesterday",d,{coin:"ETH"}),"The first check for Ethereum");
-has(show("results/all",d,{coin:"ETH"}),"77%");has(show("results",d,{coin:"ETH",h:"1h"}),"No results yet");has(show("results",d,{coin:"HYPE"}),"No Hyperliquid results yet");
+has(show("overview",d),'data-coin="SOL"');has(show("results",d,{coin:"SOL"}),"No Solana results yet");has(show("results/all",d,{coin:"ETH"}),"77%");has(show("results",d,{coin:"ETH",h:"1h"}),"No results yet");has(show("results",d,{coin:"HYPE"}),"No Hyperliquid results yet");
 d.page.more.ETH.forecasts.latest.origin_utc="2026-12-24T09:00:00Z";has(show("overview",d,{coin:"ETH"}),"No forecast now");
 """)
 

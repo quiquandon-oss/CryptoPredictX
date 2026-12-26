@@ -190,7 +190,7 @@ def test_a_broken_or_new_coin_never_stops_bitcoin(tmp_path):
 
 def coin_step():
     job = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/collect.yml").read_text())["jobs"]["collect"]
-    return job, next(s for s in job["steps"] if s.get("name") == "Forecasts for ETH, LINK and HYPE")
+    return job, next(s for s in job["steps"] if s.get("name") == "Forecasts for ETH, LINK, HYPE and SOL")
 
 
 def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
@@ -199,6 +199,13 @@ def test_the_coin_step_runs_after_bitcoin_and_fits_in_the_time_of_the_job():
     assert step["continue-on-error"] is True and "secrets" not in json.dumps(step) and "cpx-report" not in step["run"]
     assert names.index("./target/release/cpx-report ledger BTC") < names.index(step["name"]) < names.index("Data for the app pages")
     assert sum(s.get("timeout-minutes", 0) for s in job["steps"]) < job["timeout-minutes"]
+
+
+def test_all_coins_together_fit_in_the_time_of_the_step():
+    _, step = coin_step()
+    coins = step["run"].split("for coin in ")[1].split(";")[0].split()
+    kill, limit = map(int, step["run"].split("timeout -k ")[1].split()[:2])
+    assert tuple(coins) == pd.COINS and len(coins) * (limit + kill) + 30 <= step["timeout-minutes"] * 60  # 30 seconds for the copies
 
 
 def run_coin_step(tmp_path, link_program="", broken="", whole=True):
@@ -229,19 +236,19 @@ def test_a_failed_coin_leaves_nothing_in_the_ledger_and_the_others_continue(tmp_
     # For LINK, the last program stops in the middle of a line.
     done, events, candles = run_coin_step(tmp_path, '[ "$2" = LINK ] && { printf half >> "$1/events/2026-12.jsonl"; exit 1; }')
     assert done.returncode == 1 and "LINK: no complete forecast" in done.stdout and "ETH:" not in done.stdout
-    assert events == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3 and candles == ["ETH", "HYPE"]
+    assert events == "old\n" + "ETH\n" * 3 + "HYPE\n" * 3 + "SOL\n" * 3 and candles == ["ETH", "HYPE", "SOL"]
 
 
 # A full disk: the copy stops after some files, or one of the two renames fails. The first try is ETH.
 @pytest.mark.parametrize("broken", [
-    'cp n=$(cat n 2>/dev/null); echo x$n > n; [ "$n" ] || { mkdir "${@: -1}/events"; printf half > "${@: -1}/events/2026-12.jsonl"; exit 1; }; [ "$n" = xx ] && rm n; exec /bin/cp "$@"',
+    'cp n=$(cat n 2>/dev/null); echo x$n > n; [ "$n" ] || { mkdir "${@: -1}/events"; printf half > "${@: -1}/events/2026-12.jsonl"; exit 1; }; [ "$n" = xxx ] && rm n; exec /bin/cp "$@"',
     'mv [ "$3" = ledger ] && [ ! -e ledger/candles/ETH ] && [ -e "$2/candles/ETH" ] && exit 1; exec /bin/mv "$@"',
     'mv [ "$2" = ledger ] && [ -e "${3%.old}/candles/ETH" ] && [ ! -e "${3%.old}/candles/LINK" ] && exit 1; exec /bin/mv "$@"',
 ])
 def test_a_copy_or_rename_that_fails_never_leaves_a_part_of_a_coin(tmp_path, broken):
     done, events, candles = run_coin_step(tmp_path, broken=broken)
     assert done.returncode == 1 and "ETH: no complete forecast" in done.stdout and "LINK:" not in done.stdout
-    assert events == "old\n" + "LINK\n" * 3 + "HYPE\n" * 3 and candles == ["HYPE", "LINK"]
+    assert events == "old\n" + "LINK\n" * 3 + "HYPE\n" * 3 + "SOL\n" * 3 and candles == ["HYPE", "LINK", "SOL"]
 
 
 def test_the_old_ledger_is_never_deleted_when_both_renames_fail(tmp_path):
@@ -255,7 +262,7 @@ def test_the_old_ledger_is_never_deleted_when_both_renames_fail(tmp_path):
 def test_a_cleanup_that_fails_keeps_the_new_ledger(tmp_path):
     done, left = run_coin_step(tmp_path, broken='rm case "$2" in *.old) exit 1;; esac; exec /bin/rm "$@"', whole=False)
     assert done.returncode == 0 and "ledger" in left and "no complete forecast" not in done.stdout
-    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "LINK\n" * 3 + "HYPE\n" * 3
+    assert (tmp_path / "ledger/events/2026-12.jsonl").read_text() == "old\n" + "ETH\n" * 3 + "LINK\n" * 3 + "HYPE\n" * 3 + "SOL\n" * 3
 
 
 def store(tmp_path, days, seen="2026-12-24T13:00:00Z", asset="btc", **change):

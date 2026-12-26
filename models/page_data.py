@@ -43,7 +43,7 @@ except Exception as e:  # the trend is one card: it never stops the page (fault 
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
-COINS = ("ETH", "LINK", "HYPE")
+COINS = ("ETH", "LINK", "HYPE", "SOL")
 HORIZONS = ("1h", "4h", "24h")
 AI = {"chronos": "C1-chronos3-tiny", "timesfm": "C2-timesfm2.5"}
 SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")

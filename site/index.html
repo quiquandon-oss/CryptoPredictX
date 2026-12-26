@@ -27,7 +27,8 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .u{color:var(--up)}.d{color:var(--down)}.w{color:var(--amber)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}.down{border-color:#7a2f48;background:linear-gradient(160deg,#2a1026,#081428 65%)}.up{border-color:#1f6b52;background:linear-gradient(160deg,#0c2a22,#081428 65%)}.warn{border-color:#75582a;background:linear-gradient(160deg,#2a2010,#081428 65%)}
 .k{font-size:14px;color:var(--soft)}.k strong,.h{color:#fff;font-weight:700}
-.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.four{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.four.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 .coin{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:9px 8px;background:var(--card);font-size:12.5px}.coin.on{border:2px solid var(--cyan);box-shadow:0 0 14px #22d9f540}.coin i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 12px sans-serif;color:#fff;margin-right:5px}.coin .cp{font-weight:700;margin-top:5px}.coin small{color:var(--dim);font-size:10.5px}.coin .cs{font-size:11px;color:var(--dim);margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}.coin .cs .pill{padding:1px 6px;font-size:10.5px}.coin .cs b{display:block;font-size:14px}
 .chip{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 4px;min-height:44px;text-align:center;font-size:13px;font-weight:700}.chip.on{border:2px solid var(--cyan);box-shadow:0 0 12px #22d9f540}.chip em{display:block;font-style:normal;font-size:11.5px;font-weight:600;margin-top:2px}.chip.off{color:#8c9cc0}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--in);border-radius:12px;padding:3px;font-size:13.5px;margin-bottom:10px;color:#a9b9d8}.tabs button{padding:10px 2px;border-radius:10px;text-align:center}.tabs .on{background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff;font-weight:700}.tabs.in{background:none;border:1px solid var(--line)}.tabs.in .on{background:#0f3a4d;color:var(--cyan)}
@@ -92,8 +93,8 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(saf
 const DATA_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 const BACKUP_URL="https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1";
 const ETF_URL="https://cryptoetf.today",HOUR=3600000,DAY=24*HOUR,LATE_MS=2*HOUR,SKEW_MS=5*60000;
-const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LINK","HYPE"];
-const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"]};
+const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LINK","HYPE","SOL"];
+const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"],SOL:["Solana","#7a4be0","S"]};
 const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
 // The first sub-page of each page is its start page.
 const SUB={overview:{forecast:"Forecast",trend:"3 months",levels:"Levels",dca:"DCA",yesterday:"Yesterday"},news:{today:"Today",foufi:"Foufi",etf:"ETF money",calendar:"Coming events"},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
@@ -157,7 +158,7 @@ function withLive(list,live,now){
 function coinRow(d,on,now,live={}){
  const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.filter(x=>last[0]-x[0]>=23*HOUR&&last[0]-x[0]<=DAY)[0]||list[0];
  const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
- return '<div class="four">'+COINS.map(c=>{
+ return '<div class="four tiles">'+COINS.map(c=>{
   const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
   return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(c==="BTC"?x.price:live[c]?.at(-1)?.[1]??x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+LOOK[shownCall(f)][2]+'">'+LOOK[shownCall(f)][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
  }).join("")+'</div>';
@@ -332,7 +333,7 @@ function crowdCard(x,now){
 
 /* My portfolio. The files are read in this browser and stay in it: no amount leaves the device. */
 const HELD=["BTC","ETH","LINK","HYPE","SOL"],CASH=["EUR","EURC","USD","USDC","USDT","IDR"],PF_FROM="2026-04-10",PF_RANGE={"30":"1 month","91":"3 months","all":"Since April"};
-const PF_NAME={revolut:"Revolut",neverless:"Neverless"},PF_ICON={...COIN,SOL:["Solana","#7a4be0","S"]};
+const PF_NAME={revolut:"Revolut",neverless:"Neverless"},PF_ICON=COIN;
 const dayOf=t=>new Date(t).toISOString().slice(0,10),stop=m=>{throw new Error(m);};
 // Some exports have broken letters ("â‚¬" in place of "€"): this repairs them.
 function repair(s){if(!/[\u00c2\u00e2]/.test(s)||/[^\u0000-\u00ff]/.test(s))return s;try{return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(s,c=>c.charCodeAt(0)));}catch(e){return s;}}

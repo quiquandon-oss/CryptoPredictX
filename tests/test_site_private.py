@@ -46,10 +46,10 @@ assert.equal(await loggedIn(new Request("https://x",{headers:{"cf-access-jwt-ass
 def test_the_owner_gets_eight_days_and_nothing_about_the_owner_leaves():
     node(r"""
 const t=await pass(),r=await ask(t),x=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"private, no-store");
-assert.deepEqual(Object.keys(x).sort(),["BTC","ETH","HYPE","LINK"]);assert(Object.values(x).every(v=>v.length===8&&v.at(-1)[0]===D(1)));
-const p=calls.filter(c=>c[0].includes("cryptoetf"));assert.equal(p.length,4);assert(p.every(c=>c[0]==="https://mcp.cryptoetf.today/mcp"));assert.deepEqual(p.map(c=>JSON.parse(c[1].body).params.arguments.asset).sort(),["btc","eth","hyp","link"]);
+assert.deepEqual(Object.keys(x).sort(),["BTC","ETH","HYPE","LINK","SOL"]);assert(Object.values(x).every(v=>v.length===8&&v.at(-1)[0]===D(1)));
+const p=calls.filter(c=>c[0].includes("cryptoetf"));assert.equal(p.length,5);assert(p.every(c=>c[0]==="https://mcp.cryptoetf.today/mcp"));assert.deepEqual(p.map(c=>JSON.parse(c[1].body).params.arguments.asset).sort(),["btc","eth","hyp","link","sol"]);
 assert(p.every(c=>!JSON.stringify(c[1]).includes(t)&&Object.keys(c[1].headers).sort().join()==="accept,content-type")); // no login pass and no key goes to the provider
-await ask(t);assert.equal(calls.filter(c=>c[0].includes("cryptoetf")).length,4); // used for 30 minutes
+await ask(t);assert.equal(calls.filter(c=>c[0].includes("cryptoetf")).length,5); // used for 30 minutes
 assert.equal((await ask(t,"/private/other")).status,404);assert.equal((await ask(t,"/private/etf-days",env,"POST")).status,405);
 """)
 
