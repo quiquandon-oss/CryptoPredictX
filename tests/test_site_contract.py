@@ -65,7 +65,7 @@ def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
-assert.deepStrictEqual(Object.keys(MENU),["overview","news","results","status"]);
+assert.deepStrictEqual(Object.keys(MENU),["overview","analysis","news","results","status"]);
 for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
 """)
 
@@ -336,7 +336,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadStocks=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -414,7 +414,7 @@ def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
     node(r"""
 (async()=>{
 const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
-const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{};let location={hash:"#news/etf"},screen="";
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadStocks=()=>{};let location={hash:"#news/etf"},screen="";
 const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
 const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
 """ + part + start + r"""
