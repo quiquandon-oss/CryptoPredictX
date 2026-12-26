@@ -20,6 +20,21 @@ Each sign is up, down or neutral. "Up" needs 4 more signs up than down, "Down" 4
 
 ATR, Bollinger range and the prices where the market turned before are for information. They do not count.
 
+## The readings and four graphs of CryptoPulse V2
+
+The owner asked for them on 26 December 2026. They are for information: they do not count in the 8 signs, and they never enter a forecast.
+The rules are those of V2 (`technical/snapshot.js`), but the browser calculates them from the same Hyperliquid bars. No value comes from V2.
+
+| Reading | Rule |
+|---|---|
+| Trend | EMA 12 against EMA 26, in ATR units: less than 0.1 is no trend, less than 0.5 weak, 1.5 or more strong. The price must be on the same side of EMA 26, or it is mixed |
+| Speed | MACD histogram (12, 26, 9): above or below 0, stronger or weaker than one bar before. Less than 0.02 ATR is flat |
+| Bollinger %B | place of the price in the range of 20 bars and 2 deviations: 0 is the bottom, 1 the top |
+| Momentum | price against 10 bars before |
+| Size of moves | deviation of 20 changes, ranked in the last 120 bars: under 33 low, 67 or more high |
+
+Checked on 26 December 2026 with real prices of 5 coins, 3 times and 4 dates: all 180 words are the same as from V2's own code.
+
 ## Do they tell the direction? No.
 
 `research/technical_signs.py`, Bitcoin days of 2018 to 2023 (Bitstamp). The signs and the limit were fixed before the first run.
