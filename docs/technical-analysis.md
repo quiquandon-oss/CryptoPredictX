@@ -49,6 +49,24 @@ Checked on 26 December 2026 with real prices of 5 coins, 3 times and 4 dates: al
 The cases overlap, because each day looks 7 days ahead. So the real number of separate cases is much smaller, and a difference of 2 or 3 points is nothing.
 The other coins and the bars of 1 and 4 hours were not tested this way. The page says that it does not predict.
 
+## Chances for the next 7 days, and the rule we follow
+
+The owner asked for these two cards on 26 December 2026 (decision 230). They show only for Bitcoin, on the picture of 1 day. They never enter a forecast.
+`research/chart_chances.py` makes the numbers of `chart-chances.json` from Bitcoin days. The page has the same numbers, and a test compares them.
+
+**Chance to touch a price, and the range.** They come only from the 879 days of 2018 to 2020 whose next 7 days end before 2021. For each day we measured how far
+the price went up and down in the next 7 days, in usual daily moves (ATR 14). The page takes the distance from the price now to each level, divides it by the ATR now,
+and shows the share of days that went this far.
+The 1088 days of 2021 to 2023 only check these same numbers: the "8 cases in 10" range was right on 81% of them, and the shares of touched prices
+differed by 6.2 points at most. The days overlap, because each one looks 7 days ahead.
+
+**Up or down.** All signs of the graph together, learned only from earlier years, were on the right side for 50% of the days of 2020 to 2023, one week ahead.
+Always "up" was right for 54%. So the page says about 50/50.
+
+**The rule we follow.** Three things on a finished day: close above the average of 200 days, MACD above its own average, close above the highest price of the 20 days before.
+After a case we wait 7 days before the next one. 43 cases: higher one week later in 67%, against 52% for all days.
+**This is not proof.** We picked it as one of the best of 278 tests, and no rule stays good after the correction for so many tests.
+
 ## Data
 
 Hyperliquid, public prices, read by the browser. Only finished bars count. A list with a hole, or older than 3 bars, gives no answer.
