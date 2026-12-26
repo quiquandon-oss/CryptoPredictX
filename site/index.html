@@ -615,6 +615,7 @@ function etf(d,ui){
 const FOUFI_KIND={support:"Should hold",resistance:"Hard to pass",target:"His target"},FOUFI_FRAME={hours:"next hours",days:"next days",weeks:"next weeks",months:"next months"},LEAN={bullish:["▲","Good","u"],bearish:["▼","Bad","d"],neutral:["●","Neutral",""]};
 const opinion=s=>s>=2?["UP","Very good","u"]:s===1?["UP","Good","u"]:s<=-2?["DOWN","Very bad","d"]:s===-1?["DOWN","Bad","d"]:["NEUTRAL","No clear direction",""],SIGN={UP:"▲",DOWN:"▼",NEUTRAL:"●"};
 const newestFoufi=(x,now)=>["morning","evening","week","month"].filter(k=>x?.[k]?.at<=now+SKEW_MS).sort((a,b)=>x[b].at-x[a].at)[0];
+const showsFoufi=r=>r.page==="foufi"||(r.page==="news"&&r.sub==="today");
 function foufi(d,sub,ui,now){
  const menu=tabs(SUB.foufi,sub,"data-sub"),x=ui.foufi,v=x?.[sub],name=SUB.foufi[sub].toLowerCase();
  if(!v||!(v.at<=now+SKEW_MS))return menu+(x?empty("No "+(sub==="week"||sub==="month"?"video of the "+name:name+" video")+" now",sub==="month"?"He makes it only at the end of a month.":"The app shows it as soon as it is read."):x===undefined?card('<p class="p">Loading the videos…</p>'):empty("No videos now","We cannot read the videos. The app tries again by itself."));
@@ -773,15 +774,18 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview";const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:["pf","move"]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",open:["pf","move"]};
 const el=id=>document.getElementById(id);
+// The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
  if(!loaded)return;
- const r=route(location.hash),html=view(data,r,ui,Date.now());
+ const r=route(location.hash);if(!showsFoufi(r)||Date.now()-ui.foufiAt>10*60000)ui.foufi=undefined;
+ if(r.page==="foufi"&&!location.hash.includes("/"))r.sub=newestFoufi(ui.foufi,Date.now())||r.sub; // the menu opens the newest video
+ const html=view(data,r,ui,Date.now());
  if(html!==shown)el("app").innerHTML=shown=html;
  if(!["help","settings"].includes(r.page))before=r.page+"/"+r.sub;
  const side=["help","settings"].includes(r.page);el("title").innerHTML=side?(r.page==="help"?"Help":"Settings"):"CryptoPredict <b>X</b>";el("help").textContent=side?"✕ Close":"? Help";el("help").dataset.go=side?before:"help";
- el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+(k==="foufi"?k+"/"+(newestFoufi(ui.foufi,Date.now())||"morning"):k)+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
+ el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
 }
 // The time of the last good backup, read once an hour. A failed read keeps the last answer: its age is checked.
 async function loadBackup(){
@@ -798,10 +802,11 @@ async function loadEtf(){
  if(ask===etfAsk){ui.etf=x;draw();}
 }
 async function loadFoufi(){
- const r=route(location.hash);if(r.page!=="foufi"&&(r.page!=="news"||r.sub!=="today"))return;
- try{const res=await fetch("private/foufi",{cache:"no-store",redirect:"manual",signal:globalThis.AbortSignal?.timeout?.(30000)});
-  if(res.type==="opaqueredirect"||res.status===401||res.status===403)ui.foufi=null; // the login has ended (Cloudflare then sends us to its login page): forget the summaries
-  if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!x||typeof x!=="object")throw new Error("no videos");ui.foufi=x;}catch(e){ui.foufi??=null;} // after another fault the last answer stays
+ if(!showsFoufi(route(location.hash)))return;
+ const ask=++foufiAsk;let x=null,out=false;try{const res=await fetch("private/foufi",{cache:"no-store",redirect:"manual",signal:globalThis.AbortSignal?.timeout?.(30000)});
+  if(res.type==="opaqueredirect"||res.status===401||res.status===403)out=true; // the login has ended (Cloudflare then sends us to its login page): forget the summaries
+  if(!res.ok)throw new Error("HTTP "+res.status);const y=await res.json();if(!y||typeof y!=="object")throw new Error("no videos");x=y;}catch(e){}
+ if(ask!==foufiAsk)return;if(x){ui.foufi=x;ui.foufiAt=Date.now();}else if(out)ui.foufi=null;else ui.foufi??=null; // after another fault the last answer stays
  draw();
 }
 async function loadMuse(){

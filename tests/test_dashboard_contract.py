@@ -50,7 +50,13 @@ assert.equal(videos,0);for(const[hash,n]of[["#news/today",1],["#news/etf",1],["#
 box.location.hash="#foufi/evening";listeners.hashchange();await settle();assert(app().includes("We cannot read the videos"));
 // Another fault keeps the last summaries. When the login has ended, they go away at once.
 const good1={ok:true,status:200,json:async()=>({evening:{id:"abcdefghij1",at:now-36e5,score:1,reason:"Whales buy.",levels:[],coins:{}}})},go=async x=>{film=x;listeners.hashchange();await settle();return app().includes("Whales buy.");};
-for(const end of[{ok:false,status:403},{ok:false,status:401},{ok:false,status:0,type:"opaqueredirect"}]){assert(await go(good1));assert(await go({ok:false,status:502}));assert(await go({fail:1}));assert(!await go(end));assert(!await go({fail:1}));}""")
+for(const end of[{ok:false,status:403},{ok:false,status:401},{ok:false,status:0,type:"opaqueredirect"}]){assert(await go(good1));assert(await go({ok:false,status:502}));assert(await go({fail:1}));assert(!await go(end));assert(!await go({fail:1}));}
+// The login ends while the page is open: nothing is drawn from memory after a return to the page, and nothing older than 10 minutes.
+const to=h=>{box.location.hash=h;listeners.hashchange();return app().includes("Whales buy.");};
+assert(await go(good1));assert(to("#foufi/evening"));film={ok:false,status:403};to("#overview");await settle();assert(!to("#foufi/evening"));await settle();assert(!app().includes("Whales buy."));
+assert(await go(good1));film={fail:1};now+=9*60000;assert(to("#foufi/evening"));await settle();now+=2*60000;assert(!to("#foufi/evening"));await settle();
+// The menu opens the newest video.
+assert(el("nav").innerHTML.includes('data-go="foufi"'));film=good1;to("#overview");await settle();to("#foufi");await settle();assert(app().includes("Whales buy."));""")
 
 
 def test_the_prices_around_past_events_are_read_only_when_there_are_results():
