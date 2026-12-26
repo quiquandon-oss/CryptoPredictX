@@ -34,14 +34,14 @@ def changed(path, value):
     return d
 
 
-def readers(chatgpt=(), grok=()):
+def readers(chatgpt=(), grok=(), gemini=()):
     def make(v):
         def read(now):
             if isinstance(v, Exception):
                 raise v
             return [(*c, None) if len(c) == 3 else c for c in v]
         return read
-    return {"chatgpt": make(chatgpt), "grok": make(grok)}
+    return {"chatgpt": make(chatgpt), "grok": make(grok), "gemini": make(gemini)}
 
 
 def test_a_valid_recap_gives_totals_and_plain_facts_in_both_styles():
@@ -101,7 +101,7 @@ def test_other_text_is_rejected_and_only_https_links_are_kept():
 def test_each_recap_is_stored_once_and_the_newest_one_of_the_day_is_shown(tmp_path):
     (tmp_path / "summary.json").write_text('{"asset": "BTC"}')
     file, first, grok = tmp_path / "context/news/2026-12.jsonl", ("1", POSTED, body()), [("g", POSTED, body(text=GROK_TEXT))]
-    shown = lambda: [(x["status"], x["recap"]["ref"]) for x in json.loads((tmp_path / "summary.json").read_text())["news"]["rows"]]
+    shown = lambda: [(x["status"], x["recap"]["ref"]) for x in json.loads((tmp_path / "summary.json").read_text())["news"]["rows"][:2]]
     nr.run(tmp_path, NOW, readers([first], grok))
     before = file.read_bytes()
     nr.run(tmp_path, NOW + dt.timedelta(hours=1), readers([first], grok))
@@ -120,13 +120,13 @@ def test_each_recap_is_stored_once_and_the_newest_one_of_the_day_is_shown(tmp_pa
 def github(*comments):
     app = {"slug": nr.CHATGPT_APP}
     rows = [{"id": i, "created_at": t, "updated_at": t, "body": b, "performed_via_github_app": app} for i, t, b in comments]
-    return {"chatgpt": lambda now: nr.read_chatgpt(now, {}, lambda *a: rows), "grok": lambda now: []}
+    return {"chatgpt": lambda now: nr.read_chatgpt(now, {}, lambda *a: rows), "grok": lambda now: [], "gemini": lambda now: []}
 
 
 def linear(*comments):
     nodes = [{"id": i, "createdAt": t, "editedAt": None, "body": b} for i, t, b in comments]
     reply = {"data": {"issue": {"comments": {"nodes": nodes}}}}
-    return {"chatgpt": lambda now: [], "grok": lambda now: nr.read_grok(now, {"CPX_LINEAR_READ_KEY": "k"}, lambda *a: reply)}
+    return {"chatgpt": lambda now: [], "grok": lambda now: nr.read_grok(now, {"CPX_LINEAR_READ_KEY": "k"}, lambda *a: reply), "gemini": lambda now: []}
 
 
 def check_shown(path, readers, row, old, new, first=None):
@@ -177,7 +177,7 @@ def test_a_later_failure_note_does_not_hide_the_good_recap_of_the_day(tmp_path):
 
 def test_a_failure_is_visible_and_never_stops_the_other_writer(tmp_path):
     good = [("1", POSTED, body())]
-    rows = nr.run(tmp_path, NOW, readers(good, RuntimeError("HTTP 401")))["rows"]
+    rows = nr.run(tmp_path, NOW, readers(good, RuntimeError("HTTP 401")))["rows"][:2]
     assert [(x["status"], x["reason"]) for x in rows] == [("ok", ""), ("stale", "HTTP 401")]
     assert nr.run(tmp_path, NOW, readers(good, KeyError("secret text")))["rows"][1]["reason"] == "KeyError"
     assert nr.run(tmp_path, POSTED + dt.timedelta(hours=27), readers())["rows"][0]["reason"] == "No recap in the last 26 hours"
@@ -191,11 +191,11 @@ def test_a_failure_is_visible_and_never_stops_the_other_writer(tmp_path):
     (RuntimeError("Linear key is not set"), "Linear key is not set"), (RuntimeError("HTTP 502"), "HTTP 502"), (TimeoutError(), "TimeoutError")])
 def test_a_failed_read_is_stale_also_when_a_fresh_recap_is_stored(tmp_path, problem, reason):
     good = [("1", POSTED, body())]
-    assert [x["status"] for x in nr.run(tmp_path, NOW, readers(good, good))["rows"]] == ["ok", "ok"]
-    rows = nr.run(tmp_path, NOW + dt.timedelta(hours=1), readers(good, problem))["rows"]
+    assert [x["status"] for x in nr.run(tmp_path, NOW, readers(good, good))["rows"][:2]] == ["ok", "ok"]
+    rows = nr.run(tmp_path, NOW + dt.timedelta(hours=1), readers(good, problem))["rows"][:2]
     assert [(x["status"], x["reason"]) for x in rows] == [("ok", ""), ("stale", reason)]
     assert rows[1]["recap"]["ref"] == "1"                    # the last recap stays visible
-    assert [x["status"] for x in nr.run(tmp_path, NOW + dt.timedelta(hours=2), readers(good, good))["rows"]] == ["ok", "ok"]
+    assert [x["status"] for x in nr.run(tmp_path, NOW + dt.timedelta(hours=2), readers(good, good))["rows"][:2]] == ["ok", "ok"]
 
 
 def test_a_broken_new_recap_is_stale_but_a_second_comment_of_the_same_day_is_not(tmp_path):
@@ -229,6 +229,28 @@ def test_grok_needs_the_key_ignores_edits_and_only_reads():
     assert sent[0][1] == {"Authorization": "k"} and sent[0][2]["query"].startswith("query") and "mutation" not in nr.LINEAR_QUERY
     with pytest.raises(RuntimeError, match="did not return"):
         nr.read_grok(NOW, {"CPX_LINEAR_READ_KEY": "k"}, lambda *a: {"errors": [{"message": "secret"}]})
+
+
+def test_gemini_has_its_own_page_and_only_a_comment_with_its_title_counts():
+    titles = {"real": "# Gemini news recap\n", "test": "# TEST Gemini news recap\n", "talk": "[Claude] The dry run gave:\n# Gemini news recap\n", "none": ""}
+    nodes = [{"id": k, "createdAt": nr.iso(POSTED + dt.timedelta(seconds=i)), "editedAt": None, "body": body(text=t)} for i, (k, t) in enumerate(titles.items())]
+    nodes += [{**nodes[0], "id": "edited", "editedAt": nr.iso(NOW)}, {**nodes[0], "id": "empty", "body": ""}]
+    sent = []
+    http = lambda *a: sent.append(a[2]["variables"]["page"]) or {"data": {"issue": {"comments": {"nodes": nodes}}}}
+    assert [x[0] for x in nr.read_gemini(NOW, {"CPX_LINEAR_READ_KEY": "k"}, http)] == ["real"]
+    nr.read_grok(NOW, {"CPX_LINEAR_READ_KEY": "k"}, http)
+    assert sent == ["QUI-87", "QUI-83"]
+    with pytest.raises(RuntimeError, match="Linear key is not set"):
+        nr.read_gemini(NOW, {}, http)
+
+
+def test_gemini_is_the_third_writer_and_its_failure_never_stops_the_others(tmp_path):
+    good = [("1", POSTED, body())]
+    assert tuple(nr.READERS) == nr.SOURCES
+    rows = nr.run(tmp_path, NOW, readers(good, good, good))["rows"]
+    assert [(x["source"], x["status"]) for x in rows] == [("chatgpt", "ok"), ("grok", "ok"), ("gemini", "ok")]
+    rows = nr.run(tmp_path / "b", NOW, readers(good, good, RuntimeError("HTTP 502")))["rows"]
+    assert [(x["status"], x["reason"]) for x in rows] == [("ok", ""), ("ok", ""), ("stale", "HTTP 502")]
 
 
 def test_the_workflow_step_never_blocks_and_runs_after_the_report():

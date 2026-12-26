@@ -1,9 +1,10 @@
-"""Daily news recaps written by ChatGPT (GitHub issue 76) and Grok (Linear QUI-83).
+"""Daily news recaps written by ChatGPT (GitHub issue 76), Grok (Linear QUI-83) and Gemini (Linear QUI-87).
 
-Owner decisions 37 and 40, 24 Dec 2026. Each hourly run reads both places, checks the data block of a new recap,
+Owner decisions 37 and 40, 24 Dec 2026. Each hourly run reads all places, checks the data block of a new recap,
 appends it once to the public ledger (`context/news/<YYYY-MM>.jsonl`) and puts the latest recap of each source with
 an ok/stale status into `summary.json` for the News page. A writer can post again on the same day: every recap stays
 stored and the newest one is shown (owner decision 160, 25 Dec 2026). Collection only: no model reads a recap.
+Gemini is the third writer since owner decisions 207 and 214, 26 Dec 2026.
 A section or coin may have a short `title` and `simple` text in easy words; an unusable one is left out.
 
     python -m models.news_recap run <ledger>
@@ -25,13 +26,16 @@ from zoneinfo import ZoneInfo
 SCHEMA = "cpx-news-recap/2"
 SECTIONS = ("crypto", "macro", "micro", "geopolitics")
 COINS = ("ETH", "SOL", "LINK", "HYPE")
-SOURCES = ("chatgpt", "grok")
+SOURCES = ("chatgpt", "grok", "gemini")
 GITHUB_URL = "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/issues/76/comments"
 CHATGPT_APP = "chatgpt-codex-connector"
 # Owner decision, 24 Dec 2026: a valid recap on the Grok page (Linear QUI-83) is Grok's recap.
 # The writing app is stored with it when Linear gives it.
 LINEAR_URL = "https://api.linear.app/graphql"
-LINEAR_QUERY = """query($since: DateTimeOrDuration!) { issue(id: "QUI-83") {
+GROK_PAGE, GEMINI_PAGE = "QUI-83", "QUI-87"
+# The Gemini page also holds test posts and talk about the work. Only a comment that starts with this line is a recap.
+GEMINI_TITLE = "# Gemini news recap"
+LINEAR_QUERY = """query($page: String!, $since: DateTimeOrDuration!) { issue(id: $page) {
   comments(first: 50, filter: {createdAt: {gte: $since}}) { nodes { id body createdAt editedAt botActor { type id } } } } }"""
 FRESH = dt.timedelta(hours=26)
 LOOKBACK = dt.timedelta(days=3)
@@ -169,11 +173,11 @@ def read_chatgpt(now: dt.datetime, env: Any = os.environ, http: Callable[..., An
             if (c.get("performed_via_github_app") or {}).get("slug") == CHATGPT_APP and c["created_at"] == c["updated_at"]]
 
 
-def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
+def _read_linear(page: str, now: dt.datetime, env: Any, http: Callable[..., Any]) -> list[tuple[str, dt.datetime, str, str | None]]:
     key = env.get("CPX_LINEAR_READ_KEY", "").strip()
     if not key:
         raise RuntimeError("Linear key is not set")
-    r = http(LINEAR_URL, {"Authorization": key}, {"query": LINEAR_QUERY, "variables": {"since": iso(now - LOOKBACK)}})
+    r = http(LINEAR_URL, {"Authorization": key}, {"query": LINEAR_QUERY, "variables": {"page": page, "since": iso(now - LOOKBACK)}})
     issue = (r.get("data") or {}).get("issue") if isinstance(r, dict) and not r.get("errors") else None
     if not issue:
         raise RuntimeError("Linear did not return the page")
@@ -185,6 +189,14 @@ def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] 
     return [(c["id"], parse_time(c["createdAt"]), c["body"] or "", _app(c.get("botActor"))) for c in nodes if not c["editedAt"]]
 
 
+def read_grok(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
+    return _read_linear(GROK_PAGE, now, env, http)
+
+
+def read_gemini(now: dt.datetime, env: Any = os.environ, http: Callable[..., Any] = _http) -> list[tuple[str, dt.datetime, str, str | None]]:
+    return [c for c in _read_linear(GEMINI_PAGE, now, env, http) if (c[2].splitlines() or [""])[0].rstrip() == GEMINI_TITLE]
+
+
 def _app(bot: Any) -> str | None:
     """The app that wrote a Linear comment, if Linear gives it. Never the name of a person."""
     parts = [bot.get("type"), bot.get("id")] if isinstance(bot, dict) else []
@@ -192,7 +204,7 @@ def _app(bot: Any) -> str | None:
 
 
 # (id, time of posting, text, writing app or None)
-READERS = {"chatgpt": read_chatgpt, "grok": read_grok}
+READERS = {"chatgpt": read_chatgpt, "grok": read_grok, "gemini": read_gemini}
 
 
 def stored(ledger: Path) -> list[dict[str, Any]]:
@@ -225,7 +237,7 @@ def run(ledger: Path, now: dt.datetime, readers: dict[str, Callable[..., Any]] =
                 with path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
                 rows.append(row)
-        except Exception as e:  # one source never stops the other
+        except Exception as e:  # one source never stops the others
             failed = str(e) if isinstance(e, RuntimeError) else type(e).__name__
         # `posted_at` has whole seconds. Recaps are stored in the order of posting, so on a tie the last stored one is newer.
         last = max(((r["posted_at"], i, r) for i, r in enumerate(rows) if r["source"] == source), default=(None,))[-1]
