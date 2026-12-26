@@ -28,6 +28,7 @@ COINS = [{"universe": [{"name": n} for n in ("BTC", "ETH", "LINK", "HYPE")]},
 @pytest.fixture(autouse=True)
 def no_trend_download(monkeypatch):
     monkeypatch.setattr(pd.trend_card, "current", lambda root, now: None)
+    monkeypatch.setattr(pd.bottom_card, "current", lambda root, now: None)
 
 
 def ledger(tmp_path, skip=()):
@@ -381,16 +382,18 @@ def test_the_test_lines_are_not_in_the_results_and_need_the_simple_forecast(tmp_
     assert part["models"] == {}
 
 
-def test_the_trend_is_added_and_a_fault_never_stops_the_page(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(pd.trend_card, "current", lambda root, now: {"day": "2026-12-23"})
-    assert pd.build(ledger(tmp_path), NOW, lambda: COINS)["trend"] == {"day": "2026-12-23"}
+@pytest.mark.parametrize("part", ["trend", "bottom"])
+def test_a_daily_card_is_added_and_a_fault_never_stops_the_page(tmp_path, monkeypatch, capsys, part):
+    module = {"trend": pd.trend_card, "bottom": pd.bottom_card}[part]
+    monkeypatch.setattr(module, "current", lambda root, now: {"day": "2026-12-23"})
+    assert pd.build(ledger(tmp_path), NOW, lambda: COINS)[part] == {"day": "2026-12-23"}
 
     def broken(root, now):
         raise RuntimeError("secret 123.45")
 
-    monkeypatch.setattr(pd.trend_card, "current", broken)
+    monkeypatch.setattr(module, "current", broken)
     page = pd.build(tmp_path, NOW, lambda: COINS)
-    assert page["trend"] is None and page["forecasts"]["latest"] and "123.45" not in capsys.readouterr().out
+    assert page[part] is None and page["forecasts"]["latest"] and "123.45" not in capsys.readouterr().out
 
 
 def test_a_trend_that_cannot_start_does_not_stop_the_page(tmp_path):
@@ -403,7 +406,7 @@ def test_a_trend_that_cannot_start_does_not_stop_the_page(tmp_path):
     done = subprocess.run([sys.executable, "-c", run], cwd=code, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-800:]
     page = json.loads((root / "summary.json").read_text())["page"]
-    assert page["trend"] is None and page["forecasts"]["latest"] and "trend cannot start" in done.stdout
+    assert page["trend"] is None and page["bottom"] is None and page["forecasts"]["latest"] and "trend cannot start" in done.stdout
 
 
 def test_the_test_models_are_compared_with_chronos_on_their_own_origins():
