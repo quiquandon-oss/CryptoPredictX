@@ -205,7 +205,7 @@ def test_all_coins_together_fit_in_the_time_of_the_step():
     _, step = coin_step()
     coins = step["run"].split("for coin in ")[1].split(";")[0].split()
     kill, limit = map(int, step["run"].split("timeout -k ")[1].split()[:2])
-    assert tuple(coins) == pd.COINS and len(coins) * (limit + kill) <= step["timeout-minutes"] * 60
+    assert tuple(coins) == pd.COINS and len(coins) * (limit + kill) + 30 <= step["timeout-minutes"] * 60  # 30 seconds for the copies
 
 
 def run_coin_step(tmp_path, link_program="", broken="", whole=True):
