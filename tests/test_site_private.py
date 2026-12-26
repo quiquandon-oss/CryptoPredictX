@@ -77,3 +77,26 @@ const y=await (await ask(t)).json();assert.deepEqual(y,{ETH:[[D(2),5]]});
 const now=Date.parse("2026-12-22T09:00:00Z"),f=(date,netFlowUsdM)=>({date,netFlowUsdM});
 assert.deepEqual(lastDays([f("2026-12-22",9),f("2026-12-21",0),f("2026-12-20",0),f("2026-12-19",4),f("2026-12-18",3),f("2026-12-17",0),f("2026-12-16",null),f("2026-12-15","7"),f("bad",1),f("2026-12-14",-2)],now),[["2026-12-14",-2],["2026-12-17",0],["2026-12-18",3],["2026-12-19",4]]);
 """)
+
+
+def test_the_owner_reads_the_foufi_summaries_and_nothing_wrong_is_shown():
+    node(r"""
+import {video,videoType} from "WORKER";
+const t=await pass(),N=Date.now(),H=36e5,x=(o={})=>({market_summary:"Green.",macro:{lean:"up",text:"Rates."},micro:{lean:"bullish",text:"not addressed in this video"},tradfi:{lean:"bullish",text:"Stocks."},coins:{BTC:{score:1,note:"Up."},ETH:{score:-1,note:"Weak."},SOL:{score:null,note:"not addressed in this video"},LINK:{score:7}},major_catalyst:{name:null,status:null},
+ evidence:{horizon:"days",quotes:[{fr:"mots exacts"}],price_levels:[["BTC",47000,"support","09:18"],["BTC",50715,"support","14:05"],["BTC",48000,"resistance","1:02:03"],["BTC",60000,"resistance","1:02:03"],["BTC",68000,"target","x"],["BTC",39000,"target","00:10"],["ETH",1400,"support","00:10"]].map(([coin,level,kind,t])=>({coin,level,kind,t}))},...o});
+const row=(id,ago,type,o={},s)=>({video_id:id.padEnd(11,"_"),published_ts:N-ago*H,title:"t",video_type:type,special_edition:null,price:49000,summary_json:JSON.stringify(x(s)),...o});
+let bound,sql;const db=rows=>({prepare:q=>{sql=q;return{bind:(...a)=>{bound=a;return{all:async()=>{if(rows)return{results:rows};throw new Error("inside text");}};}};}}),e=rows=>({...env,FOUFI:db(rows)}),get=async rows=>(await ask(t,"/private/foufi",e(rows))).json();
+for(const bad of[null,await pass({aud:["b".repeat(64)]})])assert.equal((await ask(bad,"/private/foufi",e([]))).status,403);assert.equal(sql,undefined);
+const r=await ask(t,"/private/foufi",e([row("ev",2,"evening",{summary_json:"{broken"}),row("ev2",3,"evening"),row("mo",12,"morning"),row("mo2",36,"morning"),row("we",60,"evening",{special_edition:"weekly_close"})])),b=await r.json();
+assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"private, no-store");assert.deepEqual([b.evening.id,b.morning.id,b.week.id,b.month],["ev2________","mo_________","we_________",null]);assert(/^SELECT /.test(sql)&&!/insert|update|delete|drop/i.test(sql)&&Math.abs(N-bound[0]-45*864e5)<6e4);
+// The wrong side of the price, another coin and a time that is not a time are left out. Exact words of the video never leave.
+assert.deepEqual(b.evening.levels,[{price:47000,kind:"support",t:558},{price:60000,kind:"resistance",t:3723},{price:39000,kind:"target",t:10}]);assert(!JSON.stringify(b).includes("mots exacts"));
+assert.deepEqual(b.evening.coins,{ETH:{score:-1,note:"Weak."}});assert.deepEqual([b.evening.macro,b.evening.companies,b.evening.stocks,b.evening.waits],[{lean:null,text:"Rates."},null,{lean:"bullish",text:"Stocks."},null]);
+assert.deepEqual(video(row("a",1,"evening",{price:null})).levels,[]); // without the real price there is no check, so no prices
+const none={morning:null,evening:null,week:null,month:null};for(const bad of[[],[row("a",-2,"evening")],[row("<script>",1,"evening",{video_id:"<script>"})],[row("a",1,"evening",{},{coins:{}})]])assert.deepEqual(await get(bad),none);
+assert.equal((await ask(t,"/private/foufi",e(null))).status,502);assert.equal((await ask(t,"/private/foufi",e([]),"POST")).status,405);assert.equal((await ask(t,"/private/foufi")).status,404);
+const kind=(day,title,o={})=>videoType({published_ts:Date.parse(day+"T17:08:00Z"),title,video_type:"evening",special_edition:null,...o});
+assert.equal(kind("2026-11-30","⚠️CLÔTURE NOVEMBRE : Bitcoin finit à -23,67%"),"month");assert.equal(kind("2026-08-01","BITCOIN FINI JUILLET"),"month");assert.equal(kind("2026-12-01","⚠️Bitcoin à 60k$ (+1,8%)",{special_edition:"monthly_close"}),"evening");
+assert.equal(kind("2026-10-31","Bilan d’octobre : Bitcoin"),"month");assert.equal(kind("2026-10-31","Bilan d'octobre"),"month");
+assert.equal(kind("2026-10-03","🚀Octobre sera-t-il explosif ? Septembre a brisé la tendance"),"evening");assert.equal(kind("2026-12-15","Clôture novembre"),"evening");assert.equal(kind("2026-11-29","🔴 Live Crypto",{special_edition:"weekly_close"}),"week");
+""".replace("WORKER", (SITE / "_worker.js").as_uri()))

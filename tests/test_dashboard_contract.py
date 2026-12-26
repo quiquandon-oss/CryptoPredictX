@@ -10,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parents[1] / "site/index.html").read_text(enc
 
 HARNESS = r"""
 const vm=require("node:vm"),assert=require("node:assert/strict");
-let muse=null,live=null,asked=[],door=0,now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
+let muse=null,live=null,asked=[],door=0,videos=0,film=null,now=Date.parse("2026-12-24T15:40:00Z"),fetches=0,answer=null,reads=0,backup={workflow_runs:[]};
 class TestDate extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const els=new Map(),listeners={},timers={};
 const el=id=>{if(!els.has(id)){const e={_h:"",writes:0,dataset:{},textContent:""};Object.defineProperty(e,"innerHTML",{get(){return this._h;},set(v){this._h=v;this.writes++;}});els.set(id,e);}return els.get(id);};
@@ -18,7 +18,7 @@ const f=()=>({call:"DOWN",probs:[.3,.5,.2],move_pct:-.6,prices:[1,2,3,4,5,6,7,8,
 const models=()=>({"1h":f(),"4h":f(),"24h":f()});
 const good={generated_at:"2026-12-24T15:11:00Z",page:{prices:[],forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48000,models:{chronos:models(),timesfm:models()}}}}};
 const box={Date:TestDate,URL,Intl,console,location:{hash:""},scrollTo(){},document:{visibilityState:"visible",getElementById:el,addEventListener:(n,c)=>{listeners[n]=c;}},window:{addEventListener:(n,c)=>{listeners[n]=c;}},setInterval:(c,ms)=>{timers[ms]=c;},
- fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url==="private/muse"){door++;return{ok:!!muse,status:404,json:async()=>muse};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
+ fetch:async(url,o)=>{if(url.includes("hyperliquid")){asked.push(JSON.parse(o.body));if(!live)throw new Error("offline");return{ok:true,json:async()=>live};}if(url==="private/muse"){door++;return{ok:!!muse,status:404,json:async()=>muse};}if(url==="private/foufi"){videos++;if(film?.fail)throw new Error("offline");return film||{ok:false,status:404};}if(url.includes("private-backup")){reads++;return{ok:backup!==500,status:403,json:async()=>backup};}fetches++;if(answer===null)throw new Error("offline");return{ok:answer!==500,status:answer===500?500:200,json:async()=>answer};}};
 const settle=()=>new Promise(r=>setImmediate(()=>setImmediate(r))),app=()=>el("app").innerHTML;
 (async()=>{
 """
@@ -42,6 +42,21 @@ def test_the_door_of_muse_is_asked_only_where_its_cards_are():
     run(r"""answer=good;START
 assert.equal(door,1);for(const[hash,n]of[["#news/today",2],["#news/calendar",3],["#news/etf",3],["#results",3],["#status",3],["#overview",4]]){box.location.hash=hash;listeners.hashchange();await settle();assert.equal(door,n,hash);}
 assert.equal(fetches,2);""") # one for the data, one for the private ETF numbers
+
+
+def test_the_foufi_videos_are_read_only_where_they_are_shown():
+    run(r"""answer=good;START
+assert.equal(videos,0);for(const[hash,n]of[["#news/today",1],["#news/etf",1],["#foufi/week",2],["#results",2],["#overview",2]]){box.location.hash=hash;listeners.hashchange();await settle();assert.equal(videos,n,hash);}
+box.location.hash="#foufi/evening";listeners.hashchange();await settle();assert(app().includes("We cannot read the videos"));
+// Another fault keeps the last summaries. When the login has ended, they go away at once.
+const good1={ok:true,status:200,json:async()=>({evening:{id:"abcdefghij1",at:now-36e5,score:1,reason:"Whales buy.",levels:[],coins:{}}})},go=async x=>{film=x;listeners.hashchange();await settle();return app().includes("Whales buy.");};
+for(const end of[{ok:false,status:403},{ok:false,status:401},{ok:false,status:0,type:"opaqueredirect"}]){assert(await go(good1));assert(await go({ok:false,status:502}));assert(await go({fail:1}));assert(!await go(end));assert(!await go({fail:1}));}
+// The login ends while the page is open: nothing is drawn from memory after a return to the page, and nothing older than 10 minutes.
+const to=h=>{box.location.hash=h;listeners.hashchange();return app().includes("Whales buy.");};
+assert(await go(good1));assert(to("#foufi/evening"));film={ok:false,status:403};to("#overview");await settle();assert(!to("#foufi/evening"));await settle();assert(!app().includes("Whales buy."));
+assert(await go(good1));film={fail:1};now+=9*60000;assert(to("#foufi/evening"));await settle();now+=2*60000;assert(!to("#foufi/evening"));await settle();
+// The menu opens the newest video.
+assert(el("nav").innerHTML.includes('data-go="foufi"'));film=good1;to("#overview");await settle();to("#foufi");await settle();assert(app().includes("Whales buy."));""")
 
 
 def test_the_prices_around_past_events_are_read_only_when_there_are_results():
