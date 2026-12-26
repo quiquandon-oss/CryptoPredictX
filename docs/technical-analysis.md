@@ -3,6 +3,12 @@
 The page **Analysis → Technical** describes the market now for BTC, ETH, LINK, HYPE and SOL, with bars of 1 hour, 4 hours and 1 day.
 It never enters a forecast.
 
+## Quick reading
+
+The card on top of each coin (owner decision 232, 26 December 2026) says our fixed rules in words: long trend, short move, the three times, prices to watch, and one warning when there is a reason.
+The page makes it from the bars of the coin. It uses the day bars for the title, on each picture. It describes, and never enters a forecast.
+Each hour `models/quick_reading.js` runs the same code for five coins and puts the words into `summary.json` as `readings`. Muse reads them and sends simpler words through its door (`docs/muse-door.md`).
+
 ## The 8 signs
 
 Each sign is up, down or neutral. "Up" needs 4 more signs up than down, "Down" 4 more down than up. All else is "Mixed".

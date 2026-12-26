@@ -37,11 +37,11 @@ async function coinDays(coin,path,now){
 // Each update is one single save: one card in its own place, two cards together in "both". So nothing can change halfway.
 // For each card, the newer list counts.
 async function shown(store){
- const [both,events,voices,moves,results]=await Promise.all(["both","events","voices","moves","results"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
+ const [both,events,voices,moves,results,readings]=await Promise.all(["both","events","voices","moves","results","readings"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
  // The newest move, as in models/move_alerts.py: the prices of its first message, the reason of its last one.
  const last=(moves||[]).reduce((a,b)=>!a||b.alert_utc>a.alert_utc?b:a,null),same=(moves||[]).filter(x=>x.alert_utc===last.alert_utc),of=s=>same.find(x=>x.stage===s);
  const{price_before,price_alert,move_pct}=of("first")??last??{};
- return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct},results:results??null};
+ return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct},results:results??null,readings:readings??null};
 }
 // The Foufi videos. V1 watches each new video with Gemini and keeps a summary in its database (table foufi_digest). This only reads the newest
 // summary of each type. It is the opinion of one person: it stays behind the login and never goes to the public repository or into a forecast.

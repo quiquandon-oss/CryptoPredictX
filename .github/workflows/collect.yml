@@ -246,7 +246,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         # Finished weeks and months of ETF money (owner decision 91). Never a daily value.
-        run: python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'etf-store' || '' }}
+        # Then the words of the quick reading (owner decision 232): public prices of Hyperliquid, the page's own rules. Muse reads them there.
+        run: |
+          python -m models.page_data run ledger ${{ steps.research.outcome == 'success' && 'etf-store' || '' }}
+          python -m models.quick_reading ledger
 
       - name: Package ledger changes for publish job
         id: stage

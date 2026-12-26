@@ -1,4 +1,4 @@
-"""The private door of Muse: closed without its own login, four actions only, and the same checks as the hourly reader. All values are invented."""
+"""The private door of Muse: closed without its own login, six actions only, and the same checks as the hourly reader. All values are invented."""
 import datetime as dt
 import json
 import re
@@ -66,17 +66,17 @@ def test_without_the_pass_of_the_door_nothing_opens():
     node(r"""
 const e=env(),[a,b,c]=TOKEN.split(".");
 const bad={none:null,text:"x",changed:a+"."+b64(JSON.stringify({iss:"https://"+TEAM,aud:[AUD],exp:S+9999}))+"."+c,signer:await pass({},{},other),old:await pass({exp:S-1}),app:await pass({aud:["a".repeat(64)]}),team:await pass({iss:"https://evil.cloudflareaccess.com"}),alg:await pass({},{alg:"none"})};
-for(const[k,token]of Object.entries(bad))for(const name of["read_cards","update_cards","send_move","send_results"]){const r=await send({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:{voices:[]}}},e,{token});assert.equal(r.status,403,k);}
+for(const[k,token]of Object.entries(bad))for(const name of["read_cards","update_cards","send_move","send_results","read_technical","send_readings"]){const r=await send({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:{voices:[]}}},e,{token});assert.equal(r.status,403,k);}
 for(const o of[{ACCESS_AUD:""},{ACCESS_TEAM:"evil.com"}])assert.equal((await send({jsonrpc:"2.0",id:1,method:"tools/list"},env(o))).status,403);
 assert.equal(e.MUSE.writes.length,0);
 """)
 
 
-def test_muse_sees_four_actions_and_can_do_nothing_else():
+def test_muse_sees_six_actions_and_can_do_nothing_else():
     node(r"""
 const e=env(),i=(await rpc("initialize",{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"x",version:"1"}},e)).result;
 assert.equal(i.protocolVersion,"2025-06-18");assert.deepEqual(i.capabilities,{tools:{}});assert.equal((await rpc("initialize",{protocolVersion:"1999-01-01"},e)).result.protocolVersion,"2025-11-25");
-const {tools}=(await rpc("tools/list",{},e)).result;assert.deepEqual(tools.map(t=>t.name),["read_cards","update_cards","send_move","send_results"]);assert.equal(tools[2].annotations.readOnlyHint,false);assert.equal(tools[0].annotations.readOnlyHint,true);assert.equal(tools[1].annotations.readOnlyHint,false);
+const {tools}=(await rpc("tools/list",{},e)).result;assert.deepEqual(tools.map(t=>t.name),["read_cards","update_cards","send_move","send_results","read_technical","send_readings"]);assert.equal(tools[4].annotations.readOnlyHint,true);assert.equal(tools[5].annotations.readOnlyHint,false);assert.equal(tools[2].annotations.readOnlyHint,false);assert.equal(tools[0].annotations.readOnlyHint,true);assert.equal(tools[1].annotations.readOnlyHint,false);
 assert(tools.every(t=>t.inputSchema.type==="object"&&t.inputSchema.additionalProperties===false));assert.deepEqual((await rpc("ping",undefined,e)).result,{});
 assert.equal((await send({jsonrpc:"2.0",method:"notifications/initialized"},e)).status,202);
 for(const name of["delete_cards","constructor","",undefined])assert.equal((await rpc("tools/call",{name},e)).error.code,-32602);
@@ -93,11 +93,11 @@ assert.equal(e.MUSE.writes.length,0);assert(outside.every(u=>u==="https://"+TEAM
 
 def test_an_update_is_kept_forever_and_changes_only_the_lists_that_were_sent():
     node(r"""
-const e=env();assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:null,voices:null,move:null,results:null});
+const e=env();assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:null,voices:null,move:null,results:null,readings:null});
 const r=await tool("update_cards",{events:[EVENT],voices:[VOICE]},e);assert(!r.isError);assert.deepEqual(r.structuredContent.saved,["events","voices"]);assert.deepEqual(JSON.parse(r.content[0].text),r.structuredContent);
-const at="2026-12-24T14:00:00.000Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]},move:null,results:null});
+const at="2026-12-24T14:00:00.000Z",now=(await tool("read_cards",{},e)).structuredContent;assert.deepEqual(now,{events:{posted_at:at,rows:[EVENT]},voices:{posted_at:at,rows:[VOICE]},move:null,results:null,readings:null});
 const later=NOW+36e5;await tool("update_cards",{voices:[]},e,{now:later,token:await pass({exp:later/1000+60})});
-assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00.000Z",rows:[]},move:null,results:null});
+assert.deepEqual((await tool("read_cards",{},e)).structuredContent,{events:now.events,voices:{posted_at:"2026-12-24T15:00:00.000Z",rows:[]},move:null,results:null,readings:null});
 const old=[...e.MUSE.m.keys()].filter(k=>k.startsWith("v/"));assert.equal(old.length,2);assert.deepEqual(JSON.parse(e.MUSE.m.get(old[0])),{posted_at:at,events:[EVENT],voices:[VOICE]});
 assert(e.MUSE.writes[0].startsWith("v/2026-12-24T14:00:00.000Z-")); // the copy first
 """)
