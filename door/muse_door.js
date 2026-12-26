@@ -1,10 +1,11 @@
 // The private door of the Muse AI (owner decisions 153, 166 and 173, 25 Dec 2026): it reads and updates its two cards, reports
-// a fast Bitcoin move and the results of events, and nothing else. A move counts only if its prices fit the public prices of Hyperliquid.
+// a fast Bitcoin move and the results of events, says our technical rules in simpler words, and nothing else. A move counts only if its prices fit the public prices of Hyperliquid.
 // A small MCP server at /mcp. Cloudflare Access gives the login, with its own application: a pass for the door does not open
 // the app, and a pass for the app does not open the door. There is no secret. The checks are those of models/muse_cards.py and models/move_alerts.py.
 // Settings: ACCESS_TEAM, ACCESS_AUD (of the door), DOOR_OPEN ("yes" opens the updates), and the storage MUSE (Workers KV):
 //   events, voices, both   the lists that the app shows      v/<time>-<id>   the copy of each update, never changed or deleted
 //   moves                  the messages about fast moves of the last 24 hours
+//   readings               the words of our rules for five coins, and the same in the words of Muse; only the last ones are kept
 //   results                the real and the expected numbers of the events of the last 7 days
 const TOPICS=["trade","interest_rates","crypto_rules","war_and_peace","government_money","bitcoin","other"],WORDS=["words","decision","unknown"];
 // The date of an event must come from the place that makes it.
@@ -166,12 +167,48 @@ TOOLS.push({name:"send_results",title:"Report the results of events",description
    time_utc:utc("Time of the event."),name:str(60,"The event in simple words."),real:{type:"number",description:"The published number, at most 3 decimals. For 231,000 new requests: 231 with the unit thousand."},
    expected:{type:["number","null"],description:"The number that experts expected before the event, in the same unit, or null."},unit:{type:"string",enum:UNITS},
    url:str(400,"Official page with the real number. Allowed sites: "+OFFICIAL.join(", ")),expected_url:str(400,"Page with the expected number, needed if expected is not null. Allowed sites: the official sites and "+NEWS.join(", ")),expected_utc:utc("When that page was published, needed if expected is not null. It must be before the event. A page from after the event does not count, also if it repeats the old number. The door does not open the page to check this date: read it on the page, and if you cannot see it, expected is null.")}}}}}});
+TOOLS.push({name:"read_technical",title:"Read the technical rules",description:"Gives, for five coins, a title and up to five short lines that our fixed rules made from the public graph. Call it once per hour, then send your simpler words with send_readings and the same id.",
+ inputSchema:{type:"object",additionalProperties:false,properties:{}},annotations:{readOnlyHint:true,openWorldHint:false}},
+ {name:"send_readings",title:"Send the quick readings",description:"Your simple words for each coin: 2 or 3 short sentences, 40 to 320 characters, only from the lines of read_technical. Use no other source. Say what the graph shows now and what makes the picture better or worse. No forecast, no advice, no new number, no other coin. A refused text is named with the reason: correct it once and send it again.",
+ annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+ inputSchema:{type:"object",additionalProperties:false,required:["id","texts"],properties:{test:{type:"boolean",description:"true: only check, change nothing."},id:str(30,"The id of the last read_technical."),
+  texts:{type:"object",additionalProperties:false,properties:Object.fromEntries(["BTC","ETH","LINK","HYPE","SOL"].map(c=>[c,str(320,"The text for "+c+".")]))}}}});
 async function shown(store){
- const [both,events,voices,moves,results]=await Promise.all(["both","events","voices","moves","results"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
+ const [both,events,voices,moves,results,readings]=await Promise.all(["both","events","voices","moves","results","readings"].map(k=>store.get(k,"json"))),newer=(a,b)=>!a||(b&&b.posted_at>a.posted_at)?b??null:a;
  // The newest move, as in models/move_alerts.py: the prices of its first message, the reason of its last one.
  const last=(moves||[]).reduce((a,b)=>!a||b.alert_utc>a.alert_utc?b:a,null),same=(moves||[]).filter(x=>x.alert_utc===last.alert_utc),of=s=>same.find(x=>x.stage===s);
  const{price_before,price_alert,move_pct}=of("first")??last??{};
- return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct},results:results??null};
+ return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct},results:results??null,readings:readings??null};
+}
+// The quick reading of the technical page (owner decision 232). Each hour models/quick_reading.js puts the words of our fixed rules into the public file.
+// Muse gets only these words and gives them back in simpler ones. The door makes no calculation and reads nothing else of the file.
+const TECH_COINS={BTC:"Bitcoin",ETH:"Ethereum",LINK:"Chainlink",HYPE:"Hyperliquid",SOL:"Solana"},PUBLIC="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json",FRESH=90*60000,PAUSE=10*60000;
+export async function technicalRules(now){
+ let x;try{const res=await fetch(PUBLIC+"?t="+Math.floor(now/60000),{signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);x=(await res.json()).readings;}catch(e){no("the rules cannot be read now, try again later");}
+ const at=Date.parse(x?.made_at);if(!(at<=now+5*60000&&now-at<=FRESH)||!isObject(x.coins))no("no fresh rules now, try again later");
+ const coins={},line=v=>typeof v==="string"&&v.length<=160;
+ for(const k of Object.keys(TECH_COINS)){const c=x.coins[k];if(isObject(c)&&line(c.head)&&Array.isArray(c.lines)&&c.lines.length<=5&&c.lines.every(l=>Array.isArray(l)&&l.length===2&&l.every(line)))coins[k]={head:c.head,lines:c.lines};}
+ return Object.keys(coins).length?{id:x.made_at,coins}:no("no fresh rules now, try again later");
+}
+// Muse's own words about the future, or advice, are refused. So is each number that our rules did not give.
+const FUTURE=/\b(will|won't|going to|expect\w*|forecast\w*|predict\w*|target\w*|buy|sell|hold|should|must|likely|unlikely|probabl\w*|chance\w*|guarantee\w*|surely|certainly|soon to)\b|['’]ll\b/i,numbers=t=>(t.match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(x=>Number(x.replace(/,/g,"")));
+export function checkReading(v,coin,facts){
+ const t=text(v,320,"text"),known=new Set(numbers([facts.head,...facts.lines.flat()].join(" ")));
+ if([...t].length<40)no("too short");
+ if(FUTURE.test(t))no("it speaks about the future or gives advice");
+ const strange=numbers(t).find(x=>!known.has(x));if(strange!==undefined)no("the number "+strange+" is not in the rules");
+ if(Object.entries(TECH_COINS).some(([k,n])=>k!==coin&&new RegExp("\\b("+(k==="LINK"?"":k+"|")+n+")\\b","i").test(t)))no("it names another coin");
+ return t;
+}
+async function sendReadings(args,env,now){
+ testMark(args);if(!isObject(args.texts)||!Object.keys(args.texts).length||Object.keys(args.texts).some(k=>!Object.hasOwn(TECH_COINS,k)))no("bad texts");
+ const[facts,old]=await Promise.all([technicalRules(now),env.MUSE.get("readings","json")]),coins={},problems=[];
+ if(facts.id!==args.id)no("the rules are newer than this id: call read_technical again");
+ for(const[k,v]of Object.entries(args.texts))try{if(!facts.coins[k])no("no rules for this coin now");coins[k]={text:checkReading(v,k,facts.coins[k]),...facts.coins[k]};}catch(e){if(!(e instanceof Refused))throw e;problems.push(k+": "+e.message);}
+ const accepted=Object.keys(coins).length>0;if(args.test||!accepted)return{accepted,test:args.test===true,saved:[],problems};
+ if(old&&now-Date.parse(old.posted_at)<PAUSE)throw new Refused("the last texts are less than 10 minutes old");
+ await env.MUSE.put("readings",JSON.stringify({posted_at:new Date(now).toISOString(),coins}));
+ return{accepted:true,test:false,saved:Object.keys(coins),problems,note:"The app shows a text only while our rules still say the same."};
 }
 const testMark=args=>args.test===undefined||typeof args.test==="boolean"||no("bad test mark");
 // The copy is saved first, then the card.
@@ -211,8 +248,9 @@ async function call(params,env,now){
  if(!isObject(args))return said({error:"bad arguments"},true);
  try{
   if(params.name==="read_cards")return said(await shown(env.MUSE));
+  if(params.name==="read_technical")return said(await technicalRules(now));
   if(env.DOOR_OPEN!=="yes")return said({error:"updates are switched off by the owner"},true);
-  return said(await({send_move:sendMove,send_results:sendResults}[params.name]??update)(args,env,now));
+  return said(await({send_move:sendMove,send_results:sendResults,send_readings:sendReadings}[params.name]??update)(args,env,now));
  }catch(e){return said({error:e instanceof Refused?e.message:"not saved, try again later"},true);}
 }
 export default{async fetch(request,env,ctx,now=Date.now()){
@@ -229,7 +267,7 @@ export default{async fetch(request,env,ctx,now=Date.now()){
  if(m.id===undefined)return new Response(null,{status:202}); // a notification needs no answer
  if(typeof m.id!=="string"&&typeof m.id!=="number")return fail(null,-32600,"bad id",400);
  const p=isObject(m.params)?m.params:{},ok=result=>answer(200,{jsonrpc:"2.0",id:m.id,result});
- if(m.method==="initialize")return ok({protocolVersion:VERSIONS.includes(p.protocolVersion)?p.protocolVersion:VERSIONS[0],capabilities:{tools:{}},serverInfo:{name:"cryptopredictx-muse-cards",version:"1.2.0"},instructions:"Two cards of a private crypto app, a report of a fast Bitcoin move, and the results of past events. Read the cards first, then send only a full new list for a card that must change."});
+ if(m.method==="initialize")return ok({protocolVersion:VERSIONS.includes(p.protocolVersion)?p.protocolVersion:VERSIONS[0],capabilities:{tools:{}},serverInfo:{name:"cryptopredictx-muse-cards",version:"1.3.0"},instructions:"Two cards of a private crypto app, a report of a fast Bitcoin move, the results of past events, and the quick readings of five graphs. Read the cards first, then send only a full new list for a card that must change."});
  if(m.method==="ping")return ok({});
  if(m.method==="tools/list")return ok({tools:TOOLS});
  if(m.method==="tools/call")return TOOLS.some(t=>t.name===p.name)?ok(await call(p,env,now)):fail(m.id,-32602,"unknown tool");

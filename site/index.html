@@ -67,6 +67,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 @media(max-width:379px){nav button{font-size:11.5px}.coin{padding:8px 6px;font-size:11.5px}.coin i{width:16px;height:16px;font-size:10px;margin-right:3px}.coin .cs{font-size:10px}}
 .hr{display:flex;gap:7px}.gear{padding:0;width:38px;height:38px;display:grid;place-items:center}.gear .ic{width:19px;height:19px}
 .ch{display:grid;grid-template-columns:78px 1fr 62px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}.ch span{height:9px;border-radius:5px;background:var(--in);overflow:hidden}.ch i{display:block;height:100%}.ch b:last-child{text-align:right}
+.qr{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4}.qr>b{color:var(--dim);font-weight:600}.qh{font-size:19px;font-weight:750;line-height:1.3;margin:7px 0 9px}
 .lv{display:grid;grid-template-columns:1fr auto 58px;gap:10px;padding:9px 12px;font-size:14.5px;border-top:1px solid var(--line)}.lv em{font-style:normal;text-align:right}.lv.mine span,.lv.mine b{color:var(--violet)}.lv.now{grid-template-columns:1fr auto;background:#0d3b4d;border:1.5px solid var(--cyan);border-radius:12px;margin:6px 0;font-weight:800}
 .cr{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#1f6b52,#3a4a6d 45%,#7a5a1f 70%,#ff5470)}.cr i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff}.dt.no{background:#6b7fa6}
 .pk{display:flex;justify-content:space-between;align-items:center}.pf0{display:flex;justify-content:space-between;width:100%;color:#fff}.pf0 span{color:var(--cyan);font-weight:700}.del{width:100%;text-align:center;color:var(--down);font-size:14px}
@@ -369,13 +370,36 @@ function chanceCards(x,price,watch){
   card('<div class="k"><strong>The rule we follow</strong> <span class="s">test, not proven</span></div>'+row(on[0],"Price above its 200-day average",coinUsd(x.price)+" against "+coinUsd(x.a200))+row(on[1],"Speed turns up (MACD)","The fast line is "+(on[1]?"above":"not above")+" its average")+row(on[2],"Break out above 20 days",(on[2]?"The day closed above ":"Needs a day that closes above ")+coinUsd(peak))+'<div class="ex">'+n+' of 3: <b>'+(n===3?"on":"off")+'</b>. After all 3 were on, Bitcoin was higher one week later in '+hit+'% of '+cases+' cases (2018 to 2023). Normal is '+normal+'%.</div>');
 }
 
+/* Quick reading (owner decision 232): our fixed rules in words, for each coin. Each hour models/quick_reading.js runs this same code, and Muse can say it in
+   simpler words (door/muse_door.js). Its text shows only while our own words are exactly those that it read. It describes; it never enters a forecast. */
+function inWords(T,price){
+ const x=T["1d"];if(!x)return null;
+ const v=x.votes,L=v.long===v.cross?v.long:0,S=v.short===v.macd?v.short:0,far=Math.round(Math.abs(x.price/x.a200-1)*100),w=watched(x.lines,price),up=w.above[0],dn=w.below[0],lines=[];
+ const head={"-1-1":"Down: the long and the short trend agree","-10":"A long fall that takes a pause","-11":"A recovery inside a long fall","0-1":"No clear long trend, short move down","00":"No clear direction","01":"No clear long trend, short move up","1-1":"A dip inside a long rise","10":"A long rise that takes a pause","11":"Up: the long and the short trend agree"}[""+L+S];
+ const words=["1h","4h","1d"].map(k=>T[k]?TECH_WORD(T[k].score)[1]:"no data"),same=words.every(y=>y===words[0]);
+ lines.push(["Long trend",far?"The price is "+far+"% "+(v.long>0?"above":"below")+" its 200-day average"+(far<=3?": close, so this can change soon.":"."):"The price is at its 200-day average."]);
+ lines.push(["Short move",(v.short>0?"Above":v.short<0?"Below":"At")+" the 20-day average. "+(v.macd?"The speed turns "+(v.macd>0?"up.":"down."):"The speed does not change.")]);
+ lines.push(["Three times","1 hour "+words[0]+", 4 hours "+words[1]+", 1 day "+words[2]+". "+(!same?"They do not agree.":words[0]==="Mixed"?"All three are unclear.":"All three agree.")]);
+ lines.push(["Watch",(up?"Better if a day closes above "+coinUsd(up)+".":"No price above to watch.")+" "+(dn?"Worse if a day closes below "+coinUsd(dn)+".":"No price below to watch.")]);
+ const care=x.rsi>=70?"Many bought already (RSI "+Math.round(x.rsi)+").":x.rsi<=30?"Many sold already (RSI "+Math.round(x.rsi)+").":x.adx<20?"The trend has no strength now, so signs change often.":v.volume&&S&&v.volume!==S?"The volume does not support the short move.":L&&S===-L&&v.strength===L?(L<0?"The falls are still stronger than the rises.":"The rises are still stronger than the falls."):"";
+ if(care)lines.push(["Careful",care]);
+ return{head,tone:L&&L===S?L:0,lines};
+}
+function readingCard(ui,coin,T,price,now){
+ const x=inWords(T,price);if(!x)return"";
+ const m=ui.muse?.readings,at=utcMs(m?.posted_at),y=m?.coins?.[coin],ok=typeof y?.text==="string"&&at<=now+SKEW_MS&&now-at<=LATE_MS&&y.head===x.head&&JSON.stringify(y.lines)===JSON.stringify(x.lines);
+ const rows=x.lines.map(([k,t])=>'<div class="qr"><b>'+k+'</b><span>'+t.replace(/\$[\d,.]*\d/g,"<b>$&</b>")+'</span></div>').join("");
+ return card('<div class="k"><strong>Quick reading: '+COIN[coin][0]+'</strong></div><div class="qh">'+x.head+'</div>'+(ok?'<p class="p" style="margin:0 0 9px">'+esc(y.text)+'</p><details><summary>The 5 rules behind it</summary>'.replace("5",x.lines.length)+rows+'</details>':rows)+
+  '<div class="ex" style="margin-top:9px">This describes the graph now. It does not tell if the price will go up or down.</div><div class="s" style="margin-top:8px">'+(ok?"Text by Muse AI at "+clock(at)+", from our rules. It can be wrong.":"Text from our own rules, without AI.")+'</div>',x.tone>0?"up":x.tone<0?"down":"");
+}
+
 function technicalPage(ui,now){
  const coin=ui.coin,name=COIN[coin][0],tf=Object.hasOwn(TF,ui.tf)?ui.tf:"1d",[word,step,unit]=TF[tf],get=(c,k)=>{const x=ui.tech?.[c+k];return x&&technical(x.bars,TF[k][1],now);};
  const chips='<div class="four">'+COINS.map(c=>'<button class="chip'+(c===coin?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===coin)+'">'+c+'</button>').join("")+'</div>',times=tabs(Object.fromEntries(Object.entries(TF).map(([k,v])=>[k,v[0]])),tf,"data-tf","in"),x=get(coin,tf);
  if(!x)return chips+card(times+'<p class="p">'+(ui.tech?.[coin+tf]===undefined?"Loading prices…":"No "+name+" prices now. The app tries again by itself.")+'</p>');
  const v=x.votes,V=Object.values(v),[up,down]=[1,-1].map(k=>V.filter(y=>y===k).length),flat=8-up-down,w=TECH_WORD(x.score),off=a=>pct((x.price/a-1)*100)+" against "+coinUsd(a),live=(ui.live?.[coin]||[]).at(-1),fresh1=live&&now-live[0]<=10*60000&&live[1]>0,price=fresh1?live[1]:x.price,watch=watched(x.lines,price);
  const row=(k,a,b)=>'<div class="li tc"><span class="bd '+(k>0?"g":k<0?"r":"n")+'">'+(k>0?"▲":k<0?"▼":"●")+'</span><span>'+a+'<small>'+b+'</small></span></div>',sec=(h,...r)=>card('<div class="k"><strong>'+h+'</strong></div>'+r.join("")),lv=(n,p,c)=>'<div class="lv '+(c||"")+'"><span>'+n+'</span><b>'+coinUsd(p)+'</b>'+(c?"":'<em>'+pct((p/price-1)*100)+'</em>')+'</div>';
- return chips+card(times+'<div class="k">'+name+' now, picture of '+word+'</div><div class="vr"><div class="ar '+w[3]+'">'+icon(ARROW[w[3]==="NEUTRAL"?"UNCLEAR":w[3]])+'</div><div><div class="big '+w[2]+'" style="font-size:31px">'+w[1]+'</div><div class="by">8 signs: '+up+' up, '+down+' down, '+flat+' neutral</div></div></div><div class="pb">'+[[down,"#ff536a"],[flat,"#7f8fb0"],[up,"#2ee68a"]].filter(y=>y[0]).map(y=>'<i style="width:'+y[0]*12.5+'%;background:'+y[1]+'"></i>').join("")+'</div><div class="pl"><span class="d">▼ Down '+down+'</span><span>● Neutral '+flat+'</span><span class="u">▲ Up '+up+'</span></div>',w[1]==="Up"?"up":w[1]==="Down"?"down":"")+
+ return chips+readingCard(ui,coin,Object.fromEntries(Object.keys(TF).map(k=>[k,k===tf?x:get(coin,k)])),price,now)+card(times+'<div class="k">'+name+' now, picture of '+word+'</div><div class="vr"><div class="ar '+w[3]+'">'+icon(ARROW[w[3]==="NEUTRAL"?"UNCLEAR":w[3]])+'</div><div><div class="big '+w[2]+'" style="font-size:31px">'+w[1]+'</div><div class="by">8 signs: '+up+' up, '+down+' down, '+flat+' neutral</div></div></div><div class="pb">'+[[down,"#ff536a"],[flat,"#7f8fb0"],[up,"#2ee68a"]].filter(y=>y[0]).map(y=>'<i style="width:'+y[0]*12.5+'%;background:'+y[1]+'"></i>').join("")+'</div><div class="pl"><span class="d">▼ Down '+down+'</span><span>● Neutral '+flat+'</span><span class="u">▲ Up '+up+'</span></div>',w[1]==="Up"?"up":w[1]==="Down"?"down":"")+
   '<div class="note"><b>This describes the market now. It does not predict.</b> We tested the 8 signs on Bitcoin days from 2018 to 2023. One week after “Up”, the price was higher in 55% of cases; after “Down”, in 53%. Normal is 52%.</div>'+
   card('<div class="k"><strong>The last 60 '+unit+'</strong></div>'+candleGraph(x,tf,watch)+'<div class="lg c" style="gap:14px"><span><i style="background:#22d9f5"></i>Short average</span><span><i style="background:#ffbf5a"></i>Middle</span><span><i style="background:#b18cff"></i>Long</span></div><div class="ex">Red dashes: hard to pass. Green dashes: should hold. The averages use the last 20, 50 and 200 '+unit+'.</div>')+
   (tf!=="1d"?"":coin==="BTC"?chanceCards(x,price,watch):'<div class="s mid">Chances for the next 7 days: only for Bitcoin. We did not test them on '+name+'.</div>')+
@@ -978,7 +1002,7 @@ async function loadFoufi(){
  draw();
 }
 async function loadMuse(){
- const r=route(location.hash);if(r.page!=="overview"&&(r.page!=="news"||["etf","stocks"].includes(r.sub)))return;
+ const r=route(location.hash);if(r.page!=="overview"&&!(r.page==="analysis"&&r.sub==="technical")&&(r.page!=="news"||["etf","stocks"].includes(r.sub)))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
  // The Bitcoin prices around the past events, at most once in 15 minutes.
  const now=Date.now();if(r.sub!=="calendar"||!ui.muse?.results?.rows?.length||now-ui.btc?.at<HOUR/4)return;
