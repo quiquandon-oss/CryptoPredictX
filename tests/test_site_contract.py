@@ -438,10 +438,13 @@ const V=(o={})=>({said_utc:"2026-12-24T08:10:00Z",who:"US government",text:"New 
 const D=(events,voices,posted="2026-12-24T09:00:00Z")=>{const d=make();d.muse={events:{posted_at:posted,rows:events},voices:{posted_at:posted,rows:voices},last:null};return d;};
 const C="news/calendar",N="news/today";
 let h=show(C,D([E(),E({time_utc:"2026-12-31T00:00:00Z",all_day:true,importance:1,name:"US markets are closed"})],[]));
-has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by the news AIs","Options end","It does not change the forecast","US interest rate decision");
+has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by ChatGPT and Grok","Options end","It does not change the forecast","US interest rate decision");
 // The card ends exactly 7 days after the list was posted, for an hour and for a whole day.
 for(const[time_utc,all_day,ok]of[["2026-12-31T09:00:00Z",false,1],["2026-12-31T09:00:01Z",false,0],["2026-12-31T00:00:00Z",true,1],["2027-01-01T00:00:00Z",true,0]])(ok?has:not)(show(C,D([E({time_utc,all_day,name:"At the limit"})],[])),"At the limit");
 // The same event is not shown twice, and the first event can be some days away.
+{const label=g=>{const x=D([E()],[]);x.news.rows[2]=g;return show(C,x).match(/Also found by [^<]*/)[0];}; // the text changes only with a valid Gemini recap
+for(const g of [{source:"gemini",status:"stale",reason:"HTTP 502",recap:null},{...recap("gemini"),status:"stale"}])assert.equal(label(g),"Also found by ChatGPT and Grok");
+assert.equal(label(recap("gemini")),"Also found by the news AIs");}
 const own=D([E({time_utc:"2026-12-25T08:00:00Z",name:"Bitcoin options end"})],[]);h=show(C,own);has(h,"Bitcoin options end","In 16 hours");not(h,"Also found by");
 const far=D([E()],[]);far.news={rows:[]};has(show(C,far),"In 6 days");
 h=show(N,D([],[V(),V({said_utc:"2026-12-23T16:30:00Z",who:"European Central Bank",words_or_decision:"decision",topic:"interest_rates"})]));

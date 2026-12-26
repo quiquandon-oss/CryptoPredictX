@@ -694,7 +694,7 @@ function calendar(d,now,ui){
  const row=e=>'<div class="t ev"><div class="date">'+fmt(e.t,{day:"numeric"})+'<em>'+fmt(e.t,{month:"short"})+'</em></div><div><h3><span>'+fmt(e.t,{weekday:"short"})+" "+clock(e.t)+'</span><span class="pill '+e.level[1]+'">'+e.level[0]+'</span></h3><strong>'+esc(e.name)+'</strong>'+(e.text?'<p class="p">'+e.text+'</p>':"")+'</div></div>';
  const first=[...next,...muse.filter(e=>!e.day)].sort((a,b)=>a.t-b.t)[0],hours=first?Math.round((first.t-now)/HOUR):0;
  return (first?card('<div class="k">Next event</div><h2>'+(hours<1?"In less than 1 hour":hours<48?"In "+many(hours,"hour"):"In "+many(Math.round(hours/24),"day"))+'</h2><p class="p">'+esc(first.name)+'</p>',"warn"):card('<h2>No big event found</h2><p class="p">The AIs found no event for the next hours.</p>'))+
-  (muse.length?eventCard(muse):"")+resultCard(ui,now)+(next.length?card('<div class="k"><strong>'+(muse.length?"Also found by the news AIs":"Next 24 hours")+'</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
+  (muse.length?eventCard(muse):"")+resultCard(ui,now)+(next.length?card('<div class="k"><strong>'+(muse.length?"Also found by "+(recaps(d).some(r=>r.name===AIS.gemini)?"the news AIs":"ChatGPT and Grok"):"Next 24 hours")+'</strong></div>'+next.map(row).join("")):"")+(later.length?card('<div class="k"><strong>Later</strong></div>'+later.map(row).join("")):"")+
   '<div class="note"><b>High, Medium, Low</b> show how strongly an event can move the price. They do not say up or down.</div><div class="s mid">All times are your local time</div>';
 }
 // Muse can write through GitHub (hourly data) or through its own door (ui.muse). For each card, the newer list counts.
