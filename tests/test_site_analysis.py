@@ -18,9 +18,9 @@ const rise=i=>100*1.004**i*(1+.01*Math.sin(i)),tech=(f,o={})=>Object.fromEntries
 """
 
 
-def invented(seed: int) -> list[list[float]]:
+def invented(seed: int, days: int = 400) -> list[list[float]]:
     r, p, out = random.Random(seed), 100.0, []
-    for i in range(400):
+    for i in range(days):
         q, p = p, p * math.exp(r.gauss(0, 0.03) + 0.004 * math.sin(i / 40 + seed))
         out.append([i * 86_400_000, q, max(p, q) * (1 + r.random() * .02), min(p, q) * (1 - r.random() * .02), p, r.random() * 100])
     return out

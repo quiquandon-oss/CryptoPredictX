@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from research.technical_signs import DAY, Bar, daily, ema, sma  # noqa: E402
 
-AHEAD, WARM, STEP, FAR, HALF, END = 7, 210, 0.25, 10, 1_609_459_200_000, 1_704_067_200_000  # days, days, ATR, ATR, 1 Jan 2021, 1 Jan 2024
+AHEAD, WARM, STEP, FAR, HALF, END = 7, 210, 0.25, 20, 1_609_459_200_000, 1_704_067_200_000  # days, days, ATR, ATR, 1 Jan 2021, 1 Jan 2024
 
 
 def usual_move(bars: list[Bar]) -> list[float]:
@@ -65,20 +65,24 @@ def after_rule(bars: list[Bar]) -> tuple[int, int, int]:
     return len(cases), round(100 * sum(cases) / len(cases)), round(100 * sum(days) / len(days))
 
 
+def numbers(bars: list[Bar]) -> dict:
+    """The chances come only from days whose 7 days ahead end before 2021. The days from 2021 on only check these same numbers."""
+    m = moves(bars)
+    old, new = [x for x in m if x[0] + AHEAD * DAY < HALF], [x for x in m if x[0] >= HALF]
+    grid = [k * STEP for k in range(int(FAR / STEP) + 1)]
+    up, down = ([share([x[k] for x in old], g) for g in grid] for k in (1, 2))
+    lo, hi = (round(middle([x[3] for x in old], q), 2) for q in (.1, .9))
+    gap = max(abs(a - share([x[k] for x in new], g)) for k, side in ((1, up), (2, down)) for a, g in zip(side, grid))
+    return {"page": {"step": STEP, "up": up, "down": down, "range": [lo, hi], "rule": after_rule(bars)},
+            "check": {"learned": "2018-2020", "learned_days": len(old), "checked": "2021-2023", "checked_days": len(new),
+                      "range_held_percent": round(100 * sum(lo <= x[3] <= hi for x in new) / len(new)), "largest_difference_points": round(gap, 1)}}
+
+
 def main(path: str) -> None:
     bars = daily(path)
     if bars[-1][0] >= END or any(b[0] - a[0] != DAY for a, b in zip(bars, bars[1:])):
         sys.exit("Only full days before 2024: later prices belong to the sealed test.")
-    m = moves(bars)
-    grid = [k * STEP for k in range(int(FAR / STEP) + 1)]
-    out = {"step": STEP, "up": [share([x[1] for x in m], g) for g in grid], "down": [share([x[2] for x in m], g) for g in grid],
-           "range": [round(middle([x[3] for x in m], q), 2) for q in (.1, .9)], "rule": after_rule(bars)}
-    print(json.dumps(out))
-    old, new = [x for x in m if x[0] + AHEAD * DAY < HALF], [x for x in m if x[0] >= HALF]
-    gap = max(abs(share([x[k] for x in old], g) - share([x[k] for x in new], g)) for k in (1, 2) for g in grid)
-    lo, hi = (middle([x[3] for x in old], q) for q in (.1, .9))
-    held = 100 * sum(lo <= x[3] <= hi for x in new) / len(new)
-    print(f"{len(m)} days. Learned 2018-2020, checked 2021-2023: largest difference {gap:.1f} points; the range held {held:.0f}% of the days", file=sys.stderr)
+    print(json.dumps(numbers(bars), indent=1))
 
 
 if __name__ == "__main__":
