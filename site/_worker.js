@@ -2,7 +2,7 @@
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
 // Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret.
-const COINS={BTC:"btc",ETH:"eth",LINK:"link",HYPE:"hyp"},SHOWN=8,KEEP=30*60000,WAIT=10000;
+const COINS={BTC:"btc",ETH:"eth",LINK:"link",HYPE:"hyp",SOL:"sol"},SHOWN=8,KEEP=30*60000,WAIT=10000;
 const answer=(status,body)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)),part=s=>JSON.parse(new TextDecoder().decode(bytes(s)));
 

@@ -210,10 +210,10 @@ jobs:
         run: |
           python -m models.move_alerts run ledger || echo "::warning::unusual moves: not updated"
           python -m models.muse_cards run ledger
-      # ETH, LINK and HYPE (owner request, 24 Dec 2026): the same collection, simple forecasts, Chronos and TimesFM
-      # as Bitcoin, each in its own ledger folders. Each coin works on a copy, for 90 seconds at most. Only a complete
+      # ETH, LINK, HYPE (owner request, 24 Dec 2026) and SOL (221, 26 Dec 2026): the same collection, simple forecasts, Chronos and TimesFM
+      # as Bitcoin, each in its own ledger folders. Each coin works on a copy, for 70 seconds at most. Only a complete
       # result goes into the ledger, so a slow or failed coin never stops another coin or Bitcoin.
-      - name: Forecasts for ETH, LINK and HYPE
+      - name: Forecasts for ETH, LINK, HYPE and SOL
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -221,11 +221,11 @@ jobs:
           TOKENIZERS_PARALLELISM: "false"
         run: |
           failed=0
-          for coin in ETH LINK HYPE; do
+          for coin in ETH LINK HYPE SOL; do
             # The copy is on the same disk, so the two renames at the end are all or nothing: no file is copied back.
             copy="$(mktemp -d -p .)"
             if cp -a ledger/. "$copy/" &&
-              timeout -k 5 90 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin" &&
+              timeout -k 5 70 bash -ec './target/release/cpx-collect "$1" "$2"; ./target/release/cpx-forecast "$1" "$2"; python -m models.challengers "$1" "$2"' _ "$copy" "$coin" &&
               mv -T ledger "$copy.old"; then
               if mv -T "$copy" ledger; then
                 # Only now is the old ledger not needed. A copy that stays behind does no harm.
