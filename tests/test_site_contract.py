@@ -131,6 +131,34 @@ const e=make();delete e.page.forecasts.yesterday.real;has(show("overview/yesterd
 """)
 
 
+def test_gemini_is_the_third_ai_on_news_and_status():
+    node(r"""
+const d=make(),none=reason=>({source:"gemini",status:"stale",reason,recap:null}),title=h=>h.match(/<h2>.*?<\/h2>/)[0];
+// Before its first recap nothing changes, on both pages; a first recap that is not valid is visible.
+const two=show("news"),calm=show("status");
+for(const why of ["No recap in the last 26 hours","HTTP 502"]){d.news.rows[2]=none(why);assert.equal(show("news",d),two);assert.equal(show("status",d),calm);}
+d.news.rows[2]=none("Recap not accepted: bad status");has(show("status",d),"Look at: Gemini news recap.");assert.equal(show("news",d),two);
+// Its recap counts as one of three.
+d.news.rows[2]=recap("gemini",{simple:"Gemini text."});let h=show("news",d);
+has(h,"Three AIs read the news",'class="who Gemini"',"Gemini text.","· Gemini ");has(show("status",d),"Gemini news recap","Yes, all good");
+for(const x of d.news.rows)x.recap.totals.BTC=0;d.news.rows[2].recap.totals.BTC=1.5;has(title(show("news",d)),"Good for Bitcoin");
+d.news.rows[2].status="stale";h=show("news",d);has(h,"Two AIs read the news");not(h,"who Gemini");has(show("status",d),"Look at: Gemini news recap.");
+d.news.rows[2]=recap("other");not(show("news",d),"undefined","Three AIs"); // an unknown writer is never shown under another name
+""")
+
+
+def test_the_title_of_a_type_fits_its_arrow_and_one_website_has_one_name():
+    node(r"""
+const d=make(),quiet=recap("chatgpt",{title:"Nothing new",score:0}),bad=recap("grok",{title:"Bad news",score:-2}),fine=recap("gemini",{title:"Good news",score:1});
+const coins=()=>show("news",d).split('data-grp="news-crypto"')[1].split("</summary>")[0];
+d.news.rows=[quiet,fine,bad];has(coins(),"Bad news");not(coins(),"Nothing new","Good news");
+bad.recap.sections.crypto.score=1;fine.recap.sections.crypto.score=2;has(coins(),"Good news");
+for(const r of d.news.rows)r.recap.sections.crypto.score=0;has(coins(),"Nothing new"); // no push: the first title, as before
+quiet.recap.sections.crypto.links=["https://www.a.example/1","https://b.example/x","https://a.example/2"];
+const h=show("news",d);has(h,'href="https://www.a.example/1"','>a.example ›</a>','href="https://a.example/2"','aria-label="a.example, page 2">2 ›</a>','>b.example ›</a>');
+""")
+
+
 def test_news_uses_simple_text_and_falls_back_to_the_facts():
     node(r"""
 const h=show("news");has(h,"Two AIs read the news","What moves Bitcoin today?","A long fact.","does <b>not</b> change the forecast");
@@ -410,7 +438,7 @@ const V=(o={})=>({said_utc:"2026-12-24T08:10:00Z",who:"US government",text:"New 
 const D=(events,voices,posted="2026-12-24T09:00:00Z")=>{const d=make();d.muse={events:{posted_at:posted,rows:events},voices:{posted_at:posted,rows:voices},last:null};return d;};
 const C="news/calendar",N="news/today";
 let h=show(C,D([E(),E({time_utc:"2026-12-31T00:00:00Z",all_day:true,importance:1,name:"US markets are closed"})],[]));
-has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by ChatGPT and Grok","Options end","It does not change the forecast","US interest rate decision");
+has(h,"Next 7 days","Notes of the US central bank","Thu, all day","31<em>Dec</em>","Medium","Low",'href="https://www.federalreserve.gov/a" target="_blank" rel="noopener noreferrer"',"Also found by the news AIs","Options end","It does not change the forecast","US interest rate decision");
 // The card ends exactly 7 days after the list was posted, for an hour and for a whole day.
 for(const[time_utc,all_day,ok]of[["2026-12-31T09:00:00Z",false,1],["2026-12-31T09:00:01Z",false,0],["2026-12-31T00:00:00Z",true,1],["2027-01-01T00:00:00Z",true,0]])(ok?has:not)(show(C,D([E({time_utc,all_day,name:"At the limit"})],[])),"At the limit");
 // The same event is not shown twice, and the first event can be some days away.
