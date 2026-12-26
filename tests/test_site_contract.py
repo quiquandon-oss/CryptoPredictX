@@ -233,8 +233,8 @@ for(const at of [undefined,NaN,now+DAY])has(b(at),"with a small problem","We can
 
 def test_sources_are_grouped_by_type_and_a_broken_check_is_never_good():
     node(r"""
-const d=make();d.sources.rows=[src("oil"),src("gold",{status:"stale",reason:"Too old"}),src("geopolitics"),src("brand_new"),src("sosovalue",{status:"stale"})];
-const h=show("status/sources",d,{open:["Macroeconomy"]});has(h,"3 of 4 work","Macroeconomy","1 of 2","P · Too old","Geopolitics","Other","brand_new",'data-grp="Macroeconomy" open');not(h,"sosovalue",'data-grp="Geopolitics" open');
+const d=make();d.sources.rows=[src("oil"),src("gold",{status:"stale",reason:"Too old"}),src("geopolitics"),src("brand_new"),src("sosovalue",{status:"stale"}),src("cryptoslate",{status:"stale",reason:"Too old"})];
+const h=show("status/sources",d,{open:["Macroeconomy"]});has(h,"3 of 4 work","Macroeconomy","1 of 2","P · Too old","Geopolitics","Other","brand_new",'data-grp="Macroeconomy" open');not(h,"sosovalue","cryptoslate",'data-grp="Geopolitics" open');
 for(const f of [d=>{d.sources.checked_at="2026-12-24T12:00:00Z";},d=>{d.sources.checked_at="bad";},d=>{d.sources.error="HTTP 503";},d=>d.sources.rows.forEach(r=>{r.status="fine";})]){const d=make();f(d);const h=show("status/sources",d);has(h,"0 of 2 work");not(h,">Works<");}
 """)
 
