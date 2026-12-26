@@ -8,9 +8,27 @@ no price list is stored. Without an answer the part is missing, and the page sho
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+
+def replace(path: Path, text: str) -> None:
+    """All or nothing: a stopped write leaves the old file. The new file waits beside the ledger folder, on the same disk and
+    not inside: a file left there by a stopped run would be refused by the ledger check and block the whole hour."""
+    fd, name = tempfile.mkstemp(prefix="summary-", dir=path.resolve().parent.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(name, path.stat().st_mode & 0o777)
+        os.replace(name, path)
+    except BaseException:
+        os.unlink(name)
+        raise
 
 
 def run(root: Path, command: tuple[str, ...] = ("node", str(Path(__file__).with_name("quick_reading.js")))) -> bool:
@@ -27,7 +45,7 @@ def run(root: Path, command: tuple[str, ...] = ("node", str(Path(__file__).with_
     good = bool(words.get("coins"))
     if good:
         summary["readings"] = words
-    path.write_text(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+    replace(path, json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
     return good
 
 

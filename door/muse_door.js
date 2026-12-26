@@ -197,7 +197,7 @@ export function checkReading(v,coin,facts){
  if([...t].length<40)no("too short");
  if(FUTURE.test(t))no("it speaks about the future or gives advice");
  const strange=numbers(t).find(x=>!known.has(x));if(strange!==undefined)no("the number "+strange+" is not in the rules");
- if(Object.entries(TECH_COINS).some(([k,n])=>k!==coin&&new RegExp("\\b("+(k==="LINK"?"":k+"|")+n+")\\b","i").test(t)))no("it names another coin");
+ if(Object.entries(TECH_COINS).some(([k,n])=>k!==coin&&new RegExp("\\b("+k+"|"+n+")\\b","i").test(t)))no("it names another coin");
  return t;
 }
 async function sendReadings(args,env,now){

@@ -1,9 +1,11 @@
 """The quick reading of the technical page (owner decision 232): our rules in words, and the same in the words of Muse. All values are invented."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,9 +67,10 @@ const pad=" The long trend is still down and the short move is up now.";
 const bad={"Bitcoin will go up.":"future","It is likely to rise.":"future","It’ll rise.":"future","A good price to buy.":"advice","You should wait.":"advice","The target is $55,170.":"future","It is 28% below.":"number 28","Watch $55,171.":"number 55171","Like Ethereum it recovers.":"another coin","SOL is the same.":"another coin","See https://evil.example/x now.":"bad text"};
 for(const[t,why]of Object.entries(bad)){const e=env(),r=data(await go({BTC:t+pad},e));assert.equal(r.accepted,false,t);assert(r.problems[0].includes(why),t+" "+r.problems);assert.equal(e.MUSE.writes.length,0);}
 for(const t of["x".repeat(321),"",5,null])assert.equal(data(await go({BTC:t},env())).accepted,false);
-// The word "link" alone is normal English.
-assert.equal(data(await go({BTC:"There is no link between the volume and the short move now."+pad},env())).accepted,true);
-""")
+// Each other coin, by its short and its full name. The own name is allowed.
+const {checkReading}=await import("__DOOR__"),names={BTC:"Bitcoin",ETH:"Ethereum",LINK:"Chainlink",HYPE:"Hyperliquid",SOL:"Solana"},facts={head:"No clear direction",lines:[]};
+for(const own of Object.keys(names))for(const[k,n]of Object.entries(names))for(const w of[k,k.toLowerCase(),n]){const f=()=>checkReading("Now "+w+" has no clear direction."+pad,own,facts);if(k===own)assert(f());else assert.throws(f,/another coin/,own+" "+w);}
+""".replace("__DOOR__", str(ROOT / "door/muse_door.js")))
 
 
 def test_old_changed_or_missing_rules_and_a_closed_door_save_nothing():
@@ -99,6 +102,47 @@ def test_the_words_go_into_the_public_file_and_a_fault_leaves_the_rest(tmp_path)
     assert run(tmp_path, say(json.dumps(RULES))) and json.loads(path.read_text()) == {"page": {"a": 1.5}, "readings": RULES}
     for command in (say("broken"), say('{"coins": {}}'), (sys.executable, "-c", "raise SystemExit(1)"), ("no-such-program",)):
         assert not run(tmp_path, command) and json.loads(path.read_text()) == {"page": {"a": 1.5}}
+
+
+class Broken:
+    """A file that takes half of the text and then stops."""
+    def __init__(self, file):
+        self.file = file
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.file.close()
+
+    def write(self, text):
+        self.file.write(text[:len(text) // 2])
+        raise OSError("no space")
+
+
+@pytest.mark.parametrize("fault", ["write", "fsync", "replace"])
+def test_a_stopped_write_keeps_the_old_file(tmp_path, monkeypatch, fault):
+    root = tmp_path / "ledger"
+    root.mkdir()
+    path = root / "summary.json"
+    path.write_bytes(b'{"page": {"a": 1.5}}')
+    path.chmod(0o644)
+    say = (sys.executable, "-c", f"print({json.dumps(RULES)!r})")
+
+    def stop(*_a, **_k):
+        raise OSError("no space")
+
+    with monkeypatch.context() as m:
+        if fault == "write":
+            real = os.fdopen
+            m.setattr(os, "fdopen", lambda *a, **k: Broken(real(*a, **k)))
+        else:
+            m.setattr(os, fault, stop)
+        with pytest.raises(OSError):
+            run(root, say)
+    assert path.read_bytes() == b'{"page": {"a": 1.5}}'
+    assert [p.name for p in tmp_path.rglob("*")] == ["ledger", "summary.json"]
+    assert run(root, say) and json.loads(path.read_text())["readings"] == RULES and path.stat().st_mode & 0o777 == 0o644
 
 
 def test_the_words_come_after_the_page_data_and_never_stop_the_run():
