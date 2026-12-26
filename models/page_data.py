@@ -15,6 +15,7 @@ a few public sources. It makes no forecast and changes no stored record.
              Never a daily value, and never a week or month that still runs: the ledger keeps every version, so a running
              total would give away each day.
   trend      the 3-month Bitcoin trend of the day before, a test: `models.trend_card`
+  bottom     ten signs of a Bitcoin bottom of the day before, not proven: `models.bottom_card`
   crowd      is the Bitcoin market crowded? A description of now: `models.crowd`
   more       for each other coin with its own forecasts: `prices`, `forecasts` and `results`, as for Bitcoin
 
@@ -40,6 +41,12 @@ try:
 except Exception as e:  # the trend is one card: it never stops the page (fault of 25 Dec 2026, 07:13 UTC)
     print(f"page data: the 3-month trend cannot start ({type(e).__name__})")
     trend_card = None
+
+try:
+    from models import bottom_card
+except Exception as e:  # one card never stops the page
+    print(f"page data: the bottom signs cannot start ({type(e).__name__})")
+    bottom_card = None
 
 SCHEMA = "cpx-page/1"
 ASSET = "BTC"
@@ -284,6 +291,11 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, r
         print(f"page data: no 3-month trend ({type(e).__name__})")
         now_trend = None
     try:
+        now_bottom = bottom_card.current(root, now)
+    except Exception as e:  # one card never stops the page
+        print(f"page data: no bottom signs ({type(e).__name__})")
+        now_bottom = None
+    try:
         now_crowd = crowd.card(root, now)
     except Exception as e:  # one card never stops the page
         print(f"page data: no crowd card ({type(e).__name__})")
@@ -291,7 +303,7 @@ def build(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, r
     this_hour = int(now.timestamp() * 1000) // HOUR_MS * HOUR_MS
     return {"schema": SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **main,
             "updates": [this_hour - i * HOUR_MS in issued for i in range(23, -1, -1)],
-            "coins": prices, "etf": etf, "trend": now_trend, "crowd": now_crowd, "more": more}
+            "coins": prices, "etf": etf, "trend": now_trend, "bottom": now_bottom, "crowd": now_crowd, "more": more}
 
 
 def run(root: Path, now: dt.datetime, coins: Callable[[], Any] = read_coins, research: Path | None = None,

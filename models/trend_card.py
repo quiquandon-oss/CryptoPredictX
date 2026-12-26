@@ -87,11 +87,11 @@ def trend(data: dict[str, rules.Days], last: dt.date) -> dict[str, Any]:
             "push": {k: rules.carried(p, d) for k, p in push.items()}}
 
 
-def previous(root: Path) -> dict[str, Any] | None:
-    """The trend of the last published page: the report has already written a new summary without it."""
+def previous(root: Path, part: str = "trend") -> dict[str, Any] | None:
+    """The trend (or another daily part) of the last published page: the report has already written a new summary without it."""
     done = subprocess.run(["git", "-C", str(root), "show", "HEAD:summary.json"], capture_output=True, text=True)
     try:
-        return json.loads(done.stdout)["page"].get("trend")
+        return json.loads(done.stdout)["page"].get(part)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
 
