@@ -65,7 +65,7 @@ def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
-assert.deepStrictEqual(Object.keys(MENU),["overview","news","foufi","results","status"]);
+assert.deepStrictEqual(Object.keys(MENU),["overview","news","results","status"]);
 for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
 """)
 
@@ -547,26 +547,31 @@ not(page({},crowd({calls_per_put:null})),"Options, for information");
 
 FOUFI = r"""
 const V=(o={})=>({id:"abcdefghij1",at:now-3*HOUR,score:1,reason:"Whales buy.",frame:"days",summary:"A green day.",levels:[{price:47000,kind:"support",t:570},{price:90000,kind:"target",t:3725}],coins:{ETH:{score:-1,note:"Weak."},LINK:{score:0,note:null}},macro:{lean:"bearish",text:"High rates."},stocks:null,companies:{lean:null,text:"A chip maker."},waits:{name:"Chip law",status:null},...o});
-const Y=(o={})=>({foufi:{morning:V({at:now-9*HOUR}),evening:V(),week:null,month:null,...o}});
+const Y=(o={})=>({foufi:{morning:V({at:now-9*HOUR}),evening:V(),week:null,month:null,...o}}),FILM=(film,o)=>({...Y(o),film});
 """
 
 
-def test_foufi_has_his_own_menu_with_each_type_of_video():
+def test_foufi_is_a_part_of_the_news_with_each_type_of_video():
     node(FOUFI + r"""
-const h=show("foufi/evening",make(),Y());assert(h.startsWith('<div class="tabs "><button data-sub="morning"'));
+const h=show("news/foufi",make(),FILM("evening",));assert(h.startsWith('<div class="tabs "><button data-sub="today"'));has(h,'data-film="evening" aria-pressed="true"','class="gauge"');assert.equal(show("news/foufi",make(),Y()),h);assert.equal(show("foufi/evening",make(),Y()),h); // the newest video opens first, also from an old link
 has(h,"Today, ","For Bitcoin, next days","Whales buy.","A green day.","Should hold","$47,000","His target","$90,000","Bitcoin now","▶ 9:30","&t=570s","▶ 62:05","▼ Bad","Weak.","Economy and politics","High rates.","A chip maker.","What he waits for","Chip law","The opinion of one person","not</b> change the forecast");
 not(h,"Stock market","undefined","null","SOL");assert(h.indexOf("$90,000")<h.indexOf("Bitcoin now")&&h.indexOf("Bitcoin now")<h.indexOf("$47,000"));
-{const x=show("foufi/evening",make(),Y({evening:V({levels:[{price:47500,kind:"resistance",t:9},{price:50000,kind:"support",t:9}]})}));has(x,"Already passed","Did not hold");not(x,"Hard to pass","Should hold");} // the price has moved since the video
-has(show("foufi/week",make(),Y()),"No video of the week now");has(show("foufi/month",make(),Y()),"end of a month");has(show("foufi",make(),{}),"Loading");has(show("foufi",make(),{foufi:null}),"cannot read the videos");
-not(show("foufi/evening",make(),Y({evening:V({at:now+DAY})})),"Whales buy."); // a video of the future is a fault
-not(show("foufi/evening",make(),Y({evening:V({reason:"<img src=x>",summary:"<b onclick=1>",waits:{name:"<i>",status:"<i>"},coins:{ETH:{score:0,note:"<img>"}},macro:{lean:"bullish",text:"<img>"}})})),"<img","<b onclick","<i>");
+{const x=show("news/foufi",make(),FILM("evening",{evening:V({levels:[{price:47500,kind:"resistance",t:9},{price:50000,kind:"support",t:9}]})}));has(x,"Already passed","Did not hold");not(x,"Hard to pass","Should hold");} // the price has moved since the video
+has(show("news/foufi",make(),FILM("week",)),"No video of the week now");has(show("news/foufi",make(),FILM("month",)),"end of a month");has(show("news/foufi",make(),{}),"Loading");has(show("news/foufi",make(),{foufi:null}),"cannot read the videos");
+not(show("news/foufi",make(),FILM("evening",{evening:V({at:now+DAY})})),"Whales buy."); // a video of the future is a fault
+not(show("news/foufi",make(),FILM("evening",{evening:V({reason:"<img src=x>",summary:"<b onclick=1>",waits:{name:"<i>",status:"<i>"},coins:{ETH:{score:0,note:"<img>"}},macro:{lean:"bullish",text:"<img>"}})})),"<img","<b onclick","<i>");
 assert.equal(newestFoufi(Y().foufi,now),"evening");assert.equal(newestFoufi(null,now),undefined);
 """)
 
 
-def test_foufi_is_one_line_on_the_news_page_and_never_part_of_the_mood():
+def test_foufi_is_evaluated_beside_the_two_ais_and_never_part_of_the_mood():
     node(FOUFI + r"""
-const a=show("news"),h=show("news",make(),Y()),title=x=>x.match(/<h2>.*?<\/h2>/)[0];has(h,'data-go="foufi/evening"',"evening video, today","▲ Good");assert.equal(title(a),title(h));not(a,"Foufi ›");
-has(show("news",make(),{...Y(),coin:"ETH"}),"▼ Bad");not(show("news",make(),{...Y(),coin:"HYPE"}),"Foufi ›"); // he did not speak about this coin
-const old=now-31*HOUR;not(show("news",make(),Y({morning:V({at:old}),evening:V({at:old})})),"Foufi ›");for(const p of["overview","results"])assert.equal(show(p,make(),Y()),show(p));
+const a=show("news"),h=show("news",make(),Y()),title=x=>x.match(/<h2>.*?<\/h2>/)[0];has(h,'data-go="news/foufi"',"evening video, today","▲ Good");assert.equal(title(a),title(h));not(a,"Foufi ›");
+has(show("news",make(),{...Y(),coin:"ETH"}),"▼ Bad");not(show("news",make(),{...Y(),coin:"HYPE"}),"Foufi ›","This page has a problem"); // he did not speak about this coin
+const bars=x=>[...x.matchAll(/<div class="ib">.*?<\/div>/g)].join();assert.equal(bars(a),bars(h)); // the bars of the four types do not change
+const type=(x,k)=>x.split('data-grp="news-'+k+'"')[1].split("</details>")[0],e=show("news",make(),{...Y(),coin:"ETH"});
+has(type(h,"macro"),"who Foufi","High rates.","▼ Bad");has(type(h,"micro"),"who Foufi","A chip maker.");has(type(h,"crypto"),"who Foufi","Whales buy.","▲ Good");has(type(h,"geopolitics"),"See Macro.");has(type(e,"own"),"Weak.","▼ Bad");
+has(show("news",make(),{...Y({evening:V({coins:{}})}),coin:"ETH"}),"morning video"); // the newest video that speaks about the coin
+not(h,"not new");const at=t=>show("news",make(),Y({morning:null,evening:V({at:now-t})}));has(at(31*HOUR),"Foufi ›","not new");not(at(73*HOUR),"who Foufi");not(at(-DAY),"who Foufi");
+not(show("news",make(),Y({evening:V({reason:"<img>",macro:{lean:"bullish",text:"<img>"},companies:{lean:null,text:"<img>"}})})),"<img");for(const p of["overview","results"])assert.equal(show(p,make(),Y()),show(p));
 """)
