@@ -1,6 +1,7 @@
 """The quick reading of the technical page (owner decision 232): our rules in words, and the same in the words of Muse. All values are invented."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -67,6 +68,7 @@ const pad=" The long trend is still down and the short move is up now.";
 const bad={"Bitcoin will go up.":"future","It is likely to rise.":"future","It’ll rise.":"future","A good price to buy.":"advice","You should wait.":"advice","The target is $55,170.":"future","It is 28% below.":"number 28","Watch $55,171.":"number 55171","Like Ethereum it recovers.":"another coin","SOL is the same.":"another coin","See https://evil.example/x now.":"bad text"};
 for(const[t,why]of Object.entries(bad)){const e=env(),r=data(await go({BTC:t+pad},e));assert.equal(r.accepted,false,t);assert(r.problems[0].includes(why),t+" "+r.problems);assert.equal(e.MUSE.writes.length,0);}
 for(const t of["x".repeat(321),"",5,null])assert.equal(data(await go({BTC:t},env())).accepted,false);
+for(const t of["[read this](https://example.com)","[a](javascript:x)","[a][b]","![x](https://example.com/a.png)","<https://example.com>","<a href=x>go</a>","www.example.com","Go to example.com now.","example.com/x","https://example.com"])for(const x of[t+pad,pad+t]){const e=env(),r=data(await go({BTC:x},e));assert.equal(r.accepted,false,x);assert(/link|bad text/.test(r.problems[0]),x+r.problems);assert.equal(e.MUSE.writes.length,0);}
 // Each other coin, by its short and its full name. The own name is allowed.
 const {checkReading}=await import("__DOOR__"),names={BTC:"Bitcoin",ETH:"Ethereum",LINK:"Chainlink",HYPE:"Hyperliquid",SOL:"Solana"},facts={head:"No clear direction",lines:[]};
 for(const own of Object.keys(names))for(const[k,n]of Object.entries(names))for(const w of[k,k.toLowerCase(),n]){const f=()=>checkReading("Now "+w+" has no clear direction."+pad,own,facts);if(k===own)assert(f());else assert.throws(f,/another coin/,own+" "+w);}
@@ -93,6 +95,21 @@ make(NOW,1).then(x=>{assert.deepEqual(Object.keys(x.coins),["BTC","ETH","LINK","
 """ % (ROOT / "models/quick_reading.js")
     done = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-1500:]
+
+
+def test_a_silent_price_service_does_not_lose_the_ready_coins():
+    code = r"""
+const assert=require("node:assert"),{make}=require("%s"),STEP={"1h":36e5,"4h":144e5,"1d":864e5},NOW=Date.parse("2026-12-24T13:12:00Z");
+globalThis.fetch=(u,o)=>{const q=JSON.parse(o.body).req,s=STEP[q.interval];if(q.coin!=="BTC")return new Promise((_,no)=>{const t=setTimeout(()=>{},60000);o.signal.addEventListener("abort",()=>{clearTimeout(t);no(new Error("time-out"));});});
+ return Promise.resolve(Response.json(Array.from({length:500},(_,i)=>({t:Math.floor(q.endTime/s)*s-(499-i)*s,o:"100",h:"103",l:"99",c:String(100+i%%3),v:"5"}))));};
+const t=Date.now();make(NOW,50,900).then(x=>{assert.deepEqual(Object.keys(x.coins),["BTC"]);assert(Date.now()-t<2500);}).catch(e=>{console.error(e);process.exit(1);});
+""" % (ROOT / "models/quick_reading.js")
+    done = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr[-1500:]
+    # The outer limit leaves room for the start of the program.
+    budget = int(re.search(r"budget=(\d+)", (ROOT / "models/quick_reading.js").read_text())[1])
+    outer = int(re.search(r"timeout=(\d+)", (ROOT / "models/quick_reading.py").read_text())[1])
+    assert budget / 1000 + 5 <= outer
 
 
 def test_the_words_go_into_the_public_file_and_a_fault_leaves_the_rest(tmp_path):

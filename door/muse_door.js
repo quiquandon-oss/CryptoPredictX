@@ -194,6 +194,8 @@ export async function technicalRules(now){
 const FUTURE=/\b(will|won't|going to|expect\w*|forecast\w*|predict\w*|target\w*|buy|sell|hold|should|must|likely|unlikely|probabl\w*|chance\w*|guarantee\w*|surely|certainly|soon to)\b|['’]ll\b/i,numbers=t=>(t.match(/\d[\d,]*(?:\.\d+)?/g)||[]).map(x=>Number(x.replace(/,/g,"")));
 export function checkReading(v,coin,facts){
  const t=text(v,320,"text"),known=new Set(numbers([facts.head,...facts.lines.flat()].join(" ")));
+ // Looks at the words as they were sent: text() already takes the address out of [a link](address).
+ if(/[[\]<>/\\]|\p{L}\.\p{L}{2,}/u.test(v))no("it has a link, a web address or a sign that is not normal text");
  if([...t].length<40)no("too short");
  if(FUTURE.test(t))no("it speaks about the future or gives advice");
  const strange=numbers(t).find(x=>!known.has(x));if(strange!==undefined)no("the number "+strange+" is not in the rules");
