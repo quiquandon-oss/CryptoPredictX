@@ -799,7 +799,9 @@ async function loadEtf(){
 }
 async function loadFoufi(){
  const r=route(location.hash);if(r.page!=="foufi"&&(r.page!=="news"||r.sub!=="today"))return;
- try{const res=await fetch("private/foufi",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!x||typeof x!=="object")throw new Error("no videos");ui.foufi=x;}catch(e){ui.foufi??=null;} // the last answer stays
+ try{const res=await fetch("private/foufi",{cache:"no-store",redirect:"manual",signal:globalThis.AbortSignal?.timeout?.(30000)});
+  if(res.type==="opaqueredirect"||res.status===401||res.status===403)ui.foufi=null; // the login has ended (Cloudflare then sends us to its login page): forget the summaries
+  if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(!x||typeof x!=="object")throw new Error("no videos");ui.foufi=x;}catch(e){ui.foufi??=null;} // after another fault the last answer stays
  draw();
 }
 async function loadMuse(){

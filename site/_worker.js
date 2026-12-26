@@ -51,7 +51,7 @@ const say=(x,n=700)=>typeof x==="string"&&x.trim()&&!/^not addressed/i.test(x.tr
 const seconds=t=>/^(\d{1,2}:)?\d{1,2}:\d\d$/.test(t||"")?t.split(":").reduce((a,x)=>a*60+Number(x),0):null;
 // The summary of a month comes in the last or the first days of a month. The date alone is not enough, so the title must say it.
 export function videoType(r){
- const day=new Date(r.published_ts).getUTCDate(),title=String(r.title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const day=new Date(r.published_ts).getUTCDate(),title=String(r.title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u2018\u2019\u02bc]/g,"'").toLowerCase();
  return r.special_edition==="weekly_close"?"week":(day>=28||day<=3)&&MONTH.test(title)?"month":r.video_type==="morning"?"morning":"evening";
 }
 export function video(r){

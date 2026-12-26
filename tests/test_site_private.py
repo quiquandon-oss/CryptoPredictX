@@ -97,5 +97,6 @@ const none={morning:null,evening:null,week:null,month:null};for(const bad of[[],
 assert.equal((await ask(t,"/private/foufi",e(null))).status,502);assert.equal((await ask(t,"/private/foufi",e([]),"POST")).status,405);assert.equal((await ask(t,"/private/foufi")).status,404);
 const kind=(day,title,o={})=>videoType({published_ts:Date.parse(day+"T17:08:00Z"),title,video_type:"evening",special_edition:null,...o});
 assert.equal(kind("2026-11-30","⚠️CLÔTURE NOVEMBRE : Bitcoin finit à -23,67%"),"month");assert.equal(kind("2026-08-01","BITCOIN FINI JUILLET"),"month");assert.equal(kind("2026-12-01","⚠️Bitcoin à 60k$ (+1,8%)",{special_edition:"monthly_close"}),"evening");
+assert.equal(kind("2026-10-31","Bilan d’octobre : Bitcoin"),"month");assert.equal(kind("2026-10-31","Bilan d'octobre"),"month");
 assert.equal(kind("2026-10-03","🚀Octobre sera-t-il explosif ? Septembre a brisé la tendance"),"evening");assert.equal(kind("2026-12-15","Clôture novembre"),"evening");assert.equal(kind("2026-11-29","🔴 Live Crypto",{special_edition:"weekly_close"}),"week");
 """.replace("WORKER", (SITE / "_worker.js").as_uri()))
