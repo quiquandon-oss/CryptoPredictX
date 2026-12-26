@@ -239,6 +239,22 @@ for(const f of [d=>{d.sources.checked_at="2026-12-24T12:00:00Z";},d=>{d.sources.
 """)
 
 
+def test_the_overview_menu_is_first_on_each_of_its_pages():
+    node(r"""
+const menu='<div class="tabs "><button data-sub="forecast"';
+for(const k of Object.keys(SUB.overview))for(const c of["BTC","LINK"]){const h=show("overview/"+k,make(),{coin:c});assert(h.startsWith(menu),k);assert.equal(h.split(menu).length,2,k);has(h,'data-sub="'+k+'" aria-pressed="true"');}
+const f=show("overview");has(f,"My portfolio");not(f,"average price");not(show("overview/yesterday"),"My portfolio");
+has(show("overview/dca"),"My average price (DCA)","Add my files",'data-go="settings"');
+const file={revolut:{type:"revolut",n:1,rows:[["2026-05-01T00:00:00","LINK",2,20]]}};
+has(dcaPage({pf:file,px:null},now),"Loading prices");has(dcaPage({pf:file,px:null,pxError:true},now),"cannot get the prices");
+has(dcaPage({pf:{revolut:{...file.revolut,rows:[]}},px:null},now),"no coins in your files");
+""")
+
+
+def test_the_tiles_of_the_overview_are_open_at_the_start():
+    assert 'open:["pf","move"]' in HTML and HTML.count('data-grp="pf"') == HTML.count('data-grp="move"') == 1
+
+
 def test_text_from_outside_cannot_add_html_or_unsafe_links():
     node(r"""
 const x='<img src=x onerror=alert(1)>',d=make();d.news.rows=[recap("chatgpt",{title:x,simple:x,links:["javascript:alert(1)","https://ok.example/\"><img>","http://a.example"]})];
@@ -308,7 +324,7 @@ const rest=()=>new Promise(r=>setImmediate(r));
 })();""")
 
 
-def test_the_3_month_trend_is_marked_as_a_test_and_uses_the_numbers_of_the_protocol():
+def test_the_3_month_trend_says_that_it_is_not_proven_and_uses_the_numbers_of_the_protocol():
     from research import trend_3m
     weights = {k: int(w) for k, w in re.findall(r"(\w+):\[(\d+),", HTML.split("const PUSH={")[1].split("};")[0])}
     assert weights == {k: round(100 * v[0]) for k, v in trend_3m.SOURCES.items()}
@@ -321,11 +337,11 @@ def test_the_3_month_trend_is_marked_as_a_test_and_uses_the_numbers_of_the_proto
     node(r"""
 const T=(call,score,push={},day="2026-12-23")=>{const d=make();d.page.trend={day,score,call,push:{dollar:0,rate2y:0,tension:0,usdt:0,btc:0,...push}};return d;},P="overview/trend";
 const down=T("DOWN",-.45,{dollar:-1,btc:-1}),h=show(P,down);
-has(h,"Probably down","Signal: 45 of 100 points","lower</b> 3 months later in <b>70%","Normal is 39%","Goes up strongly","Goes down strongly","not proven yet","18 separate cases",">Test<","Coin Metrics","Data up to 23 Dec");
+has(h,"Probably down","Signal: 45 of 100 points","lower</b> 3 months later in <b>70%","Normal is 39%","Goes up strongly","Goes down strongly","not proven yet","18 separate cases","Coin Metrics","Data up to 23 Dec");
 assert(h.match(/<i><\/i>/g).length===7&&h.match(/<i class="o">/g).length===3);
-const m=show("overview",down);has(m,'data-go="overview/trend"',"Probably down","Dollar and Bitcoin trend",">Test<");
+not(h,">Test<");const m=show("overview",down);has(m,'data-sub="trend"');not(m,"next 3 months","Probably down"); // only on its own tab
 const up=show(P,T("UP",.7,{dollar:1,rate2y:1,tension:1}));has(up,"Probably up","Signal: 70 of 100 points","79%","Normal is 61%","Much lower than usual");
-const flat=show(P,T("NONE",0));has(flat,"Not clear","55%");not(flat,"Signal:",'class="dn"');has(show("overview",T("NONE",0)),"no common direction");
+const flat=show(P,T("NONE",0));has(flat,"Not clear","55%");not(flat,"Signal:",'class="dn"');
 not(show("overview",down,{coin:"ETH"}),"next 3 months");
 // Missing, too old, from the future or broken: no trend on both pages.
 for(const d of [make(),T("DOWN",-.45,{},"2026-12-19"),T("DOWN",-.45,{},"2026-12-25"),T("DOWN",-.45,{},"bad"),T("<img>",-.45),T("DOWN","x"),T("DOWN",-2),T("DOWN",-.45,{usdt:"<img>"})]){has(show(P,d),"No 3-month trend now","not proven yet");not(show(P,d),"<img>");not(show("overview",d),"next 3 months","This page has a problem");}
