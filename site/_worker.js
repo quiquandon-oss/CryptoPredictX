@@ -1,4 +1,4 @@
-// The private part of the app (owner decisions 140 and 153): the last 8 trading days of ETF money and the Muse cards, for the logged-in owner only.
+// The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards and the summaries of the Foufi videos, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
 // Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret.
@@ -43,13 +43,38 @@ async function shown(store){
  const{price_before,price_alert,move_pct}=of("first")??last??{};
  return{events:newer(both?.events,events),voices:newer(both?.voices,voices),move:last&&{...(of("update")??last),price_before,price_alert,move_pct},results:results??null};
 }
+// The Foufi videos. V1 watches each new video with Gemini and keeps a summary in its database (table foufi_digest). This only reads the newest
+// summary of each type. It is the opinion of one person: it stays behind the login and never goes to the public repository or into a forecast.
+const FOUFI="SELECT f.video_id,f.published_ts,f.title,f.video_type,f.special_edition,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM foufi_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC LIMIT 90";
+const MONTH=/\b(cloture|fini\w*|bilan|fin)( du mois)?( de| d)?[ ']+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
+const say=(x,n=700)=>typeof x==="string"&&x.trim()&&!/^not addressed/i.test(x.trim())?x.trim().slice(0,n):null,lean=x=>["bullish","bearish","neutral"].includes(x)?x:null,score=x=>Number.isInteger(x)&&Math.abs(x)<=2?x:null;
+const seconds=t=>/^(\d{1,2}:)?\d{1,2}:\d\d$/.test(t||"")?t.split(":").reduce((a,x)=>a*60+Number(x),0):null;
+// The summary of a month comes in the last or the first days of a month. The date alone is not enough, so the title must say it.
+export function videoType(r){
+ const day=new Date(r.published_ts).getUTCDate(),title=String(r.title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return r.special_edition==="weekly_close"?"week":(day>=28||day<=3)&&MONTH.test(title)?"month":r.video_type==="morning"?"morning":"evening";
+}
+export function video(r){
+ const x=JSON.parse(r.summary_json),btc=x.coins?.BTC,price=r.price>0?r.price:null,part=p=>say(p?.text)&&{lean:lean(p.lean),text:say(p.text)};
+ // A price that "should hold" is below the price of that moment, and one that is "hard to pass" is above it. If not, Gemini probably made a mistake.
+ const levels=(Array.isArray(x.evidence?.price_levels)?x.evidence.price_levels:[]).map(l=>({price:l?.level,kind:l?.kind,t:seconds(l?.t),coin:l?.coin})).filter(l=>l.coin==="BTC"&&l.price>0&&l.t!==null&&price&&(l.kind==="support"?l.price<price:l.kind==="resistance"?l.price>price:l.kind==="target")).map(({price,kind,t})=>({price,kind,t}));
+ return{id:r.video_id,at:r.published_ts,score:score(btc?.score),reason:say(btc?.note,300),frame:["hours","days","weeks","months"].includes(x.evidence?.horizon)?x.evidence.horizon:null,summary:say(x.market_summary),levels,
+  coins:Object.fromEntries(["ETH","SOL","LINK","HYPE"].map(c=>[c,x.coins?.[c]]).filter(([,v])=>score(v?.score)!==null).map(([c,v])=>[c,{score:v.score,note:say(v.note,300)}])),
+  macro:part(x.macro),stocks:part(x.tradfi),companies:part(x.micro),waits:say(x.major_catalyst?.name,120)&&{name:say(x.major_catalyst.name,120),status:say(x.major_catalyst.status,200)}};
+}
+async function foufi(db,now){
+ const{results}=await db.prepare(FOUFI).bind(now-45*864e5).all(),out={morning:null,evening:null,week:null,month:null};
+ for(const r of results)try{const k=videoType(r);if(!out[k]&&/^[\w-]{11}$/.test(r.video_id)&&r.published_ts<=now){const v=video(r);if(v.score!==null)out[k]=v;}}catch(e){/* one broken summary never stops the others: the one before it counts */}
+ return out;
+}
 export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
- const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE;
- if(path!=="/private/etf-days"&&!cards)return answer(404,{error:"not found"});
+ const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE,videos=path==="/private/foufi"&&env.FOUFI;
+ if(path!=="/private/etf-days"&&!cards&&!videos)return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
  // The cards that Muse updated through its own door (door/muse_door.js). This only reads them.
  if(cards)try{return answer(200,await shown(cards));}catch(e){return answer(502,{error:"no cards now"});}
+ if(videos)try{return answer(200,await foufi(videos,Date.now()));}catch(e){return answer(502,{error:"no videos now"});}
  const now=Date.now(),out={};
  await Promise.all(Object.entries(COINS).map(async([coin,path])=>{try{const d=await coinDays(coin,path,now);if(d.length)out[coin]=d;}catch(e){/* one coin without numbers never stops the others */}}));
  return Object.keys(out).length?answer(200,out):answer(502,{error:"no numbers now"});

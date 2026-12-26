@@ -44,8 +44,9 @@ def test_the_page_reads_only_the_public_ledger():
     assert set(re.findall(r'https://[^"\'\s<]+', HTML)) == {
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
-        "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/"}
-    assert HTML.count("fetch(") == 6 and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+        "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/",
+        "https://www.youtube.com/watch?v="}  # only a link to the video that the owner taps, never a read
+    assert HTML.count("fetch(") == 7 and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -64,7 +65,7 @@ def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
-assert.deepStrictEqual(Object.keys(MENU),["overview","news","results","status"]);
+assert.deepStrictEqual(Object.keys(MENU),["overview","news","foufi","results","status"]);
 for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
 """)
 
@@ -307,7 +308,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadLevels=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -541,4 +542,31 @@ has(page({},crowd({level:2,cost:-2,bets:0,bets_change_pct:-5})),"Traders pay to 
 h=page({},crowd({level:null,bets:null,bets_change_pct:null}));has(h,"Not enough data yet","after one day");not(h,"A little","Open bets</");
 for(const x of[null,{},crowd({at:"2026-12-24T10:00:00Z"}),crowd({cost:7}),crowd({cost_rank_pct:null})])has(page({},x),"No data now");
 not(page({},crowd({calls_per_put:null})),"Options, for information");
+""")
+
+
+FOUFI = r"""
+const V=(o={})=>({id:"abcdefghij1",at:now-3*HOUR,score:1,reason:"Whales buy.",frame:"days",summary:"A green day.",levels:[{price:47000,kind:"support",t:570},{price:90000,kind:"target",t:3725}],coins:{ETH:{score:-1,note:"Weak."},LINK:{score:0,note:null}},macro:{lean:"bearish",text:"High rates."},stocks:null,companies:{lean:null,text:"A chip maker."},waits:{name:"Chip law",status:null},...o});
+const Y=(o={})=>({foufi:{morning:V({at:now-9*HOUR}),evening:V(),week:null,month:null,...o}});
+"""
+
+
+def test_foufi_has_his_own_menu_with_each_type_of_video():
+    node(FOUFI + r"""
+const h=show("foufi/evening",make(),Y());assert(h.startsWith('<div class="tabs "><button data-sub="morning"'));
+has(h,"Today, ","For Bitcoin, next days","Whales buy.","A green day.","Should hold","$47,000","His target","$90,000","Bitcoin now","▶ 9:30","&t=570s","▶ 62:05","▼ Bad","Weak.","Economy and politics","High rates.","A chip maker.","What he waits for","Chip law","The opinion of one person","not</b> change the forecast");
+not(h,"Stock market","undefined","null","SOL");assert(h.indexOf("$90,000")<h.indexOf("Bitcoin now")&&h.indexOf("Bitcoin now")<h.indexOf("$47,000"));
+{const x=show("foufi/evening",make(),Y({evening:V({levels:[{price:47500,kind:"resistance",t:9},{price:50000,kind:"support",t:9}]})}));has(x,"Already passed","Did not hold");not(x,"Hard to pass","Should hold");} // the price has moved since the video
+has(show("foufi/week",make(),Y()),"No video of the week now");has(show("foufi/month",make(),Y()),"end of a month");has(show("foufi",make(),{}),"Loading");has(show("foufi",make(),{foufi:null}),"cannot read the videos");
+not(show("foufi/evening",make(),Y({evening:V({at:now+DAY})})),"Whales buy."); // a video of the future is a fault
+not(show("foufi/evening",make(),Y({evening:V({reason:"<img src=x>",summary:"<b onclick=1>",waits:{name:"<i>",status:"<i>"},coins:{ETH:{score:0,note:"<img>"}},macro:{lean:"bullish",text:"<img>"}})})),"<img","<b onclick","<i>");
+assert.equal(newestFoufi(Y().foufi,now),"evening");assert.equal(newestFoufi(null,now),undefined);
+""")
+
+
+def test_foufi_is_one_line_on_the_news_page_and_never_part_of_the_mood():
+    node(FOUFI + r"""
+const a=show("news"),h=show("news",make(),Y()),title=x=>x.match(/<h2>.*?<\/h2>/)[0];has(h,'data-go="foufi/evening"',"evening video, today","▲ Good");assert.equal(title(a),title(h));not(a,"Foufi ›");
+has(show("news",make(),{...Y(),coin:"ETH"}),"▼ Bad");not(show("news",make(),{...Y(),coin:"HYPE"}),"Foufi ›"); // he did not speak about this coin
+const old=now-31*HOUR;not(show("news",make(),Y({morning:V({at:old}),evening:V({at:old})})),"Foufi ›");for(const p of["overview","results"])assert.equal(show(p,make(),Y()),show(p));
 """)
