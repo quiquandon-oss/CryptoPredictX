@@ -35,7 +35,7 @@ def test_the_page_gives_the_same_signs_as_the_tested_rule():
 def test_a_list_with_a_fault_or_an_old_end_gives_no_answer():
     node(BARS + r"""
 const ok=bars(rise);assert.equal(technical(ok,DAY,now).votes.long,1);
-for(const f of[b=>b.splice(300,1),b=>{b[9][4]=NaN;},b=>{b[9][3]=0;},b=>{b[9][2]=b[9][3]/2;},b=>b.splice(0,300),b=>b.splice(-4)]){const b=structuredClone(ok);f(b);assert.equal(technical(b,DAY,now),null,String(f));}
+for(const f of[b=>b.splice(300,1),b=>{b[9][4]=NaN;},b=>{b[9][3]=0;},b=>{b[9][2]=b[9][3]/2;},b=>{b[9][4]=0;},b=>{b[9][1]=b[9][2]*2;},b=>{b[9][4]=b[9][3]*.9;},b=>{b[9][5]=-1;},b=>b.splice(0,300),b=>b.splice(-4)]){const b=structuredClone(ok);f(b);assert.equal(technical(b,DAY,now),null,String(f));}
 assert.equal(technical(null,DAY,now),null);assert.equal(technical([],DAY,now),null);
 // The bar that still runs does not count.
 const open=[...ok,[Math.floor(now/DAY)*DAY,1,9e9,.1,5,1]];assert.deepStrictEqual(technical(open,DAY,now).votes,technical(ok,DAY,now).votes);
