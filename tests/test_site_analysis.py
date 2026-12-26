@@ -57,7 +57,12 @@ def test_the_readings_and_four_graphs_of_v2():
     node(BARS + r"""
 const at=(f,n=500)=>pulse(technical(bars(f,n),DAY,now)),up=at(rise),down=at(i=>1e4/rise(i)),calm=at(()=>100);
 assert.deepStrictEqual([up.trend[1],down.trend[1]],["u","d"]);assert(up.trend[0].startsWith("Up")&&down.trend[0].startsWith("Down"));
-assert.equal(calm.trend[0],"No clear trend");assert.equal(calm.speed[0],"Flat");assert(calm.pos.every(x=>x===null));
+assert.equal(calm.trend[0],"No clear trend");assert.equal(calm.speed[0],"Flat");assert(calm.pos.every(x=>x===null));assert.equal(calm.calm,"Low"); // no move at all is never "High"
+// Moves that are always the same size: the middle, not "High". Very small prices stay finite and keep their digits.
+assert.equal(at(i=>100+(i&1)).calm,"Normal");const tiny=at(i=>1e-5*(1+.1*Math.sin(i)));for(const k of["e12","e26","macd","slow","hist","top","low","pos","mom"])assert(tiny[k].every(finite),k);
+assert.deepStrictEqual([tinyUsd(.00456),tinyUsd(.5),tinyUsd(0),tinyUsd(12.345),tinyUsd(4567)],["$0.0046","$0.50","$0.00","$12.35","$4,567"]);
+const small=show(T,make(),{tech:tech(i=>1e-5*(1+.1*Math.sin(i)))});assert(/momentum 10<.*?\$0\.0000\d/i.test(small));not(small,"NaN","Infinity","undefined");
+
 for(const k of["t","close","e12","e26","macd","slow","hist","top","low","pos","mom"])assert.equal(up[k].length,120,k);
 // The formulas, one by one, on the last bar.
 const c=bars(rise).map(b=>b[4]),w=c.slice(-20),m=w.reduce((a,b)=>a+b)/20,sd=Math.sqrt(w.reduce((a,b)=>a+(b-m)**2,0)/20),near1=(a,b)=>assert(Math.abs(a-b)<1e-6*Math.abs(b)+1e-9,a+" "+b);

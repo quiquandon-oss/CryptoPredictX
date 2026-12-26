@@ -326,7 +326,7 @@ function pulse(x){
  const c=x.bars.map(b=>b[4]),n=c.length,z=n-1,e12=ema(c,2/13),e26=ema(c,2/27),macd=e12.map((v,i)=>v-e26[i]),slow=ema(macd,.2),hist=macd.map((v,i)=>v-slow[i]),top=[],low=[],pos=[],vol=[],mom=[];
  const spread=(a,i)=>{const w=a.slice(i-19,i+1),m=w.reduce((s,v)=>s+v,0)/20;return[m,Math.sqrt(w.reduce((s,v)=>s+(v-m)**2,0)/20)];},r=c.map((v,i)=>i?Math.log(v/c[i-1]):0);
  for(let i=n-120;i<n;i++){const[m,s]=spread(c,i);top.push(m+2*s);low.push(m-2*s);pos.push(s>m*1e-12?(c[i]-m+2*s)/(4*s):null);vol.push(spread(r,i)[1]);mom.push(c[i]-c[i-10]);}
- const gap=x.atr?(e12[z]-e26[z])/x.atr:0,size=Math.abs(gap),dir=size<.1?0:gap>0&&c[z]>e26[z]?1:gap<0&&c[z]<e26[z]?-1:null,h=hist[z],rank=Math.round(100*vol.filter(v=>v<=vol[119]).length/120);
+ const gap=x.atr?(e12[z]-e26[z])/x.atr:0,size=Math.abs(gap),dir=size<.1?0:gap>0&&c[z]>e26[z]?1:gap<0&&c[z]<e26[z]?-1:null,h=hist[z],last=vol[119],same=vol.filter(v=>Math.abs(v-last)<=1e-12).length,rank=last<=1e-12?0:Math.round(100*(vol.filter(v=>v<last-1e-12).length+(same>1?same/2:1))/120); // equal values share the middle rank; no move at all is the lowest
  return{t:x.bars.slice(-120).map(b=>b[0]),close:c.slice(-120),e12:e12.slice(-120),e26:e26.slice(-120),macd:macd.slice(-120),slow:slow.slice(-120),hist:hist.slice(-120),top,low,pos,mom,
   trend:dir===0?["No clear trend",""]:dir===null?["Mixed",""]:[(dir>0?"Up":"Down")+(size<.5?", weak":size<1.5?"":", strong"),dir>0?"u":"d"],
   speed:!x.atr||Math.abs(h)<.02*x.atr?["Flat",""]:[(h>0?"Up":"Down")+(Math.abs(h)>=Math.abs(hist[z-1])?", getting stronger":", getting weaker"),h>0?"u":"d"],calm:rank<33?"Low":rank<67?"Normal":"High"};
@@ -342,9 +342,11 @@ function pulseGraph(s,view,tf){
   view==="momentum"?fill(s.mom,s.mom.map(()=>0),"rgba(45,212,191,.14)")+flat(0)+draw(s.mom,"#2dd4bf"):flat(1,1)+flat(0,1)+draw(s.pos,"#a78bfa");
  return'<svg viewBox="0 0 360 203" width="100%" role="img" aria-label="'+VIEW[view][0]+', the last 120 bars">'+grid+dates+body+'</svg>';
 }
+// Two digits that count for amounts under $1: $0.0046, not $0.00.
+const tinyUsd=v=>{const a=Math.abs(v);return a>0&&a<1?"$"+v.toFixed(Math.min(10,Math.max(2,1-Math.floor(Math.log10(a))))):coinUsd(v);};
 function pulseCard(x,ui,tf,word,unit){
- const s=pulse(x),view=Object.hasOwn(VIEW,ui.view)?ui.view:"trend",B=s.pos[119],m=s.mom[119],signed=v=>(v<0?"−":"+")+coinUsd(Math.abs(v)),box=(k,v,sub,c)=>'<div><span>'+k+'</span><b class="'+(c||"")+'">'+v+'</b><small>'+sub+'</small></div>';
- return card('<div class="k"><strong>Readings</strong></div><div class="rd">'+box("Trend (EMA)",s.trend[0],"averages 12 and 26",s.trend[1])+box("Speed (MACD)",s.speed[0],"histogram "+signed(s.hist[119]),s.speed[1])+box("RSI 14",x.rsi.toFixed(1),x.rsi>=70?"very high":x.rsi<=30?"very low":"normal")+box("Bollinger %B",B===null?"—":B.toFixed(2).replace("-","−"),coinUsd(x.low)+" to "+coinUsd(x.top))+box("Momentum 10",signed(m),pct((m/(x.price-m))*100)+" in 10 bars",m>0?"u":m<0?"d":"")+box("Usual move (ATR)",coinUsd(x.atr),(100*x.atr/x.price).toFixed(1)+"% of the price")+'</div><div class="ex">Size of moves now: <b>'+s.calm+'</b>, against the last 120 '+unit+'. All these numbers come from the same prices. So when they agree, it is one sign, not six.</div>')+
+ const s=pulse(x),view=Object.hasOwn(VIEW,ui.view)?ui.view:"trend",B=s.pos[119],m=s.mom[119],signed=v=>(v<0?"−":"+")+tinyUsd(Math.abs(v)),box=(k,v,sub,c)=>'<div><span>'+k+'</span><b class="'+(c||"")+'">'+v+'</b><small>'+sub+'</small></div>';
+ return card('<div class="k"><strong>Readings</strong></div><div class="rd">'+box("Trend (EMA)",s.trend[0],"averages 12 and 26",s.trend[1])+box("Speed (MACD)",s.speed[0],"histogram "+signed(s.hist[119]),s.speed[1])+box("RSI 14",x.rsi.toFixed(1),x.rsi>=70?"very high":x.rsi<=30?"very low":"normal")+box("Bollinger %B",B===null?"—":B.toFixed(2).replace("-","−"),tinyUsd(x.low)+" to "+tinyUsd(x.top))+box("Momentum 10",signed(m),pct((m/(x.price-m))*100)+" in 10 bars",m>0?"u":m<0?"d":"")+box("Usual move (ATR)",tinyUsd(x.atr),(100*x.atr/x.price).toFixed(1)+"% of the price")+'</div><div class="ex">Size of moves now: <b>'+s.calm+'</b>, against the last 120 '+unit+'. All these numbers come from the same prices. So when they agree, it is one sign, not six.</div>')+
   card('<div class="k"><strong>The last 120 '+unit+'</strong></div>'+tabs(Object.fromEntries(Object.entries(VIEW).map(([k,v])=>[k,v[0]])),view,"data-view","in vw")+pulseGraph(s,view,tf)+'<div class="ex">'+VIEW[view][1]+'</div>');
 }
 

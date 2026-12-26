@@ -31,7 +31,7 @@ The rules are those of V2 (`technical/snapshot.js`), but the browser calculates 
 | Speed | MACD histogram (12, 26, 9): above or below 0, stronger or weaker than one bar before. Less than 0.02 ATR is flat |
 | Bollinger %B | place of the price in the range of 20 bars and 2 deviations: 0 is the bottom, 1 the top |
 | Momentum | price against 10 bars before |
-| Size of moves | deviation of 20 changes, ranked in the last 120 bars: under 33 low, 67 or more high |
+| Size of moves | deviation of 20 changes, ranked in the last 120 bars: under 33 low, 67 or more high. Equal values share the middle rank, and no move at all is low (V2 calls that high) |
 
 Checked on 26 December 2026 with real prices of 5 coins, 3 times and 4 dates: all 180 words are the same as from V2's own code.
 
