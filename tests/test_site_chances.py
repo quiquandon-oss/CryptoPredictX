@@ -44,6 +44,6 @@ h=show(T,make(),{tech:every,tf:"1d",coin:"SOL"});has(h,"We did not test them on 
 for(const tf of["1h","4h"])not(show(T,make(),{tech:every,tf}),"What is the chance?","The rule we follow","We did not test them");
 // The rule is on only with all three. A price that never moves has no chances.
 has(show(T,make(),{tech:tech(i=>100*1.01**(i+(i/60)**2)),tf:"1d"}),"<b>on</b>","3 of 3");has(show(T,make(),{tech:tech(i=>1e6/1.01**i),tf:"1d"}),"<b>off</b>");
-const x=technical(bars(wave),DAY,now),far=chanceCards(x,40000,{above:[40000+x.atr],below:[40000-60*x.atr]});has(far,"55%","under 1%");
+const x=technical(bars(wave),DAY,now),far=chanceCards(x,40000,{above:[40000+x.atr],below:[40000-60*x.atr]});has(far,"55%","under 1%");not(far,"should hold","hard to pass");
 assert.equal(chanceCards({...x,atr:0},40000,{above:[],below:[]}),"");
 """)
