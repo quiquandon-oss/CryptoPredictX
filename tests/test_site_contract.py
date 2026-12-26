@@ -567,7 +567,7 @@ assert.equal(newestFoufi(Y().foufi,now),"evening");assert.equal(newestFoufi(null
 def test_foufi_is_evaluated_beside_the_two_ais_and_never_part_of_the_mood():
     node(FOUFI + r"""
 const a=show("news"),h=show("news",make(),Y()),title=x=>x.match(/<h2>.*?<\/h2>/)[0];has(h,'data-go="news/foufi"',"evening video, today","▲ Good");assert.equal(title(a),title(h));not(a,"Foufi ›");
-has(show("news",make(),{...Y(),coin:"ETH"}),"▼ Bad");not(show("news",make(),{...Y(),coin:"HYPE"}),"Foufi ›"); // he did not speak about this coin
+has(show("news",make(),{...Y(),coin:"ETH"}),"▼ Bad");not(show("news",make(),{...Y(),coin:"HYPE"}),"Foufi ›","This page has a problem"); // he did not speak about this coin
 const bars=x=>[...x.matchAll(/<div class="ib">.*?<\/div>/g)].join();assert.equal(bars(a),bars(h)); // the bars of the four types do not change
 const type=(x,k)=>x.split('data-grp="news-'+k+'"')[1].split("</details>")[0],e=show("news",make(),{...Y(),coin:"ETH"});
 has(type(h,"macro"),"who Foufi","High rates.","▼ Bad");has(type(h,"micro"),"who Foufi","A chip maker.");has(type(h,"crypto"),"who Foufi","Whales buy.","▲ Good");has(type(h,"geopolitics"),"See Macro.");has(type(e,"own"),"Weak.","▼ Bad");

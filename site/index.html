@@ -643,7 +643,7 @@ function foufiLine(f,now){return f?'<div class="gn"><span><button data-go="news/
 function foufiPart(f,k,c,now){
  const v=f?.v,row=(w,t)=>'<div class="ai"><h3><span class="who Foufi">Foufi</span>'+w+'</h3>'+(t?'<p class="p">'+esc(t)+'</p>':"")+'<p class="s" style="margin-bottom:0">'+foufiWhen(f,now)+'</p></div>',lean=m=>{const l=LEAN[m.lean];return l?'<span class="'+l[2]+'">'+l[0]+" "+l[1]+'</span>':"";};
  if(!v)return"";
- if(k==="own")return row(foufiWord(f.score),v.coins[c].note);
+ if(k==="own")return row(foufiWord(f.score),v.coins?.[c]?.note);
  if(k==="crypto")return finite(v.score)?row(foufiWord(v.score),v.reason):"";
  if(k==="geopolitics")return v.macro?row("","He speaks about politics together with the economy. See Macro."):"";
  return(k==="macro"?[v.macro]:k==="micro"?[v.companies,v.stocks]:[]).filter(Boolean).map(m=>row(lean(m),m.text)).join("");
@@ -792,7 +792,7 @@ const el=id=>document.getElementById(id);
 // The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
  if(!loaded)return;
- const r=route(location.hash);if(!showsFoufi(r)||Date.now()-ui.foufiAt>10*60000)ui.foufi=undefined;
+ const r=route(location.hash);if(!showsFoufi(r)||Date.now()-ui.foufiAt>9*60000)ui.foufi=undefined; // with the one-minute timer below, a summary is gone after 10 minutes at most
  const html=view(data,r,ui,Date.now());
  if(html!==shown)el("app").innerHTML=shown=html;
  if(!["help","settings"].includes(r.page))before=r.page+"/"+r.sub;
@@ -917,7 +917,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
 window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
 setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();

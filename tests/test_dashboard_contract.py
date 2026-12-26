@@ -55,6 +55,9 @@ for(const end of[{ok:false,status:403},{ok:false,status:401},{ok:false,status:0,
 const to=h=>{box.location.hash=h;listeners.hashchange();return app().includes("Whales buy.");};
 assert(await go(good1));assert(to("#news/foufi"));film={ok:false,status:403};to("#overview");await settle();assert(!to("#news/foufi"));await settle();assert(!app().includes("Whales buy."));
 assert(await go(good1));film={fail:1};now+=9*60000;assert(to("#news/foufi"));await settle();now+=2*60000;assert(!to("#news/foufi"));await settle();
+// The page stays open and the download never ends: the timer, or the return to the app, removes the summary within 10 minutes.
+for(const clear of[()=>timers[60000](),()=>listeners.visibilitychange()]){for(const h of["#news/foufi","#news/today"]){
+ to("#news/foufi");assert(await go(good1));film=new Promise(()=>{});to(h);const seen=app();assert(h!=="#news/foufi"||seen.includes("Whales buy."));now+=8*60000;clear();if(h==="#news/foufi")assert(app().includes("Whales buy."));now+=60001;clear();assert(!app().includes("Whales buy.")&&!app().includes("who Foufi"));}}
 // The menu opens the newest video.
 assert(!el("nav").innerHTML.includes("foufi"));film=good1;to("#overview");await settle();to("#foufi");await settle();assert(app().includes("Whales buy."));""")
 
