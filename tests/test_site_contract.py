@@ -595,6 +595,20 @@ assert.equal(newestFoufi(Y().foufi,now),"evening");assert.equal(newestFoufi(null
 """)
 
 
+def test_foufi_page_of_a_video_with_the_detailed_reading():
+    node(FOUFI + r"""
+const X=(o={})=>({views:[{frame:"days",score:0},{frame:"months",score:2}],own:"He waits.",levels:[{price:90000,kind:"target",t:600,frame:"weeks"},{price:47500,kind:"resistance",t:9,frame:"days"},{price:47000,kind:"support",t:570,frame:"days"},{price:40000,kind:"invalidation",t:5,frame:null}],plan:{if:"It breaks.",then:"It rises.",wrong:null},quote:{text:"C'est beaucoup",t:62},coins:[{coin:"ETH",score:0,reason:"Weak.",t:12},{coin:"ZEC",score:null,reason:null,t:3725}],drivers:[{type:"geopolitics",effect:"up",lasts:"weeks",text:"A veto."},{type:null,effect:null,lasts:null,text:"Other."}],markets:[{name:"Gold",effect:"none"}],events:[{date:new Date(now+3*DAY).toISOString().slice(0,10),text:"Next law."},{date:"2020-01-01",text:"Old law."}],...o});
+const P=(o,ui={})=>show("news/foufi",make(),{...FILM("evening",{evening:V({detail:X(o)})}),...ui}),h=P();
+has(h,"What he thinks of Bitcoin","Next days","No clear direction","Next weeks","Not said","Next months","Very good","He waits.","His target","next weeks","$90,000","Already passed","Should hold","His idea is wrong here","▶ 9:30","&t=570s","What he waits for","It breaks.","It rises.","● Unclear","● No view","Weak.","▶ 62:05".replace("62:05","0:12"),"World politics · for weeks","▲ Helps crypto","A veto.","Gold","● No effect","Next law.","C&#39;est beaucoup","not</b> change the forecast","<svg viewBox=\"0 0 360 230\"");
+not(h,"undefined","null","NaN","Wrong if","Old law.","In short","This page has a problem");
+{const z=P({},{fcoin:"ZEC"});has(z,'data-fcoin="ZEC" aria-pressed="true"',"He gives no reason.","▶ 62:05");not(z,"Weak.");has(P({},{fcoin:"GONE"}),"Weak.");}
+const bare=P({own:null,levels:[],plan:null,quote:null,coins:[],drivers:[],markets:[],events:[]});has(bare,"Whales buy.","Watch the video");not(bare,"His Bitcoin prices","What he waits for","Other coins","What moves the market","Dates to watch","In his words","undefined");
+const bad="<img src=x>",evil=P({own:bad,plan:{if:bad,then:bad,wrong:bad},quote:{text:bad,t:1},coins:[{coin:"ETH",score:1,reason:bad,t:1}],drivers:[{type:"macro",effect:"up",lasts:"days",text:bad}],markets:[{name:bad,effect:"up"}],events:[{date:"2099-01-01",text:bad}]});not(evil,"<img src=x>");
+// The labels of the graph never cover each other and stay inside it, also with twelve prices close together.
+const many12=Array.from({length:12},(_,i)=>({price:47000+i*20,kind:"target"})),ty=[...foufiChart([[now-DAY,46000],[now,47000]],many12.slice(0,11),47000,now).matchAll(/<rect x="[\d.]+" y="([-\d.]+)"/g)].map(m=>Number(m[1])).sort((a,b)=>a-b);assert.equal(ty.length,12);assert(ty.every((y,i)=>y>=0&&y<=230-17&&(!i||y-ty[i-1]>=17)),ty.join());
+""")
+
+
 def test_foufi_is_evaluated_beside_the_two_ais_and_never_part_of_the_mood():
     node(FOUFI + r"""
 const a=show("news"),h=show("news",make(),Y()),title=x=>x.match(/<h2>.*?<\/h2>/)[0];has(h,'data-go="news/foufi"',"evening video, today","▲ Good");assert.equal(title(a),title(h));not(a,"Foufi ›");
