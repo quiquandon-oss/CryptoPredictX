@@ -48,6 +48,10 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .bd{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:800}.g{background:#0f3a2c;color:var(--up)}.r{background:#47192a;color:var(--down)}.n{background:#24324f;color:var(--soft)}.a{background:#43320f;color:var(--amber)}
 .who{border-radius:99px;padding:3px 11px;font-size:12.5px;font-weight:700}.ChatGPT{background:#0f3a4d;color:var(--cyan)}.Grok{background:#33275c;color:var(--violet)}.Gemini{background:#1d3a78;color:#9dc0ff}.Foufi{background:#4a3410;color:var(--amber)}
 .fl{display:grid;grid-template-columns:1fr auto 62px;gap:10px;align-items:center;padding:9px 12px;font-size:14px;border-top:1px solid var(--line)}.fl a{color:var(--cyan);font-size:12.5px;text-align:right;text-decoration:none;font-weight:700}.fl.now{background:#0d3b4d;border:1.5px solid var(--cyan);border-radius:12px;margin:6px 0;font-weight:800}.fc{border-top:1px solid var(--line);padding:11px 0 3px}.fc h3{display:flex;justify-content:space-between;font-size:14.5px;margin:0 0 4px}.fc h3 span{font-size:13px;font-weight:700}a.up2{text-decoration:none;margin-top:12px}
+.fh{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:11px 0}.fh div{background:var(--in);border-radius:13px;padding:11px 4px;text-align:center}.fh .ar{width:38px;height:38px;margin:7px auto}.fh .ar svg{width:23px;height:23px}.fh span{font-size:12.5px;color:var(--dim)}.fh b{display:block;font-size:13px;line-height:1.2}
+.lv2{display:grid;grid-template-columns:1fr auto 58px;gap:9px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}.lv2 i{display:inline-block;margin-right:8px}.say{color:var(--cyan);font-size:12.5px;font-weight:700;text-align:right;text-decoration:none;white-space:nowrap}
+.pn{display:grid;grid-template-columns:62px 1fr;gap:9px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;color:var(--soft);overflow-wrap:anywhere}.pn b{font-size:13px}.cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}.cg>*{background:var(--in);border-radius:12px;padding:9px 4px;text-align:center;font-size:12.5px;overflow-wrap:anywhere}.cg .on{outline:2px solid var(--cyan)}.cg b{display:block;font-size:14.5px}
+.mv{padding:10px 0;border-top:1px solid var(--line)}.mv h3{margin:0 0 3px;display:flex;justify-content:space-between;gap:8px;font-size:13px}.qu{border-left:3px solid var(--amber);padding:3px 0 3px 12px;margin:9px 0 4px;font-size:15px;font-style:italic}
 .im{border-top:1px solid var(--line)}.im:first-of-type{margin-top:12px}.im summary{list-style:none;cursor:pointer;padding:12px 0}.im summary::-webkit-details-marker{display:none}.ih{display:flex;justify-content:space-between;font-size:16px}.ih span{font-size:13.5px;font-weight:700}.ih span::after{content:" ⌄";color:var(--dim)}.im[open] .ih span::after{content:" ⌃"}
 .ib{position:relative;height:12px;border-radius:6px;background:#142444;margin:8px 0 6px;overflow:hidden}.ib::after{content:"";position:absolute;left:50%;top:0;width:2px;height:100%;background:#8fa2c7;margin-left:-1px}.ib i{position:absolute;top:0;height:100%}.ib .g{background:var(--up)}.ib .r{background:#ff5470}
 .ai{background:var(--in);border-radius:12px;padding:11px 12px;margin-bottom:10px}.ai h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;font-size:13px}.ai p+p{margin-top:7px}.ai a{display:inline-block;color:var(--cyan);font-size:13px;padding:8px 14px 2px 0;overflow-wrap:anywhere}
@@ -800,12 +804,42 @@ function foufi(d,ui,now){
  if(!v||!(v.at<=now+SKEW_MS))return menu+(x?empty("No "+(sub==="week"||sub==="month"?"video of the "+name:name+" video")+" now",sub==="month"?"He makes it only at the end of a month.":"The app shows it as soon as it is read."):x===undefined?card('<p class="p">Loading the videos…</p>'):empty("No videos now","We cannot read the videos. The app tries again by itself."));
  const[way,word,tone]=opinion(v.score),px=(asset(d,"BTC")?.prices||[]).filter(p=>p[0]<=now).at(-1),at=t=>"https://www.youtube.com/watch?v="+encodeURIComponent(v.id)+(t?"&t="+Math.floor(t)+"s":""),min=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
  const rows=[...new Map((v.levels||[]).map(l=>[l.price,l])).values(),...(px?[{price:px[1],now:1}]:[])].sort((a,b)=>b.price-a.price);
+ if(v.detail)return menu+foufiDetail(d,v,ui,now,px?.[1],at,min);
  const market=[["Economy and politics",v.macro],["Stock market",v.stocks],["Companies",v.companies]].filter(r=>r[1]),coins=Object.entries(v.coins||{});
  return menu+card('<div class="k"><span class="who Foufi">Foufi</span> &nbsp;'+cap(dayWord(v.at,now))+", "+clock(v.at)+'</div><div class="vr"><div class="ar '+way+'">'+icon(ARROW[way])+'</div><div><div class="big '+tone+'" style="font-size:27px">'+word+'</div><div class="wd">For Bitcoin'+(FOUFI_FRAME[v.frame]?", "+FOUFI_FRAME[v.frame]:"")+'</div></div></div>'+(finite(v.score)?gauge(v.score)+GAUGE_ENDS:"")+(v.reason?'<div class="ex" style="margin-top:10px">'+esc(v.reason)+'</div>':"")+'<a class="up2" href="'+at(0)+'" target="_blank" rel="noopener noreferrer">Watch the video ↗</a>',way==="UP"?"up":way==="DOWN"?"down":"")+
   (v.summary?card('<div class="k"><strong>In short</strong></div><p class="p" style="margin:6px 0 0">'+esc(v.summary)+'</p>'):"")+
   (v.levels?.length?card('<div class="k"><strong>His Bitcoin prices</strong></div><p class="p" style="margin:3px 0 8px">Tap the time to hear him say it.</p>'+rows.map(l=>l.now?'<div class="fl now"><span>Bitcoin now</span><b>'+usd(l.price)+'</b><span></span></div>':'<div class="fl"><span>'+(px&&l.kind==="resistance"&&px[1]>l.price?'Already passed':px&&l.kind==="support"&&px[1]<l.price?'Did not hold':FOUFI_KIND[l.kind])+'</span><b>'+usd(l.price)+'</b><a href="'+at(l.t)+'" target="_blank" rel="noopener noreferrer">▶ '+min(l.t)+'</a></div>').join("")):"")+
   (coins.length?card('<div class="k"><strong>Other coins</strong></div>'+coins.map(([c,o])=>{const[w,t,k]=opinion(o.score);return'<div class="fc"><h3><b>'+c+'</b><span class="'+k+'">'+SIGN[w]+" "+t+'</span></h3>'+(o.note?'<p class="p">'+esc(o.note)+'</p>':"")+'</div>';}).join("")):"")+
   (market.length||v.waits?card('<div class="k"><strong>What moves the market</strong></div>'+market.map(([n,m])=>{const l=LEAN[m.lean];return'<div class="fc"><h3><b>'+n+'</b>'+(l?'<span class="'+l[2]+'">'+l[0]+" "+l[1]+'</span>':"")+'</h3><p class="p">'+esc(m.text)+'</p></div>';}).join("")+(v.waits?'<div class="fc"><h3><b>What he waits for</b></h3><p class="p"><b>'+esc(v.waits.name)+'</b>'+(v.waits.status?": "+esc(v.waits.status):"")+'</p></div>':"")):"")+
+  '<div class="note">The opinion of one person, read from his video by AI. It can be wrong. It does <b>not</b> change the forecast.</div>';
+}
+// The page of a video that has the second, detailed reading (owner decision 240).
+const FOUFI_LEVEL={resistance:["Hard to pass","#ffc05c"],support:["Should hold","#2ee68a"],target:["His target","#b48cff"],invalidation:["His idea is wrong here","#ff5470"]},DRIVER={macro:"Economy",company:"Companies",geopolitics:"World politics",stocks:"Stocks",crypto:"Crypto",chart:"Graph"},EFFECT={up:["▲ Helps crypto","u"],down:["▼ Hurts crypto","d"],mixed:["● Can go both ways","w"],none:["● No effect","s"]};
+function foufiChart(S,levels,price,video){
+ const W=360,H=230,l=2,r=62,top=12,b=20,ys=[...S.map(x=>x[1]),...levels.map(x=>x.price)],lo=Math.min(...ys)*.98,hi=Math.max(...ys)*1.02,a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b);
+ const tags=[...levels.map(x=>({y:Y(x.price),v:x.price,f:FOUFI_LEVEL[x.kind][1],line:1})),{y:Y(price),v:price,f:"#22d9f5"}].sort((p,q)=>p.y-q.y);
+ // The labels never cover each other: first down from the top, then up from the bottom.
+ tags.forEach((t,i)=>{t.ty=i?Math.max(t.y,tags[i-1].ty+18):t.y;});let m=H-b;for(const t of[...tags].reverse()){t.ty=Math.min(t.ty,m);m=t.ty-18;}
+ let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Bitcoin price and the prices of Foufi">';
+ for(const t of tags)s+=(t.line?'<line x1="'+l+'" x2="'+(W-r)+'" y1="'+t.y.toFixed(1)+'" y2="'+t.y.toFixed(1)+'" stroke="'+t.f+'" stroke-width="1.5" stroke-dasharray="6 5"/>':"")+'<line x1="'+(W-r)+'" y1="'+t.y.toFixed(1)+'" x2="'+(W-r+7)+'" y2="'+t.ty.toFixed(1)+'" stroke="'+t.f+'"/><rect x="'+(W-r+7)+'" y="'+(t.ty-8.5).toFixed(1)+'" width="55" height="17" rx="5" fill="'+t.f+'"/><text x="'+(W-r+34.5)+'" y="'+(t.ty+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+usd(t.v)+'</text>';
+ s+='<polyline points="'+S.map(x=>X(x[0]).toFixed(1)+","+Y(x[1]).toFixed(1)).join(" ")+'" fill="none" stroke="#22d9f5" stroke-width="2.2" stroke-linejoin="round"/>';
+ const p=S.filter(x=>x[0]<=video).at(-1);if(p){const x=X(Math.min(video,z)),y=Y(p[1]);s+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="5" fill="#ffc05c" stroke="#081426" stroke-width="2"/><text x="'+Math.max(18,x).toFixed(1)+'" y="'+(y>H-b-22?y-10:y+19).toFixed(1)+'" text-anchor="middle" class="ax" style="fill:#ffc05c">Video</text>';}
+ return s+'<text x="'+l+'" y="'+(H-3)+'" class="ax">'+date(a)+'</text><text x="'+(W-r)+'" y="'+(H-3)+'" text-anchor="end" class="ax">Today</text></svg>';
+}
+function foufiDetail(d,v,ui,now,price,at,min){
+ const x=v.detail,play=t=>'<a class="say" href="'+at(t)+'" target="_blank" rel="noopener noreferrer">▶ '+min(t)+'</a>',row=(k,c,t)=>t?'<div class="pn"><b class="'+c+'">'+k+'</b><span>'+esc(t)+'</span></div>':"";
+ const views=["days","weeks","months"].map(k=>{const o=x.views.find(y=>y.frame===k),[way,word,tone]=o?opinion(o.score):[];return'<div><span>Next '+k+'</span><i class="ar '+(way||"")+'">'+(way?icon(ARROW[way]):"")+'</i><b class="'+(o?tone:"s")+'">'+(o?word:"Not said")+'</b></div>';}).join("");
+ const L=[...new Map((x.levels||[]).map(l=>[l.price,l])).values()].sort((a,b)=>b.price-a.price),bars=(ui.tech?.BTC4h?.bars||[]).filter(b=>b[0]<=now).slice(-126).map(b=>[b[0],b[4]]),S=(bars.length>1?bars:(asset(d,"BTC")?.prices||[]).filter(p=>p[0]<=now)).slice();
+ if(S.length&&finite(price))S.push([Math.max(now,S.at(-1)[0]+1),price]);
+ const past=l=>finite(price)&&l.kind==="resistance"&&price>l.price?"Already passed":finite(price)&&l.kind==="support"&&price<l.price?"Did not hold":FOUFI_LEVEL[l.kind][0];
+ const coins=x.coins||[],c=coins.find(y=>y.coin===ui.fcoin)||coins[0],say=s=>finite(s)?opinion(s):["NEUTRAL","No view",""],days=(x.events||[]).filter(e=>e.date>=new Date(now).toISOString().slice(0,10)).sort((a,b)=>a.date<b.date?-1:1);
+ return card('<div class="k"><span class="who Foufi">Foufi</span> &nbsp;'+cap(dayWord(v.at,now))+", "+clock(v.at)+'</div><h2 style="margin-top:9px">What he thinks of Bitcoin</h2><div class="fh">'+views+'</div>'+(x.own||v.reason?'<div class="ex">'+esc(x.own||v.reason)+'</div>':"")+'<a class="up2" href="'+at(0)+'" target="_blank" rel="noopener noreferrer">Watch the video ↗</a>')+
+  (L.length?card('<div class="k" style="margin-bottom:6px"><strong>His Bitcoin prices</strong></div>'+(S.length>2&&finite(price)?foufiChart(S,L,price,v.at):"")+L.map(l=>'<div class="lv2"><span><i class="dt" style="background:'+FOUFI_LEVEL[l.kind][1]+'"></i>'+past(l)+(l.kind==="target"&&l.frame?' <span class="s">next '+l.frame+'</span>':"")+'</span><b>'+usd(l.price)+'</b>'+play(l.t)+'</div>').join("")+'<p class="s" style="margin:9px 0 0">Tap ▶ to hear him say it.</p>'):"")+
+  (x.plan?card('<div class="k" style="margin-bottom:8px"><strong>What he waits for</strong></div>'+row("If","w",x.plan.if)+row("Then","u",x.plan.then)+row("Wrong if","d",x.plan.wrong)):"")+
+  (c?card('<div class="k"><strong>Other coins</strong></div><div class="cg">'+coins.map(y=>{const[w,t,k]=say(y.score);return'<button data-fcoin="'+esc(y.coin)+'" aria-pressed="'+(y===c)+'" class="'+(y===c?"on":"")+'"><b>'+esc(y.coin)+'</b><span class="'+k+'">'+SIGN[w]+" "+(y.score===0?"Unclear":t)+'</span></button>';}).join("")+'</div><div class="ex" style="margin-top:9px"><div class="pk"><b>'+esc(c.coin)+'</b>'+play(c.t)+'</div>'+esc(c.reason||"He gives no reason.")+'</div><p class="s" style="margin:8px 0 0">Tap a coin to read why.</p>'):"")+
+  (x.drivers?.length||x.markets?.length?card('<div class="k" style="margin-bottom:8px"><strong>What moves the market</strong></div>'+(x.drivers||[]).map(y=>{const e=EFFECT[y.effect];return'<div class="mv"><h3><span class="s">'+[DRIVER[y.type],y.lasts&&"for "+y.lasts].filter(Boolean).join(" · ")+'</span>'+(e?'<span class="'+e[1]+'">'+e[0]+'</span>':"")+'</h3><p class="p">'+esc(y.text)+'</p></div>';}).join("")+(x.markets?.length?'<p class="s" style="margin:12px 0 0">Other markets, effect on crypto</p><div class="cg">'+x.markets.map(m=>'<div><b>'+esc(m.name)+'</b><span class="'+EFFECT[m.effect][1]+'">'+EFFECT[m.effect][0].replace(" crypto","")+'</span></div>').join("")+'</div>':"")):"")+
+  (days.length?card('<div class="k"><strong>Dates to watch</strong></div>'+days.map(e=>{const t=Date.parse(e.date+"T12:00:00Z");return'<div class="t ev"><div class="date">'+fmt(t,{day:"numeric"})+'<em>'+fmt(t,{month:"short"})+'</em></div><p class="p" style="align-self:center">'+esc(e.text)+'</p></div>';}).join("")):"")+
+  (x.quote?card('<div class="k"><strong>In his words</strong></div><div class="qu">“'+esc(x.quote.text)+'”</div>'+play(x.quote.t)):"")+
   '<div class="note">The opinion of one person, read from his video by AI. It can be wrong. It does <b>not</b> change the forecast.</div>';
 }
 // His opinion beside the two AIs on News, Today: the newest morning or evening video of the last 3 days that speaks about this coin. It never counts in the mood.
@@ -1064,14 +1098,14 @@ async function loadLevels(){
  }catch(e){ui.lv??=null;} // the last prices stay for 2 hours
  draw();
 }
-// The bars of the technical page: first the coin on the screen, then the others. A list is read again only when a new bar has ended.
+// The bars of the technical page: first the coin on the screen, then the others. The Foufi page needs only the Bitcoin bars of 4 hours. A list is read again only when a new bar has ended.
 const reads=new Set();
 async function once(key,job){if(reads.has(key))return;reads.add(key);try{await job();}catch(e){/* the next timer tries again */}finally{reads.delete(key);}draw();}
 async function loadTech(){
- const on=()=>{const r=route(location.hash);return r.page==="analysis"&&r.sub==="technical";},due=(k,step)=>{const x=ui.tech[k];return!x||Math.floor((Date.now()-20000)/step)!==Math.floor((x.at-20000)/step);};
- for(const coin of[ui.coin,...COINS.filter(c=>c!==ui.coin)]){
+ const at=()=>{const r=route(location.hash);return r.page+"/"+r.sub;},film=at()==="news/foufi",on=()=>at()===(film?"news/foufi":"analysis/technical"),due=(k,step)=>{const x=ui.tech[k];return!x||Math.floor((Date.now()-20000)/step)!==Math.floor((x.at-20000)/step);};
+ for(const coin of film?["BTC"]:[ui.coin,...COINS.filter(c=>c!==ui.coin)]){
   if(!on())return;
-  await Promise.all(Object.entries(TF).filter(([tf,v])=>due(coin+tf,v[1])).map(([tf,v])=>once(coin+tf,async()=>{
+  await Promise.all(Object.entries(TF).filter(([tf,v])=>(!film||tf==="4h")&&due(coin+tf,v[1])).map(([tf,v])=>once(coin+tf,async()=>{
    const now=Date.now();try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:tf,startTime:now-TECH_BARS*v[1],endTime:now}});ui.tech[coin+tf]={at:now,bars:x.map(b=>[b.t,...[b.o,b.h,b.l,b.c,b.v].map(Number)])};}catch(e){ui.tech[coin+tf]??=null;}
   })));
  }
@@ -1111,7 +1145,7 @@ async function readData(){
 document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const s=b.dataset;
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
- else if(s.film){ui.film=s.film;draw();}
+ else if(s.film){ui.film=s.film;ui.fcoin="";draw();}else if(s.fcoin){ui.fcoin=s.fcoin;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
  else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();

@@ -81,14 +81,26 @@ assert.deepEqual(lastDays([f("2026-12-22",9),f("2026-12-21",0),f("2026-12-20",0)
 
 def test_the_owner_reads_the_foufi_summaries_and_nothing_wrong_is_shown():
     node(r"""
-import {video,videoType} from "WORKER";
+import {video,videoType,detail} from "WORKER";
 const t=await pass(),N=Date.now(),H=36e5,x=(o={})=>({market_summary:"Green.",macro:{lean:"up",text:"Rates."},micro:{lean:"bullish",text:"not addressed in this video"},tradfi:{lean:"bullish",text:"Stocks."},coins:{BTC:{score:1,note:"Up."},ETH:{score:-1,note:"Weak."},SOL:{score:null,note:"not addressed in this video"},LINK:{score:7}},major_catalyst:{name:null,status:null},
  evidence:{horizon:"days",quotes:[{fr:"mots exacts"}],price_levels:[["BTC",47000,"support","09:18"],["BTC",50715,"support","14:05"],["BTC",48000,"resistance","1:02:03"],["BTC",60000,"resistance","1:02:03"],["BTC",68000,"target","x"],["BTC",39000,"target","00:10"],["ETH",1400,"support","00:10"]].map(([coin,level,kind,t])=>({coin,level,kind,t}))},...o});
 const row=(id,ago,type,o={},s)=>({video_id:id.padEnd(11,"_"),published_ts:N-ago*H,title:"t",video_type:type,special_edition:null,price:49000,summary_json:JSON.stringify(x(s)),...o});
-let bound,sql;const db=rows=>({prepare:q=>{sql=q;return{bind:(...a)=>{bound=a;return{all:async()=>{if(rows)return{results:rows};throw new Error("inside text");}};}};}}),e=rows=>({...env,FOUFI:db(rows)}),get=async rows=>(await ask(t,"/private/foufi",e(rows))).json();
+let bound,sql,sql2,bound2,more=[];const db=rows=>({prepare:q=>{const two=/FROM foufi_detail/.test(q);if(two)sql2=q;else sql=q;return{bind:(...a)=>{if(two)bound2=a;else bound=a;return{all:async()=>{if(two?more:rows)return{results:two?more:rows};throw new Error("inside text");}};}};}}),e=rows=>({...env,FOUFI:db(rows)}),get=async rows=>(await ask(t,"/private/foufi",e(rows))).json();
 for(const bad of[null,await pass({aud:["b".repeat(64)]})])assert.equal((await ask(bad,"/private/foufi",e([]))).status,403);assert.equal(sql,undefined);
 const r=await ask(t,"/private/foufi",e([row("ev",2,"evening",{summary_json:"{broken"}),row("ev2",3,"evening"),row("mo",12,"morning"),row("mo2",36,"morning"),row("we",60,"evening",{special_edition:"weekly_close"})])),b=await r.json();
 assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"private, no-store");assert.deepEqual([b.evening.id,b.morning.id,b.week.id,b.month],["ev2________","mo_________","we_________",null]);assert(/^SELECT /.test(sql)&&!/insert|update|delete|drop/i.test(sql)&&Math.abs(N-bound[0]-45*864e5)<6e4);
+// The second reading: read only, for the shown videos, and a fault in it never hides the first one.
+assert(/^SELECT /.test(sql2)&&!/insert|update|delete|drop/i.test(sql2)&&sql2.includes("status='ok'"));assert.deepEqual(bound2,["mo_________","ev2________","we_________",""]);assert(!("detail" in b.evening)&&!("price" in b.evening));
+const DT=(o={})=>JSON.stringify({views:[{frame:"days",score:0,t:"01:00"},{frame:"years",score:1},{frame:"weeks",score:9}],own_action:{text:"He waits.",t:"01:00"},
+ levels:[["BTC",50000,"resistance",49000],["BTC",49100,"target",49000],["BTC",48000,"support",null],["BTC",47000,"resistance",null],["BTC",51000,"floor",49000],["ETH",1500,"support",1600],["BTC",-1,"target",49000],["BTC",45000,"invalidation",49000]].map(([coin,price,kind,price_then])=>({coin,price,kind,price_then,frame:"days",t:"09:18"})),
+ conditions:[{coin:"ETH",if:"a",then:"b"},{coin:"BTC",if:"c",then:"d",wrong_if:null}],coins:[{coin:"ETH",score:1,reason:"Up.",t:"12:00"},{coin:"<b>",score:1,t:"12:00"},{coin:"BTC",score:1,t:"12:00"},{coin:"SOL",score:5,reason:null,t:"1:02:03"}],
+ drivers:[{type:"x",effect:"y",lasts:"days",text:"Law."},{type:"macro",effect:"up",lasts:null,text:""}],markets:[{name:"Gold",for_crypto:"none"},{name:"Oil",for_crypto:null}],events:[{date:"2027-01-01",text:"Veto."},{date:"soon",text:"x"}],quotes:[{fr:"un",t:"00:10"},{fr:"deux",t:"00:20"}],unsure:["private note"],...o});
+more=[{video_id:"ev2________",detail_json:DT()},{video_id:"mo_________",detail_json:"{broken"},{video_id:"we_________",detail_json:DT({views:[]})}];
+{const c=await get([row("ev2",3,"evening"),row("mo",12,"morning"),row("we",60,"evening",{special_edition:"weekly_close"})]);assert(c.morning.summary&&!c.morning.detail&&c.week.detail===null);
+assert.deepEqual(c.evening.detail,{views:[{frame:"days",score:0}],own:"He waits.",levels:[{price:50000,kind:"resistance",t:558,frame:"days"},{price:48000,kind:"support",t:558,frame:"days"},{price:45000,kind:"invalidation",t:558,frame:"days"}],plan:{if:"c",then:"d",wrong:null},quote:{text:"deux",t:20},
+ coins:[{coin:"ETH",score:1,reason:"Up.",t:720},{coin:"SOL",score:null,reason:null,t:3723}],drivers:[{type:null,effect:null,lasts:"days",text:"Law."}],markets:[{name:"Gold",effect:"none"}],events:[{date:"2027-01-01",text:"Veto."}]});}
+more=null;assert.equal((await get([row("ev2",3,"evening")])).evening.id,"ev2________");more=[];assert.equal(detail("{}",1),null);
+assert.deepEqual(JSON.parse(JSON.stringify(detail(DT(),null).levels.map(l=>l.price))),[50000,45000]); // no price of that hour: only what V1 has checked
 // The wrong side of the price, another coin and a time that is not a time are left out. Exact words of the video never leave.
 assert.deepEqual(b.evening.levels,[{price:47000,kind:"support",t:558},{price:60000,kind:"resistance",t:3723},{price:39000,kind:"target",t:10}]);assert(!JSON.stringify(b).includes("mots exacts"));
 assert.deepEqual(b.evening.coins,{ETH:{score:-1,note:"Weak."}});assert.deepEqual([b.evening.macro,b.evening.companies,b.evening.stocks,b.evening.waits],[{lean:null,text:"Rates."},null,{lean:"bullish",text:"Stocks."},null]);

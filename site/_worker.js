@@ -58,13 +58,36 @@ export function video(r){
  const x=JSON.parse(r.summary_json),btc=x.coins?.BTC,price=r.price>0?r.price:null,part=p=>say(p?.text)&&{lean:lean(p.lean),text:say(p.text)};
  // A price that "should hold" is below the price of that moment, and one that is "hard to pass" is above it. If not, Gemini probably made a mistake.
  const levels=(Array.isArray(x.evidence?.price_levels)?x.evidence.price_levels:[]).map(l=>({price:l?.level,kind:l?.kind,t:seconds(l?.t),coin:l?.coin})).filter(l=>l.coin==="BTC"&&l.price>0&&l.t!==null&&price&&(l.kind==="support"?l.price<price:l.kind==="resistance"?l.price>price:l.kind==="target")).map(({price,kind,t})=>({price,kind,t}));
- return{id:r.video_id,at:r.published_ts,score:score(btc?.score),reason:say(btc?.note,300),frame:["hours","days","weeks","months"].includes(x.evidence?.horizon)?x.evidence.horizon:null,summary:say(x.market_summary),levels,
+ return{id:r.video_id,at:r.published_ts,score:score(btc?.score),reason:say(btc?.note,300),frame:["hours","days","weeks","months"].includes(x.evidence?.horizon)?x.evidence.horizon:null,summary:say(x.market_summary),levels,price,
   coins:Object.fromEntries(["ETH","SOL","LINK","HYPE"].map(c=>[c,x.coins?.[c]]).filter(([,v])=>score(v?.score)!==null).map(([c,v])=>[c,{score:v.score,note:say(v.note,300)}])),
   macro:part(x.macro),stocks:part(x.tradfi),companies:part(x.micro),waits:say(x.major_catalyst?.name,120)&&{name:say(x.major_catalyst.name,120),status:say(x.major_catalyst.status,200)}};
+}
+// The second, detailed reading of the same video (table foufi_detail of V1, owner decision 240). Only the parts that the page shows, each one checked again.
+const list=(x,n,make)=>(Array.isArray(x)?x:[]).map(make).filter(Boolean).slice(0,n),pick=(x,...of)=>of.includes(x)?x:null,NAME=/^[A-Z0-9][A-Z0-9 .&\/-]{0,23}$/;
+export function detail(text,price){
+ const x=JSON.parse(text),views=list(x.views,3,v=>pick(v?.frame,"days","weeks","months")&&score(v.score)!==null&&{frame:v.frame,score:v.score});
+ if(!views.length)return null;
+ // "price_then" is the real price in the hour of the video. V1 already used it to decide support or resistance. Without it, the side must fit the other price of that hour.
+ // A price at most 0.5% away is the price that he only reads from the screen, not one of his levels.
+ const levels=list(x.levels,11,l=>{const then=l?.price_then>0?l.price_then:price,t=seconds(l?.t),kind=pick(l?.kind,"support","resistance","target","invalidation");
+  return l?.coin==="BTC"&&l.price>0&&then&&t!==null&&kind&&Math.abs(l.price/then-1)>.005&&(l.price_then>0||(kind==="support"?l.price<then:kind==="resistance"?l.price>then:true))&&{price:l.price,kind,t,frame:pick(l.frame,"days","weeks","months")};});
+ const plan=list(x.conditions,1,c=>c?.coin==="BTC"&&say(c.if,300)&&say(c.then,300)&&{if:say(c.if,300),then:say(c.then,300),wrong:say(c.wrong_if,300)})[0]||null,quote=list(x.quotes,3,q=>say(q?.fr,300)&&seconds(q.t)!==null&&{text:say(q.fr,300),t:seconds(q.t)}).at(-1)||null;
+ return{views,own:say(x.own_action?.text,300),levels,plan,quote,
+  coins:list(x.coins,24,c=>NAME.test(c?.coin||"")&&c.coin!=="BTC"&&seconds(c.t)!==null&&{coin:c.coin,score:score(c.score),reason:say(c.reason,300),t:seconds(c.t)}),
+  drivers:list(x.drivers,5,d=>say(d?.text,300)&&{type:pick(d.type,"macro","company","geopolitics","stocks","crypto","chart"),effect:pick(d.effect,"up","down","mixed"),lasts:pick(d.lasts,"hours","days","weeks","months"),text:say(d.text,300)}),
+  markets:list(x.markets,9,m=>say(m?.name,40)&&pick(m.for_crypto,"up","down","none")&&{name:say(m.name,40),effect:m.for_crypto}),
+  events:list(x.events,5,e=>/^\d{4}-\d\d-\d\d$/.test(e?.date||"")&&Number.isFinite(Date.parse(e.date))&&say(e.text,300)&&{date:e.date,text:say(e.text,300)})};
 }
 async function foufi(db,now){
  const{results}=await db.prepare(FOUFI).bind(now-45*864e5).all(),out={morning:null,evening:null,week:null,month:null};
  for(const r of results)try{const k=videoType(r);if(!out[k]&&/^[\w-]{11}$/.test(r.video_id)&&r.published_ts<=now){const v=video(r);if(v.score!==null)out[k]=v;}}catch(e){/* one broken summary never stops the others: the one before it counts */}
+ // A fault in the second reading never hides the first one.
+ const shown=Object.values(out).filter(Boolean);
+ if(shown.length)try{
+  const more=await db.prepare("SELECT video_id,detail_json FROM foufi_detail WHERE status='ok' AND video_id IN (?1,?2,?3,?4)").bind(...[0,1,2,3].map(i=>shown[i]?.id??"")).all();
+  for(const r of more.results){const v=shown.find(v=>v.id===r.video_id);if(v)try{v.detail=detail(r.detail_json,v.price);}catch(e){/* this video keeps the first reading only */}}
+ }catch(e){/* the same */}
+ for(const v of shown)delete v.price;
  return out;
 }
 export default{async fetch(request,env){
