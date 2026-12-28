@@ -12,10 +12,10 @@
     "resolved": 4339,
     "unresolved": 0
   },
-  "generated_at": "2026-12-28T19:12:45Z",
+  "generated_at": "2026-12-28T19:58:15Z",
   "last_bar": {
-    "close": "48447.0",
-    "end_utc": "2026-12-28T19:00:00Z"
+    "close": "48531.0",
+    "end_utc": "2026-12-28T19:45:00Z"
   },
   "latest": [
     {
@@ -1198,7 +1198,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-28T19:12:54Z",
+    "checked_at": "2026-12-28T19:58:24Z",
     "weights_at": "2026-12-28T00:18:01Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1619,130 +1619,130 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-28T19:12:58Z",
+    "checked_at": "2026-12-28T19:58:27Z",
     "rows": [
       {
         "source": "chatgpt",
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "chatgpt",
-          "ref": "8161164893",
-          "seen_at": "2026-12-28T19:12:58Z",
           "app": "chatgpt-codex-connector",
-          "date": "2026-12-28",
-          "posted_at": "2026-12-28T19:05:20Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important ETH-specific news was confirmed in the last 24 hours.",
+              "title": "No important ETH-specific news confirmed"
+            },
+            "HYPE": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important HYPE-specific news was confirmed in the last 24 hours.",
+              "title": "No important HYPE-specific news confirmed"
+            },
+            "LINK": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important LINK-specific news was confirmed in the last 24 hours.",
+              "title": "No important LINK-specific news confirmed"
+            },
+            "SOL": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important SOL-specific news was confirmed in the last 24 hours.",
+              "title": "No important SOL-specific news confirmed"
+            }
+          },
           "cutoff_utc": "2026-12-28T19:04:24Z",
-          "status": "ok",
+          "date": "2026-12-28",
+          "events": [
+            {
+              "importance": 2,
+              "name": "US FHFA and S&P/Case-Shiller home-price data",
+              "time_utc": "2026-12-29T14:00:00Z"
+            },
+            {
+              "importance": 1,
+              "name": "Federal Reserve H.15 selected interest rates release",
+              "time_utc": "2026-12-29T21:15:00Z"
+            }
+          ],
+          "posted_at": "2026-12-28T19:05:20Z",
+          "ref": "8161164893",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": -0.5,
-              "weight": 15,
               "confidence": 0.65,
+              "facts": [
+                "Crypto.news reported at 15:17 UTC on 28 December that US spot Bitcoin ETFs took in only $7.6 million over Christmas week, after earlier withdrawals largely offset the Christmas Eve inflow (report; Farside flow data). The small weekly net inflow suggests institutional demand remained weak, which offers little support during a volatile holiday session."
+              ],
               "links": [
                 "https://crypto.news/bitcoin-outlook-us-strikes-cuba-40000/",
                 "https://farside.co.uk/btc/"
               ],
-              "title": "Christmas-week Bitcoin ETF inflows were small",
-              "simple": "Bitcoin ETFs had only a small net inflow over Christmas week. This suggests institutional demand remained weak.",
-              "facts": [
-                "Crypto.news reported at 15:17 UTC on 28 December that US spot Bitcoin ETFs took in only $7.6 million over Christmas week, after earlier withdrawals largely offset the Christmas Eve inflow (report; Farside flow data). The small weekly net inflow suggests institutional demand remained weak, which offers little support during a volatile holiday session."
-              ]
-            },
-            "macro": {
               "score": -0.5,
-              "weight": 15,
-              "confidence": 0.65,
-              "links": [
-                "https://www.census.gov/econ/indicators/2026/advance_report2611.pdf"
-              ],
-              "title": "US goods trade deficit widened in November",
-              "simple": "The US goods trade deficit rose to $162.7 billion in November. The data may matter for growth and the dollar, but its direct effect on Bitcoin is unclear.",
-              "facts": [
-                "The US Census Bureau released November advance data at 13:30 UTC on 28 December, showing the goods trade deficit widened to $162.7 billion from $149.7 billion in October (official report). The wider deficit is a modest growth and currency consideration, but it does not give a clear direct signal for Bitcoin."
-              ]
-            },
-            "micro": {
-              "score": 0,
-              "weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important company news confirmed",
-              "simple": "No important company news was confirmed in the last 24 hours.",
-              "facts": []
+              "simple": "Bitcoin ETFs had only a small net inflow over Christmas week. This suggests institutional demand remained weak.",
+              "title": "Christmas-week Bitcoin ETF inflows were small",
+              "weight": 15
             },
             "geopolitics": {
-              "score": -1,
-              "weight": 70,
               "confidence": 0.75,
+              "facts": [
+                "Crypto.news reported at 15:17 UTC on 28 December that US strikes on military facilities in Havana added to risk-off pressure as Bitcoin briefly fell below $48,000; Reuters separately confirmed the strikes and the market reaction (Crypto.news; Reuters). The event raises geopolitical uncertainty, and thin year-end trading can amplify short-term moves."
+              ],
               "links": [
                 "https://crypto.news/bitcoin-outlook-us-strikes-cuba-40000/",
                 "https://www.reuters.com/business/us-stock-futures-fall-cuba-strikes-looming-chip-curbs-sap-risk-appetite/"
               ],
-              "title": "US strikes on Cuba raise market uncertainty",
+              "score": -1,
               "simple": "US strikes on Havana increased geopolitical uncertainty as Bitcoin fell below $48,000. Thin holiday trading may amplify market moves.",
+              "title": "US strikes on Cuba raise market uncertainty",
+              "weight": 70
+            },
+            "macro": {
+              "confidence": 0.65,
               "facts": [
-                "Crypto.news reported at 15:17 UTC on 28 December that US strikes on military facilities in Havana added to risk-off pressure as Bitcoin briefly fell below $48,000; Reuters separately confirmed the strikes and the market reaction (Crypto.news; Reuters). The event raises geopolitical uncertainty, and thin year-end trading can amplify short-term moves."
-              ]
+                "The US Census Bureau released November advance data at 13:30 UTC on 28 December, showing the goods trade deficit widened to $162.7 billion from $149.7 billion in October (official report). The wider deficit is a modest growth and currency consideration, but it does not give a clear direct signal for Bitcoin."
+              ],
+              "links": [
+                "https://www.census.gov/econ/indicators/2026/advance_report2611.pdf"
+              ],
+              "score": -0.5,
+              "simple": "The US goods trade deficit rose to $162.7 billion in November. The data may matter for growth and the dollar, but its direct effect on Bitcoin is unclear.",
+              "title": "US goods trade deficit widened in November",
+              "weight": 15
+            },
+            "micro": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "simple": "No important company news was confirmed in the last 24 hours.",
+              "title": "No important company news confirmed",
+              "weight": 0
             }
           },
-          "coins": {
-            "ETH": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important ETH-specific news confirmed",
-              "simple": "No important ETH-specific news was confirmed in the last 24 hours.",
-              "facts": []
-            },
-            "SOL": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important SOL-specific news confirmed",
-              "simple": "No important SOL-specific news was confirmed in the last 24 hours.",
-              "facts": []
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important LINK-specific news confirmed",
-              "simple": "No important LINK-specific news was confirmed in the last 24 hours.",
-              "facts": []
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important HYPE-specific news confirmed",
-              "simple": "No important HYPE-specific news was confirmed in the last 24 hours.",
-              "facts": []
-            }
-          },
-          "events": [
-            {
-              "time_utc": "2026-12-29T14:00:00Z",
-              "name": "US FHFA and S&P/Case-Shiller home-price data",
-              "importance": 2
-            },
-            {
-              "time_utc": "2026-12-29T21:15:00Z",
-              "name": "Federal Reserve H.15 selected interest rates release",
-              "importance": 1
-            }
-          ],
+          "seen_at": "2026-12-28T19:12:58Z",
+          "source": "chatgpt",
+          "status": "ok",
           "totals": {
             "BTC": -0.85,
             "ETH": -0.85,
-            "SOL": -0.85,
+            "HYPE": -0.85,
             "LINK": -0.85,
-            "HYPE": -0.85
+            "SOL": -0.85
           }
         }
       },
@@ -2029,20 +2029,8 @@
   },
   "page": {
     "schema": "cpx-page/1",
-    "generated_at": "2026-12-28T19:13:38Z",
+    "generated_at": "2026-12-28T19:58:36Z",
     "prices": [
-      [
-        1798398000000,
-        50188.0
-      ],
-      [
-        1798398900000,
-        50139.0
-      ],
-      [
-        1798399800000,
-        50218.0
-      ],
       [
         1798400700000,
         50167.0
@@ -2418,6 +2406,18 @@
       [
         1798484400000,
         48447.0
+      ],
+      [
+        1798485300000,
+        48465.0
+      ],
+      [
+        1798486200000,
+        48522.0
+      ],
+      [
+        1798487100000,
+        48531.0
       ]
     ],
     "forecasts": {
@@ -3659,20 +3659,20 @@
     ],
     "coins": {
       "ETH": {
-        "price": 1540.17,
-        "change_24h_pct": -4.22
+        "price": 1548.45,
+        "change_24h_pct": -3.65
       },
       "SOL": {
-        "price": 58.972,
-        "change_24h_pct": -3.48
+        "price": 59.175,
+        "change_24h_pct": -3.14
       },
       "LINK": {
-        "price": 7.4044,
-        "change_24h_pct": -6.76
+        "price": 7.4181,
+        "change_24h_pct": -6.42
       },
       "HYPE": {
-        "price": 68.06,
-        "change_24h_pct": -3.21
+        "price": 68.223,
+        "change_24h_pct": -2.98
       }
     },
     "etf": {
@@ -3869,18 +3869,6 @@
     "more": {
       "ETH": {
         "prices": [
-          [
-            1798398000000,
-            1607.1
-          ],
-          [
-            1798398900000,
-            1608.1
-          ],
-          [
-            1798399800000,
-            1609.6
-          ],
           [
             1798400700000,
             1607.6
@@ -4256,6 +4244,18 @@
           [
             1798484400000,
             1540.7
+          ],
+          [
+            1798485300000,
+            1541.2
+          ],
+          [
+            1798486200000,
+            1545.3
+          ],
+          [
+            1798487100000,
+            1547.2
           ]
         ],
         "forecasts": {
@@ -5261,18 +5261,6 @@
       "LINK": {
         "prices": [
           [
-            1798398000000,
-            7.9289
-          ],
-          [
-            1798398900000,
-            7.9304
-          ],
-          [
-            1798399800000,
-            7.9542
-          ],
-          [
             1798400700000,
             7.9299
           ],
@@ -5647,6 +5635,18 @@
           [
             1798484400000,
             7.4274
+          ],
+          [
+            1798485300000,
+            7.4126
+          ],
+          [
+            1798486200000,
+            7.4246
+          ],
+          [
+            1798487100000,
+            7.4236
           ]
         ],
         "forecasts": {
@@ -6652,18 +6652,6 @@
       "HYPE": {
         "prices": [
           [
-            1798398000000,
-            70.151
-          ],
-          [
-            1798398900000,
-            70.318
-          ],
-          [
-            1798399800000,
-            70.53
-          ],
-          [
             1798400700000,
             70.512
           ],
@@ -7038,6 +7026,18 @@
           [
             1798484400000,
             67.965
+          ],
+          [
+            1798485300000,
+            68.139
+          ],
+          [
+            1798486200000,
+            68.175
+          ],
+          [
+            1798487100000,
+            68.198
           ]
         ],
         "forecasts": {
@@ -8043,18 +8043,6 @@
       "SOL": {
         "prices": [
           [
-            1798398000000,
-            61.098
-          ],
-          [
-            1798398900000,
-            61.104
-          ],
-          [
-            1798399800000,
-            61.244
-          ],
-          [
             1798400700000,
             61.099
           ],
@@ -8429,6 +8417,18 @@
           [
             1798484400000,
             59.001
+          ],
+          [
+            1798485300000,
+            59.013
+          ],
+          [
+            1798486200000,
+            59.082
+          ],
+          [
+            1798487100000,
+            59.156
           ]
         ],
         "forecasts": {
@@ -9389,7 +9389,7 @@
     }
   },
   "readings": {
-    "made_at": "2026-12-28T19:13:40Z",
+    "made_at": "2026-12-28T19:58:39Z",
     "coins": {
       "BTC": {
         "head": "A recovery inside a long fall",
