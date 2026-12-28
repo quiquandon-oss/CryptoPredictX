@@ -77,7 +77,7 @@ def test_moves_rewards_sales_and_money_are_not_purchases():
     node(r"""
 const f=rev(['ETH,Buy,1,"$2,000.00","$2,000.00",$0.00,'+D,'ETH,Stake,1,"$2,000.00","$2,000.00",$0.00,'+D,'ETH,Staking reward,0.5,,,,'+D,'EUR,Buy,50,,,€0.00,'+D,'MON,Learn reward,7,,,,'+D,'ETH,Sell,0.75,"$2,000.00","$1,500.00",$0.00,"May 9, 2026, 1:02:03 PM"'].join("\n"));
 near(holdings(f).ETH.q,.75);near(holdings(f).ETH.cost,1000);assert.deepEqual(f.other,{MON:7});
-fails(()=>rev('ETH,Sell,1,"$2,000.00","$2,000.00",$0.00,'+D),/sells more ETH/);""")
+fails(()=>rev('ETH,Sell,1,"$2,000.00","$2,000.00",$0.00,'+D),/sell more ETH/);""")
 
 
 def test_neverless_counts_swaps_fees_and_withdrawals():
@@ -88,10 +88,58 @@ fails(()=>nev("a,Deposit,"+T+"0Z,,1,SOL,,,,,100\na,Deposit,"+T+"0Z,,1,SOL,,,,,10
 fails(()=>nev("a,Deposit,"+T+"0Z,,1,SOL,,,,,1"),/far from the market/);""")
 
 
-def test_a_new_file_replaces_the_old_one_and_cannot_lose_days():
+def test_a_new_file_adds_only_its_new_lines():
     node(r"""
-const a='LINK,Buy,2,€8.40,€16.80,€0.00,'+D,b='\nLINK,Buy,1,€8.40,€8.40,€0.00,"May 9, 2026, 1:02:03 PM"',one=rev(a),two=rev(a+b,rates,one);
-near(holdings(two).LINK.q,3);fails(()=>rev(a,rates,two),/Export all dates/);""")
+const L=(q,day,time="1:02:03 PM",type="Buy")=>`LINK,${type},${q},€8.40,€${(q*8.4).toFixed(2)},€0.00,"May ${day}, 2026, ${time}"`,reward=(q,day)=>`ETH,Staking reward,${q},,,,"May ${day}, 2026, 2:00:00 AM"`,cash='USD,Sell,,,$10.00,€0.00,"May 13, 2026, 1:00:00 PM"';
+const text=(...x)=>x.join("\n"),put=(old,...x)=>rev(text(...x),rates,old),Q=f=>holdings(f).LINK.q,say=(old,...x)=>{const f=put(old,...x);return added("revolut",old,f,csvRows(RH+text(...x)));};
+const one=put(undefined,L(2,8),L(1,9),reward(.001,9)),kept=JSON.stringify(one.rows);
+// A short file: the known lines stay as they are, only the new ones come in. The start date is not asked again.
+const two=put(one,L(1,9),cash,L(4,12),reward(.001,10));near(Q(two),7);near(holdings(two).ETH.q,.002);assert.equal(JSON.stringify(two.rows.slice(0,3)),kept);assert.deepEqual([two.from,two.to,two.n],["2026-05-08","2026-05-13",5]);
+// The same result as one full file, in any order of the files. The same file again changes nothing.
+const all=[L(2,8),L(1,9),reward(.001,9),cash,L(4,12),reward(.001,10)],sum=f=>JSON.stringify([...f.rows].sort((a,b)=>a[0]<b[0]?-1:1));
+assert.equal(sum(two),sum(put(undefined,...all)));assert.equal(sum(put(put(undefined,...all.slice(3)),...all.slice(0,3))),sum(two));for(const x of[all,[L(1,9)],all.slice(3)])assert.equal(JSON.stringify(put(two,...x).rows),JSON.stringify(two.rows));
+// Two equal purchases of one second are two purchases, also if only one was saved. A sale is not a purchase.
+near(Q(put(undefined,L(1,8),L(1,8))),2);near(Q(put(put(undefined,L(1,8)),L(1,8),L(1,8))),2);near(Q(put(put(undefined,L(1,8),L(1,8)),L(1,8),L(1,8))),2);near(Q(put(one,L(1,9),L(1,9,"1:02:03 PM","Sell"))),2);
+// The same quantity at another time or on another day is new.
+near(Q(put(one,L(1,9,"1:02:04 PM"))),4);near(Q(put(one,L(1,10))),4);
+// A rate that has changed since then: the line is known, and the saved one stays.
+{const x='LINK,Buy,2,$10.00,$20.00,€0.10,'+D,a=rev(x),b=rev(x,{"2026-05-08":{USD:1.21}},a);assert.deepEqual(b.rows,a.rows);}
+// A real purchase at another time is always new, also with the same quantity and price: 15 minutes, one hour or 14 hours later. If the file does not have the saved line too, the owner is asked to check it.
+for(const at of["1:17:03 PM","2:02:03 PM","11:02:03 PM"])for(const[lines,ask]of[[[L(1,9),L(1,9,at),reward(.001,9)],0],[[L(1,9,at)],1]]){const unsure=[],f=importFile("revolut",csvRows(RH+text(...lines)),rates,market,one,Date.now(),unsure),w=added("revolut",one,f,csvRows(RH+text(...lines)),unsure);near(Q(f),4);assert.equal(unsure.length,ask);assert.equal(w.includes("LINK on 9 May 2026 looks like a saved line"),!!ask,w);}
+// Also the same purchase each day, one hour later: the saved times are in the file too, so this is not another clock.
+{const am=[8,9,10,11].map(d=>L(1,d)),pm=[8,9,10,11].map(d=>L(1,d,"2:02:03 PM")),f=put(undefined,...am);near(Q(put(f,...am,...pm)),8);near(Q(put(put(f,...am,...pm),...am,...pm)),8);}
+// Two moved lines, or three of one day, are no proof: they are added.
+{const f=put(undefined,L(1,8),L(2,9),L(3,9,"3:02:03 PM"),L(4,9,"4:02:03 PM"));near(Q(put(f,L(1,8,"2:02:03 PM"),L(2,9,"2:02:03 PM"))),13);near(Q(put(f,L(2,9,"2:02:03 PM"),L(3,9,"4:02:03 PM"),L(4,9,"5:02:03 PM"))),19);}
+// Three purchases at another hour, without the saved ones in the file: real purchases or another clock? The app never drops them without a word: it changes nothing and says what to do.
+{const am=[8,9,10].map(d=>L(1,d)),pm=[8,9,10].map(d=>L(1,d,"2:02:03 PM")),f=put(undefined,...am),was=JSON.stringify(f);fails(()=>put(f,...pm),/^Nothing was changed\. 3 lines .* all days from 2026-05-07/);assert.equal(JSON.stringify(f),was);near(Q(put(f,...am,...pm)),6);}
+// The file of one place, read in another place: it is stopped, nothing is counted two times. The new export of the new place is fine.
+{const was=process.env.TZ,more=[...all,L(1,13)],utc=x=>x.map(r=>r.slice(0,5));for(const[a,b]of[["Europe/Madrid","Asia/Tokyo"],["Asia/Kolkata","Europe/Madrid"],["America/New_York","Europe/Madrid"]]){process.env.TZ=a;const f=put(undefined,...all),right=put(f,...more);process.env.TZ=b;const kept=JSON.stringify(f);fails(()=>put(f,...more),/clock of another country/);assert.equal(JSON.stringify(f),kept);
+const here=x=>x.replace(/"(May \d+, 2026, [\d:]+ [AP]M)"/,(_,t)=>{process.env.TZ=a;const at=new Date(t.replace(/, (?=\d+:)/," "));process.env.TZ=b;return'"'+at.toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"}).replace(/\u202f/g," ")+'"';});
+assert.deepEqual(utc(put(f,...more.map(here)).rows),utc(right.rows));}
+// Two places with the same clock only in one half of the year.
+process.env.TZ="Europe/Madrid";const Y=(q,m,d)=>`ETH,Staking reward,${q},,,,"${m} ${d}, 2025, 2:00:00 AM"`,y=[["Oct",20],["Oct",21],["Oct",22],["Nov",3],["Nov",4],["Nov",5]].map(([m,d],i)=>Y(.001*(i+1),m,d)),f=put(undefined,...y);process.env.TZ="Africa/Johannesburg";fails(()=>put(f,...y),/clock of another country/);assert.equal(put(f,...y.slice(0,3)).rows.length,6);
+if(was)process.env.TZ=was;else delete process.env.TZ;}
+// The words after a file. Days without a file are named, but the purchases are added.
+assert.equal(say(undefined,L(2,8)),"Revolut: 1 line read.");assert(say(one,L(1,9),L(4,10)).startsWith("Revolut: 1 new line added."));assert(!say(one,L(4,10)).includes("No file"));assert(say(one,L(2,8)).startsWith("Revolut: nothing new."));
+{const w=say(one,L(4,12));assert(w.includes("1 new line added")&&w.includes("10 May 2026 to 11 May 2026"),w);const late=put(undefined,L(4,12));assert(say(late,L(2,8)).includes("9 May 2026 to 11 May 2026"));}
+// A wrong file changes nothing: the error comes before the save. A sale without its purchase says what to do.
+fails(()=>put(one,L(1,9),"LINK,Gift,1,,,,"+D),/new type/);fails(()=>put(one,L(9,12,"1:02:03 PM","Sell")),/older purchase is missing/);assert.equal(JSON.stringify(one.rows),kept);
+// Two transactions of one second with the same quantity: another ID is another transaction, also in a file that has only the new one.
+{const N=id=>id+",Trade,2026-05-08T10:00:00Z,,1,SOL,1,EUR,,,100",a=nev(N("a")),b=nev(N("b"),a);near(holdings(b).SOL.q,2);for(const x of[N("a"),N("b"),text(N("b"),N("a"))])assert.deepEqual(nev(x,b).rows,b.rows);
+// Saved by the app of before, without IDs: known by its content one time, then by its ID.
+const was={...a,rows:a.rows.map(x=>x.slice(0,4))},c=nev(N("a"),was);assert.equal(c.rows.length,1);assert.deepEqual(c.rows[0].slice(0,4),was.rows[0]);near(holdings(nev(N("b"),c)).SOL.q,2);near(holdings(nev(text(N("a"),N("b")),was)).SOL.q,2);
+// A trade that pays its fee in the coin that it sells has two lines of one coin with one ID.
+const F="f,Trade,2026-05-09T10:00:00Z,,50,EUR,0.5,SOL,0.5,SOL,1",g=nev(text(N("a"),N("b"),F));near(holdings(g).SOL?.q||0,1);assert.deepEqual(nev(F,g).rows,g.rows);}
+// Revolut: a purchase, an arrival, a reward and another price are different lines, also in the same second. In both orders, and also from another clock.
+{const P=(type,price="€8.40",q=1,time="1:02:03 PM")=>`LINK,${type},${q},${price},€${(q*Number(price.slice(1))).toFixed(2)},,"May 8, 2026, ${time}"`,W=`LINK,Staking reward,1,,,,${D}`,K=[P("Buy"),P("Receive"),W,P("Buy","€8.00")];
+for(const a of K)for(const b of K)if(a!==b){const f=put(undefined,a),g=put(f,b);assert.equal(g.rows.length,2,a+b);assert.equal(put(g,a,b).rows.length,2);assert.equal(put(g,b).rows.length,2);}
+assert.equal(put(put(undefined,P("Buy")),P("Receive","€8.40",1,"2:02:03 PM")).rows.length,2);near(Q(put(put(undefined,P("Buy","€8.40",3)),P("Sell"),P("Send"))),1);
+const old=put(undefined,P("Receive"));old.rows=old.rows.map(x=>x.slice(0,4));assert.equal(put(old,P("Receive")).rows.length,1);} // saved before the app knew moves
+// A newer export writes more decimals: it is still the same line.
+{const N=q=>"a,Trade,2026-05-08T10:00:00Z,,"+q+",SOL,1,EUR,,,100",x=nev(N("1.274349822"));assert.deepEqual(nev(N("1.27434982151963284"),x).rows,x.rows);x.rows=x.rows.map(r=>r.slice(0,4));near(nev(N("1.27434982151963284"),x).rows[0][2],1.274349822);}
+// Neverless: interest of the same size at the same hour of each day is new each day. A coin without a place in the app stays named.
+const I=(id,day,coin="SOL")=>id+",Deposit,2026-05-"+day+"T10:00:00Z,Prime interest,0.5,"+coin+",,,,,100",n1=nev(text(I("a","08"),I("b","09"),I("m","08","ARB")).replace(/^/,"")),n2=nev(text(I("b","09"),I("c","10"),I("d","11")),n1);
+near(holdings(n2).SOL.q,2);assert.deepEqual(n2.other,{ARB:.5});assert.equal(nev(text(I("b","09"),I("c","10")),n2).rows.length,4);""")
 
 
 def test_the_graph_and_the_card_use_the_same_totals():
