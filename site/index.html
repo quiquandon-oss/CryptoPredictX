@@ -637,30 +637,44 @@ const holdings=(file,time=LAST)=>file?counter([file]).until(time)[0]:{};
 // Neverless gives each transaction an ID: the same ID is the same transaction, another ID is another one. A line that was saved without its ID gets it at the first match.
 // Without an ID, the same line has the same time, coin, quantity, kind (purchase, sale, reward or move) and nearly the same dollars.
 // Two equal purchases of one second stay two: each saved line answers for one line only.
-// Revolut writes the time of the phone. After a journey, the same line can be some quarter hours away, never a full day.
-function join(type,saved,rows){
+// Revolut writes the time of the phone, so a file of a journey can show another clock. This needs proof: three lines or more, on two days or more,
+// are all moved by the same quarter hours, and between them no line has the time that was saved. Then the clock of the file is corrected.
+// Without this proof, a line at another time is always new. If it only looks like a saved line, it is added and "unsure" names it.
+function join(type,saved,rows,unsure=[]){
  const out=saved.map(x=>[...x]),free=new Set(out),ms=x=>Date.parse(x[0]+"Z"),near=(a,b,part)=>Math.abs(a-b)<=part*Math.abs(b)+1e-12;
  const kind=(a,b)=>(a[3]===null)===(b[3]===null)&&(a[3]===0)===(b[3]===0)&&(b[4]==null||(a[4]||"")===b[4])&&near(a[3]||0,b[3]||0,.03);
  const same=(a,b)=>!(a[6]&&b[6])&&a[1]===b[1]&&near(a[2],b[2],5e-4)&&kind(a,b);
- const left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
+ const known=[],left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);known.push([ms(x),ms(x)-ms(best)]);if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
  let rest=left(rows,(a,b)=>!!a[6]&&a[6]===b[6]&&a[1]===b[1]&&(a[2]<0)===(b[2]<0));
  rest=left(rest,(a,b)=>a[0]===b[0]&&same(a,b));
- if(type==="revolut")rest=left(rest,(a,b)=>{const d=ms(a)-ms(b);return d%(15*60000)===0&&Math.abs(d)<=14*HOUR&&same(a,b);});
- return[...out,...rest];
+ if(type!=="revolut")return[...out,...rest];
+ const moved=(a,b)=>{const d=ms(a)-ms(b);return d&&d%(15*60000)===0&&Math.abs(d)<=14*HOUR&&same(a,b)?d:0;},exact=known.map(x=>x[0]),by={};
+ for(const x of rest)for(const s of free){const d=moved(x,s);if(d){const g=by[d]??={x:new Set(),s:new Set()};if(!g.x.has(x)&&!g.s.has(s)){g.x.add(x);g.s.add(s);}}}
+ for(const[d,g]of Object.entries(by).sort((a,b)=>b[1].x.size-a[1].x.size)){
+  const t=[...g.x].map(ms).sort((a,b)=>a-b);
+  if(t.length>=3&&new Set(t.map(dayOf)).size>=2&&!exact.some(e=>e>=t[0]&&e<=t.at(-1)))rest=left(rest,(a,b)=>moved(a,b)===Number(d));
+ }
+ for(const x of rest){
+  if([...free].some(s=>moved(x,s)))unsure.push(x);
+  const k=known.reduce((a,b)=>!a||Math.abs(b[0]-ms(x))<Math.abs(a[0]-ms(x))?b:a,null);
+  out.push(k?.[1]?[new Date(ms(x)-k[1]).toISOString().slice(0,19),...x.slice(1)]:x);
+ }
+ return out;
 }
-function importFile(type,list,rates,market,old,now=Date.now()){
+function importFile(type,list,rates,market,old,now=Date.now(),unsure=[]){
  const[from,to]=fileDays(type,list);
  if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market);let file={type,from,to,n:list.length,...got};
- if(old){const rows=join(type,old.rows,got.rows);file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other}};}
+ if(old){const rows=join(type,old.rows,got.rows,unsure);file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other}};}
  holdings(file);return file;
 }
 // What the owner reads after a file. Days that no file covers are named: a purchase in them would be missing.
-function added(type,old,file,list){
+function added(type,old,file,list,unsure=[]){
  const[from,to]=fileDays(type,list),day=t=>date(t)+" "+dayOf(t).slice(0,4),start=t=>Date.parse(t+"T12:00:00Z"),n=old?file.rows.length-old.rows.length:0;
  const gap=!old?null:start(from)-start(old.to)>DAY?[start(old.to)+DAY,start(from)-DAY]:start(old.from)-start(to)>DAY?[start(to)+DAY,start(old.from)-DAY]:null;
  return PF_NAME[type]+": "+(!old?many(file.n,"line")+" read.":n?many(n,"new line")+" added. The others were already saved or do not count.":"nothing new. These lines were already saved or do not count.")+
-  (gap?" No file has the days "+day(gap[0])+" to "+day(gap[1])+". If you bought or sold then, add a file with these days too.":"");
+  (gap?" No file has the days "+day(gap[0])+" to "+day(gap[1])+". If you bought or sold then, add a file with these days too.":"")+
+  (unsure.length?" Please check: "+[...new Set(unsure.map(x=>x[1]+" on "+day(Date.parse(x[0]+"Z"))))].slice(0,5).join(", ")+" looks like a saved line at another hour. It was added as new. Compare the coins below with your app.":"");
 }
 const pfFiles=ui=>Object.values(ui.pf||{}).filter(Boolean);
 function evolution(files,candles,live,now){
@@ -1149,9 +1163,9 @@ async function addFiles(files){
    if(f.size>5e6)stop("The file is too big.");
    const list=csvRows(await f.text()),type=fileType(list),[from]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
    try{[rates,market]=await Promise.all([type==="revolut"?dailyRates(a,Date.now()):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
-   const before=ui.pf[type],file=importFile(type,list,rates,market,before);ui.pf[type]=file;
+   const unsure=[],before=ui.pf[type],file=importFile(type,list,rates,market,before,Date.now(),unsure);ui.pf[type]=file;
    try{keep();}catch(e){ui.pf[type]=before;stop("This browser does not let the app save data.");}
-   ui.msg.push([true,added(type,before,file,list)]);
+   ui.msg.push([true,added(type,before,file,list,unsure)]);
   }catch(e){ui.msg.push([false,f.name.slice(0,60)+": "+e.message]);}
  }
  ui.busy=false;draw();loadPrices();

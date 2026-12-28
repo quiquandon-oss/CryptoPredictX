@@ -104,8 +104,18 @@ near(Q(put(undefined,L(1,8),L(1,8))),2);near(Q(put(put(undefined,L(1,8)),L(1,8),
 near(Q(put(one,L(1,9,"1:02:04 PM"))),4);near(Q(put(one,L(1,10))),4);
 // A rate that has changed since then: the line is known, and the saved one stays.
 {const x='LINK,Buy,2,$10.00,$20.00,€0.10,'+D,a=rev(x),b=rev(x,{"2026-05-08":{USD:1.21}},a);assert.deepEqual(b.rows,a.rows);}
-// The file of one place, read in another place: nothing is counted two times.
-{const was=process.env.TZ;for(const[a,b]of[["Europe/Madrid","Asia/Tokyo"],["Asia/Kolkata","Europe/Madrid"],["America/New_York","Europe/Madrid"]]){process.env.TZ=a;const f=put(undefined,...all);process.env.TZ=b;assert.equal(put(f,...all).rows.length,f.rows.length);near(Q(put(f,...all,L(1,13))),8);}if(was)process.env.TZ=was;else delete process.env.TZ;}
+// A real purchase at another time is always new, also with the same quantity and price: 15 minutes, one hour or 14 hours later. If the file does not have the saved line too, the owner is asked to check it.
+for(const at of["1:17:03 PM","2:02:03 PM","11:02:03 PM"])for(const[lines,ask]of[[[L(1,9),L(1,9,at),reward(.001,9)],0],[[L(1,9,at)],1]]){const unsure=[],f=importFile("revolut",csvRows(RH+text(...lines)),rates,market,one,Date.now(),unsure),w=added("revolut",one,f,csvRows(RH+text(...lines)),unsure);near(Q(f),4);assert.equal(unsure.length,ask);assert.equal(w.includes("LINK on 9 May 2026 looks like a saved line"),!!ask,w);}
+// Also the same purchase each day, one hour later: the saved times are in the file too, so this is not another clock.
+{const am=[8,9,10,11].map(d=>L(1,d)),pm=[8,9,10,11].map(d=>L(1,d,"2:02:03 PM")),f=put(undefined,...am);near(Q(put(f,...am,...pm)),8);near(Q(put(put(f,...am,...pm),...am,...pm)),8);}
+// Two moved lines, or three of one day, are no proof: they are added.
+{const f=put(undefined,L(1,8),L(2,9),L(3,9,"3:02:03 PM"),L(4,9,"4:02:03 PM"));near(Q(put(f,L(1,8,"2:02:03 PM"),L(2,9,"2:02:03 PM"))),13);near(Q(put(f,L(2,9,"2:02:03 PM"),L(3,9,"4:02:03 PM"),L(4,9,"5:02:03 PM"))),19);}
+// The file of one place, read in another place: the moved lines prove it. Nothing is counted two times, and a new line gets the right clock.
+{const was=process.env.TZ,more=[...all,L(1,13)];for(const[a,b]of[["Europe/Madrid","Asia/Tokyo"],["Asia/Kolkata","Europe/Madrid"],["America/New_York","Europe/Madrid"]]){process.env.TZ=a;const f=put(undefined,...all),right=put(f,...more);process.env.TZ=b;const unsure=[],g=importFile("revolut",csvRows(RH+text(...more)),rates,market,f,Date.now(),unsure);
+assert.deepEqual(g.rows,right.rows);assert.deepEqual(unsure,[]);assert.equal(put(g,...more).rows.length,right.rows.length);process.env.TZ=a;assert.equal(put(g,...more).rows.length,right.rows.length);}
+// Two places with the same clock only in one half of the year.
+process.env.TZ="Europe/Madrid";const Y=(q,m,d)=>`ETH,Staking reward,${q},,,,"${m} ${d}, 2025, 2:00:00 AM"`,y=[["Oct",20],["Oct",21],["Oct",22],["Nov",3],["Nov",4],["Nov",5]].map(([m,d],i)=>Y(.001*(i+1),m,d)),f=put(undefined,...y),right=put(f,...y,Y(.1,"Nov",6));process.env.TZ="Africa/Johannesburg";assert.deepEqual(put(f,...y,Y(.1,"Nov",6)).rows,right.rows);
+if(was)process.env.TZ=was;else delete process.env.TZ;}
 // The words after a file. Days without a file are named, but the purchases are added.
 assert.equal(say(undefined,L(2,8)),"Revolut: 1 line read.");assert(say(one,L(1,9),L(4,10)).startsWith("Revolut: 1 new line added."));assert(!say(one,L(4,10)).includes("No file"));assert(say(one,L(2,8)).startsWith("Revolut: nothing new."));
 {const w=say(one,L(4,12));assert(w.includes("1 new line added")&&w.includes("10 May 2026 to 11 May 2026"),w);const late=put(undefined,L(4,12));assert(say(late,L(2,8)).includes("9 May 2026 to 11 May 2026"));}
