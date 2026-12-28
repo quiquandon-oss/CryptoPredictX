@@ -547,7 +547,7 @@ function nearMarket(market,coin,day,price,line){
  if(!near.length)stop("Line "+line+": there is no market price of "+coin+" for "+day+".");
  if(!(price>=Math.min(...near.map(x=>x.l))*.88&&price<=Math.max(...near.map(x=>x.h))*1.12))stop("Line "+line+": the "+coin+" price "+usd(price,2)+" is far from the market price of "+day+". The currency can be wrong.");
 }
-// One result row: [UTC time, coin, change of the quantity, dollars paid, move, day]. Dollars are null for a sale.
+// One result row: [UTC time, coin, change of the quantity, dollars paid, move, day, ID of Neverless]. Dollars are null for a sale.
 // "day" is the day of the payment as Revolut writes it. The euro rate uses it, so a new time zone changes nothing. Neverless writes UTC: no "day" is needed.
 // "move" is "in" or "out" when the coins only change place: that is not a purchase or a sale.
 // Revolut writes the time of the phone. Without this, a purchase of this evening could be on the wrong side of now.
@@ -577,7 +577,7 @@ function readRevolut(list,rates,market){
 }
 function readNeverless(list,rates,market){
  const rows=[],other={},ids=new Set();
- const add=(t,coin,q,paid,move)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,...(move?[move]:[])]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
+ const add=(t,coin,q,paid,move,id)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,move,"",id]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
  list.forEach((x,i)=>{
   const n=i+2,t=x.Date.slice(0,19),day=t.slice(0,10);
   if(!Number.isFinite(utcMs(x.Date)))stop("Line "+n+": we cannot read the date.");
@@ -587,10 +587,10 @@ function readNeverless(list,rates,market){
   if(inn){
    const q=amount(x["Amount received"],n).v,gift=x.Type==="Deposit"&&/interest|reward/i.test(x.Description);let paid=0;
    if(HELD.includes(inn)&&!gift){const p=amount(x["USD price of asset received"],n).v;nearMarket(market,inn,day,p,n);paid=q*p;}
-   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"");
+   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"",x.ID);
   }
-  if(out)add(t,out,-amount(x["Amount sent"],n).v,null,x.Type==="Withdrawal"?"out":"");
-  if(fee)add(t,fee,-amount(x.Fee,n).v,null);
+  if(out)add(t,out,-amount(x["Amount sent"],n).v,null,x.Type==="Withdrawal"?"out":"",x.ID);
+  if(fee)add(t,fee,-amount(x.Fee,n).v,null,"",x.ID);
  });
  return{rows,other};
 }
@@ -633,20 +633,26 @@ function counter(files){
 }
 const LAST="9999",second=now=>new Date(now).toISOString().slice(0,19);
 const holdings=(file,time=LAST)=>file?counter([file]).until(time)[0]:{};
-// A new file only adds what is new (owner decision 244): each saved line stays as it is, and one line of the file is never counted two times.
-// The same line has the same coin, the same time and the same quantity. Two equal purchases of one second stay two: each saved line answers for one line only.
+// A new file only adds what is new (owner decision 244): the amounts of a saved line never change, and one line of the file is never counted two times.
+// Neverless gives each transaction an ID: the same ID is the same transaction, another ID is another one. A line that was saved without its ID gets it at the first match.
+// Without an ID, the same line has the same time, coin, quantity, kind (purchase, sale, reward or move) and nearly the same dollars.
+// Two equal purchases of one second stay two: each saved line answers for one line only.
 // Revolut writes the time of the phone. After a journey, the same line can be some quarter hours away, never a full day.
-function newRows(type,saved,rows){
- const free=new Set(saved),ms=x=>Date.parse(x[0]+"Z"),same=(a,b)=>a[1]===b[1]&&Math.abs(a[2]-b[2])<=5e-4*Math.abs(b[2])+1e-12;
- const left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(same(x,s)&&fits(ms(x)-ms(s))&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;return!(best&&free.delete(best));});
- const rest=left(rows,d=>d===0);
- return type==="revolut"?left(rest,d=>d%(15*60000)===0&&Math.abs(d)<=14*HOUR):rest;
+function join(type,saved,rows){
+ const out=saved.map(x=>[...x]),free=new Set(out),ms=x=>Date.parse(x[0]+"Z"),near=(a,b,part)=>Math.abs(a-b)<=part*Math.abs(b)+1e-12;
+ const kind=(a,b)=>(a[3]===null)===(b[3]===null)&&(a[3]===0)===(b[3]===0)&&(b[4]==null||(a[4]||"")===b[4])&&near(a[3]||0,b[3]||0,.03);
+ const same=(a,b)=>!(a[6]&&b[6])&&a[1]===b[1]&&near(a[2],b[2],5e-4)&&kind(a,b);
+ const left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
+ let rest=left(rows,(a,b)=>!!a[6]&&a[6]===b[6]&&a[1]===b[1]&&(a[2]<0)===(b[2]<0));
+ rest=left(rest,(a,b)=>a[0]===b[0]&&same(a,b));
+ if(type==="revolut")rest=left(rest,(a,b)=>{const d=ms(a)-ms(b);return d%(15*60000)===0&&Math.abs(d)<=14*HOUR&&same(a,b);});
+ return[...out,...rest];
 }
 function importFile(type,list,rates,market,old,now=Date.now()){
  const[from,to]=fileDays(type,list);
  if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market);let file={type,from,to,n:list.length,...got};
- if(old){const fresh_=newRows(type,old.rows,got.rows);file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+fresh_.length,rows:[...old.rows,...fresh_],other:{...got.other,...old.other}};}
+ if(old){const rows=join(type,old.rows,got.rows);file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other}};}
  holdings(file);return file;
 }
 // What the owner reads after a file. Days that no file covers are named: a purchase in them would be missing.

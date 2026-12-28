@@ -111,8 +111,19 @@ assert.equal(say(undefined,L(2,8)),"Revolut: 1 line read.");assert(say(one,L(1,9
 {const w=say(one,L(4,12));assert(w.includes("1 new line added")&&w.includes("10 May 2026 to 11 May 2026"),w);const late=put(undefined,L(4,12));assert(say(late,L(2,8)).includes("9 May 2026 to 11 May 2026"));}
 // A wrong file changes nothing: the error comes before the save. A sale without its purchase says what to do.
 fails(()=>put(one,L(1,9),"LINK,Gift,1,,,,"+D),/new type/);fails(()=>put(one,L(9,12,"1:02:03 PM","Sell")),/older purchase is missing/);assert.equal(JSON.stringify(one.rows),kept);
+// Two transactions of one second with the same quantity: another ID is another transaction, also in a file that has only the new one.
+{const N=id=>id+",Trade,2026-05-08T10:00:00Z,,1,SOL,1,EUR,,,100",a=nev(N("a")),b=nev(N("b"),a);near(holdings(b).SOL.q,2);for(const x of[N("a"),N("b"),text(N("b"),N("a"))])assert.deepEqual(nev(x,b).rows,b.rows);
+// Saved by the app of before, without IDs: known by its content one time, then by its ID.
+const was={...a,rows:a.rows.map(x=>x.slice(0,4))},c=nev(N("a"),was);assert.equal(c.rows.length,1);assert.deepEqual(c.rows[0].slice(0,4),was.rows[0]);near(holdings(nev(N("b"),c)).SOL.q,2);near(holdings(nev(text(N("a"),N("b")),was)).SOL.q,2);
+// A trade that pays its fee in the coin that it sells has two lines of one coin with one ID.
+const F="f,Trade,2026-05-09T10:00:00Z,,50,EUR,0.5,SOL,0.5,SOL,1",g=nev(text(N("a"),N("b"),F));near(holdings(g).SOL?.q||0,1);assert.deepEqual(nev(F,g).rows,g.rows);}
+// Revolut: a purchase, an arrival, a reward and another price are different lines, also in the same second. In both orders, and also from another clock.
+{const P=(type,price="€8.40",q=1,time="1:02:03 PM")=>`LINK,${type},${q},${price},€${(q*Number(price.slice(1))).toFixed(2)},,"May 8, 2026, ${time}"`,W=`LINK,Staking reward,1,,,,${D}`,K=[P("Buy"),P("Receive"),W,P("Buy","€8.00")];
+for(const a of K)for(const b of K)if(a!==b){const f=put(undefined,a),g=put(f,b);assert.equal(g.rows.length,2,a+b);assert.equal(put(g,a,b).rows.length,2);assert.equal(put(g,b).rows.length,2);}
+assert.equal(put(put(undefined,P("Buy")),P("Receive","€8.40",1,"2:02:03 PM")).rows.length,2);near(Q(put(put(undefined,P("Buy","€8.40",3)),P("Sell"),P("Send"))),1);
+const old=put(undefined,P("Receive"));old.rows=old.rows.map(x=>x.slice(0,4));assert.equal(put(old,P("Receive")).rows.length,1);} // saved before the app knew moves
 // A newer export writes more decimals: it is still the same line.
-{const N=q=>"a,Trade,2026-05-08T10:00:00Z,,"+q+",SOL,1,EUR,,,100",x=nev(N("1.274349822"));assert.deepEqual(nev(N("1.27434982151963284"),x).rows,x.rows);}
+{const N=q=>"a,Trade,2026-05-08T10:00:00Z,,"+q+",SOL,1,EUR,,,100",x=nev(N("1.274349822"));assert.deepEqual(nev(N("1.27434982151963284"),x).rows,x.rows);x.rows=x.rows.map(r=>r.slice(0,4));near(nev(N("1.27434982151963284"),x).rows[0][2],1.274349822);}
 // Neverless: interest of the same size at the same hour of each day is new each day. A coin without a place in the app stays named.
 const I=(id,day,coin="SOL")=>id+",Deposit,2026-05-"+day+"T10:00:00Z,Prime interest,0.5,"+coin+",,,,,100",n1=nev(text(I("a","08"),I("b","09"),I("m","08","ARB")).replace(/^/,"")),n2=nev(text(I("b","09"),I("c","10"),I("d","11")),n1);
 near(holdings(n2).SOL.q,2);assert.deepEqual(n2.other,{ARB:.5});assert.equal(nev(text(I("b","09"),I("c","10")),n2).rows.length,4);""")
