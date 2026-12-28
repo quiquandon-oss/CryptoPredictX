@@ -637,28 +637,24 @@ const holdings=(file,time=LAST)=>file?counter([file]).until(time)[0]:{};
 // Neverless gives each transaction an ID: the same ID is the same transaction, another ID is another one. A line that was saved without its ID gets it at the first match.
 // Without an ID, the same line has the same time, coin, quantity, kind (purchase, sale, reward or move) and nearly the same dollars.
 // Two equal purchases of one second stay two: each saved line answers for one line only.
-// Revolut writes the time of the phone, so a file of a journey can show another clock. This needs proof: three lines or more, on two days or more,
-// are all moved by the same quarter hours, and between them no line has the time that was saved. Then the clock of the file is corrected.
-// Without this proof, a line at another time is always new. If it only looks like a saved line, it is added and "unsure" names it.
+// Revolut writes the time of the phone. A line at another time is always new. If it only looks like a saved line, it is added and "unsure" names it.
+// If three lines or more, on two days or more, look like saved lines that are all moved by the same quarter hours, the file can have the clock of another country.
+// The app does not guess: it stops before any change and asks for a new export. A file that also has the lines at the saved times is never stopped.
 function join(type,saved,rows,unsure=[]){
  const out=saved.map(x=>[...x]),free=new Set(out),ms=x=>Date.parse(x[0]+"Z"),near=(a,b,part)=>Math.abs(a-b)<=part*Math.abs(b)+1e-12;
  const kind=(a,b)=>(a[3]===null)===(b[3]===null)&&(a[3]===0)===(b[3]===0)&&(b[4]==null||(a[4]||"")===b[4])&&near(a[3]||0,b[3]||0,.03);
  const same=(a,b)=>!(a[6]&&b[6])&&a[1]===b[1]&&near(a[2],b[2],5e-4)&&kind(a,b);
- const known=[],left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);known.push([ms(x),ms(x)-ms(best)]);if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
+ const exact=[],left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);exact.push(ms(x));if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
  let rest=left(rows,(a,b)=>!!a[6]&&a[6]===b[6]&&a[1]===b[1]&&(a[2]<0)===(b[2]<0));
  rest=left(rest,(a,b)=>a[0]===b[0]&&same(a,b));
  if(type!=="revolut")return[...out,...rest];
- const moved=(a,b)=>{const d=ms(a)-ms(b);return d&&d%(15*60000)===0&&Math.abs(d)<=14*HOUR&&same(a,b)?d:0;},exact=known.map(x=>x[0]),by={};
+ const moved=(a,b)=>{const d=ms(a)-ms(b);return d&&d%(15*60000)===0&&Math.abs(d)<=14*HOUR&&same(a,b)?d:0;},by={};
  for(const x of rest)for(const s of free){const d=moved(x,s);if(d){const g=by[d]??={x:new Set(),s:new Set()};if(!g.x.has(x)&&!g.s.has(s)){g.x.add(x);g.s.add(s);}}}
- for(const[d,g]of Object.entries(by).sort((a,b)=>b[1].x.size-a[1].x.size)){
+ for(const g of Object.values(by)){
   const t=[...g.x].map(ms).sort((a,b)=>a-b);
-  if(t.length>=3&&new Set(t.map(dayOf)).size>=2&&!exact.some(e=>e>=t[0]&&e<=t.at(-1)))rest=left(rest,(a,b)=>moved(a,b)===Number(d));
+  if(t.length>=3&&new Set(t.map(dayOf)).size>=2&&!exact.some(e=>e>=t[0]&&e<=t.at(-1)))stop("Nothing was changed. "+t.length+" lines of this file look like saved lines, but at another hour. It can be the clock of another country. Export the file again on this phone, with all days from "+dayOf(t[0]-DAY)+", and add it here. If you see this again, delete the portfolio below and add one file from your first purchase.");
  }
- for(const x of rest){
-  if([...free].some(s=>moved(x,s)))unsure.push(x);
-  const k=known.reduce((a,b)=>!a||Math.abs(b[0]-ms(x))<Math.abs(a[0]-ms(x))?b:a,null);
-  out.push(k?.[1]?[new Date(ms(x)-k[1]).toISOString().slice(0,19),...x.slice(1)]:x);
- }
+ for(const x of rest){if([...free].some(s=>moved(x,s)))unsure.push(x);out.push(x);}
  return out;
 }
 function importFile(type,list,rates,market,old,now=Date.now(),unsure=[]){
