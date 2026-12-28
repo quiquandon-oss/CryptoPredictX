@@ -77,7 +77,7 @@ def test_moves_rewards_sales_and_money_are_not_purchases():
     node(r"""
 const f=rev(['ETH,Buy,1,"$2,000.00","$2,000.00",$0.00,'+D,'ETH,Stake,1,"$2,000.00","$2,000.00",$0.00,'+D,'ETH,Staking reward,0.5,,,,'+D,'EUR,Buy,50,,,€0.00,'+D,'MON,Learn reward,7,,,,'+D,'ETH,Sell,0.75,"$2,000.00","$1,500.00",$0.00,"May 9, 2026, 1:02:03 PM"'].join("\n"));
 near(holdings(f).ETH.q,.75);near(holdings(f).ETH.cost,1000);assert.deepEqual(f.other,{MON:7});
-fails(()=>rev('ETH,Sell,1,"$2,000.00","$2,000.00",$0.00,'+D),/sells more ETH/);""")
+fails(()=>rev('ETH,Sell,1,"$2,000.00","$2,000.00",$0.00,'+D),/sell more ETH/);""")
 
 
 def test_neverless_counts_swaps_fees_and_withdrawals():
@@ -88,10 +88,34 @@ fails(()=>nev("a,Deposit,"+T+"0Z,,1,SOL,,,,,100\na,Deposit,"+T+"0Z,,1,SOL,,,,,10
 fails(()=>nev("a,Deposit,"+T+"0Z,,1,SOL,,,,,1"),/far from the market/);""")
 
 
-def test_a_new_file_replaces_the_old_one_and_cannot_lose_days():
+def test_a_new_file_adds_only_its_new_lines():
     node(r"""
-const a='LINK,Buy,2,€8.40,€16.80,€0.00,'+D,b='\nLINK,Buy,1,€8.40,€8.40,€0.00,"May 9, 2026, 1:02:03 PM"',one=rev(a),two=rev(a+b,rates,one);
-near(holdings(two).LINK.q,3);fails(()=>rev(a,rates,two),/Export all dates/);""")
+const L=(q,day,time="1:02:03 PM",type="Buy")=>`LINK,${type},${q},€8.40,€${(q*8.4).toFixed(2)},€0.00,"May ${day}, 2026, ${time}"`,reward=(q,day)=>`ETH,Staking reward,${q},,,,"May ${day}, 2026, 2:00:00 AM"`,cash='USD,Sell,,,$10.00,€0.00,"May 13, 2026, 1:00:00 PM"';
+const text=(...x)=>x.join("\n"),put=(old,...x)=>rev(text(...x),rates,old),Q=f=>holdings(f).LINK.q,say=(old,...x)=>{const f=put(old,...x);return added("revolut",old,f,csvRows(RH+text(...x)));};
+const one=put(undefined,L(2,8),L(1,9),reward(.001,9)),kept=JSON.stringify(one.rows);
+// A short file: the known lines stay as they are, only the new ones come in. The start date is not asked again.
+const two=put(one,L(1,9),cash,L(4,12),reward(.001,10));near(Q(two),7);near(holdings(two).ETH.q,.002);assert.equal(JSON.stringify(two.rows.slice(0,3)),kept);assert.deepEqual([two.from,two.to,two.n],["2026-05-08","2026-05-13",5]);
+// The same result as one full file, in any order of the files. The same file again changes nothing.
+const all=[L(2,8),L(1,9),reward(.001,9),cash,L(4,12),reward(.001,10)],sum=f=>JSON.stringify([...f.rows].sort((a,b)=>a[0]<b[0]?-1:1));
+assert.equal(sum(two),sum(put(undefined,...all)));assert.equal(sum(put(put(undefined,...all.slice(3)),...all.slice(0,3))),sum(two));for(const x of[all,[L(1,9)],all.slice(3)])assert.equal(JSON.stringify(put(two,...x).rows),JSON.stringify(two.rows));
+// Two equal purchases of one second are two purchases, also if only one was saved. A sale is not a purchase.
+near(Q(put(undefined,L(1,8),L(1,8))),2);near(Q(put(put(undefined,L(1,8)),L(1,8),L(1,8))),2);near(Q(put(put(undefined,L(1,8),L(1,8)),L(1,8),L(1,8))),2);near(Q(put(one,L(1,9),L(1,9,"1:02:03 PM","Sell"))),2);
+// The same quantity at another time or on another day is new.
+near(Q(put(one,L(1,9,"1:02:04 PM"))),4);near(Q(put(one,L(1,10))),4);
+// A rate that has changed since then: the line is known, and the saved one stays.
+{const x='LINK,Buy,2,$10.00,$20.00,€0.10,'+D,a=rev(x),b=rev(x,{"2026-05-08":{USD:1.21}},a);assert.deepEqual(b.rows,a.rows);}
+// The file of one place, read in another place: nothing is counted two times.
+{const was=process.env.TZ;for(const[a,b]of[["Europe/Madrid","Asia/Tokyo"],["Asia/Kolkata","Europe/Madrid"],["America/New_York","Europe/Madrid"]]){process.env.TZ=a;const f=put(undefined,...all);process.env.TZ=b;assert.equal(put(f,...all).rows.length,f.rows.length);near(Q(put(f,...all,L(1,13))),8);}if(was)process.env.TZ=was;else delete process.env.TZ;}
+// The words after a file. Days without a file are named, but the purchases are added.
+assert.equal(say(undefined,L(2,8)),"Revolut: 1 line read.");assert(say(one,L(1,9),L(4,10)).startsWith("Revolut: 1 new line added."));assert(!say(one,L(4,10)).includes("No file"));assert(say(one,L(2,8)).startsWith("Revolut: nothing new."));
+{const w=say(one,L(4,12));assert(w.includes("1 new line added")&&w.includes("10 May 2026 to 11 May 2026"),w);const late=put(undefined,L(4,12));assert(say(late,L(2,8)).includes("9 May 2026 to 11 May 2026"));}
+// A wrong file changes nothing: the error comes before the save. A sale without its purchase says what to do.
+fails(()=>put(one,L(1,9),"LINK,Gift,1,,,,"+D),/new type/);fails(()=>put(one,L(9,12,"1:02:03 PM","Sell")),/older purchase is missing/);assert.equal(JSON.stringify(one.rows),kept);
+// A newer export writes more decimals: it is still the same line.
+{const N=q=>"a,Trade,2026-05-08T10:00:00Z,,"+q+",SOL,1,EUR,,,100",x=nev(N("1.274349822"));assert.deepEqual(nev(N("1.27434982151963284"),x).rows,x.rows);}
+// Neverless: interest of the same size at the same hour of each day is new each day. A coin without a place in the app stays named.
+const I=(id,day,coin="SOL")=>id+",Deposit,2026-05-"+day+"T10:00:00Z,Prime interest,0.5,"+coin+",,,,,100",n1=nev(text(I("a","08"),I("b","09"),I("m","08","ARB")).replace(/^/,"")),n2=nev(text(I("b","09"),I("c","10"),I("d","11")),n1);
+near(holdings(n2).SOL.q,2);assert.deepEqual(n2.other,{ARB:.5});assert.equal(nev(text(I("b","09"),I("c","10")),n2).rows.length,4);""")
 
 
 def test_the_graph_and_the_card_use_the_same_totals():
