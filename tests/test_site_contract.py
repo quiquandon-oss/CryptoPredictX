@@ -123,10 +123,16 @@ has(show("overview",null),"No data now");
 """)
 
 
-def test_yesterday_uses_the_same_rule_as_the_results():
+def test_yesterday_says_yes_when_the_real_price_ended_inside_the_range():
     node(r"""
-const h=show("overview/yesterday");has(h,">Yes<","Forecast: Up · Real: Up","+0.2%","+2.0%","$48,960","inside that range");
-const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">No<","Forecast: Up · Real: Flat");
+const h=show("overview/yesterday");has(h,"Did Bitcoin stay in yesterday's expected range?",">Yes<","The price ended inside the range","+0.2%","+2.0%","$48,960","inside that range");
+// The direction does not count: a flat result inside the range is still Yes.
+const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">Yes<");
+const[lo,hi]=[0,8].map(i=>make().page.forecasts.yesterday.models.chronos["24h"].prices[i]),start=make().page.forecasts.yesterday.price;
+for(const[price,yes,side]of[[lo,1,"inside"],[hi,1,"inside"],[lo-1,0,"below"],[hi+1,0,"above"]]){
+ const x=make();x.page.prices=[];x.page.forecasts.yesterday.real={result:"UP",move_pct:(price/start-1)*100};
+ has(show("overview/yesterday",x),yes?">Yes<":">No<","The price ended "+side+" the range");
+}
 const e=make();delete e.page.forecasts.yesterday.real;has(show("overview/yesterday",e),"No check today");
 """)
 
@@ -505,8 +511,8 @@ has(h,"Direction not clear","↕ −0.1%",'class="ar NEUTRAL"',"Down 37%","Up 37
 h=show("overview",both(tie,tie));has(h,"TimesFM agrees");not(h,"TimesFM disagrees");
 h=show("overview",both(F("DOWN",-.6),tie));has(h,"Slightly down","▼ −0.6%","TimesFM disagrees");
 h=show("overview",both(F("DOWN",-2),F("DOWN",-2)));has(h,">Down</div>");
-// The stored call stays on the check of yesterday.
-const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;has(show("overview/yesterday",y),"Forecast: Down");
+// The check of yesterday is about the range, so it shows no direction call.
+const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;const k=show("overview/yesterday",y);has(k,"The price ended inside the range");not(k,"Forecast: Down","Direction not clear");
 """)
 
 
