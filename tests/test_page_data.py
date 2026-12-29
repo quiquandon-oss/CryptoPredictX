@@ -68,17 +68,18 @@ def test_forecasts_give_the_most_likely_class_and_the_range_in_dollars(tmp_path)
     a, b = f["latest"]["models"]["chronos"]["24h"], f["latest"]["models"]["timesfm"]["24h"]
     assert (f["latest"]["origin_utc"], f["latest"]["price"]) == (iso(LAST), 50000) and (a["call"], b["call"]) == ("UP", "DOWN")
     assert a["move_pct"] == 0 and a["prices"][0] == round(50000 * math.exp(-0.04), 1) and len(a["prices"]) == 9
-    assert f["yesterday"]["origin_utc"] == iso(LAST - pd.DAY_MS) and f["yesterday"]["price"] == 50000 - 96
+    # Yesterday is the last start of Model 1 (00, 06, 12, 18 UTC) that is 24 hours old: here 12:00, 3 hours earlier.
+    assert f["yesterday"]["origin_utc"] == iso(LAST - pd.DAY_MS - 3 * HOUR_MS) and f["yesterday"]["price"] == 50000 - 108
     assert f["yesterday"]["real"] == {"result": "UP", "move_pct": 2.02} and "real" not in f["latest"]
 
 
 def test_the_real_result_of_yesterday_does_not_depend_on_one_model(tmp_path):
-    f = pd.build(ledger(tmp_path, skip={(24, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]["yesterday"]
+    f = pd.build(ledger(tmp_path, skip={(27, "C1-chronos3-tiny")}), NOW, lambda: COINS)["forecasts"]["yesterday"]
     assert f["real"] == {"result": "UP", "move_pct": 2.02} and f["models"]["chronos"] == {} and "24h" in f["models"]["timesfm"]
 
 
 def test_yesterday_without_any_result_has_no_real_value(tmp_path):
-    f = pd.build(ledger(tmp_path, skip={(24, m) for m in (*pd.AI.values(), *pd.SIMPLE)}), NOW, lambda: COINS)["forecasts"]["yesterday"]
+    f = pd.build(ledger(tmp_path, skip={(27, m) for m in (*pd.AI.values(), *pd.SIMPLE)}), NOW, lambda: COINS)["forecasts"]["yesterday"]
     assert "real" not in f and f["models"] == {"chronos": {}, "timesfm": {}}
 
 
@@ -110,7 +111,7 @@ def test_equal_chances_give_the_same_class_as_the_report():
 def test_a_missing_price_is_left_out(tmp_path):
     root = ledger(tmp_path)
     csv = root / "candles/hyperliquid-perp/BTC/15m/2026-12.csv"
-    csv.write_text("".join(x for x in csv.read_text().splitlines(True) if not x.startswith((f"{LAST - 5 * INTERVAL_MS},", f"{LAST - pd.DAY_MS - INTERVAL_MS},"))))
+    csv.write_text("".join(x for x in csv.read_text().splitlines(True) if not x.startswith((f"{LAST - 5 * INTERVAL_MS},", f"{LAST - pd.DAY_MS - 3 * HOUR_MS - INTERVAL_MS},"))))
     p = pd.build(root, NOW, lambda: COINS)
     assert len(p["prices"]) == 95 and p["forecasts"]["yesterday"] is None and p["forecasts"]["latest"]["price"] == 50000
 

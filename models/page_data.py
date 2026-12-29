@@ -252,7 +252,7 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     issued = {k[0] for k in forecasts}
     last, end = max(issued), max(bars)
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
-    parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, last - DAY_MS),
+    parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, (last - DAY_MS) // model_one.STEP_MS * model_one.STEP_MS),
              "today": forecast_part(forecasts, bars, first), "recent": forecast_part(forecasts, bars, last - RECENT_MS)}
     for add in (add_maths, add_model_one, add_decision):
         for name, part in parts.items():
