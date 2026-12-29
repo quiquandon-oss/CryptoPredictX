@@ -123,6 +123,16 @@ has(show("overview",null),"No data now");
 """)
 
 
+def test_the_24_hour_change_never_uses_an_older_price():
+    node(r"""
+const d=make(),end=Date.parse("2026-12-24T15:00:00Z"),H=3600000;
+// No price from 23 to 24 hours back, but one from 29 hours back: no change is shown.
+d.page.prices=[[end-29*H,40000],[end-2*H,48000],[end,48960]];
+const h=show("overview/yesterday",d).split('data-coin="ETH"')[0];not(h,"+22.4%","+2.0%");has(h,"$48,960","— <small>24h</small>");
+d.page.prices.splice(1,0,[end-24*H,48000]);has(show("overview/yesterday",d).split('data-coin="ETH"')[0],"+2.0% <small>24h</small>");
+""")
+
+
 def test_yesterday_says_yes_when_the_real_price_ended_inside_the_range():
     node(r"""
 const h=show("overview/yesterday");has(h,"Did Bitcoin stay in yesterday's expected range?",">Yes<","The price ended inside the range",'<div class="fr">Model 1 range: <b>$47,000</b> to <b>$49,500</b>',"+0.2%","+2.0%","$48,960","inside that range");

@@ -163,7 +163,8 @@ function withLive(list,live,now){
  return[...(list||[]).filter(x=>x[0]<=now&&!(x[0]>=a&&x[0]<=z)),...L].sort((x,y)=>x[0]-y[0]);
 }
 function coinRow(d,on,now,live={}){
- const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.filter(x=>last[0]-x[0]>=23*HOUR&&last[0]-x[0]<=DAY)[0]||list[0];
+ const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.find(x=>last[0]-x[0]<=DAY); // the price list can start before the last 24 hours
+
  const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
  return '<div class="four tiles">'+COINS.map(c=>{
   const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
