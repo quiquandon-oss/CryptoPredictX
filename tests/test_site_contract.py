@@ -25,7 +25,7 @@ const src=(id,o={})=>({id,provider:"P",group:"G",status:"ok",reason:"",last_data
 const make=()=>({generated_at:"2026-12-24T15:11:00Z",last_bar:{end_utc:"2026-12-24T15:00:00Z",close:"49000"},
  sources:{checked_at:"2026-12-24T15:11:00Z",rows:[src("btc"),src("oil")]},news:{rows:[recap("chatgpt"),recap("grok")]},
  page:{prices:Array.from({length:97},(_,i)=>[O-(96-i)*900000,48000+i*10]),coins:{ETH:{price:1500,change_24h_pct:-1}},updates:Array(24).fill(true),
-  forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48960,models:{chronos:all("DOWN"),timesfm:all("DOWN")}},yesterday:{origin_utc:"2026-12-23T15:00:00Z",price:48000,models:{chronos:all("UP",.2),timesfm:all("DOWN")},real:{result:"UP",move_pct:2}}},
+  forecasts:{latest:{origin_utc:"2026-12-24T15:00:00Z",price:48960,models:{chronos:all("DOWN"),timesfm:all("DOWN")}},yesterday:{origin_utc:"2026-12-23T15:00:00Z",price:48000,models:{chronos:all("UP",.2),timesfm:all("DOWN"),m1:{"24h":{...F("UP",.2),prices:[47000,47500,48000,48200,48400,48700,49000,49200,49500]}}},real:{result:"UP",move_pct:2}}},
   results:{"1h":res,"4h":res,"24h":res}}});
 const UI={backup:Date.parse("2026-12-20T03:43:00Z"),h:"24h",coin:"BTC",period:"days",open:[]};
 const show=(hash,d=make(),ui={},t=now)=>view(d,route(hash),{...UI,...ui},t);
@@ -123,11 +123,29 @@ has(show("overview",null),"No data now");
 """)
 
 
-def test_yesterday_uses_the_same_rule_as_the_results():
+def test_the_24_hour_change_never_uses_an_older_price():
     node(r"""
-const h=show("overview/yesterday");has(h,">Yes<","Forecast: Up · Real: Up","+0.2%","+2.0%","$48,960","inside that range");
-const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">No<","Forecast: Up · Real: Flat");
+const d=make(),end=Date.parse("2026-12-24T15:00:00Z"),H=3600000;
+// No price from 23 to 24 hours back, but one from 29 hours back: no change is shown.
+d.page.prices=[[end-29*H,40000],[end-2*H,48000],[end,48960]];
+const h=show("overview/yesterday",d).split('data-coin="ETH"')[0];not(h,"+22.4%","+2.0%");has(h,"$48,960","— <small>24h</small>");
+d.page.prices.splice(1,0,[end-24*H,48000]);has(show("overview/yesterday",d).split('data-coin="ETH"')[0],"+2.0% <small>24h</small>");
+""")
+
+
+def test_yesterday_says_yes_when_the_real_price_ended_inside_the_range():
+    node(r"""
+const h=show("overview/yesterday");has(h,"Did Bitcoin stay in yesterday's expected range?",">Yes<","The price ended inside the range",'<div class="fr">Model 1 range: <b>$47,000</b> to <b>$49,500</b>',"+0.2%","+2.0%","$48,960","inside that range");
+// The direction does not count: a flat result inside the range is still Yes.
+const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">Yes<");
+const[lo,hi]=[0,8].map(i=>make().page.forecasts.yesterday.models.m1["24h"].prices[i]),start=make().page.forecasts.yesterday.price;
+for(const[price,yes,side]of[[lo,1,"inside"],[hi,1,"inside"],[lo-1,0,"below"],[hi+1,0,"above"]]){
+ const x=make();x.page.prices=[];x.page.forecasts.yesterday.real={result:"UP",move_pct:(price/start-1)*100};
+ has(show("overview/yesterday",x),yes?">Yes<":">No<","The price ended "+side+" the range");
+}
 const e=make();delete e.page.forecasts.yesterday.real;has(show("overview/yesterday",e),"No check today");
+// Only the range of Model 1 counts, also when the price is inside the wider Chronos range.
+const n=make();delete n.page.forecasts.yesterday.models.m1;has(show("overview/yesterday",n),"No check today");
 """)
 
 
@@ -505,8 +523,8 @@ has(h,"Direction not clear","↕ −0.1%",'class="ar NEUTRAL"',"Down 37%","Up 37
 h=show("overview",both(tie,tie));has(h,"TimesFM agrees");not(h,"TimesFM disagrees");
 h=show("overview",both(F("DOWN",-.6),tie));has(h,"Slightly down","▼ −0.6%","TimesFM disagrees");
 h=show("overview",both(F("DOWN",-2),F("DOWN",-2)));has(h,">Down</div>");
-// The stored call stays on the check of yesterday.
-const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;has(show("overview/yesterday",y),"Forecast: Down");
+// The check of yesterday is about the range, so it shows no direction call.
+const y=make();y.page.forecasts.yesterday.models.chronos["24h"]=tie;const k=show("overview/yesterday",y);has(k,"The price ended inside the range");not(k,"Forecast: Down","Direction not clear");
 """)
 
 
