@@ -97,9 +97,9 @@ def test_there_is_one_result_per_day_at_the_fixed_hour(tmp_path):
                             "chronos": {"call": "UP", "move_pct": 0, "right": True}, "timesfm": {"call": "DOWN", "move_pct": 0, "right": False}}
 
 
-def test_prices_cover_24_hours_and_a_missed_update_is_visible(tmp_path):
+def test_prices_start_with_yesterday_and_a_missed_update_is_visible(tmp_path):
     p = pd.build(ledger(tmp_path, skip={(3, m) for m in (*pd.AI.values(), *pd.SIMPLE)}), NOW, lambda: COINS)
-    assert len(p["prices"]) == 97 and p["prices"][-1] == [LAST, 50000] and p["prices"][0][0] == LAST - pd.DAY_MS
+    assert len(p["prices"]) == 109 and p["prices"][-1] == [LAST, 50000] and p["prices"][0][0] == LAST - pd.DAY_MS - 3 * HOUR_MS
     assert len(p["updates"]) == 24 and p["updates"].count(False) == 1 and p["updates"][-4] is False
 
 
@@ -113,7 +113,7 @@ def test_a_missing_price_is_left_out(tmp_path):
     csv = root / "candles/hyperliquid-perp/BTC/15m/2026-12.csv"
     csv.write_text("".join(x for x in csv.read_text().splitlines(True) if not x.startswith((f"{LAST - 5 * INTERVAL_MS},", f"{LAST - pd.DAY_MS - 3 * HOUR_MS - INTERVAL_MS},"))))
     p = pd.build(root, NOW, lambda: COINS)
-    assert len(p["prices"]) == 95 and p["forecasts"]["yesterday"] is None and p["forecasts"]["latest"]["price"] == 50000
+    assert len(p["prices"]) == 107 and p["forecasts"]["yesterday"] is None and p["forecasts"]["latest"]["price"] == 50000
 
 
 def test_a_missing_ai_forecast_is_left_out(tmp_path):

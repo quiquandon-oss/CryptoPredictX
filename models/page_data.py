@@ -252,7 +252,8 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
     issued = {k[0] for k in forecasts}
     last, end = max(issued), max(bars)
     first = min((k[0] for k in forecasts if k[0] >= last // DAY_MS * DAY_MS and k[1:] == ("24h", AI["chronos"])), default=last)
-    parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, (last - DAY_MS) // model_one.STEP_MS * model_one.STEP_MS),
+    before = (last - DAY_MS) // model_one.STEP_MS * model_one.STEP_MS      # the start of "yesterday": Model 1 has one every 6 hours
+    parts = {"latest": forecast_part(forecasts, bars, last), "yesterday": yesterday_part(forecasts, outcomes, bars, before),
              "today": forecast_part(forecasts, bars, first), "recent": forecast_part(forecasts, bars, last - RECENT_MS)}
     for add in (add_maths, add_model_one, add_decision):
         for name, part in parts.items():
@@ -260,7 +261,7 @@ def asset_part(root: Path, asset: str) -> tuple[dict[str, Any], set[int]]:
                 add(part, forecasts, bars)
             except Exception as e:  # a test line never stops the page
                 print(f"page data: {asset} {add.__name__} left out for {name} ({type(e).__name__})")
-    return {"prices": [[t, bars[t]] for t in range(end - DAY_MS, end + 1, INTERVAL_MS) if t in bars],
+    return {"prices": [[t, bars[t]] for t in range(min(end - DAY_MS, before), end + 1, INTERVAL_MS) if t in bars],
             "forecasts": parts,
             "results": {h: {**results_part(forecasts, outcomes, h), **({"tests": t} if (t := tests_part(forecasts, outcomes, h)) else {})}
                         for h in HORIZONS}}, issued
