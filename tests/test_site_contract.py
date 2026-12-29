@@ -125,7 +125,7 @@ has(show("overview",null),"No data now");
 
 def test_yesterday_says_yes_when_the_real_price_ended_inside_the_range():
     node(r"""
-const h=show("overview/yesterday");has(h,"Did Bitcoin stay in yesterday's expected range?",">Yes<","The price ended inside the range","+0.2%","+2.0%","$48,960","inside that range");
+const h=show("overview/yesterday");has(h,"Did Bitcoin stay in yesterday's expected range?",">Yes<","The price ended inside the range",'<div class="fr">Range: <b>',"+0.2%","+2.0%","$48,960","inside that range");
 // The direction does not count: a flat result inside the range is still Yes.
 const d=make();d.page.forecasts.yesterday.real={result:"NEUTRAL",move_pct:.9};has(show("overview/yesterday",d),">Yes<");
 const[lo,hi]=[0,8].map(i=>make().page.forecasts.yesterday.models.chronos["24h"].prices[i]),start=make().page.forecasts.yesterday.price;
