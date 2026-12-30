@@ -12,7 +12,7 @@
     "resolved": 5138,
     "unresolved": 0
   },
-  "generated_at": "2026-12-30T07:07:35Z",
+  "generated_at": "2026-12-30T07:12:40Z",
   "last_bar": {
     "close": "48648.0",
     "end_utc": "2026-12-30T07:00:00Z"
@@ -1198,7 +1198,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-30T07:07:47Z",
+    "checked_at": "2026-12-30T07:12:51Z",
     "weights_at": "2026-12-30T00:14:43Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1619,115 +1619,115 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-30T07:07:50Z",
+    "checked_at": "2026-12-30T07:12:55Z",
     "rows": [
       {
         "source": "chatgpt",
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "chatgpt",
-          "ref": "8212436477",
-          "seen_at": "2026-12-30T07:07:50Z",
           "app": "chatgpt-codex-connector",
-          "date": "2026-12-30",
-          "posted_at": "2026-12-30T06:33:59Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important news",
+              "title": "No important ETH-specific news confirmed"
+            },
+            "HYPE": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important news",
+              "title": "No important HYPE-specific news confirmed"
+            },
+            "LINK": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important news",
+              "title": "No important LINK-specific news confirmed"
+            },
+            "SOL": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0,
+              "simple": "No important news",
+              "title": "No important SOL-specific news confirmed"
+            }
+          },
           "cutoff_utc": "2026-12-30T06:32:57Z",
-          "status": "ok",
+          "date": "2026-12-30",
+          "events": [
+            {
+              "importance": 3,
+              "name": "Federal Reserve minutes from the December 8–9 FOMC meeting",
+              "time_utc": "2026-12-30T19:00:00Z"
+            }
+          ],
+          "posted_at": "2026-12-30T06:33:59Z",
+          "ref": "8212436477",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": -0.5,
-              "weight": 100,
               "confidence": 0.7,
+              "facts": [
+                "The Financial Times reported at 05:00:24 UTC on 30 December that Bitcoin was down about 45% in 2026 as investors weighed AI and future quantum-computing risks to its cryptography (Financial Times). The article describes a live concern about Bitcoin's long-term security and the difficulty of agreeing on an upgrade, although it does not report a demonstrated break of Bitcoin's cryptography."
+              ],
               "links": [
                 "https://www.ft.com/content/d0437e9e-4a48-422f-8aa9-c0b269c902b7"
               ],
-              "title": "Bitcoin faces renewed focus on long-term encryption risks",
+              "score": -0.5,
               "simple": "A new report links Bitcoin's weak 2026 performance to AI and future quantum-computing concerns. No break of Bitcoin's cryptography has been demonstrated.",
-              "facts": [
-                "The Financial Times reported at 05:00:24 UTC on 30 December that Bitcoin was down about 45% in 2026 as investors weighed AI and future quantum-computing risks to its cryptography (Financial Times). The article describes a live concern about Bitcoin's long-term security and the difficulty of agreeing on an upgrade, although it does not report a demonstrated break of Bitcoin's cryptography."
-              ]
-            },
-            "macro": {
-              "score": 0,
-              "weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important macro news confirmed",
-              "simple": "No important news",
-              "facts": []
-            },
-            "micro": {
-              "score": 0,
-              "weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important company news confirmed",
-              "simple": "No important news",
-              "facts": []
+              "title": "Bitcoin faces renewed focus on long-term encryption risks",
+              "weight": 100
             },
             "geopolitics": {
-              "score": 0,
-              "weight": 0,
               "confidence": 0.5,
+              "facts": [],
               "links": [],
+              "score": 0,
+              "simple": "No important news",
               "title": "No important geopolitical news confirmed",
+              "weight": 0
+            },
+            "macro": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "score": 0,
               "simple": "No important news",
-              "facts": []
+              "title": "No important macro news confirmed",
+              "weight": 0
+            },
+            "micro": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "simple": "No important news",
+              "title": "No important company news confirmed",
+              "weight": 0
             }
           },
-          "coins": {
-            "ETH": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important ETH-specific news confirmed",
-              "simple": "No important news",
-              "facts": []
-            },
-            "SOL": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important SOL-specific news confirmed",
-              "simple": "No important news",
-              "facts": []
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important LINK-specific news confirmed",
-              "simple": "No important news",
-              "facts": []
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No important HYPE-specific news confirmed",
-              "simple": "No important news",
-              "facts": []
-            }
-          },
-          "events": [
-            {
-              "time_utc": "2026-12-30T19:00:00Z",
-              "name": "Federal Reserve minutes from the December 8–9 FOMC meeting",
-              "importance": 3
-            }
-          ],
+          "seen_at": "2026-12-30T07:07:50Z",
+          "source": "chatgpt",
+          "status": "ok",
           "totals": {
             "BTC": -0.5,
             "ETH": -0.5,
-            "SOL": -0.5,
+            "HYPE": -0.5,
             "LINK": -0.5,
-            "HYPE": -0.5
+            "SOL": -0.5
           }
         }
       },
@@ -1736,135 +1736,135 @@
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "grok",
-          "ref": "b91a68d8-546a-4dbc-baa7-9ca4eed4401e",
-          "seen_at": "2026-12-30T07:07:50Z",
           "app": null,
-          "date": "2026-12-30",
-          "posted_at": "2026-12-30T06:32:05Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.75,
+              "facts": [
+                "Ethereum Foundation confirmed a consensus-layer upgrade pausing automatic attester slashings from 2027-01-07T06:27:35Z (epoch 501248) under EIP-8560 to limit risks from potential forged BLS signatures during the post-quantum transition; proposer slashings remain. (2026-12-29). Validators must update clients.",
+                "21Shares will liquidate its Ethereum Staking ETF (TETH) along with Solana and Dogecoin products; trading ends 2027-01-28 and liquidation occurs 2027-02-04. Combined assets of the three are small (~$16 million). (2026-12-30T00:04Z)."
+              ],
+              "links": [
+                "https://blog.ethereum.org/2026/12/29/cl-upgrade-jan727",
+                "https://www.coindesk.com/markets/2026/12/30/21shares-shuts-dogecoin-ether-and-sol-etfs-as-it-cuts-most-of-its-u-s-lineup"
+              ],
+              "own_weight": 25,
+              "score": 0.5,
+              "simple": "Ethereum will stop automatic penalties for certain validator votes from January 7 as a safety step. A small staking fund is also closing. The network change is a modest positive.",
+              "title": "Ethereum pauses some penalties ahead of quantum upgrade"
+            },
+            "HYPE": {
+              "confidence": 0.65,
+              "facts": [
+                "A US court stay of CFTC approvals for single-stock perpetual futures could complicate Hyperliquid’s planned US expansion routes through partnerships with Intercontinental Exchange and Bitnomial; HYPE traded lower on the news. (2026-12-29T19:53Z). Offshore markets remain open."
+              ],
+              "links": [
+                "https://www.theblock.co/news/regulation/2026-12-29-judge-halts-cftc-approval-single-stock-perpetual-futures-says-agency-acted-unlawfully-458004"
+              ],
+              "own_weight": 30,
+              "score": -0.5,
+              "simple": "A US court paused approvals for stock perpetual contracts. That may slow Hyperliquid’s plans to offer them in the United States. The token fell on the news.",
+              "title": "Court ruling clouds Hyperliquid US stock-perp plans"
+            },
+            "LINK": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.6,
+              "facts": [
+                "21Shares will liquidate its Solana Staking ETF (TSOL); trading ends 2027-01-28. Assets under management are small relative to larger Solana ETFs. (2026-12-30T00:04Z). No network outages reported."
+              ],
+              "links": [
+                "https://www.coindesk.com/markets/2026/12/30/21shares-shuts-dogecoin-ether-and-sol-etfs-as-it-cuts-most-of-its-u-s-lineup"
+              ],
+              "own_weight": 10,
+              "score": 0,
+              "simple": "A fund company will shut its Solana staking product next month because of low demand. The fund is small. Solana has no major network news.",
+              "title": "21Shares to close small Solana staking ETF"
+            }
+          },
           "cutoff_utc": "2026-12-30T06:31:00Z",
-          "status": "ok",
+          "date": "2026-12-30",
+          "events": [
+            {
+              "importance": 2,
+              "name": "Federal Reserve FOMC minutes release",
+              "time_utc": "2026-12-30T19:00:00Z"
+            }
+          ],
+          "posted_at": "2026-12-30T06:32:05Z",
+          "ref": "b91a68d8-546a-4dbc-baa7-9ca4eed4401e",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": 0.5,
-              "weight": 35,
               "confidence": 0.8,
+              "facts": [
+                "US spot Bitcoin ETFs recorded $147.8 million net inflows on December 28, the third consecutive session, for a three-day total of about $449 million, led by BlackRock’s IBIT at $78.1 million and Fidelity’s FBTC at $67.6 million. (published ~2026-12-29T08:29Z). The inflows offer modest support after heavy December outflows.",
+                "A US federal judge in the Southern District of New York stayed CFTC approvals for single-stock perpetual futures on Coinbase, Kalshi and Bitnomial, finding the agency likely lacked authority and the products may be security-based swaps. (2026-12-29T19:53Z). The ruling adds regulatory uncertainty for US perpetual products.",
+                "The Ethereum Foundation announced a temporary pause of automatic attester slashings on mainnet from 2027-01-07T06:27:35Z under EIP-8560 as a safety measure ahead of post-quantum signatures. (2026-12-29). Network security steps can support broader crypto sentiment."
+              ],
               "links": [
                 "https://www.cointelegraph.com/news/bitcoin-etfs-extend-christmas-recovery-with-449m-in-3-day-inflows",
                 "https://www.theblock.co/news/regulation/2026-12-29-judge-halts-cftc-approval-single-stock-perpetual-futures-says-agency-acted-unlawfully-458004",
                 "https://blog.ethereum.org/2026/12/29/cl-upgrade-jan727"
               ],
+              "score": 0.5,
               "title": "Bitcoin ETFs draw $148M as court stays stock-perp approvals",
-              "facts": [
-                "US spot Bitcoin ETFs recorded $147.8 million net inflows on December 28, the third consecutive session, for a three-day total of about $449 million, led by BlackRock’s IBIT at $78.1 million and Fidelity’s FBTC at $67.6 million. (published ~2026-12-29T08:29Z). The inflows offer modest support after heavy December outflows.",
-                "A US federal judge in the Southern District of New York stayed CFTC approvals for single-stock perpetual futures on Coinbase, Kalshi and Bitnomial, finding the agency likely lacked authority and the products may be security-based swaps. (2026-12-29T19:53Z). The ruling adds regulatory uncertainty for US perpetual products.",
-                "The Ethereum Foundation announced a temporary pause of automatic attester slashings on mainnet from 2027-01-07T06:27:35Z under EIP-8560 as a safety measure ahead of post-quantum signatures. (2026-12-29). Network security steps can support broader crypto sentiment."
-              ]
-            },
-            "macro": {
-              "score": -1,
-              "weight": 45,
-              "confidence": 0.85,
-              "links": [
-                "https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/"
-              ],
-              "title": "Fed minutes due today with high hike odds and strong dollar",
-              "simple": "The Federal Reserve releases notes from its last meeting today. Traders see a high chance of another rate rise in January. A stronger dollar and higher yields can weigh on Bitcoin.",
-              "facts": [
-                "Federal Reserve minutes from the December 8-9 meeting are due at 19:00 UTC today, with markets pricing about an 85% chance of a January rate hike. The dollar is near a 22-month high and 10-year yields have risen above 5%, pressuring gold. (2026-12-29T02:03Z). Hawkish minutes would reinforce higher-for-longer rates."
-              ]
-            },
-            "micro": {
-              "score": -0.5,
-              "weight": 10,
-              "confidence": 0.7,
-              "links": [
-                "https://www.borsatek.com/en/bitcoin-50-bin-dolar-esigi-2/"
-              ],
-              "title": "Strategy pauses Bitcoin buys and raises cash from share sales",
-              "simple": "The large corporate buyer Strategy did not buy Bitcoin last week. It sold shares to raise cash instead. That removes one source of buying for the coin.",
-              "facts": [
-                "Strategy paused its Bitcoin purchases in the week of December 21-27 and raised about $300 million by selling shares of common stock instead of buying more BTC. (2026-12-29). Reduced corporate buying removes one source of demand."
-              ]
+              "weight": 35
             },
             "geopolitics": {
-              "score": -0.5,
-              "weight": 10,
               "confidence": 0.75,
+              "facts": [
+                "A US military strike on targets in Cuba on December 28 briefly pressured markets and Bitcoin before recovery, while supporting safe-haven demand for the dollar. (2026-12-29T14:27Z). Lingering geopolitical tension favors the dollar."
+              ],
               "links": [
                 "https://www.thestreet.com/crypto/markets/before-the-bell-cuba-strike-fails-to-derail-bitcoin-etf-inflows"
               ],
-              "title": "US strike on Cuba supports dollar after brief market dip",
-              "simple": "A US military action in Cuba earlier this week briefly hurt markets. Bitcoin recovered with fund inflows. Safe-haven demand for the dollar is a mild drag.",
-              "facts": [
-                "A US military strike on targets in Cuba on December 28 briefly pressured markets and Bitcoin before recovery, while supporting safe-haven demand for the dollar. (2026-12-29T14:27Z). Lingering geopolitical tension favors the dollar."
-              ]
-            }
-          },
-          "coins": {
-            "ETH": {
-              "score": 0.5,
-              "own_weight": 25,
-              "confidence": 0.75,
-              "links": [
-                "https://blog.ethereum.org/2026/12/29/cl-upgrade-jan727",
-                "https://www.coindesk.com/markets/2026/12/30/21shares-shuts-dogecoin-ether-and-sol-etfs-as-it-cuts-most-of-its-u-s-lineup"
-              ],
-              "title": "Ethereum pauses some penalties ahead of quantum upgrade",
-              "simple": "Ethereum will stop automatic penalties for certain validator votes from January 7 as a safety step. A small staking fund is also closing. The network change is a modest positive.",
-              "facts": [
-                "Ethereum Foundation confirmed a consensus-layer upgrade pausing automatic attester slashings from 2027-01-07T06:27:35Z (epoch 501248) under EIP-8560 to limit risks from potential forged BLS signatures during the post-quantum transition; proposer slashings remain. (2026-12-29). Validators must update clients.",
-                "21Shares will liquidate its Ethereum Staking ETF (TETH) along with Solana and Dogecoin products; trading ends 2027-01-28 and liquidation occurs 2027-02-04. Combined assets of the three are small (~$16 million). (2026-12-30T00:04Z)."
-              ]
-            },
-            "SOL": {
-              "score": 0,
-              "own_weight": 10,
-              "confidence": 0.6,
-              "links": [
-                "https://www.coindesk.com/markets/2026/12/30/21shares-shuts-dogecoin-ether-and-sol-etfs-as-it-cuts-most-of-its-u-s-lineup"
-              ],
-              "title": "21Shares to close small Solana staking ETF",
-              "simple": "A fund company will shut its Solana staking product next month because of low demand. The fund is small. Solana has no major network news.",
-              "facts": [
-                "21Shares will liquidate its Solana Staking ETF (TSOL); trading ends 2027-01-28. Assets under management are small relative to larger Solana ETFs. (2026-12-30T00:04Z). No network outages reported."
-              ]
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.5,
-              "links": [],
-              "facts": []
-            },
-            "HYPE": {
               "score": -0.5,
-              "own_weight": 30,
-              "confidence": 0.65,
-              "links": [
-                "https://www.theblock.co/news/regulation/2026-12-29-judge-halts-cftc-approval-single-stock-perpetual-futures-says-agency-acted-unlawfully-458004"
-              ],
-              "title": "Court ruling clouds Hyperliquid US stock-perp plans",
-              "simple": "A US court paused approvals for stock perpetual contracts. That may slow Hyperliquid’s plans to offer them in the United States. The token fell on the news.",
+              "simple": "A US military action in Cuba earlier this week briefly hurt markets. Bitcoin recovered with fund inflows. Safe-haven demand for the dollar is a mild drag.",
+              "title": "US strike on Cuba supports dollar after brief market dip",
+              "weight": 10
+            },
+            "macro": {
+              "confidence": 0.85,
               "facts": [
-                "A US court stay of CFTC approvals for single-stock perpetual futures could complicate Hyperliquid’s planned US expansion routes through partnerships with Intercontinental Exchange and Bitnomial; HYPE traded lower on the news. (2026-12-29T19:53Z). Offshore markets remain open."
-              ]
+                "Federal Reserve minutes from the December 8-9 meeting are due at 19:00 UTC today, with markets pricing about an 85% chance of a January rate hike. The dollar is near a 22-month high and 10-year yields have risen above 5%, pressuring gold. (2026-12-29T02:03Z). Hawkish minutes would reinforce higher-for-longer rates."
+              ],
+              "links": [
+                "https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/"
+              ],
+              "score": -1,
+              "simple": "The Federal Reserve releases notes from its last meeting today. Traders see a high chance of another rate rise in January. A stronger dollar and higher yields can weigh on Bitcoin.",
+              "title": "Fed minutes due today with high hike odds and strong dollar",
+              "weight": 45
+            },
+            "micro": {
+              "confidence": 0.7,
+              "facts": [
+                "Strategy paused its Bitcoin purchases in the week of December 21-27 and raised about $300 million by selling shares of common stock instead of buying more BTC. (2026-12-29). Reduced corporate buying removes one source of demand."
+              ],
+              "links": [
+                "https://www.borsatek.com/en/bitcoin-50-bin-dolar-esigi-2/"
+              ],
+              "score": -0.5,
+              "simple": "The large corporate buyer Strategy did not buy Bitcoin last week. It sold shares to raise cash instead. That removes one source of buying for the coin.",
+              "title": "Strategy pauses Bitcoin buys and raises cash from share sales",
+              "weight": 10
             }
           },
-          "events": [
-            {
-              "time_utc": "2026-12-30T19:00:00Z",
-              "name": "Federal Reserve FOMC minutes release",
-              "importance": 2
-            }
-          ],
+          "seen_at": "2026-12-30T07:07:50Z",
+          "source": "grok",
+          "status": "ok",
           "totals": {
             "BTC": -0.375,
             "ETH": -0.156,
-            "SOL": -0.338,
+            "HYPE": -0.412,
             "LINK": -0.375,
-            "HYPE": -0.412
+            "SOL": -0.338
           }
         }
       },
@@ -1873,141 +1873,141 @@
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "gemini",
-          "ref": "9a881fc1-3ec6-4b04-9907-d25a9b700265",
-          "seen_at": "2026-12-30T07:07:50Z",
           "app": null,
-          "date": "2026-12-30",
-          "posted_at": "2026-12-30T06:41:37Z",
+          "coins": {
+            "ETH": {
+              "confidence": 0.8,
+              "facts": [
+                "ETF Closures and Paused Corporate Buying Hit Ethereum",
+                "21Shares is closing its Ethereum staking ETF and Bitmine ended its 76-week ETH buying streak, while Ethereum plans a security upgrade for January 7."
+              ],
+              "links": [
+                "https://cointelegraph.com/news/21shares-to-shutter-9-us-crypto-etfs-in-january?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+                "https://cointelegraph.com/news/ethereum-to-pause-attester-slashing-over-ai-security-concerns?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+                "https://decrypt.co/385752/bitmine-buybacks-yield-ethereum-buying-streak-ends"
+              ],
+              "own_weight": 40,
+              "score": -1,
+              "simple": "21Shares is closing its Ethereum staking ETF and Bitmine ended its 76-week ETH buying streak, while Ethereum plans a security upgrade for January 7.",
+              "title": "ETF Closures and Paused Corporate Buying Hit Ethereum"
+            },
+            "HYPE": {
+              "confidence": 0.1,
+              "facts": [
+                "No material news in the last 24 hours."
+              ],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "LINK": {
+              "confidence": 0.1,
+              "facts": [
+                "No material news in the last 24 hours."
+              ],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.8,
+              "facts": [
+                "Solana Faces Security Exploits and ETF Shutdowns",
+                "Coinbase temporarily halted Solana processing due to an exploit, 21Shares is shuttering its Solana staking ETF, and Solana lender Save is closing down."
+              ],
+              "links": [
+                "https://cointelegraph.com/news/coinbase-confirms-875m-loss-from-christmas-day-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+                "https://cointelegraph.com/news/21shares-to-shutter-9-us-crypto-etfs-in-january?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+                "https://cointelegraph.com/news/solana-lender-save-shut-down-exploit-ai-security-risks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
+              ],
+              "own_weight": 50,
+              "score": -1,
+              "simple": "Coinbase temporarily halted Solana processing due to an exploit, 21Shares is shuttering its Solana staking ETF, and Solana lender Save is closing down.",
+              "title": "Solana Faces Security Exploits and ETF Shutdowns"
+            }
+          },
           "cutoff_utc": "2026-12-30T06:38:48Z",
-          "status": "ok",
+          "date": "2026-12-30",
+          "events": [],
+          "posted_at": "2026-12-30T06:41:37Z",
+          "ref": "9a881fc1-3ec6-4b04-9907-d25a9b700265",
+          "schema": "cpx-news-recap/2",
           "sections": {
             "crypto": {
-              "score": -1,
-              "weight": 40,
               "confidence": 0.8,
+              "facts": [
+                "ETF Closures and Hacks Weigh on Market",
+                "21Shares is shuttering nine crypto ETFs, while major exploits at Coinbase and exchange security issues create downside pressure on crypto prices."
+              ],
               "links": [
                 "https://cointelegraph.com/news/coinbase-confirms-875m-loss-from-christmas-day-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
                 "https://cointelegraph.com/news/21shares-to-shutter-9-us-crypto-etfs-in-january?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
                 "https://cointelegraph.com/news/ethereum-to-pause-attester-slashing-over-ai-security-concerns?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
                 "https://cointelegraph.com/markets/bitcoin-faces-45k-downside-risk-us-treasury-yields-climb?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
               ],
-              "title": "ETF Closures and Hacks Weigh on Market",
+              "score": -1,
               "simple": "21Shares is shuttering nine crypto ETFs, while major exploits at Coinbase and exchange security issues create downside pressure on crypto prices.",
+              "title": "ETF Closures and Hacks Weigh on Market",
+              "weight": 40
+            },
+            "geopolitics": {
+              "confidence": 0.7,
               "facts": [
-                "ETF Closures and Hacks Weigh on Market",
-                "21Shares is shuttering nine crypto ETFs, while major exploits at Coinbase and exchange security issues create downside pressure on crypto prices."
-              ]
+                "US Military Action in Cuba Escalates Tensions",
+                "US military strikes on a Cuban naval facility have caused tension with UN leadership and created rift with European allies."
+              ],
+              "links": [
+                "https://www.bbc.co.uk/news/articles/cm4gg0p7ljnyo?at_medium=RSS&at_campaign=rss",
+                "https://www.bbc.co.uk/news/videos/cvgll0pk1pzzo?at_medium=RSS&at_campaign=rss",
+                "https://www.bbc.co.uk/news/articles/ckz66p2x3lzeo?at_medium=RSS&at_campaign=rss"
+              ],
+              "score": -1,
+              "simple": "US military strikes on a Cuban naval facility have caused tension with UN leadership and created rift with European allies.",
+              "title": "US Military Action in Cuba Escalates Tensions",
+              "weight": 20
             },
             "macro": {
-              "score": -1,
-              "weight": 20,
               "confidence": 0.7,
+              "facts": [
+                "Rising Treasury Yields Put Pressure on Crypto",
+                "Higher US Treasury yields threaten Bitcoin with downside risk as macroeconomic uncertainty and interest rate concerns persist."
+              ],
               "links": [
                 "https://cointelegraph.com/markets/bitcoin-faces-45k-downside-risk-us-treasury-yields-climb?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
                 "https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm"
               ],
-              "title": "Rising Treasury Yields Put Pressure on Crypto",
+              "score": -1,
               "simple": "Higher US Treasury yields threaten Bitcoin with downside risk as macroeconomic uncertainty and interest rate concerns persist.",
-              "facts": [
-                "Rising Treasury Yields Put Pressure on Crypto",
-                "Higher US Treasury yields threaten Bitcoin with downside risk as macroeconomic uncertainty and interest rate concerns persist."
-              ]
+              "title": "Rising Treasury Yields Put Pressure on Crypto",
+              "weight": 20
             },
             "micro": {
-              "score": -1,
-              "weight": 20,
               "confidence": 0.8,
+              "facts": [
+                "Exchange Exploits and Legal Setbacks Hit Crypto Firms",
+                "Coinbase confirmed an $87.5M loss from a recent exploit, legal rulings halted stock perps, and Bitmine ended its Ethereum buying streak."
+              ],
               "links": [
                 "https://cointelegraph.com/news/coinbase-confirms-875m-loss-from-christmas-day-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
                 "https://decrypt.co/385765/coinbase-hacker-19-months-preparations-estimates-loss",
                 "https://decrypt.co/385762/cftc-overstepped-approving-stock-perps-kalshi-coinbase",
                 "https://decrypt.co/385752/bitmine-buybacks-yield-ethereum-buying-streak-ends"
               ],
-              "title": "Exchange Exploits and Legal Setbacks Hit Crypto Firms",
+              "score": -1,
               "simple": "Coinbase confirmed an $87.5M loss from a recent exploit, legal rulings halted stock perps, and Bitmine ended its Ethereum buying streak.",
-              "facts": [
-                "Exchange Exploits and Legal Setbacks Hit Crypto Firms",
-                "Coinbase confirmed an $87.5M loss from a recent exploit, legal rulings halted stock perps, and Bitmine ended its Ethereum buying streak."
-              ]
-            },
-            "geopolitics": {
-              "score": -1,
-              "weight": 20,
-              "confidence": 0.7,
-              "links": [
-                "https://www.bbc.co.uk/news/articles/cm4gg0p7ljnyo?at_medium=RSS&at_campaign=rss",
-                "https://www.bbc.co.uk/news/videos/cvgll0pk1pzzo?at_medium=RSS&at_campaign=rss",
-                "https://www.bbc.co.uk/news/articles/ckz66p2x3lzeo?at_medium=RSS&at_campaign=rss"
-              ],
-              "title": "US Military Action in Cuba Escalates Tensions",
-              "simple": "US military strikes on a Cuban naval facility have caused tension with UN leadership and created rift with European allies.",
-              "facts": [
-                "US Military Action in Cuba Escalates Tensions",
-                "US military strikes on a Cuban naval facility have caused tension with UN leadership and created rift with European allies."
-              ]
+              "title": "Exchange Exploits and Legal Setbacks Hit Crypto Firms",
+              "weight": 20
             }
           },
-          "coins": {
-            "ETH": {
-              "score": -1,
-              "own_weight": 40,
-              "confidence": 0.8,
-              "links": [
-                "https://cointelegraph.com/news/21shares-to-shutter-9-us-crypto-etfs-in-january?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-                "https://cointelegraph.com/news/ethereum-to-pause-attester-slashing-over-ai-security-concerns?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-                "https://decrypt.co/385752/bitmine-buybacks-yield-ethereum-buying-streak-ends"
-              ],
-              "title": "ETF Closures and Paused Corporate Buying Hit Ethereum",
-              "simple": "21Shares is closing its Ethereum staking ETF and Bitmine ended its 76-week ETH buying streak, while Ethereum plans a security upgrade for January 7.",
-              "facts": [
-                "ETF Closures and Paused Corporate Buying Hit Ethereum",
-                "21Shares is closing its Ethereum staking ETF and Bitmine ended its 76-week ETH buying streak, while Ethereum plans a security upgrade for January 7."
-              ]
-            },
-            "SOL": {
-              "score": -1,
-              "own_weight": 50,
-              "confidence": 0.8,
-              "links": [
-                "https://cointelegraph.com/news/coinbase-confirms-875m-loss-from-christmas-day-exploit?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-                "https://cointelegraph.com/news/21shares-to-shutter-9-us-crypto-etfs-in-january?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-                "https://cointelegraph.com/news/solana-lender-save-shut-down-exploit-ai-security-risks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound"
-              ],
-              "title": "Solana Faces Security Exploits and ETF Shutdowns",
-              "simple": "Coinbase temporarily halted Solana processing due to an exploit, 21Shares is shuttering its Solana staking ETF, and Solana lender Save is closing down.",
-              "facts": [
-                "Solana Faces Security Exploits and ETF Shutdowns",
-                "Coinbase temporarily halted Solana processing due to an exploit, 21Shares is shuttering its Solana staking ETF, and Solana lender Save is closing down."
-              ]
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.1,
-              "links": [],
-              "facts": [
-                "No material news in the last 24 hours."
-              ]
-            },
-            "HYPE": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.1,
-              "links": [],
-              "facts": [
-                "No material news in the last 24 hours."
-              ]
-            }
-          },
-          "events": [],
+          "seen_at": "2026-12-30T07:07:50Z",
+          "source": "gemini",
+          "status": "ok",
           "totals": {
             "BTC": -1.0,
             "ETH": -1.0,
-            "SOL": -1.0,
+            "HYPE": -1.0,
             "LINK": -1.0,
-            "HYPE": -1.0
+            "SOL": -1.0
           }
         }
       }
@@ -2019,7 +2019,7 @@
   },
   "page": {
     "schema": "cpx-page/1",
-    "generated_at": "2026-12-30T07:08:19Z",
+    "generated_at": "2026-12-30T07:13:01Z",
     "prices": [
       [
         1798524000000,
@@ -3687,20 +3687,20 @@
     ],
     "coins": {
       "ETH": {
-        "price": 1567.6,
-        "change_24h_pct": -0.1
+        "price": 1570.2,
+        "change_24h_pct": 0.07
       },
       "SOL": {
-        "price": 59.955,
-        "change_24h_pct": 0.05
+        "price": 60.04,
+        "change_24h_pct": 0.19
       },
       "LINK": {
-        "price": 7.4484,
-        "change_24h_pct": -2.7
+        "price": 7.4608,
+        "change_24h_pct": -2.54
       },
       "HYPE": {
-        "price": 65.3838,
-        "change_24h_pct": -4.68
+        "price": 65.326,
+        "change_24h_pct": -4.77
       }
     },
     "etf": {
@@ -9761,7 +9761,7 @@
     }
   },
   "readings": {
-    "made_at": "2026-12-30T07:08:23Z",
+    "made_at": "2026-12-30T07:13:02Z",
     "coins": {
       "BTC": {
         "head": "A recovery inside a long fall",
