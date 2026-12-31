@@ -26,7 +26,14 @@ The owner types the limit and the amount of the order that is open on Revolut X.
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
 "Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
-after 16 days 1-hour candles, which leave out the first hour). A fall before the order is typed in is not seen.
+after 16 days 1-hour candles). The candle that holds the entry time counts, so a fall up to 5 minutes before (after 16 days: up to
+an hour before) can show as reached. An earlier fall is not seen.
+**Other coins (owner request, 31 Dec 2026).** ETH, LINK, HYPE and SOL can have a limit order too. No weekly amount and no forced buy.
+Each dip line is the depth that a week reached about as often as Bitcoin's 5% (46% of weeks): ETH 6%, LINK 8.5%, HYPE 9%, SOL 9% under
+Monday's price. Hyperliquid daily prices, 316 weeks since late 2020 (HYPE: 107). A limit at that line, the unused money added to the next
+buy, against buying every Monday: ETH 0.8% less, LINK 0.3% more, HYPE 1.5% less, SOL 3.2% less. So the line is not a way to earn more.
+Alerts: the limit was reached, the price is within 2% of it (Bitcoin too), and on Monday when the line moved.
+
 The limit price and the time it was typed in (never the amount) are saved in the alert store, so the weekly message can say "keep" or "move from A to B".
 
 **The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).
@@ -49,7 +56,7 @@ The free plan allows 5 schedules for the whole account, so the program uses its 
 4. Open the Buy plan tab: this starts the timer. A few seconds later the program makes its own signing key (nobody types or sees it).
 5. On the phone: open the app, gear, **Alerts**, **Allow alerts on this phone**.
 
-What the store holds: the push address and settings of at most 3 phones (with the limit price of the open order and when it was typed in, if one is), the signing key and the trial prices. What was already sent is in the timer's own storage.
+What the store holds: the push address and settings of at most 3 phones (with the limit price of each open order and when it was typed in, if any), the signing key and the trial prices. What was already sent is in the timer's own storage.
 No portfolio, amount or name. Anyone with access to the Cloudflare account can read it.
 
 To stop: **Stop alerts on this phone** in the app. To stop the program, remove the `TIMER` binding and delete the Worker.

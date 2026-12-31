@@ -1,7 +1,7 @@
 // The "Buy plan" tab, its money leak check and the alert settings (owner request, 31 Dec 2026). Rules: rules.js. It uses the helpers of index.html.
 // Nothing here buys or sells, and nothing changes a forecast. Amounts of the portfolio stay on this device.
 "use strict";
-const PLAN_KEY="cpx_plan_v1",PLAN_NAMES={week:"Weekly buy: limit price, buy now, missed buy",zone:"Bitcoin changes zone",level:"A level is crossed (daily close)",trend:"50-day average crossed (daily close)",big:"Big move in 1 hour, up or down",bottom:"Bottom signal is strong",quiet:"Quiet at night (23:00 to 07:00)"};
+const PLAN_KEY="cpx_plan_v1",PLAN_NAMES={week:"Weekly buy: limit price, buy now, missed buy",zone:"Bitcoin changes zone",level:"A level is crossed (daily close)",trend:"50-day average crossed (daily close)",big:"Big move in 1 hour, up or down",bottom:"Bottom signal is strong",coins:"Limit orders of other coins",quiet:"Quiet at night (23:00 to 07:00)"};
 const planSaved=()=>{try{return JSON.parse(localStorage.getItem(PLAN_KEY)||"{}");}catch(e){return{};}};
 const planState=ui=>ui.plan??={...(globalThis.localStorage?planSaved():{})};
 const planSet=ui=>CPX.settings({...planState(ui).settings,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
@@ -22,25 +22,41 @@ function planWeek(d,ui,now,m){
   (a.act==="done"?'<button class="card del" data-plandone="0">I did not buy yet</button>':'<button class="up2" data-plandone="1">Done, I bought</button>')+
   '<p class="s" style="margin:9px 0 0">The news layer is a test and is not proven. Information only, not advice.</p>');
 }
-// The limit order that is open on the exchange, typed in by hand, and what to do with it now.
+// The limit orders that are open on the exchange, typed in by hand, and what to do with each now. Bitcoin also keeps the weekly buy.
+const planOrderOf=(p,c)=>c==="BTC"?p.order:p.orders?.[c];
+const planDraft=(p,c)=>c==="BTC"?p.draft:p.drafts?.[c];
+const planEntry=(p,c)=>c==="BTC"?p.entry:p.entries?.[c];
+// Past prices, no deadline, against buying the same amount every Monday (docs/alerts.md).
+const PLAN_PAST={ETH:"0.8% less than",LINK:"about the same as (0.3% more than)",HYPE:"1.5% less than (only two years of prices)",SOL:"3.2% less than"};
+// Prices of one coin. The other coins have their own 5-minute candles, read when their tab is open or they have an order.
+function planCoinMarket(ui,coin,now,m){
+ if(coin==="BTC")return{s:m.s,days:m.days,bars:m.bars};
+ const own=ui.plan?.coinBars?.[coin],days=ui.plan?.market?.prices?.[coin];if(!days||!own||now-own.at>LATE_MS||!own.bars.length)return null;
+ const s=CPX.stats(days,Number(own.bars.at(-1).c),now,CPX.DIPS[coin]);return s&&{s,days,bars:own.bars};
+}
 function planOrder(d,ui,now,m){
- const o=planState(ui).order,set=planSet(ui),s=m.s,adv=planAdvice(d,ui,now,m);
- const rule='<div class="pn"><span>Deadline</span></div><div class="tabs">'+[["sunday","Sunday"],["none","No deadline"]].map(([v,n])=>'<button data-planpick="deadline:'+v+'" class="'+(set.deadline===v?"on":"")+'">'+n+'</button>').join("")+'</div>'+
-  '<p class="s" style="margin:0">'+(set.deadline==="none"?"You buy only on a dip or on bad news. In past prices since 2021, with the unused money added to the next buy, this got 1.4% less Bitcoin than buying on Friday.":"Your order stays open over the weekend. In past prices since 2021, this got about the same Bitcoin as buying on Friday (0.1% less).")+'</p>';
+ const p=planState(ui),coin=p.pick&&CPX.DIPS[p.pick]?p.pick:"BTC",o=planOrderOf(p,coin),draft=planDraft(p,coin),set=planSet(ui),usd=CPX.money,btc=coin==="BTC";
+ const head='<div class="k"><strong>My limit orders</strong> <span class="s">on Revolut X</span></div><div class="tabs">'+Object.keys(CPX.DIPS).map(c=>'<button data-planpick="coin:'+c+'" class="'+(c===coin?"on":"")+'">'+c+(planOrderOf(p,c)?" •":"")+'</button>').join("")+'</div>';
+ const cm=planCoinMarket(ui,coin,now,m);
+ if(!cm)return card(head+'<p class="s" style="margin:8px 0 0">Reading the prices of '+CPX.NAMES[coin]+'…</p>');
+ const s=cm.s,dip=+(CPX.DIPS[coin]*100).toFixed(1),adv=btc?planAdvice(d,ui,now,m):{act:"wait",code:"normal"};
+ const rule=btc?'<div class="pn"><span>Deadline</span></div><div class="tabs">'+[["sunday","Sunday"],["none","No deadline"]].map(([v,n])=>'<button data-planpick="deadline:'+v+'" class="'+(set.deadline===v?"on":"")+'">'+n+'</button>').join("")+'</div>'+
+  '<p class="s" style="margin:0">'+(set.deadline==="none"?"You buy only on a dip or on bad news. In past prices since 2021, with the unused money added to the next buy, this got 1.4% less Bitcoin than buying on Friday.":"Your order stays open over the weekend. In past prices since 2021, this got about the same Bitcoin as buying on Friday (0.1% less).")+'</p>'
+  :'<p class="s" style="margin:9px 0 0">No forced buy: the order waits. The dip line of '+CPX.NAMES[coin]+' is '+dip+'% under Monday\'s price. In past prices, waiting for it got '+PLAN_PAST[coin]+' buying every Monday.</p>';
  const field=(name,label,v)=>'<label class="pn"><span>'+label+'</span><input data-planorder="'+name+'" inputmode="decimal" autocomplete="off" value="'+esc(v??"")+'" style="width:45%;background:var(--in);color:#fff;border:1px solid var(--line);border-radius:9px;padding:8px;text-align:right;font:inherit"></label>';
- const form=(price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="1">'+(o?"Save the change":"Save my order")+'</button>'+(planState(ui).orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
- const head='<div class="k"><strong>My limit order</strong> <span class="s">on Revolut X</span></div>';
- if(!o)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+form(planState(ui).draft?.price,planState(ui).draft?.amount??set.budget)+rule);
- const x=CPX.orderStep({order:o,s,adv,low:CPX.lowSince({bars:[...(planState(ui).entry?.at===o.at?planState(ui).entry.bars:[]),...(m.bars||[])],days:m.days,price:s.price,from:o.at,now})});
- const step={keep:["Keep "+usd(o.price),"Your limit is at the dip line, 5% under Monday's price."],up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
-  down:["Move down to "+usd(x.target),"Your limit is above the dip line, 5% under Monday's price."],now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit. If the order filled, tap Filled."],
+ const form=(price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="1">'+(o?"Save the change":"Save my order")+'</button>'+(p.orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
+ if(!o)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+planLine("Price now",usd(s.price))+planLine("Dip line, "+dip+"% under Monday",usd(s.line))+form(draft?.price,draft?.amount??set.budget)+rule);
+ const entry=planEntry(p,coin),x=CPX.orderStep({order:o,s,adv,low:CPX.lowSince({bars:[...(entry?.at===o.at?entry.bars:[]),...(cm.bars||[])],days:cm.days,price:s.price,from:o.at,now})});
+ const line="the dip line, "+dip+"% under Monday's price.",step={keep:["Keep "+usd(o.price),"Your limit is at "+line],up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
+  down:["Move down to "+usd(x.target),"Your limit is above "+line],now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit. If the order filled, tap Filled."],
   extra:["Cancel it or keep it as extra","You already bought this week."]}[x.act];
- const drop=o.price/s.weekOpen-1,past=drop<0?CPX.fallWeeks(m.days,drop,now):null;
+ const drop=o.price/s.weekOpen-1,past=drop<0?CPX.fallWeeks(cm.days,drop,now):null;
  return card(head+'<div class="pb1 '+(x.act==="now"||x.act==="check"?"u":"")+'" style="font-size:24px">'+step[0]+'</div><div class="ex">'+esc(step[1])+(x.act==="keep"&&adv.code==="event"?" "+esc(adv.why):"")+'</div>'+
-  planLine("Your order",usd(o.price)+" · "+usd(o.amount,2)+" · "+(o.amount/o.price).toFixed(7)+" BTC")+planLine("Distance from the price now",pct((o.price/s.price-1)*100))+
+  (x.close?'<p class="ex" style="margin-top:8px"><b class="w">Getting close:</b> the price is '+((s.price/o.price-1)*100).toFixed(1)+'% above your limit. Review it now.</p>':"")+
+  planLine("Price now",usd(s.price))+planLine("Your order",usd(o.price)+" · "+usd(o.amount)+" · "+(o.amount/o.price).toFixed(btc?7:5)+" "+coin)+planLine("Distance from the price now",pct((o.price/s.price-1)*100))+
   (past&&past.all?planLine("Weeks with a fall this deep",past.hit+" of "+past.all+" past weeks"):"")+
-  (x.far?'<p class="s" style="margin:8px 0 0">This is far under the dip line. If you keep it on purpose for a crash, treat it as a separate order from your weekly buy.</p>':"")+
-  '<button class="up2" data-planorderdone="1">Filled</button>'+form(planState(ui).draft?.price??o.price,planState(ui).draft?.amount??o.amount)+'<button class="card del" data-planorderdone="0">Remove the order</button>'+rule);
+  (x.far?'<p class="s" style="margin:8px 0 0">This is far under the dip line. If you keep it on purpose for a crash, treat it as a separate order.</p>':"")+
+  '<button class="up2" data-planorderdone="1">Filled</button>'+form(draft?.price??o.price,draft?.amount??o.amount)+'<button class="card del" data-planorderdone="0">Remove the order</button>'+rule);
 }
 // The chance that a day closes at or below each level within 3 months and 1 year. Same method as Monte Carlo: moves of the last
 // 365 closed days in blocks of 5, average taken out. It takes no direction. null: too few closed days without a gap.
@@ -132,19 +148,29 @@ function planSettings(ui){
 
 /* The browser part of the plan */
 if(globalThis.document?.addEventListener){
- const save=()=>{const{settings,done,interest,alerts,order}=planState(ui);localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts,order}));};
+ const save=()=>{const{settings,done,interest,alerts,order,orders,pick}=planState(ui);localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts,order,orders,pick}));};
  const open=()=>["plan","settings"].includes(route(location.hash).page);
- let loading=false;
+ let loading=false,again=false;
  const loadPlan=async()=>{
-  if(!open()||loading)return;loading=true;const now=Date.now(),p=planState(ui);
+  if(!open())return;if(loading){again=true;return;}loading=true;const now=Date.now(),p=planState(ui);
   try{
    if(!(now-p.market?.at<5*60000&&CPX.dayKey(p.market.at)===CPX.dayKey(now))){
     const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}});
     p.market={at:now,prices,bars:five,price:Number(five.at(-1).c)};p.failed=false;draw();
    }
-   // The rest of the day the order was typed in, once: the candles of the last 24 hours no longer reach it.
-   const at=p.order?.at,day=CPX.entryDay(at,now);
-   if(day&&p.entry?.at!==at){const bars=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",...day}}).catch(()=>null);if(bars){p.entry={at,bars};draw();}}
+   // For each coin with an order, and the open tab: its candles of the last day, and once the rest of the day of entry.
+   for(const coin of Object.keys(CPX.DIPS)){
+    const o=planOrderOf(p,coin);
+    if(coin!=="BTC"&&(o||p.pick===coin)&&!(now-p.coinBars?.[coin]?.at<5*60000)){
+     const bars=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}}).catch(()=>null);
+     if(bars?.length){(p.coinBars??={})[coin]={at:now,bars};draw();}
+    }
+    const day=CPX.entryDay(o?.at,now);
+    if(day&&planEntry(p,coin)?.at!==o.at){
+     const bars=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,...day}}).catch(()=>null);
+     if(bars){if(coin==="BTC")p.entry={at:o.at,bars};else(p.entries??={})[coin]={at:o.at,bars};draw();}
+    }
+   }
    // Past prices of 4 hours for the money leak check: only the name of the coin and the dates are sent.
    const buys=planBuys(ui),coins=[...new Set(buys.map(b=>b.coin))];
    if(coins.length&&!(now-p.barsAt<CPX.HOUR)){
@@ -152,7 +178,7 @@ if(globalThis.document?.addEventListener){
     p.bars=Object.fromEntries(coins.map((c,i)=>[c,all[i].map(x=>[x.t,(+x.o+ +x.h+ +x.l+ +x.c)/4])]));p.barsAt=now;draw();
    }
    const res=await fetch("private/alerts",{cache:"no-store",redirect:"manual"});p.server=res.ok?await res.json():null;draw();
-  }catch(e){p.failed=true;draw();}finally{loading=false;}
+  }catch(e){p.failed=true;draw();}finally{loading=false;if(again){again=false;loadPlan();}}
  };
  const sendPhone=async remove=>{
   const p=planState(ui);
@@ -163,32 +189,38 @@ if(globalThis.document?.addEventListener){
    if(!remove&&await Notification.requestPermission()!=="granted")throw new Error("Alerts are blocked in the phone settings.");
    let sub=await reg.pushManager.getSubscription();
    if(!sub&&!remove)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))});
-   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:{...planSet(ui),order:p.order?.price||0,orderAt:p.order?.at||0},done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
+   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:{...planSet(ui),order:p.order?.price||0,orderAt:p.order?.at||0,orders:Object.fromEntries(Object.entries(p.orders||{}).map(([c,o])=>[c,{price:o.price,at:o.at}]))},done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
    if(remove&&sub)await sub.unsubscribe();
    p.alerts=!remove;p.message=remove?"Alerts are off on this phone.":"Saved. Alerts come to this phone.";
   }catch(e){p.message=e.message;}
   save();draw();
  };
  document.addEventListener("click",e=>{
-  const b=e.target.closest("button");if(!b)return;if(b.dataset.planordersave||b.dataset.planorderdone!==undefined)document.activeElement?.blur?.();const s=b.dataset,p=planState(ui);
+  const b=e.target.closest("button");if(!b)return;if(b.dataset.planordersave||b.dataset.planorderdone!==undefined||b.dataset.planpick?.startsWith("coin:"))document.activeElement?.blur?.();const s=b.dataset,p=planState(ui);
   if(s.plandone!==undefined){p.done=s.plandone==="1"?CPX.weekId(Date.now()):"";}
   else if(s.plantoggle)p.settings={...planSet(ui),[s.plantoggle]:!planSet(ui)[s.plantoggle]};
+  else if(s.planpick?.startsWith("coin:")){p.pick=s.planpick.slice(5);p.orderError=false;save();draw();loadPlan();return;}
   else if(s.planpick){const[k,v]=s.planpick.split(":");p.settings={...planSet(ui),[k]:k==="deadline"?v:Number(v)};}
   else if(s.planordersave){
-   const read=(k,old)=>{const t=p.draft?.[k];return t===undefined?old:Number(String(t).replace(/[$\s]/g,"").replace(/,(?=\d{3}(\D|$))/g,"").replace(",","."));};
-   const price=read("price",p.order?.price),amount=read("amount",p.order?.amount??planSet(ui).budget);
+   const coin=p.pick&&CPX.DIPS[p.pick]?p.pick:"BTC",o=planOrderOf(p,coin);
+   // "46,000" is a thousands comma, "0,95" a decimal one.
+   const read=(k,old)=>{const t=planDraft(p,coin)?.[k];return t===undefined?old:Number(String(t).replace(/[$\s]/g,"").replace(/(?<=^[1-9]\d{0,2}),(?=\d{3}(\D|$))/g,"").replace(",","."));};
+   const price=read("price",o?.price),amount=read("amount",o?.amount??planSet(ui).budget);
    p.orderError=!(price>0&&price<1e7&&amount>0&&amount<1e7);
    // A new price starts a new watch: only prices after this moment count as reaching it.
-   if(!p.orderError){p.order={price,amount,at:p.order?.price===price?p.order.at:Date.now()};p.draft=undefined;}
+   if(!p.orderError){const next={price,amount,at:o?.price===price?o.at:Date.now()};if(coin==="BTC"){p.order=next;p.draft=undefined;}else{(p.orders??={})[coin]=next;delete p.drafts?.[coin];}}
   }
-  else if(s.planorderdone!==undefined){if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());p.order=undefined;p.draft=undefined;}
+  else if(s.planorderdone!==undefined){
+   const coin=p.pick&&CPX.DIPS[p.pick]?p.pick:"BTC";
+   if(coin==="BTC"){if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());p.order=undefined;p.draft=undefined;}else{delete p.orders?.[coin];delete p.drafts?.[coin];}
+  }
   else if(s.planinterest!==undefined)p.interest=s.planinterest==="1";
   else if(s.planallow!==undefined){sendPhone(s.planallow==="0");return;}
   else return;
-  save();draw();if(p.alerts&&s.planinterest===undefined)sendPhone(false);
+  save();draw();if(s.planordersave)loadPlan();if(p.alerts&&s.planinterest===undefined)sendPhone(false);
  });
  // What is typed is kept at once: the page draws again every few minutes.
- document.addEventListener("input",e=>{const k=e.target.dataset?.planorder;if(k)(planState(ui).draft??={})[k]=e.target.value;});
+ document.addEventListener("input",e=>{const k=e.target.dataset?.planorder;if(!k)return;const p=planState(ui),coin=p.pick&&CPX.DIPS[p.pick]?p.pick:"BTC";(coin==="BTC"?p.draft??={}:(p.drafts??={})[coin]??={})[k]=e.target.value;});
  window.addEventListener("hashchange",loadPlan);
  setInterval(()=>{if(document.visibilityState==="visible")loadPlan();},60000);
  loadPlan();
