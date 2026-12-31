@@ -1,7 +1,7 @@
 // The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards and the summaries of the Foufi videos, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
-// Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret.
+// Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret. /private/alerts also needs the store ALERTS (docs/alerts.md).
 const COINS={BTC:"btc",ETH:"eth",LINK:"link",HYPE:"hyp",SOL:"sol"},SHOWN=8,KEEP=30*60000,WAIT=10000;
 const answer=(status,body)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)),part=s=>JSON.parse(new TextDecoder().decode(bytes(s)));
@@ -90,9 +90,38 @@ async function foufi(db,now){
  for(const v of shown)delete v.price;
  return out;
 }
+// The same rules as settings() in rules.js and pushAddress() in alerts/push.js; tests/test_plan.py compares them. This file imports nothing.
+// Only the push services of the big browsers. So the program can never be made to call another address.
+const pushAddress=u=>{try{const x=new URL(u);return x.protocol==="https:"&&!x.port&&!x.username&&/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(x.hostname);}catch(e){return false;}};
+function choices(x){
+ const o={budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
+ for(const k of["quiet","week","zone","level","trend","big","bottom"])if(typeof x?.[k]==="boolean")o[k]=x[k];
+ if([10,15,20].includes(x?.budget))o.budget=x.budget;
+ if([2,3,4,5].includes(x?.move))o.move=x.move;
+ if(typeof x?.tz==="string"){try{new Intl.DateTimeFormat("en-GB",{timeZone:x.tz});o.tz=x.tz;}catch(e){/* stays UTC */}}
+ return o;
+}
+// The phones that get alerts, and their settings (alerts/worker.js sends them). Only this app, after the login, writes here.
+async function alertsPage(request,env){
+ const read=async k=>await env.ALERTS.get(k,"json"),keys=await read("vapid");
+ if(!keys)return answer(503,{error:"alerts are not set up"});
+ const phones=(await read("phones"))||[];
+ if(request.method==="GET")return answer(200,{publicKey:keys.publicKey,trial:(await read("trial"))||{},phones:phones.length});
+ // A write must come from our own page.
+ if(request.headers.get("origin")!==new URL(request.url).origin||!(request.headers.get("content-type")||"").startsWith("application/json"))return answer(403,{error:"not from the app"});
+ let x;try{const t=await request.text();if(t.length>4000)throw 0;x=JSON.parse(t);}catch(e){return answer(400,{error:"bad request"});}
+ const sub=x?.subscription,key=v=>typeof v==="string"&&/^[\w-]{16,120}$/.test(v);
+ if(!sub||!pushAddress(sub.endpoint)||sub.endpoint.length>600||!key(sub.keys?.p256dh)||!key(sub.keys?.auth))return answer(400,{error:"bad subscription"});
+ const rest=phones.filter(p=>p.subscription.endpoint!==sub.endpoint);
+ if(x.remove!==true)rest.unshift({subscription:{endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth}},settings:choices(x.settings),done:/^\d{4}-\d\d-\d\d$/.test(x.done)?x.done:""});
+ await env.ALERTS.put("phones",JSON.stringify(rest.slice(0,3)));
+ return answer(200,{saved:true,phones:Math.min(rest.length,3)});
+}
+export{choices,pushAddress};
 export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
  const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE,videos=path==="/private/foufi"&&env.FOUFI;
+ if(path==="/private/alerts"&&env.ALERTS&&["GET","POST"].includes(request.method))try{return await alertsPage(request,env);}catch(e){return answer(502,{error:"no alerts now"});}
  if(path!=="/private/etf-days"&&!cards&&!videos)return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
  // The cards that Muse updated through its own door (door/muse_door.js). This only reads them.

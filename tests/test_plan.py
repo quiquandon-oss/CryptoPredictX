@@ -1,0 +1,185 @@
+"""The Buy plan: the weekly routine, the alerts, the message encryption and who may write the list of phones."""
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+SETUP = """
+import assert from "node:assert";
+await import("%(root)s/site/rules.js");
+const push=await import("%(root)s/alerts/push.js"),app=await import("%(root)s/site/_worker.js"),worker=await import("%(root)s/alerts/worker.js");
+const C=globalThis.CPX,DAY=C.DAY,MON=Date.parse("2026-12-28T10:00:00Z"),at=n=>MON+n*DAY;
+const flat=(price,now,n=300)=>Object.fromEntries(Array.from({length:n},(_,i)=>[C.dayKey(now-(n-i)*DAY),{h:price,l:price,c:price}]));
+const S=(price=100,now=MON,days=flat(100,now))=>C.stats(days,price,now);
+const adv=(o={})=>C.advice({s:S(),now:MON,done:"",bad:false,event:null,change24:0,...o});
+"""
+
+
+def node(checks: str) -> None:
+    if not shutil.which("node"):
+        raise unittest.SkipTest("node is not installed")
+    done = subprocess.run(["node", "--input-type=module", "-"], input=SETUP % {"root": ROOT.as_uri()} + checks,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-2000:]
+
+
+def test_one_buy_a_week_never_skipped_and_never_two():
+    node(r"""
+assert.equal(adv().act,"wait");
+assert.equal(adv({s:S(95)}).code,"dip");
+assert.equal(adv({s:S(95.1)}).act,"wait");
+assert.equal(adv({now:at(4)}).code,"deadline");
+assert.equal(adv({now:at(4),event:{name:"x"},change24:9}).act,"buy"); // Friday beats every wait
+assert.equal(adv({event:{name:"Rates"}}).code,"event");
+assert.equal(adv({change24:3}).code,"jump");
+assert.equal(adv({bad:true,change24:-3}).code,"news");
+assert.equal(adv({bad:true,change24:-1}).act,"wait");
+assert.equal(adv({s:S(50),done:C.weekId(MON)}).act,"done");
+assert.equal(adv({done:C.weekId(MON-7*DAY)}).act,"wait");
+assert.equal(C.weekId(at(6)),"2026-12-28");assert.equal(C.weekId(at(7)),"2027-01-04");
+assert.equal(C.stats(flat(100,MON,150),100,MON),null);
+""")
+
+
+def test_news_needs_two_ais_and_only_the_most_important_event_counts():
+    node(r"""
+const r=(BTC,events=[],status="ok")=>({status,recap:{totals:{BTC},events}});
+assert(!C.badNews([r(-2),r(0)]));assert(C.badNews([r(-1),r(-1.5),r(1)]));assert(!C.badNews([r(-2),r(-2,[],"stale")]));assert(!C.badNews(null));
+const e=(importance,h)=>({importance,name:"E",time_utc:new Date(MON+h*3600000).toISOString()});
+assert.equal(C.bigEvent([r(0,[e(2,3)])],[],MON),null);assert.equal(C.bigEvent([r(0,[e(3,25),e(3,-1)])],undefined,MON),null);
+assert.equal(C.bigEvent([],[e(3,5)],MON).name,"E");
+assert.equal(C.bigEvent([],[{...e(3,-10),all_day:true}],MON).name,"E"); // today, all day
+""")
+
+
+def test_the_events_of_muse_are_read_from_their_rows():
+    # The shape of summary.json and of the app's own door: {"posted_at": ..., "rows": [...]} (site/index.html, museEvents).
+    for path in ("site/plan.js", "alerts/worker.js"):
+        assert "muse?.events?.rows" in (ROOT / path).read_text()
+
+
+def test_alerts_come_once_and_follow_the_settings():
+    node(r"""
+const set=C.settings({}),go=(o={})=>C.alerts({state:{},set,s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:null,bottom:6,...o});
+let a=go();assert.equal(a.out.length,1);assert(a.out[0].body.includes("$95"));assert.equal(go({state:a.state}).out.length,0);
+assert.equal(go({state:a.state,set:C.settings({week:false}),adv:{act:"buy",why:"w"}}).out.length,0);
+assert.equal(go({state:a.state,adv:{act:"buy",why:"Dip."}}).out[0].title,"Buy now: $15 of Bitcoin");
+assert.equal(go({state:a.state,now:at(6)}).out[0].title,"This week's buy is missing");
+assert.equal(go({state:a.state,now:at(6),done:C.weekId(MON)}).out.length,0);
+const due={act:"buy",why:"Friday."},titles=o=>go(o).out.map(m=>m.title);
+assert.deepStrictEqual(titles({state:{},now:at(6),adv:due}),["This week's buy is missing"]); // one message on Sunday, not two
+assert.deepStrictEqual(titles({state:{},adv:due}),["Buy now: $15 of Bitcoin"]); // not also "place a limit"
+assert.equal(go({state:go({state:{},adv:due}).state,adv:due}).out.length,0);
+const move={price:103.5,before:100};a=go({state:a.state,hour:move});assert(a.out[0].title.startsWith("Bitcoin +3.5%"));
+assert.equal(go({state:a.state,hour:move,now:MON+3600000}).out.length,0);assert.equal(go({state:a.state,hour:move,now:MON+7*3600000}).out.length,1);
+assert.equal(go({state:a.state,bottom:7}).out[0].title,"Bottom signal is now strong");assert.equal(go({bottom:7,state:{plan:C.weekId(MON)}}).out.length,0);
+assert(go({state:a.state,s:S(40)}).out.some(m=>m.title.includes("Deep crash")===false&&m.title.includes("Crash")));
+// At night nothing is sent and nothing is marked.
+const night=go({set:C.settings({quiet:true}),now:Date.parse("2026-12-28T23:30:00Z")});assert.deepStrictEqual(night,{out:[],state:{}});
+const m={kind:"week",week:C.weekId(MON),until:MON+DAY};
+assert.equal(C.waiting([m],set,MON,"").length,1);
+assert.equal(C.waiting([m],set,MON,"",[{kind:"week"}]).length,0);assert.equal(C.waiting([m],set,MON,"",[{kind:"big"}]).length,1);
+for(const[s2,now,done]of[[set,MON+2*DAY,""],[set,MON,C.weekId(MON)],[C.settings({week:false}),MON,""],[set,at(7),""]])assert.equal(C.waiting([m],s2,now,done).length,0);
+assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"}),C.DEFAULTS);
+""")
+
+
+def test_the_server_file_has_the_same_rules_as_the_shared_ones():
+    node(r"""
+for(const x of[null,{},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
+for(const u of["https://fcm.googleapis.com/a","https://web.push.apple.com/a","https://updates.push.services.mozilla.com/a","http://fcm.googleapis.com/a","https://fcm.googleapis.com.evil.example/a","https://evilfcm.googleapis.com/a","https://u@fcm.googleapis.com/a","https://fcm.googleapis.com:444/a","x"])assert.equal(app.pushAddress(u),push.pushAddress(u),u);
+assert(push.pushAddress("https://fcm.googleapis.com/a"));assert(!push.pushAddress("https://evilfcm.googleapis.com/a"));
+""")
+
+
+def test_the_message_is_encrypted_as_in_the_example_of_rfc_8291():
+    node(r"""
+const sub={keys:{p256dh:"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",auth:"BTBZMqHH6r4Tts7J_aSIgg"}};
+const out=await push.encrypt(sub,"When I grow up, I want to be a watermelon",{salt:"DGv6ra1nlYgDCS1FRnbzlw",public:"BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",private:"yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"});
+assert.equal(push.b64(out),"DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+const keys=await push.newKeys(),auth=await push.authorization("https://fcm.googleapis.com/x/y",keys,"mailto:a@example.com",MON);
+const[,jwt,k]=auth.match(/^vapid t=([^,]+), k=(.+)$/),[h,p,sig]=jwt.split(".");assert.equal(k,keys.publicKey);
+const pub=await crypto.subtle.importKey("raw",push.bytes(k),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+assert(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pub,push.bytes(sig),new TextEncoder().encode(h+"."+p)));
+assert.equal(JSON.parse(new TextDecoder().decode(push.bytes(p))).aud,"https://fcm.googleapis.com");
+""")
+
+
+def test_only_the_logged_in_app_writes_the_phones():
+    node(r"""
+const kv=data=>({data,get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}});
+// Without a login nothing opens.
+const req=(o={})=>new Request("https://app.example/private/alerts",o);
+assert.equal((await app.default.fetch(req(),{ALERTS:kv({})})).status,403);
+// A full login, with a test key in place of the one of Cloudflare.
+const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]),jwk=await crypto.subtle.exportKey("jwk",pair.publicKey);
+globalThis.fetch=async()=>new Response(JSON.stringify({keys:[{...jwk,kid:"k"}]}));
+const enc=x=>push.b64(new TextEncoder().encode(JSON.stringify(x))),body=enc({alg:"RS256",kid:"k"})+"."+enc({iss:"https://t.cloudflareaccess.com",aud:"a".repeat(64),exp:4e9});
+const token=body+"."+push.b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(body)));
+const store=kv({}),env={ALERTS:store,ACCESS_TEAM:"t.cloudflareaccess.com",ACCESS_AUD:"a".repeat(64)},head={"cf-access-jwt-assertion":token};
+const post=(x,origin="https://app.example",type="application/json")=>app.default.fetch(req({method:"POST",headers:{...head,origin,"content-type":type},body:JSON.stringify(x)}),env);
+assert.equal((await app.default.fetch(req({headers:head}),env)).status,503);
+store.data.vapid=JSON.stringify({publicKey:"P",privateKey:"SECRET"});
+const got=await(await app.default.fetch(req({headers:head}),env)).text();assert(got.includes('"publicKey":"P"')&&!got.includes("SECRET"));
+const sub={endpoint:"https://fcm.googleapis.com/abc",keys:{p256dh:"a".repeat(87),auth:"b".repeat(22)}};
+assert.equal((await post({subscription:sub},"https://evil.example")).status,403);
+assert.equal((await post({subscription:sub},"https://app.example","text/plain")).status,403);
+assert.equal((await post({subscription:{...sub,endpoint:"https://evil.example/x"}})).status,400);
+assert.equal((await post({subscription:sub,settings:{budget:20},done:"2026-12-28"})).status,200);
+assert.equal(JSON.parse(store.data.phones)[0].settings.budget,20);
+assert.equal((await post({subscription:sub,remove:true})).status,200);assert.equal(store.data.phones,"[]");
+""")
+
+
+def test_the_alert_program_sends_once_and_forgets_a_dead_phone():
+    node(r"""
+const data={},env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}};
+assert.deepStrictEqual(await worker.run(env,MON),{phones:0,sent:0});assert(data.vapid);
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{
+ if(String(url).includes("summary.json"))return new Response("{}",{status:500}); // the price rules work without it
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
+const sent=[];assert.equal((await worker.run(env,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
+assert.equal((await worker.run(env,MON+300000,async()=>201)).sent,0);
+assert.deepStrictEqual(JSON.parse(data.trial)["2026-12-28"],{monday:100,price:null,why:null,base:null});
+delete data.state;await worker.run(env,MON,async()=>410);assert.equal(data.phones,"[]");
+""")
+
+
+def test_a_message_that_fails_is_sent_again_and_only_once_after_success():
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+for(const fail of[async()=>{throw new Error("timeout");},async()=>429,async()=>500]){
+ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+ const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[],ok=async(s,m)=>{got.push(m.title);return 201;};
+ assert.equal((await worker.run(env,MON,fail)).sent,0);
+ assert.equal((await worker.run(env,MON+300000,fail)).sent,0);
+ assert.equal((await worker.run(env,MON+600000,ok)).sent,1);
+ assert.equal((await worker.run(env,MON+900000,ok)).sent,0);
+ assert.deepStrictEqual(got,["This week: $15 of Bitcoin"]);
+}
+""")
+
+
+def test_the_news_trial_differs_only_by_the_news_rule():
+    node(r"""
+// A dip and a Friday are the same buy with and without the news.
+for(const[s,now,bad]of[[S(94),MON,false],[S(94),MON,true],[S(100,at(4),flat(100,MON)),at(4),false],[S(100,at(4),flat(100,MON)),at(4),true]]){
+ const w=C.trialWeek(undefined,s,now,bad,-4);assert.equal(w.price,w.base);assert(w.price>0);}
+assert.equal(C.trialWeek(undefined,S(94),MON,false,0).price,95); // a limit order buys at the line
+// Bad news buys early; without the news the same week buys on Friday.
+let w=C.trialWeek(undefined,S(96),MON,true,-4);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",null]);
+w=C.trialWeek(w,S(99,at(4),flat(100,MON)),at(4),false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
+""")
+
+
+def test_the_buy_plan_reads_only_prices_and_its_own_private_address():
+    import re
+    src = (ROOT / "site/plan.js").read_text()
+    assert set(re.findall(r'fetch\("([^"]+)"', src)) == {"private/alerts"}
+    assert "http://" not in src and "https://" not in src

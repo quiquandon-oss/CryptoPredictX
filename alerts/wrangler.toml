@@ -1,0 +1,14 @@
+# The alert program (docs/alerts.md). Not deployed by any workflow: the owner approves and starts it.
+name = "cpx-alerts"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# The id of the store is set at the first setup.
+[[kv_namespaces]]
+binding = "ALERTS"
+id = "SET_AT_SETUP"
