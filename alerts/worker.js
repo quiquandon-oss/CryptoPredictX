@@ -1,7 +1,10 @@
 // The alert program: a Cloudflare Worker that runs every 5 minutes. It has no web address of its own.
 // The free plan has 5 schedules for the whole account, all in use: the program sets its own timer (a Durable Object alarm).
 // It reads public prices and our public summary, and sends due messages to the phones that the owner added in the app.
-// Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid", "state" and "trial" by this program.
+// Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid" and "trial" by this program.
+// What was sent is kept in the timer's own storage, which is exact at once. Alarms can run twice (at least once), so a message
+// is taken out of the queue and saved BEFORE it is sent. A clear failure puts it back. If the program stops between the two,
+// the message is lost rather than sent twice.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
 const{stats,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
@@ -16,7 +19,7 @@ export async function market(now){
  const yesterday=days[new Date(now-DAY).toISOString().slice(0,10)];
  return{days,price,hour:then?{price,before:Number(then.c)}:null,change24:yesterday?(price/yesterday.c-1)*100:0};
 }
-export async function run(env,now=Date.now(),push=send){
+export async function run(env,store,now=Date.now(),push=send){
  const read=k=>env.ALERTS.get(k,"json");
  let keys=await read("vapid");
  if(!keys){keys=await newKeys();await env.ALERTS.put("vapid",JSON.stringify(keys));}
@@ -26,7 +29,10 @@ export async function run(env,now=Date.now(),push=send){
  // Without our summary the price rules still work; the news rules stay off.
  const d=await get(DATA+"?t="+Math.floor(now/60000)).catch(()=>null),fresh=d&&now-Date.parse(d.generated_at)<=2*HOUR;
  const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.rows,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
- const state=(await read("state"))||{},before=JSON.stringify(state),week=weekId(now);
+ const state=(await store.get("state"))||{},week=weekId(now);
+ let saved=JSON.stringify(state);
+ // Written only when something changed.
+ const save=async()=>{const next=JSON.stringify(state);if(next!==saved){await store.put("state",JSON.parse(next));saved=next;}};
  const trial=(await read("trial"))||{},tried=JSON.stringify(trial);
  // The trial is 26 weeks. After the last one, nothing is added: the result to judge stays the same.
  if(trial[week]||Object.keys(trial).length<TRIAL_WEEKS)trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
@@ -35,18 +41,21 @@ export async function run(env,now=Date.now(),push=send){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24});
   const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
-  const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],left=quiet(set,now)?queue:[];
-  if(!quiet(set,now))for(const msg of queue){
-   const status=await push(p.subscription,{title:msg.title,body:msg.body},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
+  const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],failed=[];
+  const keep=list=>{state[id]={...r.state};if(list.length)state[id].queue=list;else delete state[id].queue;};
+  if(quiet(set,now)){keep(queue);continue;}
+  keep(queue);
+  for(let i=0;i<queue.length;i++){
+   // If this cannot be saved, the message is not sent now.
+   keep([...failed,...queue.slice(i+1)]);await save();
+   const status=await push(p.subscription,{title:queue[i].title,body:queue[i].body},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
    if(status===404||status===410){gone.push(id);break;}
-   if(status>=200&&status<300)sent++;else left.push(msg);
+   if(status>=200&&status<300)sent++;else{failed.push(queue[i]);keep([...failed,...queue.slice(i+1)]);}
   }
-  state[id]=r.state;
-  if(left.length)state[id].queue=left;else delete state[id].queue;
  }
  for(const id of gone)delete state[id];
+ await save();
  // The free plan has a small number of writes a day: write only what changed.
- if(JSON.stringify(state)!==before)await env.ALERTS.put("state",JSON.stringify(state));
  if(JSON.stringify(trial)!==tried)await env.ALERTS.put("trial",JSON.stringify(trial));
  if(gone.length)await env.ALERTS.put("phones",JSON.stringify(phones.filter(p=>!gone.includes(p.subscription.endpoint))));
  return{phones:phones.length,sent};
@@ -56,7 +65,7 @@ export class Timer{
  constructor(state,env){this.state=state;this.env=env;}
  async alarm(){
   await this.state.storage.setAlarm((Math.floor(Date.now()/EVERY)+1)*EVERY);
-  try{await run(this.env);}catch(e){console.error("alert run failed:",e.message);}
+  try{await run(this.env,this.state.storage);}catch(e){console.error("alert run failed:",e.message);}
  }
  // Called by the app after the login (site/_worker.js). It only starts a timer that is not running.
  async fetch(){
