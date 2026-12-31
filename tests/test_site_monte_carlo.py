@@ -58,8 +58,19 @@ const page=(mc,t=now)=>show("overview/montecarlo",make(),{mc},t),clean=h=>not(h,
 assert.deepStrictEqual(Object.keys(SUB.overview).slice(0,2),["forecast","montecarlo"]);
 const wait=page();has(wait,">Monte Carlo</button>","Calculating");not(wait,'class="cs"');clean(wait); // no forecast on the coin tiles
 for(const mc of [{BTC:null},{BTC:{now:null}}]){const h=page(mc);has(h,"No ranges now");clean(h);}
-const x={now:mcNow(DAYS,"BTC"),test:mcTestStart()},early=page({BTC:x});has(early,"Next 30 days","not a forecast of direction","Testing this method","Within 30 days");not(early,"Past 7-day ranges");clean(early);
+const x={now:mcNow(DAYS,"BTC"),test:mcTestStart()},early=page({BTC:x});has(early,"Next 30 days","Not a forecast of direction","Testing this method","Within 30 days");not(early,"Past 7-day ranges");clean(early);
 mcTestStep(DAYS,"BTC",x.test,1e9);const full=page({BTC:x});has(full,"Past 7-day ranges","not a live record","outside:","19 in 20","Hyperliquid");clean(full);
 const old=page({BTC:x},now+DAY);has(old,"No ranges now");not(old,"Next 30 days"); // yesterday's numbers are never shown as today's
 has(show("help"),"What is Monte Carlo?");
+""")
+
+
+def test_explanations_are_closed_until_the_information_button_and_warnings_stay_visible():
+    node(SERIES + r"""
+const x={now:mcNow(DAYS,"BTC"),test:mcTestStart()};mcTestStep(DAYS,"BTC",x.test,1e9);
+const page=(open=[])=>show("overview/montecarlo",make(),{mc:{BTC:x},open});
+const shut=page(),seen=shut.replace(/<details class="info"[\s\S]*?<\/details>/g,"");
+assert.equal((shut.match(/<details class="info"/g)||[]).length,2);not(shut,'data-grp="mcfan" open','data-grp="mcmethod" open');
+has(seen,"Not a forecast of direction","not a live record","close ");not(seen,"10,000 simulated paths","middle line","each with only the prices");
+has(page(["mcmethod"]),'data-grp="mcmethod" open');not(page(["mcmethod"]),'data-grp="mcfan" open'); // it stays open after a new draw
 """)

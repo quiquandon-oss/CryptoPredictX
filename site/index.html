@@ -87,6 +87,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 .ti{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:10px}.ev strong a{color:inherit;text-decoration:none}.rs{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin-top:7px}.rs .pill{align-self:center}.rs a{color:inherit}.rs span{flex:1 0 auto;min-width:64px;font-size:12px;color:var(--dim)}.rs b{display:block;font-size:16px;color:var(--ink,#f2f6ff);white-space:nowrap}.rs .pill{font-size:12px;font-style:normal;white-space:nowrap}.bt{font-size:13px;margin-top:6px;color:var(--dim)}
 .vo{padding:13px 0;border-top:1px solid var(--line)}.vo h3{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:12.5px;font-weight:400;color:var(--dim)}.vo h3 b{color:#cfe0ff;font-size:13.5px}.vo>p{margin:5px 0 0;font-size:15.5px;line-height:1.38;color:#fff;overflow-wrap:anywhere}.vo .sn{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--soft);background:var(--in);border-radius:11px;padding:8px 11px;margin-top:10px}.sn a{color:var(--cyan);font-weight:700}.foot{border-top:1px solid var(--line);padding-top:10px;margin:0}
 .pn{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.pn span{color:var(--soft)}.pn b{text-align:right}button.pn{width:100%;text-align:left}.pw i{width:40px;height:23px;border-radius:12px;background:#33456b;position:relative;flex:none}.pw i::after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;left:3px}.pw i.on{background:var(--up)}.pw i.on::after{left:20px}.pb1{font-size:34px;font-weight:800;margin:6px 0}.pz{float:right;font-size:12.5px;font-weight:800;background:var(--in);border-radius:99px;padding:3px 11px}
+.info{margin-top:8px;font-size:13px;color:var(--soft)}.info summary{list-style:none;cursor:pointer;color:var(--cyan);font-weight:700;padding:11px 0}.info summary::-webkit-details-marker{display:none}.info summary i{font-style:normal;font-size:16px}.info p{margin:0;background:var(--in);border-radius:12px;padding:9px 12px}
 </style>
 </head>
 <body>
@@ -339,6 +340,8 @@ function mcPastCard(past){
   '<text class="ax" x="4" y="157">'+mcDate(past[0][0])+'</text><text class="ax" x="316" y="157" text-anchor="end">'+mcDate(past.at(-1)[0])+'</text></svg>';
  return card('<div class="ti"><strong>Past 7-day ranges</strong><span class="s">last 6 months</span></div>'+svg+'<div class="lg c"><span><i style="background:#f2f6ff"></i>inside 8 in 10</span><span><i style="background:#ff6f87"></i>outside: '+past.filter(mcOut).length+' of '+past.length+'</span></div>');
 }
+// An explanation is closed until its information button is tapped. It stays open when the page is drawn again.
+const mcInfo=(ui,id,title,text)=>'<details class="info" data-grp="'+id+'"'+(ui.open.includes(id)?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> '+title+'</summary><p>'+text+'</p></details>';
 function monteCarlo(d,coin,ui,now){
  const x=ui.mc?.[coin],row=coinRow(d,coin,now,ui.live,false);
  if(x===undefined)return row+card('<p class="p">Calculating the ranges…</p>');
@@ -346,12 +349,11 @@ function monteCarlo(d,coin,ui,now){
  if(!m||m.day!==Math.floor(now/DAY)-1)return row+empty("No ranges now","The daily prices of "+COIN[coin][0]+" cannot be read or are not complete. The app tries again by itself.");
  const t=x.test,pc=v=>Math.round(v*100)+"%",held=(h,k)=>t?.done&&t.n[h][0]?pc(t.n[h][k]/t.n[h][0]):"…",cols=' style="grid-template-columns:.7fr 1.5fr .8fr"';
  const line=h=>'<div class="pt ln"'+cols+'><span style="text-align:left">'+many(h,"day")+'</span><span>'+coinUsd(m.fan[h][1])+" – "+coinUsd(m.fan[h][3])+'</span><span>'+held(h,1)+'</span></div>';
- return row+card('<div class="ti"><strong>Next 30 days · '+coin+'</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div>'+mcFan(m)+'<div class="lg c"><span><i style="background:#22d9f5"></i>8 in 10</span><span><i style="background:#22d9f5;opacity:.35"></i>19 in 20</span></div><div class="ex">A range of possible prices, <b>not a forecast of direction</b>. The middle line is nearly flat on purpose.</div>')+
+ return row+card('<div class="ti"><strong>Next 30 days · '+coin+'</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div>'+mcFan(m)+'<div class="lg c"><span><i style="background:#22d9f5"></i>8 in 10</span><span><i style="background:#22d9f5;opacity:.35"></i>19 in 20</span></div><div class="ex"><b>Not a forecast of direction.</b></div>'+mcInfo(ui,"mcfan","What this graph shows","A range of possible prices. The middle line is nearly flat on purpose: the average move of the past is taken out."))+
   card('<div class="ti"><strong>Likely range (8 in 10)</strong></div><div class="pt"'+cols+'><span style="text-align:left">Ahead</span><span>Price between</span><span>Held before</span></div>'+MC_H.map(line).join("")+
-   '<div class="s" style="margin-top:8px">'+(t?.done?"Wider range (19 in 20) held "+MC_H.map(h=>held(h,2)).join(", ")+". Tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", not a live record.":"Testing this method on past days…")+'</div>')+
+   '<div class="s" style="margin-top:8px">'+(t?.done?"Wider range (19 in 20) held "+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held before: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":"")))+
   card('<div class="k">Chance '+coin+' closes <strong>10% or more below the last close</strong> at some point</div><div class="box" style="margin-top:8px"><div><span>Within 7 days</span><b class="w">'+pc(m.fall[7])+'</b></div><div><span>Within 30 days</span><b class="w">'+pc(m.fall[30])+'</b></div></div>')+
-  (t?.done&&t.past.length?mcPastCard(t.past):"")+
-  '<div class="note">10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.</div>';
+  (t?.done&&t.past.length?mcPastCard(t.past):"");
 }
 
 function overview(d,sub,ui,now){
