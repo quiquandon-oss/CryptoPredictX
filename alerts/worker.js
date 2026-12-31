@@ -3,8 +3,8 @@
 // It reads public prices and our public summary, and sends due messages to the phones that the owner added in the app.
 // Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid" and "trial" by this program.
 // What was sent is kept in the timer's own storage, which is exact at once. Alarms can run twice (at least once), so a message
-// is taken out of the queue and saved BEFORE it is sent. A clear failure puts it back. If the program stops between the two,
-// the message is lost rather than sent twice.
+// is taken out of the queue and saved BEFORE it is sent. It goes back only after a clear refusal (a 4xx answer). When nobody
+// can know if it arrived (no answer, a time-out, a 5xx, or the program stops), it is not sent again: lost rather than twice.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
 const{stats,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
@@ -48,9 +48,13 @@ export async function run(env,store,now=Date.now(),push=send){
   for(let i=0;i<queue.length;i++){
    // If this cannot be saved, the message is not sent now.
    keep([...failed,...queue.slice(i+1)]);await save();
-   const status=await push(p.subscription,{title:queue[i].title,body:queue[i].body},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
+   const status=await push(p.subscription,{title:queue[i].title,body:queue[i].body,tag:queue[i].tag},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
    if(status===404||status===410){gone.push(id);break;}
-   if(status>=200&&status<300)sent++;else{failed.push(queue[i]);keep([...failed,...queue.slice(i+1)]);}
+   if(status>=200&&status<300)sent++;
+   else if(status>=400&&status<500){
+    // A refusal is certain: put it back and save at once. If that write fails, the next write tries again.
+    failed.push(queue[i]);keep([...failed,...queue.slice(i+1)]);await save().catch(e=>console.error("state not saved:",e.message));
+   }
   }
  }
  for(const id of gone)delete state[id];

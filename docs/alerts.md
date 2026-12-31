@@ -36,9 +36,10 @@ To stop: **Stop alerts on this phone** in the app. To stop the program, remove t
 
 ## Limits
 
-- A message that clearly fails is sent again every 5 minutes, for up to 24 hours (a big move: 2 hours).
-- A message is saved as taken before it is sent. If the program stops between the two, that message is lost rather than sent twice.
-  This cannot promise exactly one delivery: the push service of the phone can still deliver twice.
+- A message is saved as taken before it is sent: at most once, as far as the program can tell.
+- After a clear refusal (a 4xx answer) it is sent again every 5 minutes, for up to 24 hours (a big move: 2 hours).
+- When nobody can know if it arrived (no answer, a time-out, a 5xx, or the program stops), it is **not** sent again. That alert can be lost.
+- This cannot promise exactly one delivery: the push service can still deliver twice. Each alert has a tag, so a repeat takes the place of the one on screen.
 - Messages come within about 5 minutes. A level or the 50-day average counts on the daily close (00:00 UTC).
 - Prices are Hyperliquid prices in dollars. Revolut X shows its own price, so a limit order can differ a little.
 - The money leak check compares each buy with the average price of its 4 hours. It is an estimate.

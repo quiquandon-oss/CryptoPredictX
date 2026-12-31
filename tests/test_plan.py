@@ -152,12 +152,12 @@ delete store.d.state;await worker.run(env,store,MON,async()=>410);assert.equal(d
 """)
 
 
-def test_a_message_that_fails_is_sent_again_and_only_once_after_success():
+def test_a_refused_message_is_sent_again_and_only_once_after_success():
     node(r"""
 const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
 globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
-for(const fail of[async()=>{throw new Error("timeout");},async()=>429,async()=>500]){
+for(const fail of[async()=>429,async()=>403]){
  const store=mem(),data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
  const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[],ok=async(s,m)=>{got.push(m.title);return 201;};
  assert.equal((await worker.run(env,store,MON,fail)).sent,0);
@@ -188,6 +188,36 @@ for(const failAt of[0,1,2,3]){
  if(failAt<2)assert.equal(got.length,2,failAt+": "+got); // nothing was sent before the failed write: nothing is lost
 }
 """)
+
+
+def test_an_unknown_outcome_is_never_sent_again():
+    # The push service can accept a message and the answer can be lost (review of PR 137).
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+for(const answer of[()=>{throw new Error("timeout");},()=>500,()=>502,()=>503,()=>0]){
+ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+ const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(),got=[];
+ await worker.run(env,store,MON,async(s,m)=>{got.push(m);return answer();});
+ await worker.run(env,store,MON+300000,async(s,m)=>{got.push(m);return 201;});
+ assert.equal(got.length,1);assert(got[0].tag.startsWith("week:"));
+}
+// A refusal whose own save fails is still kept: the next write saves it.
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(2),got=[];console.error=()=>{};
+await worker.run(env,store,MON,async()=>429);
+assert.equal((await worker.run(env,store,MON+300000,async(s,m)=>{got.push(m.tag);return 201;})).sent,1);
+assert.equal((await worker.run(env,store,MON+600000,async()=>201)).sent,0);assert.equal(got.length,1);
+""")
+
+
+def test_each_alert_has_its_own_tag_and_the_phone_uses_it():
+    node(r"""
+const set=C.settings({}),out=C.alerts({state:{},set,s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:{price:104,before:100},bottom:6}).out;
+assert.equal(out.length,2);assert.equal(new Set(out.map(m=>m.tag)).size,2);
+""")
+    assert "tag:" in (ROOT / "site/sw.js").read_text()
 
 
 def test_the_news_trial_differs_only_by_the_news_rule():
