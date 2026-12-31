@@ -170,7 +170,9 @@ def test_the_portfolio_never_leaves_the_browser():
     assert daily in calls                                   # the Monte Carlo screen: the daily prices of the coin on the screen
     hourly = 'HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-4*DAY,endTime:now}}'
     assert hourly in calls                                  # its view of the last 3 days: the hourly prices of the same coin
-    assert len(calls) == 11 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    rotation = 'HL_URL,{type:"candleSnapshot",req:{coin:k==="BTC"?k:"xyz:"+k,interval:"1d",startTime:now-100*DAY,endTime:now}}'
+    assert rotation in calls                                # AI impact: Bitcoin and six fixed companies, the same for everybody
+    assert len(calls) == 12 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser

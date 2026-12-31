@@ -48,7 +48,7 @@ def test_the_page_reads_only_the_public_ledger():
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
         "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/",
         "https://www.youtube.com/watch?v="}  # only a link to the video that the owner taps, never a read
-    assert HTML.count("fetch(") == 7 and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+    assert HTML.count("fetch(") == 8 and 'fetch("private/rotation"' in HTML and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -368,7 +368,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -446,7 +446,7 @@ def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
     node(r"""
 (async()=>{
 const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
-const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{};let location={hash:"#news/etf"},screen="";
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{};let location={hash:"#news/etf"},screen="";
 const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
 const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
 """ + part + start + r"""
@@ -652,3 +652,36 @@ has(show("news",make(),{...Y({evening:V({coins:{}})}),coin:"ETH"}),"morning vide
 not(h,"not new");const at=t=>show("news",make(),Y({morning:null,evening:V({at:now-t})}));has(at(31*HOUR),"Foufi ›","not new");not(at(73*HOUR),"who Foufi");not(at(-DAY),"who Foufi");
 not(show("news",make(),Y({evening:V({reason:"<img>",macro:{lean:"bullish",text:"<img>"},companies:{lean:null,text:"<img>"}})})),"<img");for(const p of["overview","results"])assert.equal(show(p,make(),Y()),show(p));
 """)
+
+
+def test_ai_impact_counts_four_weekly_signs_and_never_guesses():
+    node(r"""
+const t=Date.parse("2026-12-31T12:00:00Z"),D=864e5,mon=Date.parse("2026-12-21T00:00:00Z"),days=(from,to)=>Array.from({length:100},(_,i)=>{const d=t-(99-i)*D;return[d,d<mon-20*D?from:to];});
+const prices={BTC:days(100,110),...Object.fromEntries(["NVDA","AVGO","MSFT","GOOGL","AMZN","META"].map(k=>[k,days(100,90)]))};
+const flows=["2026-11-30","2026-12-07","2026-12-14","2026-12-21"].map(x=>[x,100]),d={page:{etf:{BTC:{weeks:flows}}}};
+const page=(rot,data=d)=>show("news/ai",data,{rot},t);
+const full={prices,real10y:days(2.9,2.7),stables:days(280,290)};
+has(page(full),"AI impact","All four signs are there","Week of 21 Dec","Bitcoin +10.0% · AI stocks −10.0%","4 weeks +$400M","10 years: 2.70% · −0.20 in 4 weeks","do <b>not</b> change the forecast");
+const none=page({prices:{},real10y:[],stables:[]},{});has(none,"No signs can be read now","Not yet 4 finished ETF weeks in a row");not(none,"NaN","undefined","✓ Yes");
+has(page({...full,real10y:days(2.7,2.9)}),"3 of 4 signs");has(page({...full,stables:[]}),"3 of 4 signs · 1 not known");
+// An old number is not a number of this week.
+has(page({...full,real10y:days(2.9,2.7).filter(p=>p[0]<mon-9*D)}),"1 not known");
+// The average is of all six companies: five or four give no sign.
+for(const gone of [["META"],["META","AMZN"]]){const h=page({...full,prices:Object.fromEntries(Object.entries(prices).filter(([k])=>!gone.includes(k)))});has(h,"3 of 4 signs · 1 not known","No prices now");not(h,"AI stocks −10.0%");}
+has(page(undefined),"Loading the four signs");has(page(null),"No numbers now");
+""")
+
+
+def test_ai_impact_asks_again_after_5_minutes_when_one_series_is_missing():
+    load = SCRIPT[SCRIPT.index("async function loadRotation(){"):SCRIPT.index("async function addFiles(")]
+    node(r"""
+let time=now,answers={},asked=0;Date.now=()=>time;const ui={rot:undefined},location={hash:"#news/ai"},draw=()=>{},once=(k,f)=>f(),HL_URL="x";
+const getJson=async()=>[{t:now-DAY,c:"1"}],fetch=async()=>{asked++;return{ok:true,status:200,json:async()=>answers};};
+""" + load + r"""
+const rate=[["2026-12-23",2.9]],coins=[["2026-12-23",280]];
+(async()=>{for(const[x,full]of[[{real10y:rate,stables:null},false],[{real10y:null,stables:coins},false],[{real10y:rate,stables:coins},true]]){
+ answers=x;ui.rot=undefined;asked=0;await loadRotation();assert.equal(ui.rot.full,full);assert.equal(ui.rot.real10y.length,x.real10y?1:0);assert.equal(ui.rot.stables.length,x.stables?1:0);
+ time+=4*60000;await loadRotation();assert.equal(asked,1);time+=2*60000;await loadRotation();assert.equal(asked,full?1:2);
+}})().catch(e=>{console.error(e);process.exit(1);});
+""")
+
