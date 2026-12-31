@@ -305,8 +305,12 @@ function mcNow(days,coin){
  const i=days.length-1,close=days[i][1],sum=mcPaths(days,i,coin,MC_PATHS,MC_AHEAD);
  const fan=[MC_Q.map(()=>close)];for(let n=1;n<=MC_AHEAD;n++)fan.push(mcQuantiles(sum,MC_AHEAD,n).map(q=>close*Math.exp(q)));
  const fall={};for(const h of[7,30]){let hit=0;for(let p=0;p<MC_PATHS;p++)for(let n=0;n<h;n++)if(sum[p*MC_AHEAD+n]<=Math.log(.9)){hit++;break;}fall[h]=hit/MC_PATHS;}
- return{day:days[i][0],close,fan,fall,hist:days.slice(-91)};
+ // The 1 day range at each of the 3 closes before: the same draws, with only the prices known then.
+ const prev=[3,2,1].map(back=>{const k=i-back,c=days[k][1],q=mcQuantiles(mcPaths(days,k,coin,MC_PATHS,MC_AHEAD),MC_AHEAD,1);return{day:days[k][0],close:c,q:q.map(v=>c*Math.exp(v)),end:days[k+1][1]};});
+ return{day:days[i][0],close,fan,fall,prev,hist:days.slice(-91)};
 }
+// The hourly prices of the last 4 days, each at the end of its hour. The running hour is left to the live price.
+const mcHours=(bars,now)=>(Array.isArray(bars)?bars:[]).map(b=>[Number(b?.t)+HOUR,Number(b?.c)]).filter(([t,c])=>t<=now&&c>0);
 // The test on the past, a part at a time: for each day the range that this method would have given then, and what the price did.
 const mcTestStart=()=>({i:MC_WINDOW,n:Object.fromEntries(MC_H.map(h=>[h,[0,0,0]])),past:[],done:false});
 function mcTestStep(days,coin,x,count){
@@ -333,8 +337,8 @@ const mcPoint=(x,y)=>x.toFixed(1)+","+y.toFixed(1);
 const MC_SHOWN=30;
 const mcShort=v=>v>=10000?"$"+(v/1000).toFixed(1)+"k":coinUsd(v);
 const mcMove=(v,close)=>{const p=Math.round((v/close-1)*100);return(p>0?"+":p<0?"−":"")+Math.abs(p)+"%";};
-function mcFan(m){
- const h=m.hist.slice(-MC_SHOWN-1),past=h.length-1,all=[...h.map(p=>p[1]),...m.fan.flatMap(q=>[q[0],q[4]])];
+function mcFan(m,live){
+ const h=m.hist.slice(-MC_SHOWN-1),past=h.length-1,all=[...h.map(p=>p[1]),...m.fan.flatMap(q=>[q[0],q[4]]),...(live?[live[1]]:[])];
  const min=Math.min(...all),max=Math.max(...all),room=(max-min||max*.02)*.06,lo=min-room,hi=max+room;
  const y=v=>14+(hi-v)/(hi-lo)*246,now=104,end=348,x=i=>i/past*now,ahead=n=>now+Math.sqrt(n/MC_AHEAD)*(end-now),f=v=>v.toFixed(1);
  const unit=10**Math.floor(Math.log10((hi-lo)/3)),step=unit*[1,2,5,10].find(k=>k*unit>=(hi-lo)/4);
@@ -343,12 +347,33 @@ function mcFan(m){
  const marks=MC_H.map(n=>{const q=m.fan[n],X=ahead(n),last=n===MC_AHEAD,at=last?' x="'+f(X+4)+'" text-anchor="end"':' x="'+f(X)+'" text-anchor="middle"';
   return '<line x1="'+f(X)+'" x2="'+f(X)+'" y1="'+f(y(q[3]))+'" y2="'+f(y(q[1]))+'" stroke="#e8f6ff" stroke-width="2"/>'+[[q[3],-8],[q[1],16]].map(([v,dy])=>'<circle cx="'+f(X)+'" cy="'+f(y(v))+'" r="3.5" fill="#e8f6ff"/><text class="mcv"'+at+' y="'+f(y(v)+dy)+'">'+mcShort(v)+'</text>').join("")+
    '<text class="ax"'+(last?' x="'+end+'" text-anchor="end"':' x="'+f(n===1?X+4:X)+'" text-anchor="middle"')+' y="290">+'+n+'d</text>';}).join("");
+ const at=live&&ahead(Math.min(1,(live[0]-(m.day+1)*DAY)/DAY)),dot=live?'<line x1="'+now+'" y1="'+f(y(m.close))+'" x2="'+f(at)+'" y2="'+f(y(live[1]))+'" stroke="#f2f6ff" stroke-width="1.8"/>'+mcLive(f(at),f(y(live[1]))):"";
  const say="Price of the last "+past+" days and the likely range, 8 in 10. "+MC_H.map(n=>many(n,"day")+": "+coinUsd(m.fan[n][1])+" to "+coinUsd(m.fan[n][3])).join("; ")+".";
  return '<svg viewBox="0 0 360 296" width="100%" role="img" aria-label="'+say+'">'+grid+band(0,4,.16)+band(1,3,.32)+
   '<line x1="'+now+'" x2="'+end+'" y1="'+f(y(m.close))+'" y2="'+f(y(m.close))+'" stroke="#8fa2c7" stroke-dasharray="2 4"/>'+
   '<polyline points="'+h.map((p,i)=>mcPoint(x(i),y(p[1]))).join(" ")+'" fill="none" stroke="#f2f6ff" stroke-width="1.8" stroke-linejoin="round"/>'+
   '<circle cx="'+now+'" cy="'+f(y(m.close))+'" r="4.5" fill="#fff"/>'+
-  '<text class="ax" x="0" y="290">'+mcDate(h[0][0])+'</text><text class="ax" x="'+now+'" y="290" text-anchor="middle">'+mcDate(m.day)+'</text>'+marks+'</svg>';
+  '<text class="ax" x="0" y="290">'+mcDate(h[0][0])+'</text><text class="ax" x="'+now+'" y="290" text-anchor="middle">'+mcDate(m.day)+'</text>'+marks+dot+'</svg>';
+}
+// The price now, inside the range of today.
+const mcLive=(x,y)=>'<g class="mcnow"><circle cx="'+x+'" cy="'+y+'" r="8" fill="#fff" opacity=".22"/><circle cx="'+x+'" cy="'+y+'" r="3.8" fill="#fff"/></g>';
+const mcSide=(price,q)=>price>q[3]?"above":price<q[1]?"below":"inside";
+// The last 3 days and today. Each cone starts at the close before and ends in the 1 day range given then.
+function mcDaysView(m,list,live){
+ const days=[...m.prev,{day:m.day,close:m.close,q:m.fan[1]}],t0=(m.prev[0].day+1)*DAY,line=[[t0,m.prev[0].close],...list.filter(p=>p[0]>t0)];
+ const all=[...line.map(p=>p[1]),...days.flatMap(d=>[d.q[0],d.q[4],d.close])],min=Math.min(...all),max=Math.max(...all),room=(max-min||max*.02)*.08,lo=min-room,hi=max+room;
+ const x=t=>8+(t-t0)/(4*DAY)*344,y=v=>18+(hi-v)/(hi-lo)*236,f=v=>v.toFixed(1),pt=(t,v)=>mcPoint(x(t),y(v));
+ const cones=days.map((d,i)=>{const from=(d.day+1)*DAY,to=from+DAY,now=i===3,color=now?"#22d9f5":"#8b7cf6";
+  const cone=(a,b,o)=>'<polygon points="'+[pt(from,d.close),pt(to,d.q[b]),pt(to,d.q[a])].join(" ")+'" fill="'+color+'" opacity="'+o+'"/>';
+  return cone(0,4,now?.2:.13)+cone(1,3,now?.45:.3)+'<line x1="'+f(x(from))+'" x2="'+f(x(from))+'" y1="18" y2="262" stroke="#1d2f50"/>'+
+   [[d.q[3],-5],[d.q[1],13]].map(([v,dy])=>'<text class="mcv" text-anchor="end" x="'+f(x(to)-2)+'" y="'+f(y(v)+dy)+'">'+mcShort(v)+'</text>').join("")+
+   '<text class="ax" text-anchor="middle" x="'+f(x(from+DAY/2))+'" y="282">'+(now?"Today":mcDate(d.day+1))+'</text>';}).join("");
+ // A gap in the prices is left open, not bridged.
+ const parts=line.reduce((a,p)=>{if(a.length&&p[0]-a.at(-1).at(-1)[0]<=2*HOUR)a.at(-1).push(p);else a.push([p]);return a;},[]);
+ const path=parts.map(a=>'<polyline points="'+a.map(p=>pt(p[0],p[1])).join(" ")+'" fill="none" stroke="#f2f6ff" stroke-width="1.6" stroke-linejoin="round"/>').join("");
+ const dots=m.prev.map(d=>'<circle cx="'+f(x((d.day+2)*DAY))+'" cy="'+f(y(d.end))+'" r="5" fill="'+(mcSide(d.end,d.q)==="inside"?"#2ee68a":"#ff6f87")+'" stroke="#08152b" stroke-width="2"/>').join("");
+ const say="The last 3 days and today. "+days.map((d,i)=>(i<3?mcDate(d.day+1)+": closed at "+coinUsd(d.end)+", "+mcSide(d.end,d.q)+" the range ":"Today: range ")+coinUsd(d.q[1])+" to "+coinUsd(d.q[3])).join("; ")+".";
+ return '<svg viewBox="0 0 360 290" width="100%" role="img" aria-label="'+say+'">'+cones+path+dots+(live?mcLive(f(x(live[0])),f(y(live[1]))):"")+'</svg>';
 }
 const mcOut=p=>p[6]<p[2]||p[6]>p[4];
 function mcPastCard(past){
@@ -365,13 +390,22 @@ function monteCarlo(d,coin,ui,now){
  if(x===undefined)return row+card('<p class="p">Calculating the ranges…</p>');
  const m=x?.now;
  if(!m||m.day!==Math.floor(now/DAY)-1)return row+empty("No ranges now","The daily prices of "+COIN[coin][0]+" cannot be read or are not complete. The app tries again by itself.");
- const t=x.test,pc=v=>Math.round(v*100)+"%",held=(h,k)=>t?.done&&t.n[h][0]?pc(t.n[h][k]/t.n[h][0]):"…",cols=' style="grid-template-columns:.7fr 1.5fr .8fr"';
+ const t=x.test,pc=v=>Math.round(v*100)+"%",held=(h,k)=>t?.done&&t.n[h][0]?pc(t.n[h][k]/t.n[h][0]):"…";
  const col=h=>'<div><span>'+many(h,"day")+'</span><b>'+mcMove(m.fan[h][1],m.close)+" / "+mcMove(m.fan[h][3],m.close)+'</b><span>held '+held(h,1)+'</span></div>';
- return row+card('<div class="ti"><strong>'+coin+' · likely price range</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div><div class="ex"><b>Not a forecast of direction.</b></div>'+mcFan(m)+
-   '<div class="lg c"><span><i style="background:#22d9f5;opacity:.43"></i>8 in 10 (with prices)</span><span><i style="background:#22d9f5;opacity:.16"></i>19 in 20</span></div><div class="mcs">'+MC_H.map(col).join("")+'</div>'+
-   '<div class="s" style="margin-top:8px">'+(t?.done?'"Held": how often the 8 in 10 range contained the price. The 19 in 20 range held '+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+
-   mcInfo(ui,"mcfan","What this graph shows","The price of the last 30 days, then a range of possible prices. The days near today are drawn wider, so that 1 and 7 days can be read. The dotted line is the last close, not an expected price: the average move of the past is taken out. The percentages are measured from the last close.")+
-   mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":"")))+
+ // The price now counts only if it is from today and at most 10 minutes old.
+ const list=withLive(x.hours,ui.live?.[coin],now),last=list.at(-1),live=last&&now-last[0]<=10*60000&&last[0]>(m.day+1)*DAY?last:null,month=ui.mcView==="month",q=m.fan[1];
+ const head='<div class="ti"><strong>'+coin+' · likely price range</strong><span class="s">'+(live?"now "+coinUsd(live[1]):"close "+mcDate(m.day)+": "+coinUsd(m.close))+'</span></div>'+tabs({days:"Last 3 days",month:"Next 30 days"},month?"month":"days","data-mc","in");
+ const method=mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":""));
+ const view=month?'<div class="ex"><b>Not a forecast of direction.</b></div>'+mcFan(m,live)+
+   '<div class="lg c"><span><i style="background:#22d9f5;opacity:.43"></i>8 in 10 (with prices)</span><span><i style="background:#22d9f5;opacity:.16"></i>19 in 20</span>'+(live?'<span><i style="background:#f2f6ff"></i>price now</span>':"")+'</div><div class="mcs">'+MC_H.map(col).join("")+'</div>'+
+   '<div class="s" style="margin-top:8px">Ranges start at the close of '+mcDate(m.day)+" ("+coinUsd(m.close)+"). "+(t?.done?'"Held": how often the 8 in 10 range contained the price. The 19 in 20 range held '+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+
+   mcInfo(ui,"mcfan","What this graph shows","The price of the last 30 days, then a range of possible prices. The days near today are drawn wider, so that 1 and 7 days can be read. The dotted line is the last close, not an expected price: the average move of the past is taken out. The percentages are measured from the last close.")
+  :'<div class="ex"><b>'+(live?"Now "+mcSide(live[1],q)+" today\'s 8 in 10 range":"No price now")+'</b><div class="s">'+coinUsd(q[1])+" to "+coinUsd(q[3])+' for the close at 00:00 UTC. Not a forecast of direction.</div></div>'+mcDaysView(m,list,live)+
+   '<div class="lg c"><span><i style="background:#8b7cf6"></i>previous days</span><span><i style="background:#22d9f5"></i>today</span></div><div class="lg c"><span><i style="background:#2ee68a"></i>close inside 8 in 10</span><span><i style="background:#ff6f87"></i>outside</span></div>'+
+   '<div class="mcs">'+m.prev.map(d=>'<div><span>'+mcDate(d.day+1)+'</span><b>'+coinUsd(d.end)+'</b><span class="'+(mcSide(d.end,d.q)==="inside"?"u":"d")+'">'+mcSide(d.end,d.q)+" · "+pct((d.end/d.close-1)*100)+'</span></div>').join("")+'</div>'+
+   (x.hours?"":'<div class="s" style="margin-top:8px">The hourly prices are not read yet.</div>')+
+   mcInfo(ui,"mcfan","What this graph shows","The hourly price of the last 3 days and today. Each cone starts at the close before and ends in the range for the next close. The ranges of past days are worked out again with only the prices known then: not a live record. Only the end of a cone is tested. The lines in between are a guide.");
+ return row+card(head+view+method)+
   card('<div class="k">Chance '+coin+' closes <strong>10% or more below the last close</strong> at some point</div><div class="box" style="margin-top:8px"><div><span>Within 7 days</span><b class="w">'+pc(m.fall[7])+'</b></div><div><span>Within 30 days</span><b class="w">'+pc(m.fall[30])+'</b></div></div>')+
   (t?.done&&t.past.length?mcPastCard(t.past):"");
 }
@@ -1208,16 +1242,29 @@ const mcBusy={},mcTried={};
 async function loadMc(){
  const coin=ui.coin,r=route(location.hash);if(r.page!=="overview"||r.sub!=="montecarlo"||!COINS.includes(coin)||mcBusy[coin])return;
  const now=Date.now(),have=ui.mc[coin];
- if(have?.now?.day===Math.floor(now/DAY)-1||now-(mcTried[coin]??0)<5*60000)return;
+ if(have?.now?.day===Math.floor(now/DAY)-1){loadMcHours();return;}
+ if(now-(mcTried[coin]??0)<5*60000)return;
  mcBusy[coin]=true;mcTried[coin]=now;
  try{
   const days=mcDays(await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:now-2500*DAY,endTime:now}}),now);
   if(!days)throw new Error("daily prices not complete");
-  const x=ui.mc[coin]={now:mcNow(days,coin),test:mcTestStart()};draw();
+  const x=ui.mc[coin]={now:mcNow(days,coin),test:mcTestStart(),hours:ui.mc[coin]?.hours};draw();loadMcHours();
   // The test on past days takes about a second: in small parts, so the page stays usable.
   while(!x.test.done){await new Promise(r=>setTimeout(r));mcTestStep(days,coin,x.test,50);}
  }catch(e){if(!ui.mc[coin]?.now)ui.mc[coin]=null;}
  mcBusy[coin]=false;draw();
+}
+// The hourly prices for the graph of the last 3 days, read at most once in 10 minutes. After a fault, the last ones stay.
+const mcHoursAt={},mcHoursBusy={};
+async function loadMcHours(){
+ const coin=ui.coin,r=route(location.hash),now=Date.now();
+ if(r.page!=="overview"||r.sub!=="montecarlo"||!ui.mc[coin]||mcHoursBusy[coin]||now-(mcHoursAt[coin]??0)<10*60000)return;
+ mcHoursBusy[coin]=true;
+ try{
+  const hours=mcHours(await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-4*DAY,endTime:now}}),now);
+  if(!hours.length)throw new Error("no hourly prices");ui.mc[coin].hours=hours;mcHoursAt[coin]=now;draw();
+ }catch(e){mcHoursAt[coin]=now-9*60000;}
+ mcHoursBusy[coin]=false;
 }
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
 const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
@@ -1312,7 +1359,7 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.film){ui.film=s.film;ui.fcoin="";draw();}else if(s.fcoin){ui.fcoin=s.fcoin;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.mc){ui.mcView=s.mc;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
