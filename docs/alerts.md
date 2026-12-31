@@ -13,25 +13,26 @@ A fixed amount each week (default $15, a setting). Never more, never skipped. On
 The dip rule was tested on weekly prices since 2021: the best version got 0.1% more coins than buying on Monday, which can be luck.
 **The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).
 It compares the routine with the news rule and without it; the rest is the same, so only the news makes a difference.
-Keep the news rule only if it got more coins. The two "wait" reasons (event, jump) explain the advice: they do not change which day you buy.
+Keep the news rule only if it got more coins. The record stops after 26 weeks. The two "wait" reasons (event, jump) explain the advice: they do not change which day you buy.
 
 The code is `site/rules.js`, used by the app (`site/plan.js`) and the alert program (`alerts/worker.js`).
 It buys nothing and changes no forecast.
 
-## Set up the alerts (owner approval needed: new program, new schedule, new store)
+## Set up the alerts (owner approval needed: new program, new timer, new store)
 
-Nothing below runs by itself. The tab works without it; only the phone messages and the news trial need it.
+The tab works without them; only the phone messages and the news trial need them.
+The free plan allows 5 schedules for the whole account, so the program uses its own timer (a Durable Object alarm).
 
-1. In Cloudflare (free plan), create a KV store named `cpx-alerts`.
-2. Put its id in `alerts/wrangler.toml` and deploy the Worker: `npx wrangler deploy` in `alerts/`.
-3. In the settings of the Pages project, bind the same store as `ALERTS`, then deploy the app again.
-4. Wait 5 minutes (the program makes its own signing key and keeps it in the store; nobody types or sees it).
+1. Create a KV store named `cpx-alerts`; its id is in `alerts/wrangler.toml`.
+2. Deploy the Worker: `npx wrangler deploy` in `alerts/`.
+3. In the production settings of the Pages project, bind the store as `ALERTS` and the Durable Object class `Timer` of `cpx-alerts` as `TIMER`. Deploy the app again.
+4. Open the Buy plan tab: this starts the timer. A few seconds later the program makes its own signing key (nobody types or sees it).
 5. On the phone: open the app, gear, **Alerts**, **Allow alerts on this phone**.
 
 What the store holds: the push address and settings of at most 3 phones, the signing key, what was already sent, and the trial prices.
 No portfolio, amount or name. Anyone with access to the Cloudflare account can read it.
 
-To stop: **Stop alerts on this phone** in the app, or delete the Worker.
+To stop: **Stop alerts on this phone** in the app. To stop the program, remove the `TIMER` binding and delete the Worker.
 
 ## Limits
 

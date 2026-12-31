@@ -112,15 +112,16 @@ def test_only_the_logged_in_app_writes_the_phones():
 const kv=data=>({data,get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}});
 // Without a login nothing opens.
 const req=(o={})=>new Request("https://app.example/private/alerts",o);
-assert.equal((await app.default.fetch(req(),{ALERTS:kv({})})).status,403);
+let poked=0;const TIMER={idFromName:n=>n,get:()=>({fetch:async()=>{poked++;return new Response("ok");}})};
+assert.equal((await app.default.fetch(req(),{ALERTS:kv({}),TIMER})).status,403);assert.equal(poked,0);
 // A full login, with a test key in place of the one of Cloudflare.
 const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]),jwk=await crypto.subtle.exportKey("jwk",pair.publicKey);
 globalThis.fetch=async()=>new Response(JSON.stringify({keys:[{...jwk,kid:"k"}]}));
 const enc=x=>push.b64(new TextEncoder().encode(JSON.stringify(x))),body=enc({alg:"RS256",kid:"k"})+"."+enc({iss:"https://t.cloudflareaccess.com",aud:"a".repeat(64),exp:4e9});
 const token=body+"."+push.b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(body)));
-const store=kv({}),env={ALERTS:store,ACCESS_TEAM:"t.cloudflareaccess.com",ACCESS_AUD:"a".repeat(64)},head={"cf-access-jwt-assertion":token};
+const store=kv({}),env={TIMER,ALERTS:store,ACCESS_TEAM:"t.cloudflareaccess.com",ACCESS_AUD:"a".repeat(64)},head={"cf-access-jwt-assertion":token};
 const post=(x,origin="https://app.example",type="application/json")=>app.default.fetch(req({method:"POST",headers:{...head,origin,"content-type":type},body:JSON.stringify(x)}),env);
-assert.equal((await app.default.fetch(req({headers:head}),env)).status,503);
+assert.equal((await app.default.fetch(req({headers:head}),env)).status,503);assert.equal(poked,1); // the login starts the timer, even before the first run
 store.data.vapid=JSON.stringify({publicKey:"P",privateKey:"SECRET"});
 const got=await(await app.default.fetch(req({headers:head}),env)).text();assert(got.includes('"publicKey":"P"')&&!got.includes("SECRET"));
 const sub={endpoint:"https://fcm.googleapis.com/abc",keys:{p256dh:"a".repeat(87),auth:"b".repeat(22)}};
@@ -176,6 +177,32 @@ assert.equal(C.trialWeek(undefined,S(94),MON,false,0).price,95); // a limit orde
 let w=C.trialWeek(undefined,S(96),MON,true,-4);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",null]);
 w=C.trialWeek(w,S(99,at(4),flat(100,MON)),at(4),false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
 """)
+
+
+def test_the_timer_keeps_going_and_the_trial_stops_after_26_weeks():
+    node(r"""
+let alarm=null;const state={storage:{getAlarm:async()=>alarm,setAlarm:async t=>{alarm=t;}}};
+const data={},kv={get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}};
+const timer=new worker.Timer(state,{ALERTS:kv});
+await timer.fetch();const first=alarm;assert(first>0);await timer.fetch();assert.equal(alarm,first); // started once
+alarm=null;await timer.alarm();assert(alarm>Date.now()&&alarm%300000===0&&alarm-Date.now()<=300000);assert(data.vapid);
+// A fault in a run keeps the next alarm and does not throw.
+alarm=null;console.error=()=>{};await new worker.Timer(state,{ALERTS:{get:async()=>{throw new Error("x");}}}).alarm();assert(alarm>0);
+// 26 weeks, then no more.
+const days=Array.from({length:700},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")+(200-i)*DAY,h:"100",l:"100",c:"100"})).reverse();
+let now=MON;globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days.filter(d=>d.t<=now):[{t:now,c:"100"}]));};
+data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false},done:""}]);
+for(let i=0;i<28;i++){now=at(7*i);await worker.run({ALERTS:kv},now,async()=>201);}
+const weeks=Object.keys(JSON.parse(data.trial));assert.equal(weeks.length,26);assert.equal(weeks.at(-1),C.weekId(at(7*25)));
+// The week 26 itself is still completed on its Friday.
+now=at(7*25+4);await worker.run({ALERTS:kv},now,async()=>201);assert(JSON.parse(data.trial)[weeks.at(-1)].base>0);
+""")
+
+
+def test_the_program_uses_no_schedule_of_the_account():
+    toml = (ROOT / "alerts/wrangler.toml").read_text()
+    assert "crons" not in toml and 'new_sqlite_classes = ["Timer"]' in toml
 
 
 def test_the_buy_plan_reads_only_prices_and_its_own_private_address():

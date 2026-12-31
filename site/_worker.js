@@ -103,6 +103,8 @@ function choices(x){
 }
 // The phones that get alerts, and their settings (alerts/worker.js sends them). Only this app, after the login, writes here.
 async function alertsPage(request,env){
+ // Starts the timer of the alert program if it is not running. A fault here never blocks the page.
+ if(env.TIMER)try{await env.TIMER.get(env.TIMER.idFromName("timer")).fetch("https://timer/");}catch(e){console.error("timer:",e.message);}
  const read=async k=>await env.ALERTS.get(k,"json"),keys=await read("vapid");
  if(!keys)return answer(503,{error:"alerts are not set up"});
  const phones=(await read("phones"))||[];

@@ -1,9 +1,11 @@
-// The alert program: a Cloudflare Worker that runs every 5 minutes (alerts/wrangler.toml). It has no web address of its own.
+// The alert program: a Cloudflare Worker that runs every 5 minutes. It has no web address of its own.
+// The free plan has 5 schedules for the whole account, all in use: the program sets its own timer (a Durable Object alarm).
 // It reads public prices and our public summary, and sends due messages to the phones that the owner added in the app.
 // Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid", "state" and "trial" by this program.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
 const{stats,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
+const TRIAL_WEEKS=26,EVERY=5*60000;
 const HL="https://api.hyperliquid.xyz/info",DATA="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 async function get(url,init){const res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
 const candles=(interval,start,now)=>get(HL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:"BTC",interval,startTime:start,endTime:now}})});
@@ -26,7 +28,8 @@ export async function run(env,now=Date.now(),push=send){
  const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.rows,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
  const state=(await read("state"))||{},before=JSON.stringify(state),week=weekId(now);
  const trial=(await read("trial"))||{},tried=JSON.stringify(trial);
- trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
+ // The trial is 26 weeks. After the last one, nothing is added: the result to judge stays the same.
+ if(trial[week]||Object.keys(trial).length<TRIAL_WEEKS)trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
  let sent=0;const gone=[];
  for(const p of phones.slice(0,3)){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24});
@@ -48,4 +51,17 @@ export async function run(env,now=Date.now(),push=send){
  if(gone.length)await env.ALERTS.put("phones",JSON.stringify(phones.filter(p=>!gone.includes(p.subscription.endpoint))));
  return{phones:phones.length,sent};
 }
-export default{async scheduled(event,env,ctx){ctx.waitUntil(run(env,event.scheduledTime));}};
+// One timer. Each alarm sets the next one first, so a fault in a run never stops the chain.
+export class Timer{
+ constructor(state,env){this.state=state;this.env=env;}
+ async alarm(){
+  await this.state.storage.setAlarm((Math.floor(Date.now()/EVERY)+1)*EVERY);
+  try{await run(this.env);}catch(e){console.error("alert run failed:",e.message);}
+ }
+ // Called by the app after the login (site/_worker.js). It only starts a timer that is not running.
+ async fetch(){
+  if(await this.state.storage.getAlarm()===null)await this.state.storage.setAlarm(Date.now()+1000);
+  return new Response("ok");
+ }
+}
+export default{async fetch(){return new Response("not found",{status:404});}};
