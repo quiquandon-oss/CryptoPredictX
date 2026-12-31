@@ -5,9 +5,9 @@
 A fixed amount each week (default $15, a setting). Never more, never skipped. Only the moment changes:
 
 1. The price reached 5% under Monday's starting price (the last daily close before Monday, UTC): buy.
-2. Two of the three AIs call today's Bitcoin news strongly bad and the price is down 3% or more: buy.
+2. Two of the three AIs call today's Bitcoin news strongly bad and the price is down 3% or more from 24 hours before: buy.
 3. Friday or later: buy.
-4. A very important event (importance 3) within 24 hours, or a price up 3% or more in a day: wait.
+4. A very important event (importance 3) within 24 hours, or a price up 3% or more from 24 hours before: wait.
 5. Else wait.
 
 The dip rule was tested on weekly prices since 2021: the best version got 0.1% more coins than buying on Monday, which can be luck.

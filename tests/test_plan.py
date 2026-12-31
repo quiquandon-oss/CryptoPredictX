@@ -183,3 +183,19 @@ def test_the_buy_plan_reads_only_prices_and_its_own_private_address():
     src = (ROOT / "site/plan.js").read_text()
     assert set(re.findall(r'fetch\("([^"]+)"', src)) == {"private/alerts"}
     assert "http://" not in src and "https://" not in src
+
+
+def test_the_24_hour_change_compares_with_the_price_24_hours_before_at_every_hour():
+    node(r"""
+const M=300000,H=C.HOUR,bar=(end,c)=>({t:end-M,c:String(c)});
+assert.equal(C.change24([bar(MON-DAY-M,80),bar(MON-DAY,100),bar(MON-DAY+M,90)],103,MON).toFixed(1),"3.0");
+for(const bars of [[],[bar(MON-DAY-H,100)],[bar(MON-DAY+M,100)],[bar(MON-DAY,0)]])assert.equal(C.change24(bars,103,MON),0);
+// Just after midnight UTC: a fall of the day before still counts. The last daily close is already low and would show nothing.
+for(const now of [Date.parse("2026-12-29T00:05:00Z"),MON,Date.parse("2026-12-28T23:55:00Z")]){
+ const days=flat(95,now),asked=[];
+ globalThis.fetch=async(url,init)=>{const{req}=JSON.parse(init.body);if(req.interval==="1d")return new Response(JSON.stringify(Object.entries(days).map(([d,x])=>({t:Date.parse(d),...x}))));
+  asked.push(req.startTime);const from=Math.ceil(req.startTime/M)*M;
+  return new Response(JSON.stringify(Array.from({length:Math.floor((now-from)/M)+1},(_,i)=>({t:from+i*M,c:from+i*M<now-DAY+H?"100":"95"}))));};
+ assert.equal((await worker.market(now)).change24.toFixed(1),"-5.0");assert(asked[0]<=now-DAY-10*60000);
+}
+""")
