@@ -58,12 +58,13 @@ function advice({s,now,done,bad,event,change24,deadline="sunday"}){
  if(change24>=3)return{act:"wait",code:"jump",why:"The price jumped 3% or more in a day: do not chase it."};
  return{act:"wait",code:"normal",why:deadline==="none"?"Nothing special. There is no deadline: wait for the dip line.":"Nothing special. The dip line or Sunday evening decides."};
 }
-// The lowest price since a time, so that a short fall between two looks is not lost: the 5-minute candles that started after it,
-// and the daily prices of the later days. bars: {t: start, l: low}. from 0: not known, only the price now.
+// The lowest price since a time, so that a short fall between two looks is not lost: the candles that end after it, and the daily
+// prices of the later days. bars: {t: start, T: end, l: low}; without T a candle is 5 minutes. The candle that holds the time counts
+// too, so a fall just before it can show as reached: better to look once too often. from 0: not known, only the price now.
 function lowSince({bars,days,price,from,now}){
  if(!num(from))return price;
  const first=dayKey(from);
- return Math.min(price,...(bars||[]).filter(b=>b.t>=from&&num(Number(b.l))).map(b=>Number(b.l)),...Object.keys(days||{}).filter(d=>d>first&&d<=dayKey(now)).map(d=>days[d].l));
+ return Math.min(price,...(bars||[]).filter(b=>(b.T??b.t+299999)>=from&&num(Number(b.l))).map(b=>Number(b.l)),...Object.keys(days||{}).filter(d=>d>first&&d<=dayKey(now)).map(d=>days[d].l));
 }
 // The 24 hours of candles stop reaching the day of entry after one day. The rest of that day is then read on its own:
 // the request, or null when it is not needed. Hyperliquid keeps about 17 days of 5-minute candles, much more of 1-hour ones.

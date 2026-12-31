@@ -463,3 +463,30 @@ const empty=show({pick:"ETH"});for(const x of["Save my order","6% under Monday",
 const h=show({pick:"ETH",orders:{ETH:{price:90,amount:20,at:MON}}});
 for(const x of["Getting close","ETH •","Move up to $94","0.22222 ETH","Filled"])assert(h.includes(x),x);
 """)
+
+
+def test_an_old_order_typed_inside_an_hour_keeps_a_touch_of_that_hour():
+    # After 16 days only 1-hour candles are left, and the one of the entry time started before it (review of PR 142).
+    node(r"""
+const H=C.HOUR,from=MON-20*DAY+H/2,hour={t:from-H/2,T:from+H/2-1,l:"89",c:"100"};
+assert.equal(C.entryDay(from,MON).interval,"1h");
+assert.equal(C.lowSince({bars:[hour],days:{},price:100,from,now:MON}),89);
+assert.equal(C.lowSince({bars:[{...hour,t:hour.t-H,T:hour.T-H}],days:{},price:100,from,now:MON}),100); // the hour before does not count
+// The alert program.
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:req.interval==="1h"?[hour]:[{t:MON-4000000,l:"100",c:"100"},{t:MON,l:"100",c:"100"}]));};
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false,order:90,orderAt:from,orders:{ETH:{price:90,at:from}}},done:""}])};
+data.phones=data.phones.replace('"week":false','"week":true');
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
+await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
+assert(got.includes("The price reached your limit"),String(got));assert(got.includes("Ethereum: the price reached your limit"),String(got));
+// The card.
+globalThis.localStorage={getItem:()=>null};
+const fs=await import("node:fs"),vm=await import("node:vm");
+vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
+Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse});
+const order={price:90,amount:20,at:from},m={s:S(),change24:0,days:flat(100,MON)};
+assert(planOrder(null,{plan:{order,entry:{at:from,bars:[hour]}}},MON,m).includes("Check Revolut X"));
+assert(planOrder(null,{plan:{pick:"ETH",orders:{ETH:order},entries:{ETH:{at:from,bars:[hour]}},market:{prices:{ETH:flat(100,MON)}},coinBars:{ETH:{at:MON,bars:[{t:MON,l:"100",c:"100"}]}}}},MON,m).includes("Check Revolut X"));
+""".replace("%(x)s", (ROOT / "site/plan.js").as_uri()))

@@ -26,7 +26,8 @@ The owner types the limit and the amount of the order that is open on Revolut X.
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
 "Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
-after 16 days 1-hour candles, which leave out the first hour). A fall before the order is typed in is not seen.
+after 16 days 1-hour candles). The candle that holds the entry time counts, so a fall up to 5 minutes before (after 16 days: up to
+an hour before) can show as reached. An earlier fall is not seen.
 **Other coins (owner request, 31 Dec 2026).** ETH, LINK, HYPE and SOL can have a limit order too. No weekly amount and no forced buy.
 Each dip line is the depth that a week reached about as often as Bitcoin's 5% (46% of weeks): ETH 6%, LINK 8.5%, HYPE 9%, SOL 9% under
 Monday's price. Hyperliquid daily prices, 316 weeks since late 2020 (HYPE: 107). A limit at that line, the unused money added to the next
