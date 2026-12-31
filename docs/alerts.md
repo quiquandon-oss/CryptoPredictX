@@ -13,7 +13,9 @@ A fixed amount each week (default $15, a setting). Never more, never skipped. On
 The dip rule was tested on weekly prices since 2021: the best version got 0.1% more coins than buying on Monday, which can be luck.
 **The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).
 It compares the routine with the news rule and without it; the rest is the same, so only the news makes a difference.
-Keep the news rule only if it got more coins. The two "wait" reasons (event, jump) explain the advice: they do not change which day you buy.
+Keep the news rule only if it got more coins.
+The 24-hour change is measured in a new way since 31 Dec 2026, so the trial starts again (store key `trial2`).
+Weeks recorded before stay under `trial` and are not counted. The two "wait" reasons (event, jump) explain the advice: they do not change which day you buy.
 
 The code is `site/rules.js`, used by the app (`site/plan.js`) and the alert program (`alerts/worker.js`).
 It buys nothing and changes no forecast.

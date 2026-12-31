@@ -106,7 +106,7 @@ async function alertsPage(request,env){
  const read=async k=>await env.ALERTS.get(k,"json"),keys=await read("vapid");
  if(!keys)return answer(503,{error:"alerts are not set up"});
  const phones=(await read("phones"))||[];
- if(request.method==="GET")return answer(200,{publicKey:keys.publicKey,trial:(await read("trial"))||{},phones:phones.length});
+ if(request.method==="GET")return answer(200,{publicKey:keys.publicKey,trial:(await read("trial2"))||{},phones:phones.length});
  // A write must come from our own page.
  if(request.headers.get("origin")!==new URL(request.url).origin||!(request.headers.get("content-type")||"").startsWith("application/json"))return answer(403,{error:"not from the app"});
  let x;try{const t=await request.text();if(t.length>4000)throw 0;x=JSON.parse(t);}catch(e){return answer(400,{error:"bad request"});}

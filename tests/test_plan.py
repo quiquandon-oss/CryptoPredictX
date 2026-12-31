@@ -144,7 +144,7 @@ globalThis.fetch=async(url,init)=>{
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
 const sent=[];assert.equal((await worker.run(env,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
 assert.equal((await worker.run(env,MON+300000,async()=>201)).sent,0);
-assert.deepStrictEqual(JSON.parse(data.trial)["2026-12-28"],{monday:100,price:null,why:null,base:null});
+assert.deepStrictEqual(JSON.parse(data.trial2)["2026-12-28"],{monday:100,price:null,why:null,base:null});
 delete data.state;await worker.run(env,MON,async()=>410);assert.equal(data.phones,"[]");
 """)
 
@@ -199,3 +199,19 @@ for(const now of [Date.parse("2026-12-29T00:05:00Z"),MON,Date.parse("2026-12-28T
  assert.equal((await worker.market(now)).change24.toFixed(1),"-5.0");assert(asked[0]<=now-DAY-10*60000);
 }
 """)
+
+
+def test_weeks_recorded_with_the_old_24_hour_change_are_kept_and_never_mixed_in():
+    node(r"""
+const old=JSON.stringify({"2026-12-21":{monday:100,price:95,why:"dip",base:95},"2026-12-28":{monday:100,price:99,why:"news",base:null}});
+const data={trial:old,phones:JSON.stringify([{subscription:{endpoint:"https://push.example/1"},settings:{},done:""}])};
+const env={ALERTS:{get:async(k,t)=>data[k]===undefined?null:t==="json"?JSON.parse(data[k]):data[k],put:async(k,v)=>{data[k]=v;}}};
+const days=Object.entries(flat(100,MON)).map(([d,x])=>({t:Date.parse(d),...x}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-DAY-600000,c:"100"},{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+await worker.run(env,MON,async()=>201);
+assert.equal(data.trial,old);assert.deepStrictEqual(Object.keys(JSON.parse(data.trial2)),["2026-12-28"]);
+assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price of this week is not carried over
+""")
+    door = (ROOT / "site/_worker.js").read_text()
+    assert 'read("trial2")' in door and 'read("trial")' not in door  # the app shows the new weeks only

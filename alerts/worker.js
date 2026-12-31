@@ -1,6 +1,7 @@
 // The alert program: a Cloudflare Worker that runs every 5 minutes (alerts/wrangler.toml). It has no web address of its own.
 // It reads public prices and our public summary, and sends due messages to the phones that the owner added in the app.
-// Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid", "state" and "trial" by this program.
+// Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid", "state" and "trial2" by this program.
+// "trial2": the news trial with a true 24-hour change. Weeks in "trial" used the old measure: they are kept, never mixed in.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
 const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
@@ -24,7 +25,7 @@ export async function run(env,now=Date.now(),push=send){
  const d=await get(DATA+"?t="+Math.floor(now/60000)).catch(()=>null),fresh=d&&now-Date.parse(d.generated_at)<=2*HOUR;
  const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.rows,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
  const state=(await read("state"))||{},before=JSON.stringify(state),week=weekId(now);
- const trial=(await read("trial"))||{},tried=JSON.stringify(trial);
+ const trial=(await read("trial2"))||{},tried=JSON.stringify(trial);
  trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
  let sent=0;const gone=[];
  for(const p of phones.slice(0,3)){
@@ -43,7 +44,7 @@ export async function run(env,now=Date.now(),push=send){
  for(const id of gone)delete state[id];
  // The free plan has a small number of writes a day: write only what changed.
  if(JSON.stringify(state)!==before)await env.ALERTS.put("state",JSON.stringify(state));
- if(JSON.stringify(trial)!==tried)await env.ALERTS.put("trial",JSON.stringify(trial));
+ if(JSON.stringify(trial)!==tried)await env.ALERTS.put("trial2",JSON.stringify(trial));
  if(gone.length)await env.ALERTS.put("phones",JSON.stringify(phones.filter(p=>!gone.includes(p.subscription.endpoint))));
  return{phones:phones.length,sent};
 }
