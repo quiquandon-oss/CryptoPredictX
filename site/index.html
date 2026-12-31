@@ -1376,6 +1376,8 @@ async function loadRotation(){
   try{const res=await fetch("private/rotation",{cache:"no-store",redirect:"manual",signal:globalThis.AbortSignal?.timeout?.(30000)});
    if(res.type==="opaqueredirect"||res.status===401||res.status===403)out=true;
    if(!res.ok)throw new Error("HTTP "+res.status);more=await res.json()||{};}catch(e){full=false;}
+  // With one of the two series missing, the answer is only a part: the next try comes in 5 minutes.
+  if(!more.real10y?.length||!more.stables?.length)full=false;
   const prices={},ask=async k=>{try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:k==="BTC"?k:"xyz:"+k,interval:"1d",startTime:now-100*DAY,endTime:now}});prices[k]=x.map(b=>[Math.min(b.t+DAY-1,now),Number(b.c)]);if(!x.length)full=false;}catch(e){full=false;prices[k]=ui.rot?.prices?.[k]||[];}};
   const list=["BTC",...AI_STOCKS];for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(ask));
   const pairs=x=>Array.isArray(x)?x.map(([d,v])=>[utcMs(d+"T00:00:00Z"),v]).filter(p=>finite(p[0])&&finite(p[1])):null,old=out?null:ui.rot;

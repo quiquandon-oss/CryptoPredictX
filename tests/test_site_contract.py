@@ -667,3 +667,17 @@ for(const gone of [["META"],["META","AMZN"]]){const h=page({...full,prices:Objec
 has(page(undefined),"Loading the four signs");has(page(null),"No numbers now");
 """)
 
+
+def test_ai_impact_asks_again_after_5_minutes_when_one_series_is_missing():
+    load = SCRIPT[SCRIPT.index("async function loadRotation(){"):SCRIPT.index("async function addFiles(")]
+    node(r"""
+let time=now,answers={},asked=0;Date.now=()=>time;const ui={rot:undefined},location={hash:"#news/ai"},draw=()=>{},once=(k,f)=>f(),HL_URL="x";
+const getJson=async()=>[{t:now-DAY,c:"1"}],fetch=async()=>{asked++;return{ok:true,status:200,json:async()=>answers};};
+""" + load + r"""
+const rate=[["2026-12-23",2.9]],coins=[["2026-12-23",280]];
+(async()=>{for(const[x,full]of[[{real10y:rate,stables:null},false],[{real10y:null,stables:coins},false],[{real10y:rate,stables:coins},true]]){
+ answers=x;ui.rot=undefined;asked=0;await loadRotation();assert.equal(ui.rot.full,full);assert.equal(ui.rot.real10y.length,x.real10y?1:0);assert.equal(ui.rot.stables.length,x.stables?1:0);
+ time+=4*60000;await loadRotation();assert.equal(asked,1);time+=2*60000;await loadRotation();assert.equal(asked,full?1:2);
+}})().catch(e=>{console.error(e);process.exit(1);});
+""")
+
