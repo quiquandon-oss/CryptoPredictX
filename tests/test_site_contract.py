@@ -258,7 +258,9 @@ d.page.etf.ETH.months=[];has(show("news/etf",d,{coin:"ETH",period:"months"}),"th
 
 def test_results_never_claim_that_the_forecast_works():
     node(r"""
-has(show("results"),"1 of 2 right","2 of 2");const h=show("results/all");has(h,"Too early to say","only 2 days","60%","40%","ahead","90 of 100 times");
+has(show("results"),"At least one model right","2 of 2 days","<b>1 of 2</b>","<b>2 of 2</b>");not(show("results"),"test model","Maths","Model 1");
+const m=make(),miss={call:"DOWN",right:false};m.page.results["24h"]={...res,days:[{...res.days[0],chronos:miss,timesfm:miss,maths:miss,m1:{call:"DOWN",right:true}},{...res.days[1],chronos:miss,timesfm:miss,maths:miss}]};
+const w=show("results",m);has(w,"1 of 2 days","✓ 1 of 4","✕ 0 of 3","no forecast","Maths and Model 1 are test models.");not(w,"undefined","NaN");const h=show("results/all");has(h,"Too early to say","only 2 days","60%","40%","ahead","90 of 100 times");
 const d=make();d.page.results["24h"].days_checked=40;d.page.results["1h"]={...res,right:{chronos:30,timesfm:1,simple:40}};
 has(show("results/all",d),"the forecast is not proven","behind");not(show("results/all",d),"Too early");
 """)
