@@ -84,6 +84,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 .mvt,.mvb{display:flex;align-items:center}.mvt{justify-content:space-between;font-size:13px;color:var(--soft)}.mvt strong{color:#fff}.mvb{gap:12px;margin:9px 0}.mvb .ar{width:44px;height:44px}.mvb .ar svg{width:27px;height:27px}.mvb b{font-size:27px;line-height:1.1;letter-spacing:-.5px}.mvb small,.mvr span{display:block;font-size:13px;color:var(--dim)}.mvr{font-size:15px;line-height:1.4;color:#fff}.mvg{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.mvg i{font-style:normal;font-size:12.5px;font-weight:650;border:1px solid #2b4169;background:var(--in);border-radius:99px;padding:5px 11px;color:#cfe0ff}
 .mv summary{list-style:none;cursor:pointer}.mv summary::-webkit-details-marker{display:none}.mvo{display:flex;justify-content:space-between;color:var(--cyan);font-weight:700;font-size:13.5px;margin-top:12px}.mvo::before{content:"See details"}.mvo::after{content:"⌄"}.mv[open] .mvo::before{content:"Close"}.mv[open] .mvo::after{content:"⌃"}.mvs{border-top:1px solid var(--line);display:grid;grid-template-columns:58px 1fr;gap:10px;padding:10px 0;font-size:14px}summary+.mvs{margin-top:12px}.mvs em{font-style:normal;color:var(--dim)}.mvs b{color:#fff}.mvs a{color:var(--cyan);font-weight:700;text-decoration:none}.mvs small{display:block;color:var(--dim);font-size:12.5px}
 .up2{display:block;width:100%;text-align:center;font-weight:700;border-radius:12px;padding:12px;margin-top:9px;background:linear-gradient(90deg,#0c8fb0,#7a35dd);color:#fff}
+.mcv{fill:var(--text);font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:3px}.mcs{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;border-block:1px solid var(--line);padding:8px 0}.mcs span{display:block;font-size:12px;color:var(--dim)}.mcs b{display:block;font-size:15px;margin:2px 0}
 .ti{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:10px}.ev strong a{color:inherit;text-decoration:none}.rs{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin-top:7px}.rs .pill{align-self:center}.rs a{color:inherit}.rs span{flex:1 0 auto;min-width:64px;font-size:12px;color:var(--dim)}.rs b{display:block;font-size:16px;color:var(--ink,#f2f6ff);white-space:nowrap}.rs .pill{font-size:12px;font-style:normal;white-space:nowrap}.bt{font-size:13px;margin-top:6px;color:var(--dim)}
 .vo{padding:13px 0;border-top:1px solid var(--line)}.vo h3{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:12.5px;font-weight:400;color:var(--dim)}.vo h3 b{color:#cfe0ff;font-size:13.5px}.vo>p{margin:5px 0 0;font-size:15.5px;line-height:1.38;color:#fff;overflow-wrap:anywhere}.vo .sn{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--soft);background:var(--in);border-radius:11px;padding:8px 11px;margin-top:10px}.sn a{color:var(--cyan);font-weight:700}.foot{border-top:1px solid var(--line);padding-top:10px;margin:0}
 .pn{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.pn span{color:var(--soft)}.pn b{text-align:right}button.pn{width:100%;text-align:left}.pw i{width:40px;height:23px;border-radius:12px;background:#33456b;position:relative;flex:none}.pw i::after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;left:3px}.pw i.on{background:var(--up)}.pw i.on::after{left:20px}.pb1{font-size:34px;font-weight:800;margin:6px 0}.pz{float:right;font-size:12.5px;font-weight:800;background:var(--in);border-radius:99px;padding:3px 11px}
@@ -328,13 +329,26 @@ function mcFrame(values,height){
  return{y,grid:[0,1,2,3].map(i=>{const v=lo+(hi-lo)*i/3;return '<line x1="4" x2="316" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="#1d2f50"/><text class="ax" x="320" y="'+(y(v)+3).toFixed(1)+'">'+mcAxis(v)+'</text>';}).join("")};
 }
 const mcPoint=(x,y)=>x.toFixed(1)+","+y.toFixed(1);
+// The last 30 days, then the next 30. The time ahead is drawn on a square root scale, so 1 and 7 days can be read.
+const MC_SHOWN=30;
+const mcShort=v=>v>=10000?"$"+(v/1000).toFixed(1)+"k":coinUsd(v);
+const mcMove=(v,close)=>{const p=Math.round((v/close-1)*100);return(p>0?"+":p<0?"−":"")+Math.abs(p)+"%";};
 function mcFan(m){
- const h=m.hist,past=h.length-1,f=mcFrame([...h.map(p=>p[1]),...m.fan.flatMap(q=>[q[0],q[4]])],190),x=i=>4+i/(past+MC_AHEAD)*312;
- const side=k=>m.fan.map((q,i)=>mcPoint(x(past+i),f.y(q[k]))),band=(a,b,o)=>'<polygon points="'+[...side(b),...side(a).reverse()].join(" ")+'" fill="#22d9f5" opacity="'+o+'"/>';
- return '<svg viewBox="0 0 360 214" width="100%" role="img" aria-label="Price of the last 90 days and the range of the next 30 days">'+f.grid+band(0,4,.13)+band(1,3,.28)+
-  '<polyline points="'+side(2).join(" ")+'" fill="none" stroke="#22d9f5" stroke-width="1.5" stroke-dasharray="4 3"/><polyline points="'+h.map((p,i)=>mcPoint(x(i),f.y(p[1]))).join(" ")+'" fill="none" stroke="#f2f6ff" stroke-width="1.8"/>'+
-  '<line x1="'+x(past).toFixed(1)+'" x2="'+x(past).toFixed(1)+'" y1="8" y2="192" stroke="#8fa2c7" stroke-dasharray="2 3"/><circle cx="'+x(past).toFixed(1)+'" cy="'+f.y(m.close).toFixed(1)+'" r="4" fill="#fff"/>'+
-  '<text class="ax" x="4" y="208">'+mcDate(h[0][0])+'</text><text class="ax" x="'+x(past).toFixed(1)+'" y="208" text-anchor="middle">'+mcDate(m.day)+'</text><text class="ax" x="316" y="208" text-anchor="end">+30 days</text></svg>';
+ const h=m.hist.slice(-MC_SHOWN-1),past=h.length-1,all=[...h.map(p=>p[1]),...m.fan.flatMap(q=>[q[0],q[4]])];
+ const min=Math.min(...all),max=Math.max(...all),room=(max-min||max*.02)*.06,lo=min-room,hi=max+room;
+ const y=v=>14+(hi-v)/(hi-lo)*246,now=104,end=348,x=i=>i/past*now,ahead=n=>now+Math.sqrt(n/MC_AHEAD)*(end-now),f=v=>v.toFixed(1);
+ const unit=10**Math.floor(Math.log10((hi-lo)/3)),step=unit*[1,2,5,10].find(k=>k*unit>=(hi-lo)/4);
+ let grid="";for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)grid+='<line x1="0" x2="'+end+'" y1="'+f(y(v))+'" y2="'+f(y(v))+'" stroke="#1d2f50"/><text class="ax" x="0" y="'+f(y(v)-4)+'">'+mcAxis(v)+'</text>';
+ const side=k=>m.fan.map((q,n)=>mcPoint(ahead(n),y(q[k]))),band=(a,b,o)=>'<polygon points="'+[...side(b),...side(a).reverse()].join(" ")+'" fill="#22d9f5" opacity="'+o+'"/>';
+ const marks=MC_H.map(n=>{const q=m.fan[n],X=ahead(n),last=n===MC_AHEAD,at=last?' x="'+f(X+4)+'" text-anchor="end"':' x="'+f(X)+'" text-anchor="middle"';
+  return '<line x1="'+f(X)+'" x2="'+f(X)+'" y1="'+f(y(q[3]))+'" y2="'+f(y(q[1]))+'" stroke="#e8f6ff" stroke-width="2"/>'+[[q[3],-8],[q[1],16]].map(([v,dy])=>'<circle cx="'+f(X)+'" cy="'+f(y(v))+'" r="3.5" fill="#e8f6ff"/><text class="mcv"'+at+' y="'+f(y(v)+dy)+'">'+mcShort(v)+'</text>').join("")+
+   '<text class="ax"'+(last?' x="'+end+'" text-anchor="end"':' x="'+f(n===1?X+4:X)+'" text-anchor="middle"')+' y="290">+'+n+'d</text>';}).join("");
+ const say="Price of the last "+past+" days and the likely range, 8 in 10. "+MC_H.map(n=>many(n,"day")+": "+coinUsd(m.fan[n][1])+" to "+coinUsd(m.fan[n][3])).join("; ")+".";
+ return '<svg viewBox="0 0 360 296" width="100%" role="img" aria-label="'+say+'">'+grid+band(0,4,.16)+band(1,3,.32)+
+  '<line x1="'+now+'" x2="'+end+'" y1="'+f(y(m.close))+'" y2="'+f(y(m.close))+'" stroke="#8fa2c7" stroke-dasharray="2 4"/>'+
+  '<polyline points="'+h.map((p,i)=>mcPoint(x(i),y(p[1]))).join(" ")+'" fill="none" stroke="#f2f6ff" stroke-width="1.8" stroke-linejoin="round"/>'+
+  '<circle cx="'+now+'" cy="'+f(y(m.close))+'" r="4.5" fill="#fff"/>'+
+  '<text class="ax" x="0" y="290">'+mcDate(h[0][0])+'</text><text class="ax" x="'+now+'" y="290" text-anchor="middle">'+mcDate(m.day)+'</text>'+marks+'</svg>';
 }
 const mcOut=p=>p[6]<p[2]||p[6]>p[4];
 function mcPastCard(past){
@@ -352,10 +366,12 @@ function monteCarlo(d,coin,ui,now){
  const m=x?.now;
  if(!m||m.day!==Math.floor(now/DAY)-1)return row+empty("No ranges now","The daily prices of "+COIN[coin][0]+" cannot be read or are not complete. The app tries again by itself.");
  const t=x.test,pc=v=>Math.round(v*100)+"%",held=(h,k)=>t?.done&&t.n[h][0]?pc(t.n[h][k]/t.n[h][0]):"…",cols=' style="grid-template-columns:.7fr 1.5fr .8fr"';
- const line=h=>'<div class="pt ln"'+cols+'><span style="text-align:left">'+many(h,"day")+'</span><span>'+coinUsd(m.fan[h][1])+" – "+coinUsd(m.fan[h][3])+'</span><span>'+held(h,1)+'</span></div>';
- return row+card('<div class="ti"><strong>Next 30 days · '+coin+'</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div>'+mcFan(m)+'<div class="lg c"><span><i style="background:#22d9f5"></i>8 in 10</span><span><i style="background:#22d9f5;opacity:.35"></i>19 in 20</span></div><div class="ex"><b>Not a forecast of direction.</b></div>'+mcInfo(ui,"mcfan","What this graph shows","A range of possible prices. The middle line is nearly flat on purpose: the average move of the past is taken out."))+
-  card('<div class="ti"><strong>Likely range (8 in 10)</strong></div><div class="pt"'+cols+'><span style="text-align:left">Ahead</span><span>Price between</span><span>Held before</span></div>'+MC_H.map(line).join("")+
-   '<div class="s" style="margin-top:8px">'+(t?.done?"Wider range (19 in 20) held "+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held before: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":"")))+
+ const col=h=>'<div><span>'+many(h,"day")+'</span><b>'+mcMove(m.fan[h][1],m.close)+" / "+mcMove(m.fan[h][3],m.close)+'</b><span>held '+held(h,1)+'</span></div>';
+ return row+card('<div class="ti"><strong>'+coin+' · likely price range</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div><div class="ex"><b>Not a forecast of direction.</b></div>'+mcFan(m)+
+   '<div class="lg c"><span><i style="background:#22d9f5;opacity:.43"></i>8 in 10 (with prices)</span><span><i style="background:#22d9f5;opacity:.16"></i>19 in 20</span></div><div class="mcs">'+MC_H.map(col).join("")+'</div>'+
+   '<div class="s" style="margin-top:8px">'+(t?.done?'"Held": how often the 8 in 10 range contained the price. The 19 in 20 range held '+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+
+   mcInfo(ui,"mcfan","What this graph shows","The price of the last 30 days, then a range of possible prices. The days near today are drawn wider, so that 1 and 7 days can be read. The dotted line is the last close, not an expected price: the average move of the past is taken out. The percentages are measured from the last close.")+
+   mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":"")))+
   card('<div class="k">Chance '+coin+' closes <strong>10% or more below the last close</strong> at some point</div><div class="box" style="margin-top:8px"><div><span>Within 7 days</span><b class="w">'+pc(m.fall[7])+'</b></div><div><span>Within 30 days</span><b class="w">'+pc(m.fall[30])+'</b></div></div>')+
   (t?.done&&t.past.length?mcPastCard(t.past):"");
 }
