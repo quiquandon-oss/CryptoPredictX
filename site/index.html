@@ -1095,7 +1095,7 @@ const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")
 
 /* Results */
 const TESTED={maths:["Maths","#ffc05c"],m1:["Model 1","#ff8ad8"]};
-const MARGIN=3; // %
+const MARGIN={"1h":.5,"4h":1,"24h":3}; // %
 const NAMES={chronos:["Chronos","#f2f6ff"],timesfm:["TimesFM","#b9a5ff"],...TESTED};
 function testModels(T,h){
  const share=(x,n)=>Math.round(100*x/n)+"%",part=k=>{
@@ -1115,7 +1115,7 @@ function results(d,sub,ui){
   if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
   // Chronos and TimesFM: right when the real price ends within MARGIN % of their forecast price (owner, 31 Dec 2026).
   // Maths and Model 1: right when the direction is right. The counts under "All results" stay with the direction.
-  const M=Object.keys(NAMES).filter(k=>D.some(x=>x[k])),ok=(x,k)=>TESTED[k]?x[k].right:Math.abs((100+x.real_pct)/(100+x[k].move_pct)-1)*100<=MARGIN,hit=x=>M.filter(k=>x[k]&&ok(x,k)).length,good=D.filter(hit).length,
+  const M=Object.keys(NAMES).filter(k=>D.some(x=>x[k])),ok=(x,k)=>TESTED[k]?x[k].right:Math.abs((100+x.real_pct)/(100+x[k].move_pct)-1)*100<=MARGIN[h],hit=x=>M.filter(k=>x[k]&&ok(x,k)).length,good=D.filter(hit).length,
    dot=(x,k)=>{const c=!x[k]?"":ok(x,k)?"g":"r";return'<i class="o '+c+'" role="img" aria-label="'+NAMES[k][0]+", "+date(utcMs(x.origin_utc))+": "+(c==="g"?"right":c?"wrong":"no forecast")+'"></i>';},
    line=(name,cells,score,cls="")=>'<div class="sl '+cls+'">'+name+cells+score+'</div>',who2=M.filter(k=>!TESTED[k]).map(k=>NAMES[k][0]).join(" and ");
   return head+card(hz+'<div class="k">'+who+', '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast</div><div class="hero"><b>'+good+'<small> of '+n+'</small></b><span>days with at least<br>one model right</span></div><div class="sb" style="--n:'+n+'">'+
@@ -1123,7 +1123,7 @@ function results(d,sub,ui){
     M.map(k=>line('<span style="color:'+NAMES[k][1]+'">'+NAMES[k][0]+'</span>',D.map(x=>dot(x,k)).join(""),'<b>'+D.filter(x=>x[k]&&ok(x,k)).length+'/'+D.filter(x=>x[k]).length+'</b>')).join("")+
     '</div><div class="key"><span><i class="o g"></i>right</span><span><i class="o r"></i>wrong</span><span><i class="o"></i>no forecast</span></div>')+
    card('<div class="k"><strong>Day by day</strong></div>'+[...D].reverse().map(x=>'<div class="dy"><div class="dh"><b>'+date(utcMs(x.origin_utc))+'</b><span>Real '+callOf(x.real)+' '+pct(x.real_pct)+'</span></div><div class="md">'+M.map(k=>'<div>'+dot(x,k)+'<span>'+NAMES[k][0]+'</span>'+(!x[k]?'<small>—</small>':TESTED[k]?callOf(x[k].call):'<b>'+pct(x[k].move_pct)+'</b>')+'</div>').join("")+'</div></div>').join(""))+
-   '<div class="note">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.<br><b>'+who2+'</b>: green when the real price is within '+MARGIN+'% of the forecast price.'+(M.includes("maths")?' <b>'+(M.includes("m1")?"Maths and Model 1</b> (test models)":"Maths</b> (test model)")+': green when the direction is right. <b>Flat</b> means a small move.':"")+'</div>';
+   '<div class="note">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.<br><b>'+who2+'</b>: green when the real price is within '+MARGIN[h]+'% of the forecast price.'+(M.includes("maths")?' <b>'+(M.includes("m1")?"Maths and Model 1</b> (test models)":"Maths</b> (test model)")+': green when the direction is right. <b>Flat</b> means a small move.':"")+'</div>';
  }
  const share=(x,n)=>n?Math.round(100*x/n):0,bar=(name,x,col)=>'<div class="b"><div><span>'+name+'</span><b>'+share(x,r.checks)+'%</b></div><p><i style="width:'+share(x,r.checks)+'%;background:'+col+'"></i></p></div>',days=all["24h"]?.days_checked||0,early=days<30;
  const table=Object.keys(HZ).filter(x=>all[x]?.checks).map(x=>{const q=all[x],a=q.right.chronos,b=q.right.simple;return '<span>'+HZ[x]+'</span><b>'+share(a,q.checks)+'%</b><span>'+share(b,q.checks)+'%</span>'+(a>b?'<b class="u">▲ ahead</b>':a<b?'<b class="d">▼ behind</b>':'<b>● same</b>');}).join("");
