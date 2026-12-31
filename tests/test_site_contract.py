@@ -662,6 +662,8 @@ const none=page({prices:{},real10y:[],stables:[]},{});has(none,"No signs can be 
 has(page({...full,real10y:days(2.7,2.9)}),"3 of 4 signs");has(page({...full,stables:[]}),"3 of 4 signs · 1 not known");
 // An old number is not a number of this week.
 has(page({...full,real10y:days(2.9,2.7).filter(p=>p[0]<mon-9*D)}),"1 not known");
+// The average is of all six companies: five or four give no sign.
+for(const gone of [["META"],["META","AMZN"]]){const h=page({...full,prices:Object.fromEntries(Object.entries(prices).filter(([k])=>!gone.includes(k)))});has(h,"3 of 4 signs · 1 not known","No prices now");not(h,"AI stocks −10.0%");}
 has(page(undefined),"Loading the four signs");has(page(null),"No numbers now");
 """)
 

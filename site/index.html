@@ -615,7 +615,7 @@ function rotAt(series,end,old){let v=null;for(const p of series||[]){if(p[0]>=en
 const rotChange=(series,end,old)=>{const a=rotAt(series,end-4*WEEK,old),b=rotAt(series,end,old);return a===null||b===null?null:(b/a-1)*100;};
 // One finished week, Monday to Sunday in UTC. Each sign is true, false or null (not known), over the last 4 weeks.
 function rotationWeek(monday,rot,etf){
- const end=monday+WEEK,btc=rotChange(rot.prices?.BTC,end,2*DAY),each=AI_STOCKS.map(k=>rotChange(rot.prices?.[k],end,2*DAY)).filter(v=>v!==null),ai=each.length>=4?mean(each):null;
+ const end=monday+WEEK,btc=rotChange(rot.prices?.BTC,end,2*DAY),each=AI_STOCKS.map(k=>rotChange(rot.prices?.[k],end,2*DAY)).filter(v=>v!==null),ai=each.length===AI_STOCKS.length?mean(each):null; // all six or no sign
  const weeks=new Map((etf||[]).filter(x=>finite(x?.[1])).map(x=>[utcMs(x[0]+"T00:00:00Z"),x[1]])),four=[3,2,1,0].map(i=>weeks.get(monday-i*WEEK));
  const flows=four.every(finite)?{sum:four.reduce((a,b)=>a+b,0),last:four[3]}:null;
  const y0=rotAt(rot.real10y,end-4*WEEK,6*DAY),y1=rotAt(rot.real10y,end,6*DAY),rate=y0===null||y1===null?null:{now:y1,move:Math.round((y1-y0)*100)/100};
