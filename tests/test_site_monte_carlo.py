@@ -58,9 +58,11 @@ const page=(mc,t=now)=>show("overview/montecarlo",make(),{mc},t),clean=h=>not(h,
 assert.deepStrictEqual(Object.keys(SUB.overview).slice(0,2),["forecast","montecarlo"]);
 const wait=page();has(wait,">Monte Carlo</button>","Calculating");not(wait,'class="cs"');clean(wait); // no forecast on the coin tiles
 for(const mc of [{BTC:null},{BTC:{now:null}}]){const h=page(mc);has(h,"No ranges now");clean(h);}
-const x={now:mcNow(DAYS,"BTC"),test:mcTestStart()},early=page({BTC:x});has(early,"Next 30 days","Not a forecast of direction","Testing this method","Within 30 days");not(early,"Past 7-day ranges");clean(early);
+const x={now:mcNow(DAYS,"BTC"),test:mcTestStart()},early=page({BTC:x});has(early,"likely price range","Not a forecast of direction","Testing this method","Within 30 days");not(early,"Past 7-day ranges");clean(early);
 mcTestStep(DAYS,"BTC",x.test,1e9);const full=page({BTC:x});has(full,"Past 7-day ranges","not a live record","outside:","19 in 20","Hyperliquid");clean(full);
-const old=page({BTC:x},now+DAY);has(old,"No ranges now");not(old,"Next 30 days"); // yesterday's numbers are never shown as today's
+for(const h of MC_H){const q=x.now.fan[h];has(full,coinUsd(q[1])+" to "+coinUsd(q[3]),">"+mcMove(q[1],x.now.close)+" / "+mcMove(q[3],x.now.close)+"<");} // the exact prices stay readable
+assert.equal(mcMove(82,100),"−18%");assert.equal(mcMove(119,100),"+19%");assert.equal(mcMove(100.2,100),"0%");
+const old=page({BTC:x},now+DAY);has(old,"No ranges now");not(old,"likely price range"); // yesterday's numbers are never shown as today's
 has(show("help"),"What is Monte Carlo?");
 """)
 

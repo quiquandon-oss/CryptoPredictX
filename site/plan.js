@@ -9,7 +9,7 @@ const planLine=(a,b,c="")=>'<div class="pn"><span>'+a+'</span><b class="'+c+'">'
 function planMarket(ui,now){
  const m=ui.plan?.market;if(!m||now-m.at>LATE_MS)return null;
  const days=m.prices.BTC,last=ui.px?.live?.BTC?.[0]??m.price,s=CPX.stats(days,last,now);if(!s)return null;
- return{s,change24:CPX.change24(m.bars,last,now),days};
+ return{s,change24:CPX.change24(m.bars,last,now),days,at:m.at};
 }
 function planAdvice(d,ui,now,m){
  const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
@@ -42,11 +42,32 @@ function planOrder(d,ui,now,m){
   (x.far?'<p class="s" style="margin:8px 0 0">This is far under the dip line. If you keep it on purpose for a crash, treat it as a separate order from your weekly buy.</p>':"")+
   '<button class="up2" data-planorderdone="1">Filled</button>'+form(planState(ui).draft?.price??o.price,planState(ui).draft?.amount??o.amount)+'<button class="card del" data-planorderdone="0">Remove the order</button>'+rule);
 }
-function planLevels(m){
- const s=m.s;
- return card('<div class="k"><strong>How far could it fall?</strong></div><div class="pt c3"><span>Level</span><span>From now</span><span>$100 becomes</span></div>'+CPX.levels(s).map(l=>{const c=l.price/s.price-1;
-  return'<div class="pt ln c3"><span>'+usd(l.price)+'<small class="s" style="display:block">'+l.name+'</small></span><b class="'+(c<0?"d":"u")+'">'+(c<0?pct(c*100):"passed")+'</b><b>'+(c<0?usd(100*(1+c)):"—")+'</b></div>';}).join("")+
-  '<p class="s" style="margin:9px 0 0">Past patterns, not a forecast. Top since 2020: '+usd(s.top)+'.</p>');
+// The chance that a day closes at or below each level within 3 months and 1 year. Same method as Monte Carlo: moves of the last
+// 365 closed days in blocks of 5, average taken out. It takes no direction. null: too few closed days without a gap.
+const PLAN_AHEAD=[90,365],PLAN_PATHS=10000,planLows=new WeakMap();
+function planChances(days,price,levels,now){
+ const today=CPX.dayKey(now);let c=planLows.get(days);
+ if(c?.today!==today){
+  const list=[];
+  for(const k of Object.keys(days).filter(k=>k<today).sort()){const n=Date.parse(k)/CPX.DAY,v=days[k].c;if(!(v>0)||list.length&&n!==list.at(-1)[0]+1)list.length=0;if(v>0)list.push([n,v]);}
+  c={today,lows:null};
+  if(list.length>MC_WINDOW&&list.at(-1)[0]===Date.parse(today)/CPX.DAY-1){
+   const ahead=PLAN_AHEAD.at(-1),sum=mcPaths(list,list.length-1,"BTC",PLAN_PATHS,ahead);
+   c.lows=PLAN_AHEAD.map(()=>new Float64Array(PLAN_PATHS));
+   for(let p=0;p<PLAN_PATHS;p++){let low=0;for(let n=0;n<ahead;n++){low=Math.min(low,sum[p*ahead+n]);const h=PLAN_AHEAD.indexOf(n+1);if(h>=0)c.lows[h][p]=low;}}
+  }
+  planLows.set(days,c);
+ }
+ return c.lows&&levels.map(l=>{const at=Math.log(l/price);return c.lows.map(v=>v.reduce((a,x)=>a+(x<=at),0)/v.length);});
+}
+const planOdds=p=>p<.01?"under 1%":p>.99?"over 99%":Math.round(p*100)+"%";
+function planLevels(m,now){
+ const s=m.s,levels=CPX.levels(s);
+ // Prices read before midnight UTC hold an unfinished last day: no chance until they are read again.
+ const odds=CPX.dayKey(m.at)===CPX.dayKey(now)?planChances(m.days,s.price,levels.map(l=>l.price),now):null;
+ return card('<div class="k"><strong>How far could it fall?</strong></div><div class="pt c3"><span>Level</span><span>From now</span><span>$100 becomes</span></div>'+levels.map((l,i)=>{const c=l.price/s.price-1;
+  return'<div class="pt ln c3"><span>'+usd(l.price)+'<small class="s" style="display:block">'+l.name+'</small></span><b class="'+(c<0?"d":"u")+'">'+(c<0?pct(c*100):"passed")+'</b><b>'+(c<0?usd(100*(1+c)):"—")+'</b></div>'+(c<0&&odds?'<p class="s" style="margin:0 0 6px">Chance of a daily close that low: <b>'+planOdds(odds[i][0])+'</b> within 3 months, <b>'+planOdds(odds[i][1])+'</b> within 1 year</p>':"");}).join("")+
+  '<p class="s" style="margin:9px 0 0">Past patterns, not a forecast. Top since 2020: '+usd(s.top)+'.</p>'+(odds?'<p class="s" style="margin:6px 0 0">Chances: 10,000 simulated paths from the daily moves of the last 365 days, with no direction up or down. Not tested on the past for such long times. A crash larger than anything in the last year can be more likely than shown.</p>':""));
 }
 function planCoins(ui,now){
  const m=ui.plan.market;
@@ -62,8 +83,8 @@ function planGraph(d,now){
  const X=t=>6+(t-t0)/(t1-t0)*306,Y=v=>10+(hi-v)/(hi-lo||1)*180,P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" "),path=(a,c,w,dash="")=>'<polyline points="'+P(a)+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+'/>';
  const tag=(v,c)=>'<text x="368" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" style="fill:'+c+';font-size:11px;font-weight:700">'+usd(v)+'</text>';
  return card('<div class="k"><strong>Range of the next 24 hours</strong></div><div class="s" style="margin:3px 0 6px">Forecast made '+dayWord(utcMs(f.origin_utc),now)+" at "+clock(utcMs(f.origin_utc))+'</div><svg viewBox="0 0 372 214" width="100%" role="img" aria-label="Bitcoin price and forecast range"><polygon points="'+P(L[2])+" "+P([...L[0]].reverse())+'" fill="#8f7bff" opacity=".25"/>'+
-  path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[0].at(-1)[1],"#b9a5ff")+
-  '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+'</div>');
+  path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[1].at(-1)[1],"#fff")+tag(L[0].at(-1)[1],"#b9a5ff")+
+  '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span><span><i style="background:#fff"></i>Middle of the range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+'</div><p class="s" style="margin:6px 0 0">White dashed line: the middle price of Model 1. The model gives the same chance to end above it or below it. It is not a target.</p>');
 }
 // Weeks of the news trial with both buys: how much more (or less) Bitcoin the routine got with the news rule than without it.
 function planTrial(ui){
@@ -100,7 +121,7 @@ function planScore(ui,m,now){
 function planPage(d,ui,now){
  const m=planMarket(ui,now),move=typeof moveCard==="function"&&d?moveCard(d,d.page?.prices||[],ui,now):"";
  if(!m)return card('<div class="k"><strong>Buy plan</strong></div><p class="p">'+(ui.plan?.failed?"The prices cannot be read now. The app tries again by itself.":"Reading the prices…")+'</p>')+planGraph(d,now)+planLeak(ui,now)+'<div class="note">This app is information only. It is not financial advice.</div>';
- return planWeek(d,ui,now,m)+planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
+ return planWeek(d,ui,now,m)+planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m,now)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
 }
 function planSettings(ui){
  const set=planSet(ui),s=planState(ui),toggle=k=>'<button class="pn pw" data-plantoggle="'+k+'" aria-pressed="'+set[k]+'"><span>'+PLAN_NAMES[k]+'</span><i class="'+(set[k]?"on":"")+'"></i></button>';
@@ -117,7 +138,7 @@ if(globalThis.document?.addEventListener){
  const loadPlan=async()=>{
   if(!open()||loading)return;loading=true;const now=Date.now(),p=planState(ui);
   try{
-   if(!(now-p.market?.at<5*60000)){
+   if(!(now-p.market?.at<5*60000&&CPX.dayKey(p.market.at)===CPX.dayKey(now))){
     const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}});
     p.market={at:now,prices,bars:five,price:Number(five.at(-1).c)};p.failed=false;draw();
    }
