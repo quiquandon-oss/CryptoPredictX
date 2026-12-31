@@ -658,7 +658,7 @@ const flows=["2026-11-30","2026-12-07","2026-12-14","2026-12-21"].map(x=>[x,100]
 const page=(rot,data=d)=>show("news/ai",data,{rot},t);
 const full={prices,real10y:days(2.9,2.7),stables:days(280,290)};
 has(page(full),"AI impact","All four signs are there","Week of 21 Dec","Bitcoin +10.0% · AI stocks −10.0%","4 weeks +$400M","10 years: 2.70% · −0.20 in 4 weeks","do <b>not</b> change the forecast");
-const none=page({prices:{},real10y:[],stables:[]},{});has(none,"No signs can be read now","The ETF week is not out yet");not(none,"NaN","undefined","✓ Yes");
+const none=page({prices:{},real10y:[],stables:[]},{});has(none,"No signs can be read now","Not yet 4 finished ETF weeks in a row");not(none,"NaN","undefined","✓ Yes");
 has(page({...full,real10y:days(2.7,2.9)}),"3 of 4 signs");has(page({...full,stables:[]}),"3 of 4 signs · 1 not known");
 // An old number is not a number of this week.
 has(page({...full,real10y:days(2.9,2.7).filter(p=>p[0]<mon-9*D)}),"1 not known");
