@@ -15,7 +15,8 @@ function socialDay(list,now){
  const p=(Array.isArray(list)?list:[]).filter(x=>finite(x?.[0])&&finite(x?.[1])&&x[1]>0),last=p.at(-1);
  if(!last||now-last[0]>2*3600000||last[0]-now>SKEW_MS)return null;
  const day=p.filter(x=>x[0]>=last[0]-86400000);
- if(day.length<90)return null;
+ // The first price is about 24 hours old and no hole is longer than an hour: many prices of a few hours are not a day.
+ if(day.length<90||last[0]-day[0][0]<23.5*3600000||day.some((x,i)=>i&&!(x[0]>day[i-1][0]&&x[0]-day[i-1][0]<=3600000)))return null;
  return{at:last[0],price:last[1],pct:(last[1]/day[0][1]-1)*100};
 }
 const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFixed(1)+"%";
@@ -29,8 +30,9 @@ function socialChart(d,coin,now){
  return{long:long?long[1]+"% "+long[2]:"",up:up?.[1],down:down?.[1]};
 }
 
-// A story counts only if two news writers report it, each with a link. Two headlines are the same story
-// when they share at least three words that say something. The link itself is not opened here.
+// Two news writers can report the same story. Shared headline words only suggest it: they cannot show that both
+// mean the same event. So nothing goes into the script until the owner ticks it, after reading both headlines.
+// A tick belongs to the exact headlines: when one changes, the tick is gone.
 function socialStories(d){
  const rows=(d?.news?.rows??[]).filter(r=>r?.status==="ok"&&r.recap?.status==="ok"),stories=[],links=[];
  for(const r of rows){
@@ -43,20 +45,20 @@ function socialStories(d){
   }
  }
  const rank=s=>s.all.length*1000+Math.max(...s.all.map(y=>y.weight)),shortest=s=>s.all.map(y=>y.title).sort((a,b)=>a.length-b.length)[0];
- const sure=stories.filter(s=>s.all.length>1).sort((a,b)=>rank(b)-rank(a)).map(s=>({coin:s.coin,title:shortest(s),all:s.all}));
- return{writers:rows.length,sure,alone:[...stories.filter(s=>s.all.length<2).flatMap(s=>s.all),...links]};
+ const maybe=stories.filter(s=>s.all.length>1).sort((a,b)=>rank(b)-rank(a)).map(s=>({coin:s.coin,title:shortest(s),key:JSON.stringify(s.all.map(y=>[y.source,y.title])),all:s.all}));
+ return{writers:rows.length,maybe,alone:[...stories.filter(s=>s.all.length<2).flatMap(s=>s.all),...links]};
 }
 
-function socialKit(d,now){
+function socialKit(d,now,picked={}){
  const btc=socialDay(d?.page?.prices,now),link=socialDay(d?.page?.more?.LINK?.prices,now);
  if(!btc||!link)return null;
- const news=socialStories(d),b=socialChart(d,"BTC",now),main=news.sure.filter(s=>!s.coin),own=news.sure.find(s=>s.coin),checked=news.writers>1;
+ const news=socialStories(d),b=socialChart(d,"BTC",now),ticked=news.maybe.filter(s=>picked[s.key]),main=ticked.find(s=>!s.coin),own=ticked.find(s=>s.coin),checked=news.writers>1;
  const first="Bitcoin, last 24 hours: "+usd(btc.price)+", "+socialMove(btc.pct)+".";
- const second=!checked?"News could not be checked today.":main.length?"Main news: "+socialEnd(main[0].title):"No big news confirmed by two sources.";
+ const second=!checked?"News could not be checked today.":main?"Main news: "+socialEnd(main.title):"No news confirmed today.";
  const chart=[];
  if(b.long)chart.push("Bitcoin is "+b.long+" its 200-day average.");
  if(b.up&&b.down)chart.push("Watch "+b.up+" above, "+b.down+" below.");
- const linkNews=!checked?"":own?"LINK news: "+socialEnd(own.title):news.alone.some(x=>x.coin)?"No LINK news confirmed by two sources.":"No major LINK news.";
+ const linkNews=!checked?"":own?"LINK news: "+socialEnd(own.title):[...news.alone,...news.maybe].some(x=>x.coin)?"No LINK news confirmed today.":"No major LINK news.";
  const fourth=["Chainlink: "+usd(link.price,2)+", "+socialMove(link.pct)+".",linkNews,"Not financial advice."].filter(Boolean).join(" ");
  const big=(name,v,digits)=>name+" "+usd(v.price,digits)+" "+(Math.abs(v.pct)<.05?"":v.pct>0?"▲ ":"▼ ")+Math.abs(v.pct).toFixed(1)+"%";
  return{at:btc.at,news,old:!b.up,
@@ -93,31 +95,32 @@ function socialSrt(script){
  return out.join("\n\n")+"\n";
 }
 
-// The owner's own words replace the made ones. They stay when the data changes, with a warning.
+// The owner's own words replace the made ones. When the data changes, they are no longer used: they can hold old numbers.
+// The page still shows them.
 function socialTexts(kit,ui){
- return kit.script.map((made,i)=>{const e=ui.social?.[i];return e?{text:e.text,made,changed:e.from!==made}:{text:made,made,changed:false};});
+ return kit.script.map((made,i)=>{const e=ui.social?.[i];const old=e&&e.from!==made?e.text:null;return{text:e&&old===null?e.text:made,old};});
 }
 const socialCount=texts=>texts.join(" ").split(/\s+/).filter(Boolean).length;
 const socialButton=(what,label)=>'<button class="up2" data-social="'+what+'">'+label+'</button>';
 function socialPage(d,ui,now){
- const kit=socialKit(d,now);
+ const kit=socialKit(d,now,ui.socialPick);
  if(!kit)return card('<div class="k">Social</div><h2>No video today</h2><p class="p">The Bitcoin or Chainlink prices are old or not complete. A video with old numbers must not go out. Try again after the next update.</p>',"down");
  const texts=socialTexts(kit,ui),words=socialCount(texts.map(t=>t.text)),open=href=>'<a href="'+href+'" target="_blank" rel="noopener noreferrer" class="up2" style="text-decoration:none">';
- const from=s=>esc(s.all.map(x=>x.source).join(", "));
- const story=(x,who)=>'<div class="vo"><h3><b>'+who+'</b></h3><p class="p">'+esc(x.title)+'</p>'+(x.all??[x]).filter(y=>y.link).map(y=>'<a class="s" style="color:var(--cyan);margin-right:12px" href="'+esc(y.link)+'" target="_blank" rel="noopener noreferrer">'+esc(y.source)+' link ↗</a>').join("")+'</div>';
+  const links=all=>all.map(y=>'<p class="p">'+esc(y.source)+': '+esc(y.title)+(y.link?' <a class="s" style="color:var(--cyan)" href="'+esc(y.link)+'" target="_blank" rel="noopener noreferrer">link ↗</a>':"")+'</p>').join("");
+ const match=(s,i)=>'<div class="vo"><label><input type="checkbox" data-social="pick'+i+'"'+(ui.socialPick?.[s.key]?" checked":"")+'> <b>Same story, use it'+(s.coin?" (LINK)":"")+'</b></label>'+links(s.all)+'</div>';
  return card('<div class="k">'+SOCIAL_SECONDS+'-second video, Bitcoin and Chainlink</div><h2>Today’s video kit</h2><p class="p">Prices of '+esc(date(kit.at))+', '+esc(clock(kit.at))+'.'+(kit.old?' <span class="w">The chart reading is missing or old: some lines are left out.</span>':"")+'</p>')+
-  card('<div class="k"><strong>1. Script</strong></div><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
-   texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="'+i+'" rows="4">'+esc(t.text)+'</textarea></label>'+(t.changed?'<p class="s w">The data changed after your edit. <button data-social="new'+i+'" style="color:var(--cyan)">Use the new text</button></p>':"")).join("")+
+  card('<div class="k"><strong>1. News</strong></div><p class="s">These headlines look alike. Read them, open the links, and tick only when they report the same event. The app does not check this.</p>'+
+   (kit.news.maybe.length?kit.news.maybe.map(match).join(""):'<p class="p">No story from two writers.</p>')+
+   (kit.news.alone.length?'<details class="info"><summary>Left out: one writer only ('+kit.news.alone.length+')</summary><div class="vo">'+links(kit.news.alone)+'</div></details>':""))+
+  card('<div class="k"><strong>2. Script</strong></div><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
+   texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="'+i+'" rows="4">'+esc(t.text)+'</textarea></label>'+(t.old===null?"":'<p class="s w">The data changed, so your edit is not used. It was: “'+esc(t.old)+'”</p>')).join("")+
    socialButton("script","Copy the script"))+
-  card('<div class="k"><strong>2. Video with Google</strong></div><p class="s">One prompt for the whole video. It uses your script above. Copy it into the video generator of your Google plan.</p>'+
+  card('<div class="k"><strong>3. Video with Google</strong></div><p class="s">One prompt for the whole video. It uses your script above. Copy it into the video generator of your Google plan.</p>'+
    '<div class="ex" id="socialprompt" style="white-space:pre-wrap;max-height:260px;overflow:auto">'+esc(socialPrompt(kit,texts.map(t=>t.text)))+'</div>'+socialButton("prompt","Copy the video prompt")+
    open("https://gemini.google.com/app")+'Open Gemini ↗</a>')+
-  card('<div class="k"><strong>3. Captions</strong></div><p class="s">Only if the video shows a wrong number or word: ask for the video again without text, and add these captions in your video editor.</p>'+socialButton("srt","Copy the captions (SRT)")+socialButton("file","Download the captions file"))+
-  card('<div class="k"><strong>4. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+open("https://www.tiktok.com/upload")+'Open TikTok upload ↗</a>'+
-   '<div class="qr"><b>Before posting</b><span>Turn on the “AI-generated content” label. Check the numbers on the video. No buy or sell words, no paid promotion.</span></div>')+
-  card('<div class="k"><strong>News check</strong></div><p class="s">A story goes in the script only if two writers report it with a link. Open the link before you post: the app does not check it.</p>'+
-   (kit.news.sure.length?kit.news.sure.map(s=>story(s,"Confirmed: "+from(s))).join(""):'<p class="p">No confirmed story.</p>')+
-   (kit.news.alone.length?'<details class="info"><summary>Left out: one writer only ('+kit.news.alone.length+')</summary>'+kit.news.alone.map(x=>story(x,esc(x.source))).join("")+'</details>':""));
+  card('<div class="k"><strong>4. Captions</strong></div><p class="s">Only if the video shows a wrong number or word: ask for the video again without text, and add these captions in your video editor.</p>'+socialButton("srt","Copy the captions (SRT)")+socialButton("file","Download the captions file"))+
+  card('<div class="k"><strong>5. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+open("https://www.tiktok.com/upload")+'Open TikTok upload ↗</a>'+
+   '<div class="qr"><b>Before posting</b><span>Turn on the “AI-generated content” label. Check the numbers on the video. No buy or sell words, no paid promotion.</span></div>');
 }
 
 if(globalThis.document?.addEventListener){
@@ -128,16 +131,20 @@ if(globalThis.document?.addEventListener){
  };
  document.addEventListener("input",e=>{
   const i=e.target?.dataset?.social;if(e.target?.tagName!=="TEXTAREA"||i===undefined)return;
-  const kit=socialKit(data,Date.now());if(!kit)return;
-  ui.social??={};ui.social[i]={from:ui.social[i]?.from??kit.script[i],text:e.target.value};
+  const kit=socialKit(data,Date.now(),ui.socialPick);if(!kit)return;
+  ui.social??={};ui.social[i]={from:kit.script[i],text:e.target.value};
   const q=document.getElementById("socialprompt");if(q)q.textContent=socialPrompt(kit,socialTexts(kit,ui).map(t=>t.text));
   const n=document.getElementById("socialn");if(n)n.textContent=socialCount(socialTexts(kit,ui).map(t=>t.text))+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
  });
+ document.addEventListener("change",e=>{
+  const what=e.target?.dataset?.social;if(!what?.startsWith("pick"))return;
+  const story=socialStories(data).maybe[what.slice(4)];if(!story)return;
+  ui.socialPick??={};ui.socialPick[story.key]=e.target.checked;draw();
+ });
  document.addEventListener("click",e=>{
   const button=e.target?.closest?.("button[data-social]");if(!button)return;
-  const what=button.dataset.social,kit=socialKit(data,Date.now());
+  const what=button.dataset.social,kit=socialKit(data,Date.now(),ui.socialPick);
   if(!kit){draw();return;} // the prices became old while the page was open
-  if(what.startsWith("new")){delete ui.social?.[what.slice(3)];draw();return;}
   const texts=socialTexts(kit,ui).map(t=>t.text);
   if(what==="script")put(button,texts.join("\n\n"));
   else if(what==="srt")put(button,socialSrt(texts));

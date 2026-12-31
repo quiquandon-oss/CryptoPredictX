@@ -1,4 +1,4 @@
-"""The Social page: the texts of the daily video. It never says old numbers, and news needs two writers."""
+"""The Social page: the texts of the daily video. It never says old numbers, and no news goes in without a tick."""
 from pathlib import Path
 
 from tests.test_site_contract import HTML, node
@@ -19,23 +19,48 @@ const daily=()=>{const d=make();d.page.prices=series(48689,49120);d.page.more={L
 
 def test_the_script_says_the_prices_the_confirmed_news_and_the_levels():
     node(DATA + r"""
-const k=socialKit(daily(),now);
+const none=socialKit(daily(),now);assert.equal(none.script[1],"No news confirmed today.");
+const k=socialKit(daily(),now,{[none.news.maybe[0].key]:true});
 assert.equal(k.script[0],"Bitcoin, last 24 hours: $49,120, up 0.9%.");
 assert.equal(k.script[1],"Main news: Fed minutes hint at rate hikes.");
 has(k.script[2],"27% below its 200-day average","$50,665","$42,489");
 has(k.script[3],"$7.34","down 1.2%","No major LINK news.","Not financial advice.");not(k.script[3],"$7.92");
-assert.equal(k.news.sure[0].all.length,3);
+assert.equal(k.news.maybe[0].all.length,3);
 has(k.news.alone.map(x=>x.title).join(),"Strikes");not(k.script.join(" "),"Strikes","forecast","Foufi");
 assert(socialCount(k.script)<=SOCIAL_WORDS,socialCount(k.script));
 const q=socialPrompt(k,k.script);has(q,"9:16","20-second","HOW IT MUST LOOK","Scene 4, 14 to 20 seconds",'"BTC $49,120 ▲ 0.9%"','"LINK $7.34 ▼ 1.2%"',...k.script);not(q,"undefined","NaN");
 """)
 
 
-def test_one_writer_alone_or_a_story_without_a_link_is_not_confirmed():
+def test_one_writer_alone_or_a_story_without_a_link_is_not_suggested():
     node(DATA + r"""
 const d=daily();d.news.rows[0].recap.sections.macro.links=[];d.news.rows[1].status="stale";
-const k=socialKit(d,now);assert.equal(k.script[1],"No big news confirmed by two sources.");
+assert.equal(socialKit(d,now).news.maybe.length,0);
 d.news.rows=[d.news.rows[2]];assert.equal(socialKit(d,now).script[1],"News could not be checked today.");
+""")
+
+
+def test_unrelated_stories_with_the_same_words_stay_out_until_the_owner_ticks_them():
+    node(DATA + r"""
+const d=daily();d.news.rows=[writer("chatgpt","Court blocks new crypto rules after exchange case","No important news","No material news"),
+ writer("grok","Court blocks new pipeline rules after climate case","No important news","No material news")];
+const k=socialKit(d,now);assert.equal(k.news.maybe.length,1);
+assert.equal(k.script[1],"No news confirmed today.");not(socialPrompt(k,k.script),"Court");
+const page=socialPage(d,{},now);has(page,"exchange case","climate case",'data-social="pick0"');not(page," checked");
+const ui={socialPick:{[k.news.maybe[0].key]:true}};has(socialPage(d,ui,now)," checked","Main news: Court");
+// Another headline: the tick of the old one does not count.
+d.news.rows[1].recap.sections.macro.title="Court blocks new pipeline rules after water case";
+assert.equal(socialKit(d,now,ui.socialPick).script[1],"No news confirmed today.");
+""")
+
+
+def test_prices_that_do_not_cover_24_hours_give_no_video():
+    node(DATA + r"""
+const dense=(n,step)=>Array.from({length:n},(_,i)=>[now-(n-1-i)*step,49000+i]);
+for(const list of[dense(97,60000),[[now-86400000,48000],...dense(96,60000)],dense(97,900000).filter((x,i)=>i<30||i>36),dense(91,900000)]){
+ const d=daily();d.page.prices=list;assert.equal(socialKit(d,now),null);
+}
+const d=daily();d.page.more.LINK.prices=dense(97,60000);assert.equal(socialKit(d,now),null);
 """)
 
 
@@ -47,13 +72,13 @@ const e=daily();e.readings.made_at="2026-12-24T09:00:00Z";const k=socialKit(e,no
 """)
 
 
-def test_the_captions_cover_20_seconds_and_an_edit_of_the_owner_is_kept():
+def test_the_captions_cover_20_seconds_and_an_edit_for_old_data_is_not_used():
     node(DATA + r"""
 const k=socialKit(daily(),now),srt=socialSrt(k.script);
 has(srt,"00:00:00,000 -->","--> 00:00:20,000","00:00:05,000","00:00:14,000");not(srt,"NaN","undefined");
 const ui={social:{1:{from:k.script[1],text:"My <words>."}}};
-let t=socialTexts(k,ui);has(socialPrompt(k,t.map(x=>x.text)),"My <words>.");assert.equal(t[1].text,"My <words>.");assert(!t[1].changed);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
-ui.social[1].from="older";has(socialPage(daily(),ui,now),"The data changed after your edit");
+let t=socialTexts(k,ui);has(socialPrompt(k,t.map(x=>x.text)),"My <words>.");assert.equal(t[1].text,"My <words>.");assert.equal(t[1].old,null);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
+ui.social[1].from="older";assert.equal(socialTexts(k,ui)[1].text,k.script[1]);has(socialPage(daily(),ui,now),"your edit is not used","My &lt;words&gt;.");
 """)
 
 
