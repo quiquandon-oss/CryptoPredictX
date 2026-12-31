@@ -74,3 +74,13 @@ assert.equal((shut.match(/<details class="info"/g)||[]).length,2);not(shut,'data
 has(seen,"Not a forecast of direction","not a live record","close ");not(seen,"10,000 simulated paths","middle line","each with only the prices");
 has(page(["mcmethod"]),'data-grp="mcmethod" open');not(page(["mcmethod"]),'data-grp="mcfan" open'); // it stays open after a new draw
 """)
+
+
+def test_a_quiet_day_keeps_the_history_and_a_long_quiet_time_starts_it_again():
+    node(SERIES + r"""
+const set=(...days)=>{const b=bars();for(const k of days)b[k].v="0";return mcDays(b,now);};
+assert.deepStrictEqual(set(300),DAYS);assert.deepStrictEqual(set(300,301,302),DAYS); // kept, with their own close
+assert.deepStrictEqual(set(20,21,22,23),DAYS.slice(24)); // four in a row: only the days after them
+assert.equal(set(300,301,302,303),null); // too little history is left to test it
+const b=bars();b.splice(300,1);b[300].v="0";assert.equal(mcDays(b,now),null); // a missing day is never bridged
+""")

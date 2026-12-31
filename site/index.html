@@ -270,13 +270,17 @@ function moveCard(d,prices,ui,now){
 /* Monte Carlo (owner decision): a range of possible prices from the daily moves of each coin. It takes no direction, is not a forecast
    of the model, and never enters the ledger. Real moves of the last 365 closed days, drawn in blocks of 5, with their average taken out. */
 const MC_WINDOW=365,MC_BLOCK=5,MC_AHEAD=30,MC_PATHS=10000,MC_TEST_PATHS=2000,MC_MIN_TESTS=100,MC_H=[1,7,30],MC_Q=[.025,.1,.5,.9,.975],MC_PAST=26;
-// Finished days with trading, without a gap, up to yesterday: [day number, close]. Hyperliquid has older bars without volume: they are left out.
+// Finished days without a gap, up to yesterday: [day number, close]. A missing day or a wrong close starts the list again.
+// Hyperliquid has old bars without volume, from before trading: they are left out. After trading started, up to 3 such days in a row
+// are kept with their close, so one quiet day does not remove the history. More in a row start the list again.
 function mcDays(bars,now){
- const out=[];
+ const out=[];let quiet=0;
  for(const b of Array.isArray(bars)?bars:[]){
   const t=Number(b?.t),c=Number(b?.c);if(!(t+DAY<=now))continue;
-  if(!(c>0&&Number(b.v)>0&&Number.isInteger(t/DAY))){out.length=0;continue;}
+  if(!(c>0&&Number.isInteger(t/DAY))){out.length=0;continue;}
   if(out.length&&t/DAY!==out.at(-1)[0]+1)out.length=0;
+  quiet=Number(b.v)>0?0:quiet+1;
+  if(quiet&&(!out.length||quiet>3)){out.length=0;continue;}
   out.push([t/DAY,c]);
  }
  return out.length>MC_WINDOW+MC_AHEAD+MC_MIN_TESTS&&out.at(-1)[0]===Math.floor(now/DAY)-1?out:null;
