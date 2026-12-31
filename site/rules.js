@@ -67,7 +67,8 @@ const quiet=(set,now)=>{const h=localHour(now,set.tz);return set.quiet&&(h>=23||
 function alerts({state,set,s,now,done,adv,hour,bottom}){
  const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now);
  // kind: the setting of this message. until: after this time it is too old to send again.
- const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR});
+ // tag: the name of this one alert. The phone shows a repeat of the same tag in the same place, not as a new one.
+ const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR,tag:kind+":"+now+":"+out.length});
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
  const buy="$"+set.budget;
  if(set.week&&done!==week){

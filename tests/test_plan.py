@@ -10,6 +10,8 @@ SETUP = """
 import assert from "node:assert";
 await import("%(root)s/site/rules.js");
 const push=await import("%(root)s/alerts/push.js"),app=await import("%(root)s/site/_worker.js"),worker=await import("%(root)s/alerts/worker.js");
+// The storage of the timer. failAt: the number of the write that fails.
+const mem=(failAt=0)=>{const d={};let n=0;return{d,failAt,get:async k=>k in d?JSON.parse(d[k]):undefined,put:async function(k,v){if(++n===this.failAt)throw new Error("write");d[k]=JSON.stringify(v);},getAlarm:async()=>d.alarm??null,setAlarm:async t=>{d.alarm=t;}};};
 const C=globalThis.CPX,DAY=C.DAY,MON=Date.parse("2026-12-28T10:00:00Z"),at=n=>MON+n*DAY;
 const flat=(price,now,n=300)=>Object.fromEntries(Array.from({length:n},(_,i)=>[C.dayKey(now-(n-i)*DAY),{h:price,l:price,c:price}]));
 const S=(price=100,now=MON,days=flat(100,now))=>C.stats(days,price,now);
@@ -112,15 +114,16 @@ def test_only_the_logged_in_app_writes_the_phones():
 const kv=data=>({data,get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}});
 // Without a login nothing opens.
 const req=(o={})=>new Request("https://app.example/private/alerts",o);
-assert.equal((await app.default.fetch(req(),{ALERTS:kv({})})).status,403);
+let poked=0;const TIMER={idFromName:n=>n,get:()=>({fetch:async()=>{poked++;return new Response("ok");}})};
+assert.equal((await app.default.fetch(req(),{ALERTS:kv({}),TIMER})).status,403);assert.equal(poked,0);
 // A full login, with a test key in place of the one of Cloudflare.
 const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]),jwk=await crypto.subtle.exportKey("jwk",pair.publicKey);
 globalThis.fetch=async()=>new Response(JSON.stringify({keys:[{...jwk,kid:"k"}]}));
 const enc=x=>push.b64(new TextEncoder().encode(JSON.stringify(x))),body=enc({alg:"RS256",kid:"k"})+"."+enc({iss:"https://t.cloudflareaccess.com",aud:"a".repeat(64),exp:4e9});
 const token=body+"."+push.b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",pair.privateKey,new TextEncoder().encode(body)));
-const store=kv({}),env={ALERTS:store,ACCESS_TEAM:"t.cloudflareaccess.com",ACCESS_AUD:"a".repeat(64)},head={"cf-access-jwt-assertion":token};
+const store=kv({}),env={TIMER,ALERTS:store,ACCESS_TEAM:"t.cloudflareaccess.com",ACCESS_AUD:"a".repeat(64)},head={"cf-access-jwt-assertion":token};
 const post=(x,origin="https://app.example",type="application/json")=>app.default.fetch(req({method:"POST",headers:{...head,origin,"content-type":type},body:JSON.stringify(x)}),env);
-assert.equal((await app.default.fetch(req({headers:head}),env)).status,503);
+assert.equal((await app.default.fetch(req({headers:head}),env)).status,503);assert.equal(poked,1); // the login starts the timer, even before the first run
 store.data.vapid=JSON.stringify({publicKey:"P",privateKey:"SECRET"});
 const got=await(await app.default.fetch(req({headers:head}),env)).text();assert(got.includes('"publicKey":"P"')&&!got.includes("SECRET"));
 const sub={endpoint:"https://fcm.googleapis.com/abc",keys:{p256dh:"a".repeat(87),auth:"b".repeat(22)}};
@@ -135,35 +138,86 @@ assert.equal((await post({subscription:sub,remove:true})).status,200);assert.equ
 
 def test_the_alert_program_sends_once_and_forgets_a_dead_phone():
     node(r"""
-const data={},env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}};
-assert.deepStrictEqual(await worker.run(env,MON),{phones:0,sent:0});assert(data.vapid);
+const store=mem(),data={},env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}};
+assert.deepStrictEqual(await worker.run(env,store,MON),{phones:0,sent:0});assert(data.vapid);
 const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
 globalThis.fetch=async(url,init)=>{
  if(String(url).includes("summary.json"))return new Response("{}",{status:500}); // the price rules work without it
  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
-const sent=[];assert.equal((await worker.run(env,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
-assert.equal((await worker.run(env,MON+300000,async()=>201)).sent,0);
+const sent=[];assert.equal((await worker.run(env,store,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
+assert.equal((await worker.run(env,store,MON+300000,async()=>201)).sent,0);
 assert.deepStrictEqual(JSON.parse(data.trial2)["2026-12-28"],{monday:100,price:null,why:null,base:null});
-delete data.state;await worker.run(env,MON,async()=>410);assert.equal(data.phones,"[]");
+delete store.d.state;await worker.run(env,store,MON,async()=>410);assert.equal(data.phones,"[]");
 """)
 
 
-def test_a_message_that_fails_is_sent_again_and_only_once_after_success():
+def test_a_refused_message_is_sent_again_and_only_once_after_success():
     node(r"""
 const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
 globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
-for(const fail of[async()=>{throw new Error("timeout");},async()=>429,async()=>500]){
- const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+for(const fail of[async()=>429,async()=>403]){
+ const store=mem(),data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
  const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[],ok=async(s,m)=>{got.push(m.title);return 201;};
- assert.equal((await worker.run(env,MON,fail)).sent,0);
- assert.equal((await worker.run(env,MON+300000,fail)).sent,0);
- assert.equal((await worker.run(env,MON+600000,ok)).sent,1);
- assert.equal((await worker.run(env,MON+900000,ok)).sent,0);
+ assert.equal((await worker.run(env,store,MON,fail)).sent,0);
+ assert.equal((await worker.run(env,store,MON+300000,fail)).sent,0);
+ assert.equal((await worker.run(env,store,MON+600000,ok)).sent,1);
+ assert.equal((await worker.run(env,store,MON+900000,ok)).sent,0);
  assert.deepStrictEqual(got,["This week: $15 of Bitcoin"]);
 }
 """)
+
+
+def test_a_sent_message_is_never_sent_twice_even_when_a_save_fails():
+    # Alarms of a Durable Object run at least once (review of PR 137).
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+// Two messages are due (the plan of the week and a big move). Each write fails in turn: before, between and after the sends.
+for(const failAt of[0,1,2,3]){
+ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+ const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(failAt),got=[];
+ globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"104"}]));};
+ const push=async(s,m)=>{got.push(m.title);return 201;};
+ await worker.run(env,store,MON,push).catch(()=>{});store.failAt=0;
+ for(let i=1;i<4;i++)await worker.run(env,store,MON+i*300000,push);
+ assert.equal(got.length,new Set(got).size,failAt+": "+got);
+ if(failAt<2)assert.equal(got.length,2,failAt+": "+got); // nothing was sent before the failed write: nothing is lost
+}
+""")
+
+
+def test_an_unknown_outcome_is_never_sent_again():
+    # The push service can accept a message and the answer can be lost (review of PR 137).
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+for(const answer of[()=>{throw new Error("timeout");},()=>500,()=>502,()=>503,()=>0]){
+ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+ const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(),got=[];
+ await worker.run(env,store,MON,async(s,m)=>{got.push(m);return answer();});
+ await worker.run(env,store,MON+300000,async(s,m)=>{got.push(m);return 201;});
+ assert.equal(got.length,1);assert(got[0].tag.startsWith("week:"));
+}
+// A refusal whose own save fails is still kept: the next write saves it.
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(2),got=[];console.error=()=>{};
+await worker.run(env,store,MON,async()=>429);
+assert.equal((await worker.run(env,store,MON+300000,async(s,m)=>{got.push(m.tag);return 201;})).sent,1);
+assert.equal((await worker.run(env,store,MON+600000,async()=>201)).sent,0);assert.equal(got.length,1);
+""")
+
+
+def test_each_alert_has_its_own_tag_and_the_phone_uses_it():
+    node(r"""
+const set=C.settings({}),out=C.alerts({state:{},set,s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:{price:104,before:100},bottom:6}).out;
+assert.equal(out.length,2);assert.equal(new Set(out.map(m=>m.tag)).size,2);
+""")
+    assert "tag:" in (ROOT / "site/sw.js").read_text()
 
 
 def test_the_news_trial_differs_only_by_the_news_rule():
@@ -176,6 +230,32 @@ assert.equal(C.trialWeek(undefined,S(94),MON,false,0).price,95); // a limit orde
 let w=C.trialWeek(undefined,S(96),MON,true,-4);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",null]);
 w=C.trialWeek(w,S(99,at(4),flat(100,MON)),at(4),false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
 """)
+
+
+def test_the_timer_keeps_going_and_the_trial_stops_after_26_weeks():
+    node(r"""
+const storage=mem(),state={storage};
+const data={},kv={get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}};
+const timer=new worker.Timer(state,{ALERTS:kv});
+await timer.fetch();const first=storage.d.alarm;assert(first>0);await timer.fetch();assert.equal(storage.d.alarm,first); // started once
+delete storage.d.alarm;await timer.alarm();const next=storage.d.alarm;assert(next>Date.now()&&next%300000===0&&next-Date.now()<=300000);assert(data.vapid);
+// A fault in a run keeps the next alarm and does not throw.
+delete storage.d.alarm;console.error=()=>{};await new worker.Timer(state,{ALERTS:{get:async()=>{throw new Error("x");}}}).alarm();assert(storage.d.alarm>0);
+// 26 weeks, then no more.
+const days=Array.from({length:700},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")+(200-i)*DAY,h:"100",l:"100",c:"100"})).reverse();
+let now=MON;globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days.filter(d=>d.t<=now):[{t:now,c:"100"}]));};
+data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false},done:""}]);
+for(let i=0;i<28;i++){now=at(7*i);await worker.run({ALERTS:kv},storage,now,async()=>201);}
+const weeks=Object.keys(JSON.parse(data.trial2));assert.equal(weeks.length,26);assert.equal(weeks.at(-1),C.weekId(at(7*25)));
+// The week 26 itself is still completed on its Friday.
+now=at(7*25+4);await worker.run({ALERTS:kv},storage,now,async()=>201);assert(JSON.parse(data.trial2)[weeks.at(-1)].base>0);
+""")
+
+
+def test_the_program_uses_no_schedule_of_the_account():
+    toml = (ROOT / "alerts/wrangler.toml").read_text()
+    assert "crons" not in toml and 'new_sqlite_classes = ["Timer"]' in toml
 
 
 def test_the_buy_plan_reads_only_prices_and_its_own_private_address():
@@ -209,7 +289,7 @@ const env={ALERTS:{get:async(k,t)=>data[k]===undefined?null:t==="json"?JSON.pars
 const days=Object.entries(flat(100,MON)).map(([d,x])=>({t:Date.parse(d),...x}));
 globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-DAY-600000,c:"100"},{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
-await worker.run(env,MON,async()=>201);
+await worker.run(env,mem(),MON,async()=>201);
 assert.equal(data.trial,old);assert.deepStrictEqual(Object.keys(JSON.parse(data.trial2)),["2026-12-28"]);
 assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price of this week is not carried over
 """)
