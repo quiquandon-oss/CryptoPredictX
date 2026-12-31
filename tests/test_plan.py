@@ -147,7 +147,7 @@ globalThis.fetch=async(url,init)=>{
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
 const sent=[];assert.equal((await worker.run(env,store,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
 assert.equal((await worker.run(env,store,MON+300000,async()=>201)).sent,0);
-assert.deepStrictEqual(JSON.parse(data.trial)["2026-12-28"],{monday:100,price:null,why:null,base:null});
+assert.deepStrictEqual(JSON.parse(data.trial2)["2026-12-28"],{monday:100,price:null,why:null,base:null});
 delete store.d.state;await worker.run(env,store,MON,async()=>410);assert.equal(data.phones,"[]");
 """)
 
@@ -247,9 +247,9 @@ let now=MON;globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.
  const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days.filter(d=>d.t<=now):[{t:now,c:"100"}]));};
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false},done:""}]);
 for(let i=0;i<28;i++){now=at(7*i);await worker.run({ALERTS:kv},storage,now,async()=>201);}
-const weeks=Object.keys(JSON.parse(data.trial));assert.equal(weeks.length,26);assert.equal(weeks.at(-1),C.weekId(at(7*25)));
+const weeks=Object.keys(JSON.parse(data.trial2));assert.equal(weeks.length,26);assert.equal(weeks.at(-1),C.weekId(at(7*25)));
 // The week 26 itself is still completed on its Friday.
-now=at(7*25+4);await worker.run({ALERTS:kv},storage,now,async()=>201);assert(JSON.parse(data.trial)[weeks.at(-1)].base>0);
+now=at(7*25+4);await worker.run({ALERTS:kv},storage,now,async()=>201);assert(JSON.parse(data.trial2)[weeks.at(-1)].base>0);
 """)
 
 
@@ -263,6 +263,38 @@ def test_the_buy_plan_reads_only_prices_and_its_own_private_address():
     src = (ROOT / "site/plan.js").read_text()
     assert set(re.findall(r'fetch\("([^"]+)"', src)) == {"private/alerts"}
     assert "http://" not in src and "https://" not in src
+
+
+def test_the_24_hour_change_compares_with_the_price_24_hours_before_at_every_hour():
+    node(r"""
+const M=300000,H=C.HOUR,bar=(end,c)=>({t:end-M,c:String(c)});
+assert.equal(C.change24([bar(MON-DAY-M,80),bar(MON-DAY,100),bar(MON-DAY+M,90)],103,MON).toFixed(1),"3.0");
+for(const bars of [[],[bar(MON-DAY-H,100)],[bar(MON-DAY+M,100)],[bar(MON-DAY,0)]])assert.equal(C.change24(bars,103,MON),0);
+// Just after midnight UTC: a fall of the day before still counts. The last daily close is already low and would show nothing.
+for(const now of [Date.parse("2026-12-29T00:05:00Z"),MON,Date.parse("2026-12-28T23:55:00Z")]){
+ const days=flat(95,now),asked=[];
+ globalThis.fetch=async(url,init)=>{const{req}=JSON.parse(init.body);if(req.interval==="1d")return new Response(JSON.stringify(Object.entries(days).map(([d,x])=>({t:Date.parse(d),...x}))));
+  asked.push(req.startTime);const from=Math.ceil(req.startTime/M)*M;
+  return new Response(JSON.stringify(Array.from({length:Math.floor((now-from)/M)+1},(_,i)=>({t:from+i*M,c:from+i*M<now-DAY+H?"100":"95"}))));};
+ assert.equal((await worker.market(now)).change24.toFixed(1),"-5.0");assert(asked[0]<=now-DAY-10*60000);
+}
+""")
+
+
+def test_weeks_recorded_with_the_old_24_hour_change_are_kept_and_never_mixed_in():
+    node(r"""
+const old=JSON.stringify({"2026-12-21":{monday:100,price:95,why:"dip",base:95},"2026-12-28":{monday:100,price:99,why:"news",base:null}});
+const data={trial:old,phones:JSON.stringify([{subscription:{endpoint:"https://push.example/1"},settings:{},done:""}])};
+const env={ALERTS:{get:async(k,t)=>data[k]===undefined?null:t==="json"?JSON.parse(data[k]):data[k],put:async(k,v)=>{data[k]=v;}}};
+const days=Object.entries(flat(100,MON)).map(([d,x])=>({t:Date.parse(d),...x}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-DAY-600000,c:"100"},{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+await worker.run(env,mem(),MON,async()=>201);
+assert.equal(data.trial,old);assert.deepStrictEqual(Object.keys(JSON.parse(data.trial2)),["2026-12-28"]);
+assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price of this week is not carried over
+""")
+    door = (ROOT / "site/_worker.js").read_text()
+    assert 'read("trial2")' in door and 'read("trial")' not in door  # the app shows the new weeks only
 
 
 def test_the_fall_levels_show_a_chance_and_the_graph_shows_the_middle_price():

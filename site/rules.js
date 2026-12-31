@@ -26,6 +26,12 @@ function levels(s){
  return[at("Lowest close since the top",s.lowClose,"low"),at("70% below the top",.3*s.top,"d70"),at("74% below: repeat of 2022, mild",.26*s.top,"d74"),
   at("77% below: repeat of 2022",.23*s.top,"d77"),at("84% below: repeat of 2018",.16*s.top,"d84")].sort((a,b)=>b.price-a.price);
 }
+// The change against the price 24 hours before: the close of the last 5-minute candle that had ended then. 0 (no news or jump rule)
+// when the candles do not have that price. bars: Hyperliquid candles {t: start, c: close}, oldest first.
+function change24(bars,price,now){
+ const then=now-DAY,x=bars.filter(b=>{const end=b.t+300000;return end<=then&&end>then-HOUR/2;}).at(-1);
+ return num(price)&&num(Number(x?.c))?(price/Number(x.c)-1)*100:0;
+}
 // News: at least two of the AIs call today's Bitcoin news strongly bad.
 function badNews(rows){return(Array.isArray(rows)?rows:[]).filter(r=>r?.status==="ok"&&r.recap?.totals?.BTC<=-1).length>=2;}
 // The next event of the highest importance in the next 24 hours.
@@ -99,5 +105,5 @@ function trialWeek(row,s,now,bad,change24){
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,weekId,weekday,dayKey,stats,zone,ZONE,levels,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();
