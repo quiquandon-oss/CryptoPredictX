@@ -55,35 +55,47 @@ function settings(x){
 }
 const localHour=(now,tz)=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:tz,hour:"2-digit",hourCycle:"h23"}).format(new Date(now)));
 const usd=v=>"$"+Math.round(v).toLocaleString("en-US");
+const quiet=(set,now)=>{const h=localHour(now,set.tz);return set.quiet&&(h>=23||h<7);};
 // The messages due now for one phone. state: what was already sent. It returns the messages and the new state.
 // hour: {price: now, before: one hour ago} or null. bottom: points of the bottom signal, or null.
 function alerts({state,set,s,now,done,adv,hour,bottom}){
- const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now),quiet=set.quiet&&(h>=23||h<7),send=(title,body)=>out.push({title,body});
- if(quiet)return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
+ const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now);
+ // kind: the setting of this message. until: after this time it is too old to send again.
+ const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR});
+ if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
  const buy="$"+set.budget;
  if(set.week&&done!==week){
-  if(st.plan!==week&&day===0&&h>=9){st.plan=week;send("This week: "+buy+" of Bitcoin","Place a limit buy at "+usd(s.line)+" on Revolut X (5% under Monday's price). If it is not filled, you buy on Friday.");}
-  if(adv.act==="buy"&&st.buy!==week&&h>=9){st.buy=week;send("Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+".");}
-  if(st.missed!==week&&day===6&&h>=9){st.missed=week;send("This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");}
+  if(st.plan!==week&&day===0&&h>=9){st.plan=week;send("week","This week: "+buy+" of Bitcoin","Place a limit buy at "+usd(s.line)+" on Revolut X (5% under Monday's price). If it is not filled, you buy on Friday.");}
+  if(adv.act==="buy"&&st.buy!==week&&h>=9){st.buy=week;send("week","Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+".");}
+  if(st.missed!==week&&day===6&&h>=9){st.missed=week;send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");}
  }
  const z=zone(s);
- if(set.zone&&st.zone&&st.zone!==z)send("Bitcoin is now in the zone: "+ZONE[z],"Price "+usd(s.price)+". Your weekly amount does not change.");
+ if(set.zone&&st.zone&&st.zone!==z)send("zone","Bitcoin is now in the zone: "+ZONE[z],"Price "+usd(s.price)+". Your weekly amount does not change.");
  st.zone=z;
  // Levels and the 50-day average count on the daily close.
  const closeDay=dayKey(now-DAY);
  if(st.closed!==closeDay){
   if(st.closed){
-   if(set.level)for(const l of levels(s))if(l.id!=="low"&&(s.prevClose>=l.price)!==(s.lastClose>=l.price))send("Level crossed: "+usd(l.price),"The day closed "+(s.lastClose>=l.price?"above":"below")+" it. "+l.name+".");
-   if(set.trend&&(s.prevClose>=s.prev50)!==(s.lastClose>=s.ma50))send("Short-term trend: "+(s.lastClose>=s.ma50?"up":"down"),"The day closed "+(s.lastClose>=s.ma50?"above":"below")+" the 50-day average, "+usd(s.ma50)+".");
+   if(set.level)for(const l of levels(s))if(l.id!=="low"&&(s.prevClose>=l.price)!==(s.lastClose>=l.price))send("level","Level crossed: "+usd(l.price),"The day closed "+(s.lastClose>=l.price?"above":"below")+" it. "+l.name+".");
+   if(set.trend&&(s.prevClose>=s.prev50)!==(s.lastClose>=s.ma50))send("trend","Short-term trend: "+(s.lastClose>=s.ma50?"up":"down"),"The day closed "+(s.lastClose>=s.ma50?"above":"below")+" the 50-day average, "+usd(s.ma50)+".");
   }
   st.closed=closeDay;
  }
  const move=hour&&num(hour.before)?(hour.price/hour.before-1)*100:0;
- if(set.big&&Math.abs(move)>=set.move&&!(now-st.moved<6*HOUR)){st.moved=now;send("Bitcoin "+(move>0?"+":"−")+Math.abs(move).toFixed(1)+"% in 1 hour",usd(hour.before)+" → "+usd(hour.price)+". Open the app before you act.");}
+ if(set.big&&Math.abs(move)>=set.move&&!(now-st.moved<6*HOUR)){st.moved=now;send("big","Bitcoin "+(move>0?"+":"−")+Math.abs(move).toFixed(1)+"% in 1 hour",usd(hour.before)+" → "+usd(hour.price)+". Open the app before you act.",2);}
  const strong=num(bottom)&&bottom>=7;
- if(set.bottom&&strong&&st.strong===false)send("Bottom signal is now strong",bottom+" of 10 signs. For spare money only; the price can still fall further.");
+ if(set.bottom&&strong&&st.strong===false)send("bottom","Bottom signal is now strong",bottom+" of 10 signs. For spare money only; the price can still fall further.");
  if(bottom!==null&&bottom!==undefined)st.strong=strong;
  return{out,state:st};
 }
-globalThis.CPX={HOUR,DAY,DIP,weekId,weekday,dayKey,stats,zone,ZONE,levels,badNews,bigEvent,advice,settings,DEFAULTS,alerts};
+// A message that did not arrive is sent again, unless it is too old, switched off, or about a buy that is made.
+function waiting(queue,set,now,done){return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&(m.week!==weekId(now)||done===m.week)));}
+// The 26-week trial of the news rule: the first buy of the week with it (price) and without it (base). Only the news rule differs.
+// A dip buy is a limit order, so it counts at the dip line.
+function trialWeek(row,s,now,bad,change24){
+ const out={monday:s.weekOpen,price:null,why:null,base:null,...row},buy=news=>advice({s,now,done:"",bad:news,event:null,change24});
+ for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
+ return out;
+}
+globalThis.CPX={HOUR,DAY,DIP,weekId,weekday,dayKey,stats,zone,ZONE,levels,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();

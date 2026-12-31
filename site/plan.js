@@ -46,11 +46,11 @@ function planGraph(d,now){
   path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[0].at(-1)[1],"#b9a5ff")+
   '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+'</div>');
 }
-// Weeks of the news trial that have a price: how much more (or less) Bitcoin the advice would have got than buying each Monday.
+// Weeks of the news trial with both buys: how much more (or less) Bitcoin the routine got with the news rule than without it.
 function planTrial(ui){
- const rows=Object.values(ui.plan?.server?.trial||{}).filter(x=>x&&x.monday>0&&x.price>0);
- const gain=rows.length?(rows.reduce((a,x)=>a+1/x.price,0)/rows.reduce((a,x)=>a+1/x.monday,0)-1)*100:null;
- return card('<div class="k"><strong>News trial</strong> '+TEST+'</div>'+(gain===null?'<p class="s" style="margin:8px 0 0">No week yet. It starts when the alerts are set up.</p>':planLine("Weeks",rows.length+" of 26")+planLine("Coins against buying each Monday",pct(gain),gain>0?"u":gain<0?"d":""))+'<p class="s" style="margin:9px 0 0">After 26 weeks: keep the news layer only if it got more coins.</p>');
+ const rows=Object.values(ui.plan?.server?.trial||{}).filter(x=>x&&x.monday>0&&x.price>0&&x.base>0),coins=k=>rows.reduce((a,x)=>a+1/x[k],0);
+ const line=(name,a,b)=>{const g=(coins(a)/coins(b)-1)*100;return planLine(name,pct(g),g>0?"u":g<0?"d":"");};
+ return card('<div class="k"><strong>News trial</strong> '+TEST+'</div>'+(!rows.length?'<p class="s" style="margin:8px 0 0">No week yet. It starts when the alerts are set up.</p>':planLine("Weeks",rows.length+" of 26")+planLine("Weeks where the news changed the buy",rows.filter(x=>x.price!==x.base).length)+line("Coins with the news rule, against without it","price","base")+line("Coins of the routine, against buying each Monday","price","monday"))+'<p class="s" style="margin:9px 0 0">After 26 weeks: keep the news rule only if it got more coins than the routine without it.</p>');
 }
 // Your own buys: purchases only (no moves, no rewards), from the files on this device.
 function planBuys(ui){return Object.entries(ui.pf||{}).flatMap(([k,f])=>(f?.rows||[]).filter(r=>HELD.includes(r[1])&&r[2]>0&&r[3]>0&&!r[4]).map(r=>({app:k,at:utcMs(r[0]+"Z"),coin:r[1],qty:r[2],paid:r[3]}))).filter(x=>Number.isFinite(x.at));}

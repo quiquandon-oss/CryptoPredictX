@@ -74,6 +74,9 @@ assert.equal(go({state:a.state,bottom:7}).out[0].title,"Bottom signal is now str
 assert(go({state:a.state,s:S(40)}).out.some(m=>m.title.includes("Deep crash")===false&&m.title.includes("Crash")));
 // At night nothing is sent and nothing is marked.
 const night=go({set:C.settings({quiet:true}),now:Date.parse("2026-12-28T23:30:00Z")});assert.deepStrictEqual(night,{out:[],state:{}});
+const m={kind:"week",week:C.weekId(MON),until:MON+DAY};
+assert.equal(C.waiting([m],set,MON,"").length,1);
+for(const[s2,now,done]of[[set,MON+2*DAY,""],[set,MON,C.weekId(MON)],[C.settings({week:false}),MON,""],[set,at(7),""]])assert.equal(C.waiting([m],s2,now,done).length,0);
 assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"}),C.DEFAULTS);
 """)
 
@@ -136,8 +139,37 @@ globalThis.fetch=async(url,init)=>{
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
 const sent=[];assert.equal((await worker.run(env,MON,async(s,m)=>{sent.push(m);return 201;})).sent,1);
 assert.equal((await worker.run(env,MON+300000,async()=>201)).sent,0);
-assert.deepStrictEqual(JSON.parse(data.trial)["2026-12-28"],{monday:100,price:null,why:null});
+assert.deepStrictEqual(JSON.parse(data.trial)["2026-12-28"],{monday:100,price:null,why:null,base:null});
 delete data.state;await worker.run(env,MON,async()=>410);assert.equal(data.phones,"[]");
+""")
+
+
+def test_a_message_that_fails_is_sent_again_and_only_once_after_success():
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,c:"100"},{t:MON,c:"100"}]));};
+for(const fail of[async()=>{throw new Error("timeout");},async()=>429,async()=>500]){
+ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}])};
+ const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[],ok=async(s,m)=>{got.push(m.title);return 201;};
+ assert.equal((await worker.run(env,MON,fail)).sent,0);
+ assert.equal((await worker.run(env,MON+300000,fail)).sent,0);
+ assert.equal((await worker.run(env,MON+600000,ok)).sent,1);
+ assert.equal((await worker.run(env,MON+900000,ok)).sent,0);
+ assert.deepStrictEqual(got,["This week: $15 of Bitcoin"]);
+}
+""")
+
+
+def test_the_news_trial_differs_only_by_the_news_rule():
+    node(r"""
+// A dip and a Friday are the same buy with and without the news.
+for(const[s,now,bad]of[[S(94),MON,false],[S(94),MON,true],[S(100,at(4),flat(100,MON)),at(4),false],[S(100,at(4),flat(100,MON)),at(4),true]]){
+ const w=C.trialWeek(undefined,s,now,bad,-4);assert.equal(w.price,w.base);assert(w.price>0);}
+assert.equal(C.trialWeek(undefined,S(94),MON,false,0).price,95); // a limit order buys at the line
+// Bad news buys early; without the news the same week buys on Friday.
+let w=C.trialWeek(undefined,S(96),MON,true,-4);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",null]);
+w=C.trialWeek(w,S(99,at(4),flat(100,MON)),at(4),false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
 """)
 
 

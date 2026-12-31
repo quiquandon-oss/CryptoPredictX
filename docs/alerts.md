@@ -11,8 +11,9 @@ A fixed amount each week (default $15, a setting). Never more, never skipped. On
 5. Else wait.
 
 The dip rule was tested on weekly prices since 2021: the best version got 0.1% more coins than buying on Monday, which can be luck.
-**The news rules are not tested.** For 26 weeks the alert program records the first "buy" price of each week against Monday's price.
-Keep the news layer only if it got more coins.
+**The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).
+It compares the routine with the news rule and without it; the rest is the same, so only the news makes a difference.
+Keep the news rule only if it got more coins. The two "wait" reasons (event, jump) explain the advice: they do not change which day you buy.
 
 The code is `site/rules.js`, used by the app (`site/plan.js`) and the alert program (`alerts/worker.js`).
 It buys nothing and changes no forecast.
@@ -34,6 +35,7 @@ To stop: **Stop alerts on this phone** in the app, or delete the Worker.
 
 ## Limits
 
+- A message that fails is sent again every 5 minutes, for up to 24 hours (a big move: 2 hours).
 - Messages come within about 5 minutes. A level or the 50-day average counts on the daily close (00:00 UTC).
 - Prices are Hyperliquid prices in dollars. Revolut X shows its own price, so a limit order can differ a little.
 - The money leak check compares each buy with the average price of its 4 hours. It is an estimate.

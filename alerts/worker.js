@@ -3,7 +3,7 @@
 // Store ALERTS (shared with the app's /private/alerts): "phones" is written by the app, "vapid", "state" and "trial" by this program.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
-const{stats,advice,alerts,badNews,bigEvent,settings,weekId,HOUR,DAY}=globalThis.CPX;
+const{stats,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
 const HL="https://api.hyperliquid.xyz/info",DATA="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 async function get(url,init){const res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
 const candles=(interval,start,now)=>get(HL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:"BTC",interval,startTime:start,endTime:now}})});
@@ -25,20 +25,21 @@ export async function run(env,now=Date.now(),push=send){
  const d=await get(DATA+"?t="+Math.floor(now/60000)).catch(()=>null),fresh=d&&now-Date.parse(d.generated_at)<=2*HOUR;
  const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.rows,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
  const state=(await read("state"))||{},before=JSON.stringify(state),week=weekId(now);
- // The 26-week trial of the news layer: the first price at which it said "buy", against Monday's price.
- const trial=(await read("trial"))||{},tried=JSON.stringify(trial),news=advice({s,now,done:"",bad,event,change24:m.change24});
- trial[week]??={monday:s.weekOpen,price:null,why:null};
- if(news.act==="buy"&&trial[week].price===null)Object.assign(trial[week],{price:s.price,why:news.code});
+ const trial=(await read("trial"))||{},tried=JSON.stringify(trial);
+ trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
  let sent=0;const gone=[];
  for(const p of phones.slice(0,3)){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24});
-  const r=alerts({state:state[id]||{},set,s,now,done:p.done,adv,hour:m.hour,bottom});
-  state[id]=r.state;
-  for(const msg of r.out){
-   const status=await push(p.subscription,msg,keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
+  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom});
+  // A message stays in the queue until its delivery succeeds. At night nothing goes out.
+  const queue=[...waiting(old.queue,set,now,p.done),...r.out],left=quiet(set,now)?queue:[];
+  if(!quiet(set,now))for(const msg of queue){
+   const status=await push(p.subscription,{title:msg.title,body:msg.body},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
    if(status===404||status===410){gone.push(id);break;}
-   if(status>=200&&status<300)sent++;
+   if(status>=200&&status<300)sent++;else left.push(msg);
   }
+  state[id]=r.state;
+  if(left.length)state[id].queue=left;else delete state[id].queue;
  }
  for(const id of gone)delete state[id];
  // The free plan has a small number of writes a day: write only what changed.
