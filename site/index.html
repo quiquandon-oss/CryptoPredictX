@@ -87,6 +87,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 .ti{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:10px}.ev strong a{color:inherit;text-decoration:none}.rs{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin-top:7px}.rs .pill{align-self:center}.rs a{color:inherit}.rs span{flex:1 0 auto;min-width:64px;font-size:12px;color:var(--dim)}.rs b{display:block;font-size:16px;color:var(--ink,#f2f6ff);white-space:nowrap}.rs .pill{font-size:12px;font-style:normal;white-space:nowrap}.bt{font-size:13px;margin-top:6px;color:var(--dim)}
 .vo{padding:13px 0;border-top:1px solid var(--line)}.vo h3{display:flex;justify-content:space-between;gap:8px;margin:0;font-size:12.5px;font-weight:400;color:var(--dim)}.vo h3 b{color:#cfe0ff;font-size:13.5px}.vo>p{margin:5px 0 0;font-size:15.5px;line-height:1.38;color:#fff;overflow-wrap:anywhere}.vo .sn{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;color:var(--soft);background:var(--in);border-radius:11px;padding:8px 11px;margin-top:10px}.sn a{color:var(--cyan);font-weight:700}.foot{border-top:1px solid var(--line);padding-top:10px;margin:0}
 .pn{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.pn span{color:var(--soft)}.pn b{text-align:right}button.pn{width:100%;text-align:left}.pw i{width:40px;height:23px;border-radius:12px;background:#33456b;position:relative;flex:none}.pw i::after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;left:3px}.pw i.on{background:var(--up)}.pw i.on::after{left:20px}.pb1{font-size:34px;font-weight:800;margin:6px 0}.pz{float:right;font-size:12.5px;font-weight:800;background:var(--in);border-radius:99px;padding:3px 11px}
+.info{margin-top:8px;font-size:13px;color:var(--soft)}.info summary{list-style:none;cursor:pointer;color:var(--cyan);font-weight:700;padding:11px 0}.info summary::-webkit-details-marker{display:none}.info summary i{font-style:normal;font-size:16px}.info p{margin:0;background:var(--in);border-radius:12px;padding:9px 12px}
 </style>
 </head>
 <body>
@@ -107,7 +108,7 @@ const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LIN
 const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"],SOL:["Solana","#7a4be0","S"]};
 const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],analysis:["Analysis",'<path d="M7 3v4M7 15v5M4 7h6v8H4zM17 3v6M17 16v4M14 9h6v7h-6z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],plan:["Buy plan",'<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M9 14h6M12 11v6"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
 // The first sub-page of each page is its start page.
-const SUB={overview:{forecast:"Forecast",trend:"3 months",dca:"DCA",yesterday:"Yesterday"},analysis:{technical:"Technical",levels:"Levels",bottom:"Bottom"},news:{today:"Today",foufi:"Foufi",etf:"ETF",calendar:"Events",stocks:"Stocks"},plan:{"":""},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
+const SUB={overview:{forecast:"Forecast",montecarlo:"Monte Carlo",trend:"3 months",dca:"DCA",yesterday:"Yesterday"},analysis:{technical:"Technical",levels:"Levels",bottom:"Bottom"},news:{today:"Today",foufi:"Foufi",etf:"ETF",calendar:"Events",stocks:"Stocks"},plan:{"":""},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
 const WORD={UP:["▲","Up","u"],DOWN:["▼","Down","d"],NEUTRAL:["●","Flat",""]};
 const LOOK={...WORD,UNCLEAR:["↕","Not clear",""]}; // what the Overview shows; the data has only the three calls above
 const ARROW={UNCLEAR:'<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/>',UP:'<path d="M12 20V4M5 11l7-7 7 7"/>',DOWN:'<path d="M12 4v16M5 13l7 7 7-7"/>',NEUTRAL:'<path d="M4 12h16M14 6l6 6-6 6"/>',YES:'<path d="M5 13l5 5L19 7"/>',NO:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -165,13 +166,13 @@ function withLive(list,live,now){
  const L=(live||[]).filter(x=>Array.isArray(x)&&finite(x[0])&&finite(x[1])&&x[1]>0&&x[0]<=now),a=L[0]?.[0],z=L.at(-1)?.[0];
  return[...(list||[]).filter(x=>x[0]<=now&&!(x[0]>=a&&x[0]<=z)),...L].sort((x,y)=>x[0]-y[0]);
 }
-function coinRow(d,on,now,live={}){
+function coinRow(d,on,now,live={},said=true){
  const list=withLive(d.page?.prices,live.BTC,now),last=list.at(-1),first=list.find(x=>last[0]-x[0]<=DAY); // the price list can start before the last 24 hours
 
  const btc=last?{price:last[1],change_24h_pct:last[0]-first[0]>=23*HOUR?(last[1]/first[1]-1)*100:null}:{};
  return '<div class="four tiles">'+COINS.map(c=>{
   const x=c==="BTC"?btc:d.page?.coins?.[c]||{},ch=x.change_24h_pct,l=asset(d,c)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
-  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(c==="BTC"?x.price:live[c]?.at(-1)?.[1]??x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div><div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+LOOK[shownCall(f)][2]+'">'+LOOK[shownCall(f)][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div></button>';
+  return '<button class="coin'+(c===on?" on":"")+'" data-coin="'+c+'" aria-pressed="'+(c===on)+'"><div><i style="background:'+COIN[c][1]+'">'+COIN[c][2]+'</i><b>'+c+'</b></div><div class="cp">'+coinUsd(c==="BTC"?x.price:live[c]?.at(-1)?.[1]??x.price)+'</div><div class="'+(ch>=0?"u":ch<0?"d":"")+'">'+pct(ch)+' <small>24h</small></div>'+(said?'<div class="cs">'+(good(f)?(c==="BTC"?'Next 24h':TEST+' 24h')+'<b class="'+LOOK[shownCall(f)][2]+'">'+LOOK[shownCall(f)][0]+" "+pct(f.move_pct)+'</b>':"No forecast")+'</div>':"")+'</button>';
  }).join("")+'</div>';
 }
 function niceStep(range){const p=10**Math.floor(Math.log10(range/3));return[1,2,5,10].map(x=>x*p).find(s=>range/s<=4);}
@@ -266,10 +267,104 @@ function moveCard(d,prices,ui,now){
   (last?row("Now",'<b>'+coinUsd(last[1])+": "+(stay>110?"the move went further":stay>=90?"the full move stayed":stay>10?stay+"% of the move stayed":"the move is gone")+'</b>',"Price at "+clock(last[0])):"")+
   '<p class="s" style="margin:4px 0 0">Reason found by Muse AI on the internet. It can be wrong. It does not change the forecast.</p></details>';
 }
+/* Monte Carlo (owner decision): a range of possible prices from the daily moves of each coin. It takes no direction, is not a forecast
+   of the model, and never enters the ledger. Real moves of the last 365 closed days, drawn in blocks of 5, with their average taken out. */
+const MC_WINDOW=365,MC_BLOCK=5,MC_AHEAD=30,MC_PATHS=10000,MC_TEST_PATHS=2000,MC_MIN_TESTS=100,MC_H=[1,7,30],MC_Q=[.025,.1,.5,.9,.975],MC_PAST=26;
+// Finished days without a gap, up to yesterday: [day number, close]. A missing day or a wrong close starts the list again.
+// Hyperliquid has old bars without volume, from before trading: they are left out. After trading started, up to 3 such days in a row
+// are kept with their close, so one quiet day does not remove the history. More in a row start the list again.
+function mcDays(bars,now){
+ const out=[];let quiet=0;
+ for(const b of Array.isArray(bars)?bars:[]){
+  const t=Number(b?.t),c=Number(b?.c);if(!(t+DAY<=now))continue;
+  if(!(c>0&&Number.isInteger(t/DAY))){out.length=0;continue;}
+  if(out.length&&t/DAY!==out.at(-1)[0]+1)out.length=0;
+  quiet=Number(b.v)>0?0:quiet+1;
+  if(quiet&&(!out.length||quiet>3)){out.length=0;continue;}
+  out.push([t/DAY,c]);
+ }
+ return out.length>MC_WINDOW+MC_AHEAD+MC_MIN_TESTS&&out.at(-1)[0]===Math.floor(now/DAY)-1?out:null;
+}
+// The same coin and day always give the same draws, so the numbers do not change when the page is opened again.
+function mcRandom(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const mcSeed=(coin,day)=>[...coin].reduce((h,x)=>Math.imul(h,31)+x.charCodeAt(0)|0,day);
+// Paths of summed log returns after day i of the list. Only moves up to day i are used.
+function mcPaths(days,i,coin,paths,ahead){
+ const x=[];for(let k=i-MC_WINDOW+1;k<=i;k++)x.push(Math.log(days[k][1]/days[k-1][1]));
+ const mean=x.reduce((s,v)=>s+v,0)/x.length,rand=mcRandom(mcSeed(coin,days[i][0])),starts=x.length-MC_BLOCK+1,sum=new Float64Array(paths*ahead);
+ for(let p=0;p<paths;p++){let s=0,j=0;for(let n=0;n<ahead;n++){if(n%MC_BLOCK===0)j=Math.floor(rand()*starts);s+=x[j+n%MC_BLOCK]-mean;sum[p*ahead+n]=s;}}
+ return sum;
+}
+function mcQuantiles(sum,ahead,n){
+ const v=new Float64Array(sum.length/ahead);for(let p=0;p<v.length;p++)v[p]=sum[p*ahead+n-1];v.sort();
+ return MC_Q.map(q=>{const at=q*(v.length-1),lo=Math.floor(at);return v[lo]+(v[Math.min(lo+1,v.length-1)]-v[lo])*(at-lo);});
+}
+// The ranges from the last close.
+function mcNow(days,coin){
+ const i=days.length-1,close=days[i][1],sum=mcPaths(days,i,coin,MC_PATHS,MC_AHEAD);
+ const fan=[MC_Q.map(()=>close)];for(let n=1;n<=MC_AHEAD;n++)fan.push(mcQuantiles(sum,MC_AHEAD,n).map(q=>close*Math.exp(q)));
+ const fall={};for(const h of[7,30]){let hit=0;for(let p=0;p<MC_PATHS;p++)for(let n=0;n<h;n++)if(sum[p*MC_AHEAD+n]<=Math.log(.9)){hit++;break;}fall[h]=hit/MC_PATHS;}
+ return{day:days[i][0],close,fan,fall,hist:days.slice(-91)};
+}
+// The test on the past, a part at a time: for each day the range that this method would have given then, and what the price did.
+const mcTestStart=()=>({i:MC_WINDOW,n:Object.fromEntries(MC_H.map(h=>[h,[0,0,0]])),past:[],done:false});
+function mcTestStep(days,coin,x,count){
+ const last=days.length-1;
+ for(;count>0&&x.i<last;x.i++,count--){
+  const ahead=Math.min(MC_AHEAD,last-x.i),sum=mcPaths(days,x.i,coin,MC_TEST_PATHS,ahead),close=days[x.i][1];
+  for(const h of MC_H){
+   if(h>ahead)continue;
+   const q=mcQuantiles(sum,ahead,h),end=days[x.i+h][1],a=Math.log(end/close),r=x.n[h];
+   r[0]++;if(a>=q[1]&&a<=q[3])r[1]++;if(a>=q[0]&&a<=q[4])r[2]++;
+   if(h===7&&(last-x.i)%7===0&&last-x.i<=7*MC_PAST)x.past.push([days[x.i+h][0],...q.map(v=>close*Math.exp(v)),end]);
+  }
+ }
+ x.done=x.i>=last;return x;
+}
+const mcDate=(day,o={day:"numeric",month:"short"})=>fmt(day*DAY,{...o,timeZone:"UTC"});
+const mcAxis=v=>v>=10000?"$"+(v/1000).toFixed(0)+"k":coinUsd(v);
+function mcFrame(values,height){
+ const lo=Math.min(...values)*.97,hi=Math.max(...values)*1.03,y=v=>height-(v-lo)/(hi-lo)*(height-8);
+ return{y,grid:[0,1,2,3].map(i=>{const v=lo+(hi-lo)*i/3;return '<line x1="4" x2="316" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="#1d2f50"/><text class="ax" x="320" y="'+(y(v)+3).toFixed(1)+'">'+mcAxis(v)+'</text>';}).join("")};
+}
+const mcPoint=(x,y)=>x.toFixed(1)+","+y.toFixed(1);
+function mcFan(m){
+ const h=m.hist,past=h.length-1,f=mcFrame([...h.map(p=>p[1]),...m.fan.flatMap(q=>[q[0],q[4]])],190),x=i=>4+i/(past+MC_AHEAD)*312;
+ const side=k=>m.fan.map((q,i)=>mcPoint(x(past+i),f.y(q[k]))),band=(a,b,o)=>'<polygon points="'+[...side(b),...side(a).reverse()].join(" ")+'" fill="#22d9f5" opacity="'+o+'"/>';
+ return '<svg viewBox="0 0 360 214" width="100%" role="img" aria-label="Price of the last 90 days and the range of the next 30 days">'+f.grid+band(0,4,.13)+band(1,3,.28)+
+  '<polyline points="'+side(2).join(" ")+'" fill="none" stroke="#22d9f5" stroke-width="1.5" stroke-dasharray="4 3"/><polyline points="'+h.map((p,i)=>mcPoint(x(i),f.y(p[1]))).join(" ")+'" fill="none" stroke="#f2f6ff" stroke-width="1.8"/>'+
+  '<line x1="'+x(past).toFixed(1)+'" x2="'+x(past).toFixed(1)+'" y1="8" y2="192" stroke="#8fa2c7" stroke-dasharray="2 3"/><circle cx="'+x(past).toFixed(1)+'" cy="'+f.y(m.close).toFixed(1)+'" r="4" fill="#fff"/>'+
+  '<text class="ax" x="4" y="208">'+mcDate(h[0][0])+'</text><text class="ax" x="'+x(past).toFixed(1)+'" y="208" text-anchor="middle">'+mcDate(m.day)+'</text><text class="ax" x="316" y="208" text-anchor="end">+30 days</text></svg>';
+}
+const mcOut=p=>p[6]<p[2]||p[6]>p[4];
+function mcPastCard(past){
+ const f=mcFrame(past.flatMap(p=>[p[1],p[5],p[6]]),140),x=i=>12+i*296/Math.max(past.length-1,1);
+ const bar=(i,a,b,o)=>'<line x1="'+x(i).toFixed(1)+'" x2="'+x(i).toFixed(1)+'" y1="'+f.y(a).toFixed(1)+'" y2="'+f.y(b).toFixed(1)+'" stroke="#22d9f5" opacity="'+o+'" stroke-width="6" stroke-linecap="round"/>';
+ const svg='<svg viewBox="0 0 360 162" width="100%" role="img" aria-label="Past 7 day ranges and the price at their end">'+f.grid+past.map((p,i)=>bar(i,p[1],p[5],.22)+bar(i,p[2],p[4],.5)+'<circle cx="'+x(i).toFixed(1)+'" cy="'+f.y(p[6]).toFixed(1)+'" r="3.6" fill="'+(mcOut(p)?"#ff6f87":"#f2f6ff")+'"/>').join("")+
+  '<text class="ax" x="4" y="157">'+mcDate(past[0][0])+'</text><text class="ax" x="316" y="157" text-anchor="end">'+mcDate(past.at(-1)[0])+'</text></svg>';
+ return card('<div class="ti"><strong>Past 7-day ranges</strong><span class="s">last 6 months</span></div>'+svg+'<div class="lg c"><span><i style="background:#f2f6ff"></i>inside 8 in 10</span><span><i style="background:#ff6f87"></i>outside: '+past.filter(mcOut).length+' of '+past.length+'</span></div>');
+}
+// An explanation is closed until its information button is tapped. It stays open when the page is drawn again.
+const mcInfo=(ui,id,title,text)=>'<details class="info" data-grp="'+id+'"'+(ui.open.includes(id)?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> '+title+'</summary><p>'+text+'</p></details>';
+function monteCarlo(d,coin,ui,now){
+ const x=ui.mc?.[coin],row=coinRow(d,coin,now,ui.live,false);
+ if(x===undefined)return row+card('<p class="p">Calculating the ranges…</p>');
+ const m=x?.now;
+ if(!m||m.day!==Math.floor(now/DAY)-1)return row+empty("No ranges now","The daily prices of "+COIN[coin][0]+" cannot be read or are not complete. The app tries again by itself.");
+ const t=x.test,pc=v=>Math.round(v*100)+"%",held=(h,k)=>t?.done&&t.n[h][0]?pc(t.n[h][k]/t.n[h][0]):"…",cols=' style="grid-template-columns:.7fr 1.5fr .8fr"';
+ const line=h=>'<div class="pt ln"'+cols+'><span style="text-align:left">'+many(h,"day")+'</span><span>'+coinUsd(m.fan[h][1])+" – "+coinUsd(m.fan[h][3])+'</span><span>'+held(h,1)+'</span></div>';
+ return row+card('<div class="ti"><strong>Next 30 days · '+coin+'</strong><span class="s">close '+mcDate(m.day)+": "+coinUsd(m.close)+'</span></div>'+mcFan(m)+'<div class="lg c"><span><i style="background:#22d9f5"></i>8 in 10</span><span><i style="background:#22d9f5;opacity:.35"></i>19 in 20</span></div><div class="ex"><b>Not a forecast of direction.</b></div>'+mcInfo(ui,"mcfan","What this graph shows","A range of possible prices. The middle line is nearly flat on purpose: the average move of the past is taken out."))+
+  card('<div class="ti"><strong>Likely range (8 in 10)</strong></div><div class="pt"'+cols+'><span style="text-align:left">Ahead</span><span>Price between</span><span>Held before</span></div>'+MC_H.map(line).join("")+
+   '<div class="s" style="margin-top:8px">'+(t?.done?"Wider range (19 in 20) held "+MC_H.map(h=>held(h,2)).join(", ")+". A test on past days, not a live record.":"Testing this method on past days…")+'</div>'+mcInfo(ui,"mcmethod","How the ranges are made",'10,000 simulated paths built from the daily moves of the last 365 days (Hyperliquid). New numbers once a day, after 00:00 UTC.'+(t?.done?" Held before: tested on "+t.n[1][0]+" past days of "+COIN[coin][0]+", each with only the prices known then.":"")))+
+  card('<div class="k">Chance '+coin+' closes <strong>10% or more below the last close</strong> at some point</div><div class="box" style="margin-top:8px"><div><span>Within 7 days</span><b class="w">'+pc(m.fall[7])+'</b></div><div><span>Within 30 days</span><b class="w">'+pc(m.fall[30])+'</b></div></div>')+
+  (t?.done&&t.past.length?mcPastCard(t.past):"");
+}
+
 function overview(d,sub,ui,now){
  const menu=tabs(SUB.overview,sub,"data-sub");
  if(sub==="trend")return menu+trendPage(d,now);
  if(sub==="dca")return menu+dcaPage(ui,now);
+ if(sub==="montecarlo")return menu+portfolio(d,ui,now)+monteCarlo(d,ui.coin,ui,now);
  const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=menu+(sub==="forecast"?portfolio(d,ui,now):"")+coinRow(d,coin,now,ui.live)+(sub==="forecast"&&coin==="BTC"?moveCard(d,a?.prices||[],ui,now):""),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
   const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"],m=y?.models?.m1?.["24h"];
@@ -1014,7 +1109,7 @@ function status(d,sub,ui,now){
   card(parts.map((p,i)=>line(...p,i?"":"f0")).join(""))+'<div class="note">If something stops, this page turns orange or red and says what is wrong.</div>';
 }
 
-const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink, Hyperliquid and Solana can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%. The sign ↕ means that up and down are almost equal, so the direction is not clear."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Where is my portfolio saved?","Only on this device, in this browser. The app never sends it. If you delete the browser data, add your files again."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."],["What is the 3-month trend?","A test that looks at five sources: the dollar, the US 2-year interest rate, world tension, new USDT and the trend of Bitcoin itself. It says where Bitcoin went more often after similar situations in the past. The weights of the sources that push the same way give the points, minus the others: “Probably up” needs 15, “Probably down” needs 45. It gives no price, it is updated once a day, and it does not change the forecasts for 1, 4 and 24 hours."],["What is the technical analysis?","It counts 8 signs that many traders watch, and says how many point up or down now. We tested them on old Bitcoin prices: they did not tell the direction. So use the page to understand the market, not to predict it. It does not change a forecast."],["What is the bottom signal?","It counts ten signs that were often there when Bitcoin was very low: the price, the owners, the miners, the mood and the time. There are only a few old cases, so it is not proven, and Bitcoin can still fall. It is updated once a day and does not change a forecast."],["What is an unusual move?","Bitcoin moved more than 3% in 1 hour. The Muse AI then looks for the reason on the internet. We compare the move with our own prices, and news from after the start of the move is not accepted as a reason. The reason can still be wrong. The card stays for 24 hours and does not change a forecast."]];
+const HELP=[["What does this app do?","It estimates where the price of Bitcoin, Ethereum, Chainlink, Hyperliquid and Solana can go in the next 1, 4 and 24 hours. It checks every forecast later and shows if it was right."],["What is Monte Carlo?","A range of possible prices for the next 30 days, made from the daily moves of the last 365 days. It does not say if the price will go up or down. Held before shows how often such a range held the price in the past."],["What do Up, Down and Flat mean?","They are the most likely result. Flat means a small move. For 24 hours, this is less than about 1% to 2%. The sign ↕ means that up and down are almost equal, so the direction is not clear."],["What does the % mean?","It is the middle of what the forecast expects. The real price can end higher or lower. So “Up” can come with a small %."],["What is the expected range?","The forecast expects the price to stay in this range 8 times out of 10. On the graph, the blue line is the real price. If it leaves the colored range, the market moved more than expected."],["What does “push up” or “push down” mean in News?","Two AIs judge how much each type of news moves the price today. It is their opinion. It does not change the forecast."],["What are Chronos and TimesFM?","Two AI models that study the price. Chronos gives the main forecast. TimesFM is a second opinion."],["What does the signal mean?","Weak: less than 50% sure. Medium: 50% to 65%. Strong: 65% or more."],["Where is my portfolio saved?","Only on this device, in this browser. The app never sends it. If you delete the browser data, add your files again."],["Can I trust it?","Not yet. We need at least 30 days of results. Look at the Results page."],["What is the 3-month trend?","A test that looks at five sources: the dollar, the US 2-year interest rate, world tension, new USDT and the trend of Bitcoin itself. It says where Bitcoin went more often after similar situations in the past. The weights of the sources that push the same way give the points, minus the others: “Probably up” needs 15, “Probably down” needs 45. It gives no price, it is updated once a day, and it does not change the forecasts for 1, 4 and 24 hours."],["What is the technical analysis?","It counts 8 signs that many traders watch, and says how many point up or down now. We tested them on old Bitcoin prices: they did not tell the direction. So use the page to understand the market, not to predict it. It does not change a forecast."],["What is the bottom signal?","It counts ten signs that were often there when Bitcoin was very low: the price, the owners, the miners, the mood and the time. There are only a few old cases, so it is not proven, and Bitcoin can still fall. It is updated once a day and does not change a forecast."],["What is an unusual move?","Bitcoin moved more than 3% in 1 hour. The Muse AI then looks for the reason on the internet. We compare the move with our own prices, and news from after the start of the move is not accepted as a reason. The reason can still be wrong. The card stays for 24 hours and does not change a forecast."]];
 const help=()=>card(HELP.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join(""))+'<div class="note">This app is information only. It is not financial advice.</div>';
 const plan=(d,sub,ui,now)=>typeof planPage==="function"?planPage(d,ui,now):card("Loading…");
 const PAGES={overview,analysis,news,plan,results,status,settings,help};
@@ -1038,7 +1133,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},open:["pf","move"]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},mc:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},open:["pf","move"]};
 const el=id=>document.getElementById(id);
 // The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
@@ -1090,6 +1185,22 @@ async function loadLive(){
   ui.live[coin]=x.map(b=>[Math.min(b.t+60000,now),Number(b.c)]);
  }catch(e){/* the last prices stay, each with its own time */}
  draw();
+}
+// Monte Carlo: the daily bars of the coin on the screen, read once a day. Only the name of the coin goes to Hyperliquid.
+const mcBusy={},mcTried={};
+async function loadMc(){
+ const coin=ui.coin,r=route(location.hash);if(r.page!=="overview"||r.sub!=="montecarlo"||!COINS.includes(coin)||mcBusy[coin])return;
+ const now=Date.now(),have=ui.mc[coin];
+ if(have?.now?.day===Math.floor(now/DAY)-1||now-(mcTried[coin]??0)<5*60000)return;
+ mcBusy[coin]=true;mcTried[coin]=now;
+ try{
+  const days=mcDays(await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:now-2500*DAY,endTime:now}}),now);
+  if(!days)throw new Error("daily prices not complete");
+  const x=ui.mc[coin]={now:mcNow(days,coin),test:mcTestStart()};draw();
+  // The test on past days takes about a second: in small parts, so the page stays usable.
+  while(!x.test.done){await new Promise(r=>setTimeout(r));mcTestStep(days,coin,x.test,50);}
+ }catch(e){if(!ui.mc[coin]?.now)ui.mc[coin]=null;}
+ mcBusy[coin]=false;draw();
 }
 // The portfolio: saved in this browser only. The two price services get the name of a coin or a range of dates, never an amount.
 const PF_KEY="cpx_portfolio_v3",FX_URL="https://api.frankfurter.dev/v1/";
@@ -1174,7 +1285,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadStocks();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadMc();loadStocks();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -1184,17 +1295,17 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.film){ui.film=s.film;ui.fcoin="";draw();}else if(s.fcoin){ui.fcoin=s.fcoin;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadStocks();});
+window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadMc();loadStocks();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
-setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();loadTech();loadStocks();
+setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();loadTech();loadMc();loadStocks();
  const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)loadData();},60000); // the new forecast is due: look for it each minute
 load();
 </script>

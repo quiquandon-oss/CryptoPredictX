@@ -166,7 +166,9 @@ def test_the_portfolio_never_leaves_the_browser():
     bars = 'HL_URL,{type:"candleSnapshot",req:{coin,interval:tf,startTime:now-TECH_BARS*v[1],endTime:now}}'
     stocks = 'HL_URL,{type:"candleSnapshot",req:{coin,interval,startTime:now-n*step-4*step,endTime:now}}'
     assert bars in calls and stocks in calls                # technical and stocks page: every coin and every company, the same for everybody
-    assert len(calls) == 9 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    daily = 'HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:now-2500*DAY,endTime:now}}'
+    assert daily in calls                                   # the Monte Carlo screen: the daily prices of the coin on the screen
+    assert len(calls) == 10 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser
