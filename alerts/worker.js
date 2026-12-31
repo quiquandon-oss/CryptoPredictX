@@ -38,7 +38,7 @@ export async function run(env,store,now=Date.now(),push=send){
  if(trial[week]||Object.keys(trial).length<TRIAL_WEEKS)trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
  let sent=0;const gone=[];
  for(const p of phones.slice(0,3)){
-  const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24});
+  const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24,deadline:set.deadline});
   const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
   const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],failed=[];

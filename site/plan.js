@@ -13,14 +13,34 @@ function planMarket(ui,now){
 }
 function planAdvice(d,ui,now,m){
  const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
- return CPX.advice({s:m.s,now,done:planState(ui).done,bad:ok&&CPX.badNews(d.news?.rows),event:ok?CPX.bigEvent(d.news?.rows,muse,now):null,change24:m.change24});
+ return CPX.advice({s:m.s,now,done:planState(ui).done,bad:ok&&CPX.badNews(d.news?.rows),event:ok?CPX.bigEvent(d.news?.rows,muse,now):null,change24:m.change24,deadline:planSet(ui).deadline});
 }
 function planWeek(d,ui,now,m){
  const a=planAdvice(d,ui,now,m),set=planSet(ui),s=m.s,head={buy:"Buy $"+set.budget+" now",wait:"Wait",done:"Done for this week"}[a.act],z=CPX.zone(s);
  return card('<div class="k"><strong>This week, Bitcoin</strong> <span class="pz '+(z==="high"?"w":z==="normal"?"":"u")+'">'+CPX.ZONE[z]+'</span></div><div class="pb1 '+(a.act==="buy"?"u":"")+'">'+head+'</div><div class="ex">'+esc(a.why)+'</div>'+
-  planLine("Price now",usd(s.price))+planLine("Dip line, your limit price on Revolut X",usd(s.line))+planLine("Friday","buy, whatever the price")+planLine("50-day average",usd(s.ma50)+(s.price<s.ma50?" · trend down":" · trend up"),s.price<s.ma50?"d":"u")+
+  planLine("Price now",usd(s.price))+planLine("Dip line, your limit price on Revolut X",usd(s.line))+(set.deadline==="none"?planLine("Deadline","none: buy only on a dip or bad news"):planLine("Sunday 18:00 UTC","buy if not bought yet"))+planLine("50-day average",usd(s.ma50)+(s.price<s.ma50?" · trend down":" · trend up"),s.price<s.ma50?"d":"u")+
   (a.act==="done"?'<button class="card del" data-plandone="0">I did not buy yet</button>':'<button class="up2" data-plandone="1">Done, I bought</button>')+
   '<p class="s" style="margin:9px 0 0">The news layer is a test and is not proven. Information only, not advice.</p>');
+}
+// The limit order that is open on the exchange, typed in by hand, and what to do with it now.
+function planOrder(d,ui,now,m){
+ const o=planState(ui).order,set=planSet(ui),s=m.s,adv=planAdvice(d,ui,now,m);
+ const rule='<div class="pn"><span>Deadline</span></div><div class="tabs">'+[["sunday","Sunday"],["none","No deadline"]].map(([v,n])=>'<button data-planpick="deadline:'+v+'" class="'+(set.deadline===v?"on":"")+'">'+n+'</button>').join("")+'</div>'+
+  '<p class="s" style="margin:0">'+(set.deadline==="none"?"You buy only on a dip or on bad news. In past prices since 2021, with the unused money added to the next buy, this got 1.4% less Bitcoin than buying on Friday.":"Your order stays open over the weekend. In past prices since 2021, this got about the same Bitcoin as buying on Friday (0.1% less).")+'</p>';
+ const field=(name,label,v)=>'<label class="pn"><span>'+label+'</span><input data-planorder="'+name+'" inputmode="decimal" autocomplete="off" value="'+esc(v??"")+'" style="width:45%;background:var(--in);color:#fff;border:1px solid var(--line);border-radius:9px;padding:8px;text-align:right;font:inherit"></label>';
+ const form=(price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="1">'+(o?"Save the change":"Save my order")+'</button>'+(planState(ui).orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
+ const head='<div class="k"><strong>My limit order</strong> <span class="s">on Revolut X</span></div>';
+ if(!o)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+form(planState(ui).draft?.price,planState(ui).draft?.amount??set.budget)+rule);
+ const x=CPX.orderStep({order:o,s,adv,days:m.days,now});
+ const step={keep:["Keep "+usd(o.price),"Your limit is at the dip line, 5% under Monday's price."],up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
+  down:["Move down to "+usd(x.target),"Your limit is above the dip line, 5% under Monday's price."],now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit. If the order filled, tap Filled."],
+  extra:["Cancel it or keep it as extra","You already bought this week."]}[x.act];
+ const drop=o.price/s.weekOpen-1,past=drop<0?CPX.fallWeeks(m.days,drop,now):null;
+ return card(head+'<div class="pb1 '+(x.act==="now"||x.act==="check"?"u":"")+'" style="font-size:24px">'+step[0]+'</div><div class="ex">'+esc(step[1])+(x.act==="keep"&&adv.code==="event"?" "+esc(adv.why):"")+'</div>'+
+  planLine("Your order",usd(o.price)+" · "+usd(o.amount,2)+" · "+(o.amount/o.price).toFixed(7)+" BTC")+planLine("Distance from the price now",pct((o.price/s.price-1)*100))+
+  (past&&past.all?planLine("Weeks with a fall this deep",past.hit+" of "+past.all+" past weeks"):"")+
+  (x.far?'<p class="s" style="margin:8px 0 0">This is far under the dip line. If you keep it on purpose for a crash, treat it as a separate order from your weekly buy.</p>':"")+
+  '<button class="up2" data-planorderdone="1">Filled</button>'+form(planState(ui).draft?.price??o.price,planState(ui).draft?.amount??o.amount)+'<button class="card del" data-planorderdone="0">Remove the order</button>'+rule);
 }
 function planLevels(m){
  const s=m.s;
@@ -80,7 +100,7 @@ function planScore(ui,m,now){
 function planPage(d,ui,now){
  const m=planMarket(ui,now),move=typeof moveCard==="function"&&d?moveCard(d,d.page?.prices||[],ui,now):"";
  if(!m)return card('<div class="k"><strong>Buy plan</strong></div><p class="p">'+(ui.plan?.failed?"The prices cannot be read now. The app tries again by itself.":"Reading the prices…")+'</p>')+planGraph(d,now)+planLeak(ui,now)+'<div class="note">This app is information only. It is not financial advice.</div>';
- return planWeek(d,ui,now,m)+move+planGraph(d,now)+planLevels(m)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
+ return planWeek(d,ui,now,m)+planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
 }
 function planSettings(ui){
  const set=planSet(ui),s=planState(ui),toggle=k=>'<button class="pn pw" data-plantoggle="'+k+'" aria-pressed="'+set[k]+'"><span>'+PLAN_NAMES[k]+'</span><i class="'+(set[k]?"on":"")+'"></i></button>';
@@ -91,7 +111,7 @@ function planSettings(ui){
 
 /* The browser part of the plan */
 if(globalThis.document?.addEventListener){
- const save=()=>{const{settings,done,interest,alerts}=planState(ui);localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts}));};
+ const save=()=>{const{settings,done,interest,alerts,order}=planState(ui);localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts,order}));};
  const open=()=>["plan","settings"].includes(route(location.hash).page);
  let loading=false;
  const loadPlan=async()=>{
@@ -119,22 +139,32 @@ if(globalThis.document?.addEventListener){
    if(!remove&&await Notification.requestPermission()!=="granted")throw new Error("Alerts are blocked in the phone settings.");
    let sub=await reg.pushManager.getSubscription();
    if(!sub&&!remove)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))});
-   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:planSet(ui),done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
+   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:{...planSet(ui),order:p.order?.price||0},done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
    if(remove&&sub)await sub.unsubscribe();
    p.alerts=!remove;p.message=remove?"Alerts are off on this phone.":"Saved. Alerts come to this phone.";
   }catch(e){p.message=e.message;}
   save();draw();
  };
  document.addEventListener("click",e=>{
-  const b=e.target.closest("button");if(!b)return;const s=b.dataset,p=planState(ui);
+  const b=e.target.closest("button");if(!b)return;if(b.dataset.planordersave||b.dataset.planorderdone!==undefined)document.activeElement?.blur?.();const s=b.dataset,p=planState(ui);
   if(s.plandone!==undefined){p.done=s.plandone==="1"?CPX.weekId(Date.now()):"";}
   else if(s.plantoggle)p.settings={...planSet(ui),[s.plantoggle]:!planSet(ui)[s.plantoggle]};
-  else if(s.planpick){const[k,v]=s.planpick.split(":");p.settings={...planSet(ui),[k]:Number(v)};}
+  else if(s.planpick){const[k,v]=s.planpick.split(":");p.settings={...planSet(ui),[k]:k==="deadline"?v:Number(v)};}
+  else if(s.planordersave){
+   const read=(k,old)=>{const t=p.draft?.[k];return t===undefined?old:Number(String(t).replace(/[$\s]/g,"").replace(/,(?=\d{3}(\D|$))/g,"").replace(",","."));};
+   const price=read("price",p.order?.price),amount=read("amount",p.order?.amount??planSet(ui).budget);
+   p.orderError=!(price>0&&price<1e7&&amount>0&&amount<1e7);
+   // A new price starts a new watch: only prices after this day count as reaching it.
+   if(!p.orderError){p.order={price,amount,from:p.order?.price===price?p.order.from:CPX.dayKey(Date.now())};p.draft=undefined;}
+  }
+  else if(s.planorderdone!==undefined){if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());p.order=undefined;p.draft=undefined;}
   else if(s.planinterest!==undefined)p.interest=s.planinterest==="1";
   else if(s.planallow!==undefined){sendPhone(s.planallow==="0");return;}
   else return;
   save();draw();if(p.alerts&&s.planinterest===undefined)sendPhone(false);
  });
+ // What is typed is kept at once: the page draws again every few minutes.
+ document.addEventListener("input",e=>{const k=e.target.dataset?.planorder;if(k)(planState(ui).draft??={})[k]=e.target.value;});
  window.addEventListener("hashchange",loadPlan);
  setInterval(()=>{if(document.visibilityState==="visible")loadPlan();},60000);
  loadPlan();

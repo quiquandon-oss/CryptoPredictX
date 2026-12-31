@@ -13,6 +13,7 @@ const push=await import("%(root)s/alerts/push.js"),app=await import("%(root)s/si
 // The storage of the timer. failAt: the number of the write that fails.
 const mem=(failAt=0)=>{const d={};let n=0;return{d,failAt,get:async k=>k in d?JSON.parse(d[k]):undefined,put:async function(k,v){if(++n===this.failAt)throw new Error("write");d[k]=JSON.stringify(v);},getAlarm:async()=>d.alarm??null,setAlarm:async t=>{d.alarm=t;}};};
 const C=globalThis.CPX,DAY=C.DAY,MON=Date.parse("2026-12-28T10:00:00Z"),at=n=>MON+n*DAY;
+const SUN=Date.parse("2027-01-03T18:00:00Z");
 const flat=(price,now,n=300)=>Object.fromEntries(Array.from({length:n},(_,i)=>[C.dayKey(now-(n-i)*DAY),{h:price,l:price,c:price}]));
 const S=(price=100,now=MON,days=flat(100,now))=>C.stats(days,price,now);
 const adv=(o={})=>C.advice({s:S(),now:MON,done:"",bad:false,event:null,change24:0,...o});
@@ -32,8 +33,10 @@ def test_one_buy_a_week_never_skipped_and_never_two():
 assert.equal(adv().act,"wait");
 assert.equal(adv({s:S(95)}).code,"dip");
 assert.equal(adv({s:S(95.1)}).act,"wait");
-assert.equal(adv({now:at(4)}).code,"deadline");
-assert.equal(adv({now:at(4),event:{name:"x"},change24:9}).act,"buy"); // Friday beats every wait
+assert.equal(adv({now:at(4)}).act,"wait"); // Friday is no longer the deadline
+assert.equal(adv({now:SUN-60000}).act,"wait");assert.equal(adv({now:SUN}).code,"deadline");
+assert.equal(adv({now:SUN,deadline:"none"}).act,"wait");assert.equal(adv({s:S(95),now:SUN,deadline:"none"}).code,"dip");
+assert.equal(adv({now:SUN,event:{name:"x"},change24:9}).act,"buy"); // the deadline beats every wait
 assert.equal(adv({event:{name:"Rates"}}).code,"event");
 assert.equal(adv({change24:3}).code,"jump");
 assert.equal(adv({bad:true,change24:-3}).code,"news");
@@ -68,10 +71,13 @@ const set=C.settings({}),go=(o={})=>C.alerts({state:{},set,s:S(),now:MON,done:""
 let a=go();assert.equal(a.out.length,1);assert(a.out[0].body.includes("$95"));assert.equal(go({state:a.state}).out.length,0);
 assert.equal(go({state:a.state,set:C.settings({week:false}),adv:{act:"buy",why:"w"}}).out.length,0);
 assert.equal(go({state:a.state,adv:{act:"buy",why:"Dip."}}).out[0].title,"Buy now: $15 of Bitcoin");
-assert.equal(go({state:a.state,now:at(6)}).out[0].title,"This week's buy is missing");
+assert.equal(go({state:a.state,now:at(6)}).out[0].title,"Last day: $15 of Bitcoin");
+assert.equal(go({state:a.state,now:at(6),set:C.settings({deadline:"none"})}).out.length,0);
+assert.equal(go({state:{buy:C.weekId(MON),plan:C.weekId(MON)},now:at(6)}).out[0].title,"This week's buy is missing");
+assert.equal(go({state:go({state:a.state,now:at(6)}).state,now:SUN,adv:{act:"buy",code:"deadline",why:"Sunday."}}).out[0].title,"Buy now: $15 of Bitcoin");
 assert.equal(go({state:a.state,now:at(6),done:C.weekId(MON)}).out.length,0);
 const due={act:"buy",why:"Friday."},titles=o=>go(o).out.map(m=>m.title);
-assert.deepStrictEqual(titles({state:{},now:at(6),adv:due}),["This week's buy is missing"]); // one message on Sunday, not two
+assert.deepStrictEqual(titles({state:{},now:at(6),adv:due}),["Buy now: $15 of Bitcoin"]); // one message on Sunday, not two
 assert.deepStrictEqual(titles({state:{},adv:due}),["Buy now: $15 of Bitcoin"]); // not also "place a limit"
 assert.equal(go({state:go({state:{},adv:due}).state,adv:due}).out.length,0);
 const move={price:103.5,before:100};a=go({state:a.state,hour:move});assert(a.out[0].title.startsWith("Bitcoin +3.5%"));
@@ -90,7 +96,7 @@ assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"
 
 def test_the_server_file_has_the_same_rules_as_the_shared_ones():
     node(r"""
-for(const x of[null,{},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
+for(const x of[null,{},{deadline:"none",order:40000},{deadline:"x",order:-1},{order:"40000"},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
 for(const u of["https://fcm.googleapis.com/a","https://web.push.apple.com/a","https://updates.push.services.mozilla.com/a","http://fcm.googleapis.com/a","https://fcm.googleapis.com.evil.example/a","https://evilfcm.googleapis.com/a","https://u@fcm.googleapis.com/a","https://fcm.googleapis.com:444/a","x"])assert.equal(app.pushAddress(u),push.pushAddress(u),u);
 assert(push.pushAddress("https://fcm.googleapis.com/a"));assert(!push.pushAddress("https://evilfcm.googleapis.com/a"));
 """)
@@ -222,13 +228,13 @@ assert.equal(out.length,2);assert.equal(new Set(out.map(m=>m.tag)).size,2);
 
 def test_the_news_trial_differs_only_by_the_news_rule():
     node(r"""
-// A dip and a Friday are the same buy with and without the news.
-for(const[s,now,bad]of[[S(94),MON,false],[S(94),MON,true],[S(100,at(4),flat(100,MON)),at(4),false],[S(100,at(4),flat(100,MON)),at(4),true]]){
+// A dip and a Sunday are the same buy with and without the news.
+for(const[s,now,bad]of[[S(94),MON,false],[S(94),MON,true],[S(100,SUN,flat(100,MON)),SUN,false],[S(100,SUN,flat(100,MON)),SUN,true]]){
  const w=C.trialWeek(undefined,s,now,bad,-4);assert.equal(w.price,w.base);assert(w.price>0);}
 assert.equal(C.trialWeek(undefined,S(94),MON,false,0).price,95); // a limit order buys at the line
-// Bad news buys early; without the news the same week buys on Friday.
+// Bad news buys early; without the news the same week buys on Sunday.
 let w=C.trialWeek(undefined,S(96),MON,true,-4);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",null]);
-w=C.trialWeek(w,S(99,at(4),flat(100,MON)),at(4),false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
+w=C.trialWeek(w,S(99,SUN,flat(100,MON)),SUN,false,0);assert.deepStrictEqual([w.price,w.why,w.base],[96,"news",99]);
 """)
 
 
@@ -248,8 +254,8 @@ let now=MON;globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false},done:""}]);
 for(let i=0;i<28;i++){now=at(7*i);await worker.run({ALERTS:kv},storage,now,async()=>201);}
 const weeks=Object.keys(JSON.parse(data.trial2));assert.equal(weeks.length,26);assert.equal(weeks.at(-1),C.weekId(at(7*25)));
-// The week 26 itself is still completed on its Friday.
-now=at(7*25+4);await worker.run({ALERTS:kv},storage,now,async()=>201);assert(JSON.parse(data.trial2)[weeks.at(-1)].base>0);
+// The week 26 itself is still completed on its Sunday.
+now=SUN+7*25*DAY;await worker.run({ALERTS:kv},storage,now,async()=>201);assert(JSON.parse(data.trial2)[weeks.at(-1)].base>0);
 """)
 
 
@@ -295,3 +301,44 @@ assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price
 """)
     door = (ROOT / "site/_worker.js").read_text()
     assert 'read("trial2")' in door and 'read("trial")' not in door  # the app shows the new weeks only
+
+
+def test_the_open_limit_order_gets_one_clear_step():
+    node(r"""
+const days=flat(100,MON),step=(price,o={})=>{const s=o.s||S();return C.orderStep({order:{price,from:o.from||C.dayKey(MON)},s,adv:o.adv||adv({s,now:o.now||MON}),days:o.days||days,now:o.now||MON});};
+assert.deepStrictEqual([step(95).act,step(95.3).act,step(90).act,step(97).act],["keep","keep","up","down"]);
+assert.deepStrictEqual([step(90).target,step(78).far,step(90).far],[95,true,false]);
+assert.equal(step(90,{adv:{act:"buy"}}).act,"now");assert.equal(step(90,{adv:{act:"done"}}).act,"extra");
+assert.equal(step(96,{s:S(96)}).act,"check");
+// A low of a later day reached the limit. A low of the day of entry or before does not count: the order may be newer than it.
+const low={...days,[C.dayKey(at(1))]:{h:100,l:89,c:100}};
+assert.equal(step(90,{days:low,now:at(2)}).act,"check");assert.equal(step(90,{days:low,now:at(2),from:C.dayKey(at(1))}).act,"up");
+// Past weeks: 300 flat days with one deep week.
+const fell={...days,[C.dayKey(at(-12))]:{h:100,l:70,c:100}},a=C.fallWeeks(fell,-.2,MON);
+assert(a.all>30);assert.equal(a.hit,1);assert.equal(C.fallWeeks(fell,-.5,MON).hit,0);
+""")
+
+
+def test_the_alerts_name_the_open_order():
+    node(r"""
+const go=(order,o={})=>C.alerts({state:{},set:C.settings({order}),s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:null,bottom:6,...o}).out;
+assert(go(90)[0].body.startsWith("Move your limit buy from $90 to $95"));assert(go(95)[0].body.startsWith("Keep your limit buy at $95"));
+assert(go(90,{adv:{act:"buy",why:"Dip."}})[0].body.includes("Cancel your $90 order first."));
+const hit=go(100);assert.equal(hit[1].title,"The price reached your limit");
+assert.equal(go(100,{state:{plan:C.weekId(MON),hit:100}}).length,0);
+""")
+
+
+def test_the_order_card_shows_the_step_and_keeps_what_is_typed():
+    node(r"""
+globalThis.localStorage={getItem:()=>null};
+const fs=await import("node:fs"),vm=await import("node:vm");
+vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
+""".replace("%(x)s", (ROOT / "site/plan.js").as_uri()) + r"""
+Object.assign(globalThis,{card:h=>h,esc:s=>String(s),usd:v=>"$"+Math.round(v),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse,COINS:["BTC"],TEST:""});
+const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
+assert(show({}).includes("Save my order"));assert(show({draft:{price:"88"}}).includes('value="88"'));
+const h=show({order:{price:78,amount:21.3,from:C.dayKey(MON)}});
+for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
+assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
+""")

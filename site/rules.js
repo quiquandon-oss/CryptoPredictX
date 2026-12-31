@@ -3,9 +3,11 @@
 // and nothing changes a forecast.
 (function(){
 "use strict";
-const HOUR=3600000,DAY=24*HOUR,DIP=.05,DEADLINE=4; // 4 = Friday, counted from Monday = 0
+const HOUR=3600000,DAY=24*HOUR,DIP=.05,DEADLINE=6,LAST_HOUR=18,NEAR=.005; // 6 = Sunday, counted from Monday = 0; the hour is UTC
 const dayKey=t=>new Date(t).toISOString().slice(0,10),weekday=t=>(new Date(t).getUTCDay()+6)%7,weekId=t=>dayKey(t-weekday(t)*DAY);
 const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
+// Sunday evening: the last hours of the week.
+const lastCall=now=>weekday(now)===DEADLINE&&new Date(now).getUTCHours()>=LAST_HOUR;
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 // days: {"2026-12-30":{h,l,c}} of one coin, in UTC. price: the price now. The day of today is not part of an average.
 function stats(days,price,now){
@@ -39,23 +41,45 @@ function bigEvent(rows,muse,now){
  const all=[...(Array.isArray(rows)?rows:[]).flatMap(r=>r?.status==="ok"&&Array.isArray(r.recap?.events)?r.recap.events:[]),...(Array.isArray(muse)?muse:[])];
  return all.map(e=>({name:String(e?.name||"").slice(0,60),at:Date.parse(e?.time_utc),day:e?.all_day===true,importance:e?.importance})).filter(e=>e.importance>=3&&e.at+(e.day?DAY:0)>now&&e.at-now<=DAY).sort((a,b)=>a.at-b.at)[0]||null;
 }
-// What to do now. The order matters: the Friday deadline beats every "wait".
-function advice({s,now,done,bad,event,change24}){
+// What to do now. The order matters: the Sunday deadline beats every "wait".
+function advice({s,now,done,bad,event,change24,deadline="sunday"}){
  if(done===weekId(now))return{act:"done",code:"done",why:"You bought this week."};
  if(s.weekLow<=s.line)return{act:"buy",code:"dip",why:"The price reached the dip line, 5% under Monday's price."};
  if(bad&&change24<=-3)return{act:"buy",code:"news",why:"Strongly bad news and a fall of 3% or more: you buy the fear."};
- if(weekday(now)>=DEADLINE)return{act:"buy",code:"deadline",why:"It is Friday or later: buy, whatever the price."};
+ if(deadline!=="none"&&lastCall(now))return{act:"buy",code:"deadline",why:"It is Sunday evening: buy, whatever the price."};
  if(event)return{act:"wait",code:"event",why:"A very important event is less than 24 hours away: "+event.name+"."};
  if(change24>=3)return{act:"wait",code:"jump",why:"The price jumped 3% or more in a day: do not chase it."};
- return{act:"wait",code:"normal",why:"Nothing special. The dip line or Friday decides."};
+ return{act:"wait",code:"normal",why:deadline==="none"?"Nothing special. There is no deadline: wait for the dip line.":"Nothing special. The dip line or Sunday evening decides."};
 }
-const DEFAULTS={budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
+// What to do with a limit order that is open on the exchange. It only compares prices: it cannot see the exchange.
+// order: {price, from: the day it was entered}. days: the daily prices.
+function orderStep({order,s,adv,days,now}){
+ const price=order.price,far=price<s.line*.9,low=Math.min(s.price,...Object.keys(days||{}).filter(d=>d>order.from&&d<=dayKey(now)).map(d=>days[d].l));
+ if(low<=price)return{act:"check",target:price,far};
+ if(adv.act==="done")return{act:"extra",target:price,far};
+ if(adv.act==="buy")return{act:"now",target:s.price,far};
+ return{act:Math.abs(price/s.line-1)<=NEAR?"keep":price<s.line?"up":"down",target:s.line,far};
+}
+// In how many of the past full weeks the price fell at least this far (a share, such as -0.2) below Monday's starting price.
+function fallWeeks(days,drop,now){
+ let hit=0,all=0;
+ for(const d of Object.keys(days).sort()){
+  const t=Date.parse(d);if(weekday(t)!==0||t+7*DAY>now)continue;
+  const open=days[dayKey(t-DAY)]?.c,week=Array.from({length:7},(_,i)=>days[dayKey(t+i*DAY)]);
+  if(!open||week.some(x=>!x))continue;
+  all++;if(Math.min(...week.map(x=>x.l))/open-1<=drop)hit++;
+ }
+ return{hit,all};
+}
+const DEFAULTS={order:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
 // Only known settings, each of its own kind.
 function settings(x){
  const o={...DEFAULTS};
  for(const k of["quiet","week","zone","level","trend","big","bottom"])if(typeof x?.[k]==="boolean")o[k]=x[k];
  if([10,15,20].includes(x?.budget))o.budget=x.budget;
  if([2,3,4,5].includes(x?.move))o.move=x.move;
+ if(["sunday","none"].includes(x?.deadline))o.deadline=x.deadline;
+ if(num(x?.order)&&x.order<1e7)o.order=x.order;
  if(typeof x?.tz==="string"){try{new Intl.DateTimeFormat("en-GB",{timeZone:x.tz});o.tz=x.tz;}catch(e){/* stays UTC */}}
  return o;
 }
@@ -70,12 +94,17 @@ function alerts({state,set,s,now,done,adv,hour,bottom}){
  // tag: the name of this one alert. The phone shows a repeat of the same tag in the same place, not as a new one.
  const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR,tag:kind+":"+now+":"+out.length});
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
- const buy="$"+set.budget;
+ const buy="$"+set.budget,order=set.order,open=set.deadline!=="none",near=order&&Math.abs(order/s.line-1)<=NEAR;
  if(set.week&&done!==week){
-  // One weekly message at a time: on Sunday only "missing", and "buy now" replaces the plan of the week.
-  if(day!==6&&adv.act==="buy"&&st.buy!==week&&h>=9){st.buy=st.plan=week;send("week","Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+".");}
-  if(st.plan!==week&&day===0&&h>=9){st.plan=week;send("week","This week: "+buy+" of Bitcoin","Place a limit buy at "+usd(s.line)+" on Revolut X (5% under Monday's price). If it is not filled, you buy on Friday.");}
-  if(st.missed!==week&&day===6&&h>=9){st.missed=week;send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");}
+  // One weekly message at a time. "Buy now" replaces the plan of the week; the Sunday deadline is sent at any hour.
+  const before=out.length;
+  if(adv.act==="buy"&&st.buy!==week&&(h>=9||adv.code==="deadline")){st.buy=st.plan=week;send("week","Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+"."+(order&&s.price>order?" Cancel your "+usd(order)+" order first.":""),adv.code==="deadline"?6:24);}
+  else if(st.plan!==week&&day===0&&h>=9){st.plan=week;send("week","This week: "+buy+" of Bitcoin",(!order?"Place a limit buy at "+usd(s.line)+" on Revolut X":near?"Keep your limit buy at "+usd(order)+" on Revolut X":"Move your limit buy from "+usd(order)+" to "+usd(s.line)+" on Revolut X")+" (5% under Monday's price). "+(open?"If it is not filled, you buy on Sunday evening.":"There is no deadline."));}
+  // Sunday, one reminder: a buy that was due and is not marked, or the last day of an order that is still open.
+  if(open&&day===6&&h>=9&&st.missed!==week&&out.length===before){st.missed=week;
+   if(st.buy===week)send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");
+   else send("week","Last day: "+buy+" of Bitcoin","Keep your limit order today. If it is not filled by Sunday 18:00 UTC, buy at the market price.");}
+  if(order&&s.price<=order&&st.hit!==order){st.hit=order;send("week","The price reached your limit",usd(order)+": check Revolut X. If it filled, tap Filled in the app.");}
  }
  const z=zone(s);
  if(set.zone&&st.zone&&st.zone!==z)send("zone","Bitcoin is now in the zone: "+ZONE[z],"Price "+usd(s.price)+". Your weekly amount does not change.");
@@ -99,11 +128,11 @@ function alerts({state,set,s,now,done,adv,hour,bottom}){
 // A message that did not arrive is sent again, unless it is too old, switched off, or about a buy that is made.
 function waiting(queue,set,now,done,next=[]){const newer=next.some(m=>m.kind==="week");return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&(newer||m.week!==weekId(now)||done===m.week)));}
 // The 26-week trial of the news rule: the first buy of the week with it (price) and without it (base). Only the news rule differs.
-// A dip buy is a limit order, so it counts at the dip line.
+// A dip buy is a limit order, so it counts at the dip line. The trial always uses the Sunday deadline, whatever a phone chose.
 function trialWeek(row,s,now,bad,change24){
  const out={monday:s.weekOpen,price:null,why:null,base:null,...row},buy=news=>advice({s,now,done:"",bad:news,event:null,change24});
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,orderStep,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();

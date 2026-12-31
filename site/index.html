@@ -1140,7 +1140,8 @@ function draw(){
  if(!loaded)return;
  const r=route(location.hash);if(!showsFoufi(r)||Date.now()-ui.foufiAt>9*60000)ui.foufi=undefined; // with the one-minute timer below, a summary is gone after 10 minutes at most
  const html=view(data,r,ui,Date.now());
- if(html!==shown)el("app").innerHTML=shown=html;
+ // Not while something is typed: a new page would close the keyboard.
+ if(html!==shown&&!document.activeElement?.matches?.("#app input[data-planorder]"))el("app").innerHTML=shown=html;
  if(!["help","settings"].includes(r.page))before=r.page+"/"+r.sub;
  const side=["help","settings"].includes(r.page);el("title").innerHTML=side?(r.page==="help"?"Help":"Settings"):"CryptoPredict <b>X</b>";el("help").textContent=side?"✕ Close":"? Help";el("help").dataset.go=side?before:"help";
  el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
