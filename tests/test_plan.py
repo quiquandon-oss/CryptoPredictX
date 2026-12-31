@@ -96,7 +96,7 @@ assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"
 
 def test_the_server_file_has_the_same_rules_as_the_shared_ones():
     node(r"""
-for(const x of[null,{},{deadline:"none",order:40000,orderAt:1798761600000},{deadline:"x",order:-1},{order:"40000",orderAt:-1},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
+for(const x of[null,{},{deadline:"none",order:40000,orderAt:1798761600000},{deadline:"x",order:-1},{order:"40000",orderAt:-1},{coins:false,orders:{ETH:{price:1500,at:5},SOL:{price:-1},DOGE:{price:1},LINK:{price:9,at:"x"}}},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
 for(const u of["https://fcm.googleapis.com/a","https://web.push.apple.com/a","https://updates.push.services.mozilla.com/a","http://fcm.googleapis.com/a","https://fcm.googleapis.com.evil.example/a","https://evilfcm.googleapis.com/a","https://u@fcm.googleapis.com/a","https://fcm.googleapis.com:444/a","x"])assert.equal(app.pushAddress(u),push.pushAddress(u),u);
 assert(push.pushAddress("https://fcm.googleapis.com/a"));assert(!push.pushAddress("https://evilfcm.googleapis.com/a"));
 """)
@@ -410,4 +410,56 @@ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleap
 const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
 await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
 assert.deepStrictEqual(asked,[end]);assert(got.includes("The price reached your limit"),String(got));
+""")
+
+
+def test_each_coin_has_its_own_line_and_its_alerts():
+    node(r"""
+assert.deepStrictEqual(Object.keys(C.DIPS),["BTC","ETH","LINK","HYPE","SOL"]);
+assert.equal(C.stats(flat(100,MON),100,MON,C.DIPS.SOL).line,91);assert.equal(C.stats(flat(100,MON),100,MON).line,95);
+assert.deepStrictEqual([C.money(46797.4),C.money(15.256),C.money(0.95123),C.money(95)],["$46,797","$15.26","$0.9512","$95"]);
+assert(C.isClose(91.8,undefined,90));assert(!C.isClose(92,undefined,90));assert(!C.isClose(91,89,90)); // reached is not close
+const go=(o={},price=100,low)=>C.alerts({state:{},set:C.settings({week:false,orders:{ETH:{price:90,at:1}}}),s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:null,bottom:6,coins:[{coin:"ETH",price,line:94,low}],...o});
+assert.equal(go().out[0].title,"Ethereum: move your limit"); // Monday
+assert.equal(go({now:at(1)}).out.length,0);
+const near=go({now:at(1)},91);assert.equal(near.out[0].title,"Ethereum is getting close to your limit");
+assert.equal(go({now:at(1),state:near.state},91).out.length,0);
+const hit=go({now:at(1),state:near.state},95,89);assert.equal(hit.out[0].title,"Ethereum: the price reached your limit");
+assert.equal(go({now:at(1),state:hit.state},95,89).out.length,0);
+assert.equal(go({set:C.settings({coins:false,week:false,orders:{ETH:{price:90,at:1}}})},91).out.length,0);
+// The buy of Bitcoin does not remove a waiting message of another coin.
+assert.equal(C.waiting([{kind:"coins",week:C.weekId(MON),until:MON+DAY}],C.settings({}),MON,C.weekId(MON),[{kind:"week"}]).length,1);
+// Bitcoin also says when the price gets close.
+const b=C.alerts({state:{plan:C.weekId(MON)},set:C.settings({order:99}),s:S(),now:MON,done:"",adv:{act:"wait",why:"w"},hour:null,bottom:6}).out;
+assert.deepStrictEqual(b.map(m=>m.title),["Bitcoin is getting close to your limit"]);
+""")
+
+
+def test_the_alert_program_reads_the_coins_with_an_order_only():
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+const coins=[];
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);coins.push(req.coin);if(req.coin==="SOL")return new Response("x",{status:500});
+ return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,l:"100",c:"100"},{t:MON,l:"100",c:"91"}]));};
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{week:false,orders:{ETH:{price:90,at:MON-600000},SOL:{price:50,at:MON}}},done:""}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
+await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
+assert.deepStrictEqual([...new Set(coins)].sort(),["BTC","ETH","SOL"]);assert(got.includes("Ethereum is getting close to your limit"),String(got));
+""")
+
+
+def test_the_order_card_has_a_tab_for_each_coin():
+    node(r"""
+globalThis.localStorage={getItem:()=>null};
+const fs=await import("node:fs"),vm=await import("node:vm");
+vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
+""".replace("%(x)s", (ROOT / "site/plan.js").as_uri()) + r"""
+Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse});
+const days=flat(100,MON),m={s:S(),change24:0,days},base={market:{prices:{ETH:days}},coinBars:{ETH:{at:MON,bars:[{t:MON,l:"91",c:"91"}]}}};
+const show=plan=>planOrder(null,{plan:{...base,...plan}},MON,m);
+assert(show({pick:"SOL"}).includes("Reading the prices of Solana"));
+const empty=show({pick:"ETH"});for(const x of["Save my order","6% under Monday","No forced buy","$94"])assert(empty.includes(x),x);assert(!empty.includes("Deadline</span>"));
+const h=show({pick:"ETH",orders:{ETH:{price:90,amount:20,at:MON}}});
+for(const x of["Getting close","ETH •","Move up to $94","0.22222 ETH","Filled"])assert(h.includes(x),x);
 """)

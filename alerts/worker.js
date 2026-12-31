@@ -8,16 +8,23 @@
 // can know if it arrived (no answer, a time-out, a 5xx, or the program stops), it is not sent again: lost rather than twice.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
-const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,lowSince,entryDay,HOUR,DAY}=globalThis.CPX;
+const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,lowSince,entryDay,DIPS,HOUR,DAY}=globalThis.CPX;
 const TRIAL_WEEKS=26,EVERY=5*60000;
 const HL="https://api.hyperliquid.xyz/info",DATA="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 async function get(url,init){const res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
-const candles=(interval,start,now)=>get(HL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:"BTC",interval,startTime:start,endTime:now}})});
+const candles=(interval,start,now,coin="BTC")=>get(HL,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin,interval,startTime:start,endTime:now}})});
 export async function market(now){
  const[daily,five]=await Promise.all([candles("1d",Date.parse("2020-08-01T00:00:00Z"),now),candles("5m",now-DAY-30*60000,now)]);
- const days=Object.fromEntries(daily.map(x=>[new Date(x.t).toISOString().slice(0,10),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]));
+ const days=byDay(daily);
  const price=Number(five.at(-1).c),then=five.filter(x=>x.t<=now-HOUR).at(-1);
  return{days,price,bars:five,hour:then?{price,before:Number(then.c)}:null,change24:change24(five,price,now)};
+}
+const byDay=daily=>Object.fromEntries(daily.map(x=>[new Date(x.t).toISOString().slice(0,10),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]));
+// The prices of another coin, only when a phone has an order for it.
+async function coinMarket(coin,now){
+ const[daily,five]=await Promise.all([candles("1d",Date.parse("2020-08-01T00:00:00Z"),now,coin),candles("5m",now-DAY-30*60000,now,coin)]);
+ const days=byDay(daily),price=Number(five.at(-1).c),s=stats(days,price,now,DIPS[coin]);
+ return s&&{days,bars:five,price,line:s.line};
 }
 export async function run(env,store,now=Date.now(),push=send){
  const read=k=>env.ALERTS.get(k,"json");
@@ -36,12 +43,20 @@ export async function run(env,store,now=Date.now(),push=send){
  const trial=(await read("trial2"))||{},tried=JSON.stringify(trial);
  // The trial is 26 weeks. After the last one, nothing is added: the result to judge stays the same.
  if(trial[week]||Object.keys(trial).length<TRIAL_WEEKS)trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
- let sent=0;const gone=[];
+ let sent=0;const gone=[],others={};
+ // Without the candles of the entry day, the rest still works.
+ const entry=async(from,coin)=>{const d=entryDay(from,now);return d?candles(d.interval,d.startTime,d.endTime,coin).catch(()=>[]):[];};
  for(const p of phones.slice(0,3)){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24,deadline:set.deadline});
   // Without these candles the other alerts still go out.
-  const day=set.order?entryDay(set.orderAt,now):null,first=day?await candles(day.interval,day.startTime,day.endTime).catch(()=>[]):[];
-  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom,low:lowSince({bars:[...first,...m.bars],days:m.days,price:m.price,from:set.orderAt,now})});
+  const first=set.order?await entry(set.orderAt,"BTC"):[];
+  // A coin whose prices cannot be read is left out this time.
+  const coins=[];
+  for(const[coin,o]of Object.entries(set.orders)){
+   const c=await(others[coin]??=coinMarket(coin,now).catch(()=>null));
+   if(c)coins.push({coin,price:c.price,line:c.line,low:lowSince({bars:[...await entry(o.at,coin),...c.bars],days:c.days,price:c.price,from:o.at,now})});
+  }
+  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom,coins,low:lowSince({bars:[...first,...m.bars],days:m.days,price:m.price,from:set.orderAt,now})});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
   const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],failed=[];
   const keep=list=>{state[id]={...r.state};if(list.length)state[id].queue=list;else delete state[id].queue;};
