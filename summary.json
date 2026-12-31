@@ -12,10 +12,10 @@
     "resolved": 5896,
     "unresolved": 0
   },
-  "generated_at": "2026-12-31T17:12:46Z",
+  "generated_at": "2026-12-31T17:29:38Z",
   "last_bar": {
-    "close": "49180.0",
-    "end_utc": "2026-12-31T17:00:00Z"
+    "close": "49120.0",
+    "end_utc": "2026-12-31T17:15:00Z"
   },
   "latest": [
     {
@@ -1198,7 +1198,7 @@
     }
   ],
   "sources": {
-    "checked_at": "2026-12-31T17:13:02Z",
+    "checked_at": "2026-12-31T17:29:55Z",
     "weights_at": "2026-12-31T00:13:59Z",
     "etf_weight": 0.0,
     "rows": [
@@ -1619,7 +1619,7 @@
     ]
   },
   "news": {
-    "checked_at": "2026-12-31T17:13:05Z",
+    "checked_at": "2026-12-31T17:29:59Z",
     "rows": [
       {
         "source": "chatgpt",
@@ -1751,137 +1751,137 @@
         "status": "ok",
         "reason": "",
         "recap": {
-          "schema": "cpx-news-recap/2",
-          "source": "grok",
-          "ref": "515286f6-0e84-44ec-b04b-c82f169f4978",
-          "seen_at": "2026-12-31T17:13:05Z",
           "app": null,
-          "date": "2026-12-31",
-          "posted_at": "2026-12-31T17:04:38Z",
-          "cutoff_utc": "2026-12-31T17:05:00Z",
-          "status": "ok",
-          "sections": {
-            "crypto": {
-              "score": 0.5,
-              "weight": 35,
-              "confidence": 0.75,
-              "links": [
-                "https://www.lcx.com/en/cryptonews/bitcoin-etfs-draw-53m-in-inflows-on-penultimate-trading-day-of-2026",
-                "https://cryptomat.news/daily-brief/2026-12-31"
-              ],
-              "title": "Bitcoin ETFs see modest inflows as shorts liquidate",
-              "facts": [
-                "US spot Bitcoin ETFs recorded $53.2 million net inflows on December 30, led by Fidelity’s FBTC at $56.7 million. (published 2026-12-31 ~00:00Z). Modest inflows after heavy year-to-date outflows of about $7.34 billion offer limited support for institutional demand.",
-                "Bitcoin briefly topped $51,000 as roughly $350 million in BTC shorts liquidated amid thin overnight liquidity. (2026-12-31 ~06:06Z). The short squeeze provided a short-term price boost that the market has already begun to absorb."
-              ]
-            },
-            "macro": {
-              "score": -1,
-              "weight": 45,
-              "confidence": 0.85,
-              "links": [
-                "https://coinmarketcap.com/academy/article/fed-minutes-more-rate-hikes-bitcoin-december-2026"
-              ],
-              "title": "Fed minutes show more rate hikes likely",
-              "simple": "Federal Reserve meeting notes say almost all officials expect more interest rate increases. Higher rates make cash and bonds more attractive than Bitcoin and can pressure the price.",
-              "facts": [
-                "Federal Reserve December meeting minutes showed almost all officials judged further rate hikes likely appropriate, with a couple open to larger moves if inflation progress stalls. (2026-12-30 ~22:00Z). Higher-for-longer rates raise the opportunity cost of holding non-yielding assets such as Bitcoin."
-              ]
-            },
-            "micro": {
-              "score": -0.5,
-              "weight": 15,
-              "confidence": 0.7,
-              "links": [
-                "https://decrypt.co/385809/coinbase-hack-cost-87-5-million-solana-bug"
-              ],
-              "title": "Coinbase reports 87.5 million dollar corporate loss",
-              "simple": "Coinbase lost about 87.5 million dollars of its own money in a Christmas Day software bug linked to Solana deposits. Customer funds were safe, but the event adds some caution about large exchanges.",
-              "facts": [
-                "Coinbase confirmed an estimated $87.5 million loss of corporate funds from a Christmas Day exploit of a Solana deposit software bug; customer funds were unaffected. (2026-12-30). The incident adds mild negative sentiment for the largest US exchange."
-              ]
-            },
-            "geopolitics": {
-              "score": 0,
-              "weight": 5,
-              "confidence": 0.5,
-              "links": [],
-              "title": "No major geopolitics news",
-              "simple": "No important new events in wars, trade or elections that would clearly move Bitcoin in the next day.",
-              "facts": []
-            }
-          },
           "coins": {
             "ETH": {
-              "score": 0.5,
-              "own_weight": 25,
               "confidence": 0.65,
+              "facts": [
+                "Vitalik Buterin updated the post-quantum account plan (EIP-8141 / Frames) to allow quantum-safe wallet upgrades while retaining the same address. (2026-12-31 ~07:30Z). Progress on quantum resistance supports long-term confidence.",
+                "US spot Ethereum ETFs saw $21.9 million net inflows on December 30. (2026-12-31 ~05:11Z). Modest inflows reverse prior outflows."
+              ],
               "links": [
                 "https://www.cryptotimes.io/2026/12/31/ethereum-eth-price-crosses-1-6k-at-year-end-as-vitalik-updates-quantum-safe-plan/",
                 "https://www.tokenpost.com/news/investing/84522"
               ],
-              "title": "Ethereum advances quantum-safe wallet plans",
+              "own_weight": 25,
+              "score": 0.5,
               "simple": "Ethereum co-founder updated plans so users can switch to safer quantum-resistant wallets without changing their address. Ethereum funds also saw small inflows. This can support confidence in the coin.",
-              "facts": [
-                "Vitalik Buterin updated the post-quantum account plan (EIP-8141 / Frames) to allow quantum-safe wallet upgrades while retaining the same address. (2026-12-31 ~07:30Z). Progress on quantum resistance supports long-term confidence.",
-                "US spot Ethereum ETFs saw $21.9 million net inflows on December 30. (2026-12-31 ~05:11Z). Modest inflows reverse prior outflows."
-              ]
-            },
-            "SOL": {
-              "score": -0.5,
-              "own_weight": 20,
-              "confidence": 0.6,
-              "links": [
-                "https://decrypt.co/385809/coinbase-hack-cost-87-5-million-solana-bug",
-                "https://faro.io/data/sol"
-              ],
-              "title": "Solana linked to Coinbase deposit bug",
-              "simple": "A software bug in how Coinbase handles Solana deposits led to an 87.5 million dollar loss for the exchange. The Solana network itself was not broken, but the news can create short-term caution.",
-              "facts": [
-                "Coinbase attributed its $87.5 million Christmas Day loss to a bug in its Solana deposit software. (2026-12-30). The association raises short-term caution around Solana integrations despite no protocol vulnerability.",
-                "US spot Solana ETFs recorded about $5.4 million net inflows on December 30. (updated 2026-12-31). Modest inflows provide limited support."
-              ]
-            },
-            "LINK": {
-              "score": 0,
-              "own_weight": 0,
-              "confidence": 0.4,
-              "links": [],
-              "facts": []
+              "title": "Ethereum advances quantum-safe wallet plans"
             },
             "HYPE": {
-              "score": -0.5,
-              "own_weight": 30,
               "confidence": 0.7,
+              "facts": [
+                "A US federal judge halted CFTC approvals for single-stock perpetual futures at several platforms, clouding Hyperliquid’s planned US expansion routes even though its offshore markets are unaffected. (2026-12-31 ~10:02Z). The ruling creates regulatory uncertainty for future onshore growth.",
+                "Hyperliquid continues to lead decentralized perpetual volume and route the majority of fees into HYPE buybacks. (2026-12-31 ~13:59Z). Ongoing buybacks support token demand relative to peers."
+              ],
               "links": [
                 "https://primexbt.com/news/hype-price-rebounds-7-as-court-ruling-clouds-hyperliquids-us-plans",
                 "https://www.altcoinbuzz.io/hyperliquid-perp-volume-share-hype-buybacks"
               ],
-              "title": "Court ruling clouds Hyperliquid US plans",
+              "own_weight": 30,
+              "score": -0.5,
+              "title": "Court ruling clouds Hyperliquid US plans"
+            },
+            "LINK": {
+              "confidence": 0.4,
+              "facts": [],
+              "links": [],
+              "own_weight": 0,
+              "score": 0
+            },
+            "SOL": {
+              "confidence": 0.6,
               "facts": [
-                "A US federal judge halted CFTC approvals for single-stock perpetual futures at several platforms, clouding Hyperliquid’s planned US expansion routes even though its offshore markets are unaffected. (2026-12-31 ~10:02Z). The ruling creates regulatory uncertainty for future onshore growth.",
-                "Hyperliquid continues to lead decentralized perpetual volume and route the majority of fees into HYPE buybacks. (2026-12-31 ~13:59Z). Ongoing buybacks support token demand relative to peers."
-              ]
+                "Coinbase attributed its $87.5 million Christmas Day loss to a bug in its Solana deposit software. (2026-12-30). The association raises short-term caution around Solana integrations despite no protocol vulnerability.",
+                "US spot Solana ETFs recorded about $5.4 million net inflows on December 30. (updated 2026-12-31). Modest inflows provide limited support."
+              ],
+              "links": [
+                "https://decrypt.co/385809/coinbase-hack-cost-87-5-million-solana-bug",
+                "https://faro.io/data/sol"
+              ],
+              "own_weight": 20,
+              "score": -0.5,
+              "simple": "A software bug in how Coinbase handles Solana deposits led to an 87.5 million dollar loss for the exchange. The Solana network itself was not broken, but the news can create short-term caution.",
+              "title": "Solana linked to Coinbase deposit bug"
             }
           },
+          "cutoff_utc": "2026-12-31T17:05:00Z",
+          "date": "2026-12-31",
           "events": [
             {
-              "time_utc": "2027-01-01T00:00:00Z",
+              "importance": 1,
               "name": "US markets closed for New Year's Day",
-              "importance": 1
+              "time_utc": "2027-01-01T00:00:00Z"
             },
             {
-              "time_utc": "2027-01-01T08:00:00Z",
+              "importance": 2,
               "name": "Deribit BTC and ETH options expiry",
-              "importance": 2
+              "time_utc": "2027-01-01T08:00:00Z"
             }
           ],
+          "posted_at": "2026-12-31T17:04:38Z",
+          "ref": "515286f6-0e84-44ec-b04b-c82f169f4978",
+          "schema": "cpx-news-recap/2",
+          "sections": {
+            "crypto": {
+              "confidence": 0.75,
+              "facts": [
+                "US spot Bitcoin ETFs recorded $53.2 million net inflows on December 30, led by Fidelity’s FBTC at $56.7 million. (published 2026-12-31 ~00:00Z). Modest inflows after heavy year-to-date outflows of about $7.34 billion offer limited support for institutional demand.",
+                "Bitcoin briefly topped $51,000 as roughly $350 million in BTC shorts liquidated amid thin overnight liquidity. (2026-12-31 ~06:06Z). The short squeeze provided a short-term price boost that the market has already begun to absorb."
+              ],
+              "links": [
+                "https://www.lcx.com/en/cryptonews/bitcoin-etfs-draw-53m-in-inflows-on-penultimate-trading-day-of-2026",
+                "https://cryptomat.news/daily-brief/2026-12-31"
+              ],
+              "score": 0.5,
+              "title": "Bitcoin ETFs see modest inflows as shorts liquidate",
+              "weight": 35
+            },
+            "geopolitics": {
+              "confidence": 0.5,
+              "facts": [],
+              "links": [],
+              "score": 0,
+              "simple": "No important new events in wars, trade or elections that would clearly move Bitcoin in the next day.",
+              "title": "No major geopolitics news",
+              "weight": 5
+            },
+            "macro": {
+              "confidence": 0.85,
+              "facts": [
+                "Federal Reserve December meeting minutes showed almost all officials judged further rate hikes likely appropriate, with a couple open to larger moves if inflation progress stalls. (2026-12-30 ~22:00Z). Higher-for-longer rates raise the opportunity cost of holding non-yielding assets such as Bitcoin."
+              ],
+              "links": [
+                "https://coinmarketcap.com/academy/article/fed-minutes-more-rate-hikes-bitcoin-december-2026"
+              ],
+              "score": -1,
+              "simple": "Federal Reserve meeting notes say almost all officials expect more interest rate increases. Higher rates make cash and bonds more attractive than Bitcoin and can pressure the price.",
+              "title": "Fed minutes show more rate hikes likely",
+              "weight": 45
+            },
+            "micro": {
+              "confidence": 0.7,
+              "facts": [
+                "Coinbase confirmed an estimated $87.5 million loss of corporate funds from a Christmas Day exploit of a Solana deposit software bug; customer funds were unaffected. (2026-12-30). The incident adds mild negative sentiment for the largest US exchange."
+              ],
+              "links": [
+                "https://decrypt.co/385809/coinbase-hack-cost-87-5-million-solana-bug"
+              ],
+              "score": -0.5,
+              "simple": "Coinbase lost about 87.5 million dollars of its own money in a Christmas Day software bug linked to Solana deposits. Customer funds were safe, but the event adds some caution about large exchanges.",
+              "title": "Coinbase reports 87.5 million dollar corporate loss",
+              "weight": 15
+            }
+          },
+          "seen_at": "2026-12-31T17:13:05Z",
+          "source": "grok",
+          "status": "ok",
           "totals": {
             "BTC": -0.35,
             "ETH": -0.138,
-            "SOL": -0.38,
+            "HYPE": -0.395,
             "LINK": -0.35,
-            "HYPE": -0.395
+            "SOL": -0.38
           }
         }
       },
@@ -2042,7 +2042,7 @@
   },
   "page": {
     "schema": "cpx-page/1",
-    "generated_at": "2026-12-31T17:13:34Z",
+    "generated_at": "2026-12-31T17:30:07Z",
     "prices": [
       [
         1798632000000,
@@ -2511,6 +2511,10 @@
       [
         1798736400000,
         49180.0
+      ],
+      [
+        1798737300000,
+        49120.0
       ]
     ],
     "forecasts": {
@@ -3874,20 +3878,20 @@
     ],
     "coins": {
       "ETH": {
-        "price": 1583.14,
-        "change_24h_pct": 0.92
+        "price": 1585.0,
+        "change_24h_pct": 1.05
       },
       "SOL": {
-        "price": 59.223,
-        "change_24h_pct": -0.39
+        "price": 59.494,
+        "change_24h_pct": 0.07
       },
       "LINK": {
-        "price": 7.3602,
-        "change_24h_pct": -0.99
+        "price": 7.3421,
+        "change_24h_pct": -1.23
       },
       "HYPE": {
-        "price": 69.461,
-        "change_24h_pct": 6.94
+        "price": 69.595,
+        "change_24h_pct": 6.71
       }
     },
     "etf": {
@@ -4551,6 +4555,14 @@
           [
             1798736400000,
             1586.7
+          ],
+          [
+            1798737300000,
+            1582.4
+          ],
+          [
+            1798738200000,
+            1584.3
           ]
         ],
         "forecasts": {
@@ -6179,6 +6191,14 @@
           [
             1798736400000,
             7.3809
+          ],
+          [
+            1798737300000,
+            7.3558
+          ],
+          [
+            1798738200000,
+            7.3372
           ]
         ],
         "forecasts": {
@@ -7807,6 +7827,14 @@
           [
             1798736400000,
             69.918
+          ],
+          [
+            1798737300000,
+            69.446
+          ],
+          [
+            1798738200000,
+            69.594
           ]
         ],
         "forecasts": {
@@ -9435,6 +9463,14 @@
           [
             1798736400000,
             59.343
+          ],
+          [
+            1798737300000,
+            59.196
+          ],
+          [
+            1798738200000,
+            59.441
           ]
         ],
         "forecasts": {
@@ -10552,7 +10588,7 @@
     }
   },
   "readings": {
-    "made_at": "2026-12-31T17:13:37Z",
+    "made_at": "2026-12-31T17:30:08Z",
     "coins": {
       "BTC": {
         "head": "A recovery inside a long fall",
