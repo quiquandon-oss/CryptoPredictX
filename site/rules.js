@@ -51,11 +51,18 @@ function advice({s,now,done,bad,event,change24,deadline="sunday"}){
  if(change24>=3)return{act:"wait",code:"jump",why:"The price jumped 3% or more in a day: do not chase it."};
  return{act:"wait",code:"normal",why:deadline==="none"?"Nothing special. There is no deadline: wait for the dip line.":"Nothing special. The dip line or Sunday evening decides."};
 }
+// The lowest price since a time, so that a short fall between two looks is not lost: the 5-minute candles that started after it,
+// and the daily prices of the later days. bars: {t: start, l: low}. from 0: not known, only the price now.
+function lowSince({bars,days,price,from,now}){
+ if(!num(from))return price;
+ const first=dayKey(from);
+ return Math.min(price,...(bars||[]).filter(b=>b.t>=from&&num(Number(b.l))).map(b=>Number(b.l)),...Object.keys(days||{}).filter(d=>d>first&&d<=dayKey(now)).map(d=>days[d].l));
+}
 // What to do with a limit order that is open on the exchange. It only compares prices: it cannot see the exchange.
-// order: {price, from: the day it was entered}. days: the daily prices.
-function orderStep({order,s,adv,days,now}){
- const price=order.price,far=price<s.line*.9,low=Math.min(s.price,...Object.keys(days||{}).filter(d=>d>order.from&&d<=dayKey(now)).map(d=>days[d].l));
- if(low<=price)return{act:"check",target:price,far};
+// order: {price, at: when it was typed in}. low: the lowest price since then (lowSince).
+function orderStep({order,s,adv,low}){
+ const price=order.price,far=price<s.line*.9;
+ if(Math.min(s.price,low??s.price)<=price)return{act:"check",target:price,far};
  if(adv.act==="done")return{act:"extra",target:price,far};
  if(adv.act==="buy")return{act:"now",target:s.price,far};
  return{act:Math.abs(price/s.line-1)<=NEAR?"keep":price<s.line?"up":"down",target:s.line,far};
@@ -71,7 +78,7 @@ function fallWeeks(days,drop,now){
  }
  return{hit,all};
 }
-const DEFAULTS={order:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
+const DEFAULTS={order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
 // Only known settings, each of its own kind.
 function settings(x){
  const o={...DEFAULTS};
@@ -80,6 +87,7 @@ function settings(x){
  if([2,3,4,5].includes(x?.move))o.move=x.move;
  if(["sunday","none"].includes(x?.deadline))o.deadline=x.deadline;
  if(num(x?.order)&&x.order<1e7)o.order=x.order;
+ if(num(x?.orderAt))o.orderAt=x.orderAt;
  if(typeof x?.tz==="string"){try{new Intl.DateTimeFormat("en-GB",{timeZone:x.tz});o.tz=x.tz;}catch(e){/* stays UTC */}}
  return o;
 }
@@ -88,7 +96,7 @@ const usd=v=>"$"+Math.round(v).toLocaleString("en-US");
 const quiet=(set,now)=>{const h=localHour(now,set.tz);return set.quiet&&(h>=23||h<7);};
 // The messages due now for one phone. state: what was already sent. It returns the messages and the new state.
 // hour: {price: now, before: one hour ago} or null. bottom: points of the bottom signal, or null.
-function alerts({state,set,s,now,done,adv,hour,bottom}){
+function alerts({state,set,s,now,done,adv,hour,bottom,low}){
  const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now);
  // kind: the setting of this message. until: after this time it is too old to send again.
  // tag: the name of this one alert. The phone shows a repeat of the same tag in the same place, not as a new one.
@@ -104,7 +112,8 @@ function alerts({state,set,s,now,done,adv,hour,bottom}){
   if(open&&day===6&&h>=9&&st.missed!==week&&out.length===before){st.missed=week;
    if(st.buy===week)send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");
    else send("week","Last day: "+buy+" of Bitcoin","Keep your limit order today. If it is not filled by Sunday 18:00 UTC, buy at the market price.");}
-  if(order&&s.price<=order&&st.hit!==order){st.hit=order;send("week","The price reached your limit",usd(order)+": check Revolut X. If it filled, tap Filled in the app.");}
+  const hit=set.orderAt+":"+order;
+  if(order&&Math.min(s.price,low??s.price)<=order&&st.hit!==hit){st.hit=hit;send("week","The price reached your limit",usd(order)+": check Revolut X. If it filled, tap Filled in the app.");}
  }
  const z=zone(s);
  if(set.zone&&st.zone&&st.zone!==z)send("zone","Bitcoin is now in the zone: "+ZONE[z],"Price "+usd(s.price)+". Your weekly amount does not change.");
@@ -134,5 +143,5 @@ function trialWeek(row,s,now,bad,change24){
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,orderStep,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,orderStep,lowSince,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();

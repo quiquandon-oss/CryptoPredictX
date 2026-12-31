@@ -96,7 +96,7 @@ assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"
 
 def test_the_server_file_has_the_same_rules_as_the_shared_ones():
     node(r"""
-for(const x of[null,{},{deadline:"none",order:40000},{deadline:"x",order:-1},{order:"40000"},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
+for(const x of[null,{},{deadline:"none",order:40000,orderAt:1798761600000},{deadline:"x",order:-1},{order:"40000",orderAt:-1},{budget:20,move:5,quiet:true,week:false,tz:"Europe/Madrid"},{budget:11,move:"3",tz:"x"}])assert.deepStrictEqual(app.choices(x),C.settings(x));
 for(const u of["https://fcm.googleapis.com/a","https://web.push.apple.com/a","https://updates.push.services.mozilla.com/a","http://fcm.googleapis.com/a","https://fcm.googleapis.com.evil.example/a","https://evilfcm.googleapis.com/a","https://u@fcm.googleapis.com/a","https://fcm.googleapis.com:444/a","x"])assert.equal(app.pushAddress(u),push.pushAddress(u),u);
 assert(push.pushAddress("https://fcm.googleapis.com/a"));assert(!push.pushAddress("https://evilfcm.googleapis.com/a"));
 """)
@@ -305,14 +305,17 @@ assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price
 
 def test_the_open_limit_order_gets_one_clear_step():
     node(r"""
-const days=flat(100,MON),step=(price,o={})=>{const s=o.s||S();return C.orderStep({order:{price,from:o.from||C.dayKey(MON)},s,adv:o.adv||adv({s,now:o.now||MON}),days:o.days||days,now:o.now||MON});};
+const days=flat(100,MON),step=(price,o={})=>{const s=o.s||S();return C.orderStep({order:{price},s,adv:o.adv||adv({s,now:o.now||MON}),low:o.low});};
 assert.deepStrictEqual([step(95).act,step(95.3).act,step(90).act,step(97).act],["keep","keep","up","down"]);
 assert.deepStrictEqual([step(90).target,step(78).far,step(90).far],[95,true,false]);
 assert.equal(step(90,{adv:{act:"buy"}}).act,"now");assert.equal(step(90,{adv:{act:"done"}}).act,"extra");
 assert.equal(step(96,{s:S(96)}).act,"check");
-// A low of a later day reached the limit. A low of the day of entry or before does not count: the order may be newer than it.
-const low={...days,[C.dayKey(at(1))]:{h:100,l:89,c:100}};
-assert.equal(step(90,{days:low,now:at(2)}).act,"check");assert.equal(step(90,{days:low,now:at(2),from:C.dayKey(at(1))}).act,"up");
+assert.equal(step(90,{low:89}).act,"check");assert.equal(step(90,{low:91}).act,"up");
+// The lowest price since the order was typed in: candles after that moment, also of the same day, and the daily lows of later days.
+const bars=[{t:MON-600000,l:"80"},{t:MON+600000,l:"89"}],since=(o={})=>C.lowSince({bars,days,price:100,from:MON,now:MON+3600000,...o});
+assert.equal(since(),89);assert.equal(since({from:MON+900000}),100);assert.equal(since({from:0}),100);
+const later={...days,[C.dayKey(MON)]:{h:100,l:70,c:100},[C.dayKey(at(1))]:{h:100,l:85,c:100}};
+assert.equal(since({bars:[],days:later,now:at(2)}),85); // not the low of the day of entry: it may be older than the order
 // Past weeks: 300 flat days with one deep week.
 const fell={...days,[C.dayKey(at(-12))]:{h:100,l:70,c:100}},a=C.fallWeeks(fell,-.2,MON);
 assert(a.all>30);assert.equal(a.hit,1);assert.equal(C.fallWeeks(fell,-.5,MON).hit,0);
@@ -325,7 +328,9 @@ const go=(order,o={})=>C.alerts({state:{},set:C.settings({order}),s:S(),now:MON,
 assert(go(90)[0].body.startsWith("Move your limit buy from $90 to $95"));assert(go(95)[0].body.startsWith("Keep your limit buy at $95"));
 assert(go(90,{adv:{act:"buy",why:"Dip."}})[0].body.includes("Cancel your $90 order first."));
 const hit=go(100);assert.equal(hit[1].title,"The price reached your limit");
-assert.equal(go(100,{state:{plan:C.weekId(MON),hit:100}}).length,0);
+assert.equal(go(100,{state:{plan:C.weekId(MON),hit:"0:100"}}).length,0);
+// A short fall under the limit that rebounded before the check still counts, once.
+assert.equal(go(90,{low:89})[1].title,"The price reached your limit");assert.equal(go(90,{low:91}).length,1);
 """)
 
 
@@ -338,7 +343,7 @@ vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
 Object.assign(globalThis,{card:h=>h,esc:s=>String(s),usd:v=>"$"+Math.round(v),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse,COINS:["BTC"],TEST:""});
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 assert(show({}).includes("Save my order"));assert(show({draft:{price:"88"}}).includes('value="88"'));
-const h=show({order:{price:78,amount:21.3,from:C.dayKey(MON)}});
+const h=show({order:{price:78,amount:21.3,at:MON}});
 for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
 assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
 """)
@@ -371,4 +376,16 @@ let reads=0;(async(HELD,HL_URL,getJson)=>{
 const late=Date.parse("2026-12-30T23:50:00Z"),min=60000;
 await dailyPrices(late,late);await dailyPrices(late,late+5*min);assert.equal(reads,1);
 await dailyPrices(late,late+15*min);assert.equal(reads,2);})(["BTC"],"x",async()=>{reads++;return[];});
+""")
+
+
+def test_the_alert_program_sees_a_fall_and_rebound_between_two_checks():
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);return new Response(JSON.stringify(req.interval==="1d"?days:[{t:MON-4000000,l:"100",c:"100"},{t:MON-600000,l:"97",c:"100"},{t:MON-300000,l:"100",c:"100"}]));};
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{order:98,orderAt:MON-900000},done:""}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
+await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
+assert(got.includes("The price reached your limit"),String(got));
 """)

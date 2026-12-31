@@ -9,7 +9,7 @@ const planLine=(a,b,c="")=>'<div class="pn"><span>'+a+'</span><b class="'+c+'">'
 function planMarket(ui,now){
  const m=ui.plan?.market;if(!m||now-m.at>LATE_MS)return null;
  const days=m.prices.BTC,last=ui.px?.live?.BTC?.[0]??m.price,s=CPX.stats(days,last,now);if(!s)return null;
- return{s,change24:CPX.change24(m.bars,last,now),days,at:m.at};
+ return{s,change24:CPX.change24(m.bars,last,now),days,at:m.at,bars:m.bars};
 }
 function planAdvice(d,ui,now,m){
  const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
@@ -31,7 +31,7 @@ function planOrder(d,ui,now,m){
  const form=(price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="1">'+(o?"Save the change":"Save my order")+'</button>'+(planState(ui).orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
  const head='<div class="k"><strong>My limit order</strong> <span class="s">on Revolut X</span></div>';
  if(!o)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+form(planState(ui).draft?.price,planState(ui).draft?.amount??set.budget)+rule);
- const x=CPX.orderStep({order:o,s,adv,days:m.days,now});
+ const x=CPX.orderStep({order:o,s,adv,low:CPX.lowSince({bars:m.bars,days:m.days,price:s.price,from:o.at,now})});
  const step={keep:["Keep "+usd(o.price),"Your limit is at the dip line, 5% under Monday's price."],up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
   down:["Move down to "+usd(x.target),"Your limit is above the dip line, 5% under Monday's price."],now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit. If the order filled, tap Filled."],
   extra:["Cancel it or keep it as extra","You already bought this week."]}[x.act];
@@ -160,7 +160,7 @@ if(globalThis.document?.addEventListener){
    if(!remove&&await Notification.requestPermission()!=="granted")throw new Error("Alerts are blocked in the phone settings.");
    let sub=await reg.pushManager.getSubscription();
    if(!sub&&!remove)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))});
-   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:{...planSet(ui),order:p.order?.price||0},done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
+   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:{...planSet(ui),order:p.order?.price||0,orderAt:p.order?.at||0},done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
    if(remove&&sub)await sub.unsubscribe();
    p.alerts=!remove;p.message=remove?"Alerts are off on this phone.":"Saved. Alerts come to this phone.";
   }catch(e){p.message=e.message;}
@@ -175,8 +175,8 @@ if(globalThis.document?.addEventListener){
    const read=(k,old)=>{const t=p.draft?.[k];return t===undefined?old:Number(String(t).replace(/[$\s]/g,"").replace(/,(?=\d{3}(\D|$))/g,"").replace(",","."));};
    const price=read("price",p.order?.price),amount=read("amount",p.order?.amount??planSet(ui).budget);
    p.orderError=!(price>0&&price<1e7&&amount>0&&amount<1e7);
-   // A new price starts a new watch: only prices after this day count as reaching it.
-   if(!p.orderError){p.order={price,amount,from:p.order?.price===price?p.order.from:CPX.dayKey(Date.now())};p.draft=undefined;}
+   // A new price starts a new watch: only prices after this moment count as reaching it.
+   if(!p.orderError){p.order={price,amount,at:p.order?.price===price?p.order.at:Date.now()};p.draft=undefined;}
   }
   else if(s.planorderdone!==undefined){if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());p.order=undefined;p.draft=undefined;}
   else if(s.planinterest!==undefined)p.interest=s.planinterest==="1";

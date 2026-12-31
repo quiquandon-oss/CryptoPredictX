@@ -8,7 +8,7 @@
 // can know if it arrived (no answer, a time-out, a 5xx, or the program stops), it is not sent again: lost rather than twice.
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
-const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,HOUR,DAY}=globalThis.CPX;
+const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,lowSince,HOUR,DAY}=globalThis.CPX;
 const TRIAL_WEEKS=26,EVERY=5*60000;
 const HL="https://api.hyperliquid.xyz/info",DATA="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 async function get(url,init){const res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
@@ -17,7 +17,7 @@ export async function market(now){
  const[daily,five]=await Promise.all([candles("1d",Date.parse("2020-08-01T00:00:00Z"),now),candles("5m",now-DAY-30*60000,now)]);
  const days=Object.fromEntries(daily.map(x=>[new Date(x.t).toISOString().slice(0,10),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]));
  const price=Number(five.at(-1).c),then=five.filter(x=>x.t<=now-HOUR).at(-1);
- return{days,price,hour:then?{price,before:Number(then.c)}:null,change24:change24(five,price,now)};
+ return{days,price,bars:five,hour:then?{price,before:Number(then.c)}:null,change24:change24(five,price,now)};
 }
 export async function run(env,store,now=Date.now(),push=send){
  const read=k=>env.ALERTS.get(k,"json");
@@ -39,7 +39,7 @@ export async function run(env,store,now=Date.now(),push=send){
  let sent=0;const gone=[];
  for(const p of phones.slice(0,3)){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24,deadline:set.deadline});
-  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom});
+  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom,low:lowSince({bars:m.bars,days:m.days,price:m.price,from:set.orderAt,now})});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
   const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],failed=[];
   const keep=list=>{state[id]={...r.state};if(list.length)state[id].queue=list;else delete state[id].queue;};

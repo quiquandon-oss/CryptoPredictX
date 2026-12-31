@@ -24,7 +24,9 @@ The app buys at 18:00 UTC, the test used the close at 24:00 UTC.
 
 The owner types the limit and the amount of the order that is open on Revolut X. The app cannot see or change it.
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
-The limit price (never the amount) is saved in the alert store, so the weekly message can say "keep" or "move from A to B".
+"Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
+so a short fall between two checks counts. A fall before the order is typed in is not seen.
+The limit price and the time it was typed in (never the amount) are saved in the alert store, so the weekly message can say "keep" or "move from A to B".
 
 **The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).
 It compares the routine with the news rule and without it; the rest is the same, so only the news makes a difference.
@@ -46,7 +48,7 @@ The free plan allows 5 schedules for the whole account, so the program uses its 
 4. Open the Buy plan tab: this starts the timer. A few seconds later the program makes its own signing key (nobody types or sees it).
 5. On the phone: open the app, gear, **Alerts**, **Allow alerts on this phone**.
 
-What the store holds: the push address and settings of at most 3 phones (with the limit price of the open order, if one is typed in), the signing key and the trial prices. What was already sent is in the timer's own storage.
+What the store holds: the push address and settings of at most 3 phones (with the limit price of the open order and when it was typed in, if one is), the signing key and the trial prices. What was already sent is in the timer's own storage.
 No portfolio, amount or name. Anyone with access to the Cloudflare account can read it.
 
 To stop: **Stop alerts on this phone** in the app. To stop the program, remove the `TIMER` binding and delete the Worker.
