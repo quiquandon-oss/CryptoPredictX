@@ -1,0 +1,142 @@
+// The "Buy plan" tab, its money leak check and the alert settings (owner request, 31 Dec 2026). Rules: rules.js. It uses the helpers of index.html.
+// Nothing here buys or sells, and nothing changes a forecast. Amounts of the portfolio stay on this device.
+"use strict";
+const PLAN_KEY="cpx_plan_v1",PLAN_NAMES={week:"Weekly buy: limit price, buy now, missed buy",zone:"Bitcoin changes zone",level:"A level is crossed (daily close)",trend:"50-day average crossed (daily close)",big:"Big move in 1 hour, up or down",bottom:"Bottom signal is strong",quiet:"Quiet at night (23:00 to 07:00)"};
+const planSaved=()=>{try{return JSON.parse(localStorage.getItem(PLAN_KEY)||"{}");}catch(e){return{};}};
+const planState=ui=>ui.plan??={...(globalThis.localStorage?planSaved():{})};
+const planSet=ui=>CPX.settings({...planState(ui).settings,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+const planLine=(a,b,c="")=>'<div class="pn"><span>'+a+'</span><b class="'+c+'">'+b+'</b></div>';
+function planMarket(ui,now){
+ const m=ui.plan?.market;if(!m||now-m.at>LATE_MS)return null;
+ const days=m.prices.BTC,last=ui.px?.live?.BTC?.[0]??m.price,s=CPX.stats(days,last,now);if(!s)return null;
+ const y=days[CPX.dayKey(now-CPX.DAY)];
+ return{s,change24:y?(last/y.c-1)*100:0,days};
+}
+function planAdvice(d,ui,now,m){
+ const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.items??ui.muse?.events??d?.muse?.events;
+ return CPX.advice({s:m.s,now,done:planState(ui).done,bad:ok&&CPX.badNews(d.news?.rows),event:ok?CPX.bigEvent(d.news?.rows,muse,now):null,change24:m.change24});
+}
+function planWeek(d,ui,now,m){
+ const a=planAdvice(d,ui,now,m),set=planSet(ui),s=m.s,head={buy:"Buy $"+set.budget+" now",wait:"Wait",done:"Done for this week"}[a.act],z=CPX.zone(s);
+ return card('<div class="k"><strong>This week, Bitcoin</strong> <span class="pz '+(z==="high"?"w":z==="normal"?"":"u")+'">'+CPX.ZONE[z]+'</span></div><div class="pb1 '+(a.act==="buy"?"u":"")+'">'+head+'</div><div class="ex">'+esc(a.why)+'</div>'+
+  planLine("Price now",usd(s.price))+planLine("Dip line, your limit price on Revolut X",usd(s.line))+planLine("Friday","buy, whatever the price")+planLine("50-day average",usd(s.ma50)+(s.price<s.ma50?" · trend down":" · trend up"),s.price<s.ma50?"d":"u")+
+  (a.act==="done"?'<button class="card del" data-plandone="0">I did not buy yet</button>':'<button class="up2" data-plandone="1">Done, I bought</button>')+
+  '<p class="s" style="margin:9px 0 0">The news layer is a test and is not proven. Information only, not advice.</p>');
+}
+function planLevels(m){
+ const s=m.s;
+ return card('<div class="k"><strong>How far could it fall?</strong></div><div class="pt c3"><span>Level</span><span>From now</span><span>$100 becomes</span></div>'+CPX.levels(s).map(l=>{const c=l.price/s.price-1;
+  return'<div class="pt ln c3"><span>'+usd(l.price)+'<small class="s" style="display:block">'+l.name+'</small></span><b class="'+(c<0?"d":"u")+'">'+(c<0?pct(c*100):"passed")+'</b><b>'+(c<0?usd(100*(1+c)):"—")+'</b></div>';}).join("")+
+  '<p class="s" style="margin:9px 0 0">Past patterns, not a forecast. Top since 2020: '+usd(s.top)+'.</p>');
+}
+function planCoins(ui,now){
+ const m=ui.plan.market;
+ return card('<div class="k"><strong>Other coins</strong> <span class="s">price only, no extra buying</span></div>'+COINS.filter(c=>c!=="BTC").map(c=>{const days=m.prices[c],last=days&&days[Object.keys(days).sort().at(-1)]?.c,s=days&&CPX.stats(days,last,now);
+  return planLine(COIN[c][0],s?Math.round((1-s.price/s.top)*100)+"% below its top":"too little history");}).join(""));
+}
+// The real price of the last day, the newest range, and dotted: the forecast of the start of the day, which stays as it was.
+function planGraph(d,now){
+ const f=d?.page?.forecasts?.latest,old=d?.page?.forecasts?.today,has=p=>p&&good(p.models?.chronos?.["24h"]);
+ if(!has(f)||!fresh(f.origin_utc,now))return"";
+ const lines=p=>[0,4,8].map(i=>rangeLine(p,"24h","chronos",i)),L=lines(f),ghost=has(old)&&old.origin_utc!==f.origin_utc?lines(old):[],act=(d.page.prices||[]).filter(([t])=>t<=now);
+ const all=[...act,...L.flat(),...ghost.flat()],t0=Math.min(...all.map(x=>x[0])),t1=Math.max(...all.map(x=>x[0])),lo=Math.min(...all.map(x=>x[1])),hi=Math.max(...all.map(x=>x[1]));
+ const X=t=>6+(t-t0)/(t1-t0)*306,Y=v=>10+(hi-v)/(hi-lo||1)*180,P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" "),path=(a,c,w,dash="")=>'<polyline points="'+P(a)+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+'/>';
+ const tag=(v,c)=>'<text x="368" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" style="fill:'+c+';font-size:11px;font-weight:700">'+usd(v)+'</text>';
+ return card('<div class="k"><strong>Range of the next 24 hours</strong></div><div class="s" style="margin:3px 0 6px">Forecast made '+dayWord(utcMs(f.origin_utc),now)+" at "+clock(utcMs(f.origin_utc))+'</div><svg viewBox="0 0 372 214" width="100%" role="img" aria-label="Bitcoin price and forecast range"><polygon points="'+P(L[2])+" "+P([...L[0]].reverse())+'" fill="#8f7bff" opacity=".25"/>'+
+  path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[0].at(-1)[1],"#b9a5ff")+
+  '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+'</div>');
+}
+// Weeks of the news trial that have a price: how much more (or less) Bitcoin the advice would have got than buying each Monday.
+function planTrial(ui){
+ const rows=Object.values(ui.plan?.server?.trial||{}).filter(x=>x&&x.monday>0&&x.price>0);
+ const gain=rows.length?(rows.reduce((a,x)=>a+1/x.price,0)/rows.reduce((a,x)=>a+1/x.monday,0)-1)*100:null;
+ return card('<div class="k"><strong>News trial</strong> '+TEST+'</div>'+(gain===null?'<p class="s" style="margin:8px 0 0">No week yet. It starts when the alerts are set up.</p>':planLine("Weeks",rows.length+" of 26")+planLine("Coins against buying each Monday",pct(gain),gain>0?"u":gain<0?"d":""))+'<p class="s" style="margin:9px 0 0">After 26 weeks: keep the news layer only if it got more coins.</p>');
+}
+// Your own buys: purchases only (no moves, no rewards), from the files on this device.
+function planBuys(ui){return Object.entries(ui.pf||{}).flatMap(([k,f])=>(f?.rows||[]).filter(r=>HELD.includes(r[1])&&r[2]>0&&r[3]>0&&!r[4]).map(r=>({app:k,at:utcMs(r[0]+"Z"),coin:r[1],qty:r[2],paid:r[3]}))).filter(x=>Number.isFinite(x.at));}
+// What was paid above the market price of the same 4 hours: fees and price gap. An estimate: the exact price of the minute is not known.
+function planCost(buys,bars){
+ const out={};
+ for(const b of buys){const bar=bars?.[b.coin]?.find(x=>b.at>=x[0]&&b.at<x[0]+4*CPX.HOUR);if(!bar)continue;const o=out[b.app]??={n:0,paid:0,market:0};o.n++;o.paid+=b.paid;o.market+=b.qty*bar[1];}
+ return out;
+}
+function planLeak(ui,now){
+ const buys=planBuys(ui);if(!buys.length)return card('<div class="k"><strong>Money leak check</strong></div><p class="p">Add your Revolut and Neverless files to see what your buys cost.</p><button class="ts" data-go="settings"><span>Your files stay on this device.</span><u>Settings</u></button>');
+ const cost=planCost(buys,ui.plan?.bars),H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k],second(now))])),m=ui.plan?.market;
+ const value=k=>HELD.reduce((a,c)=>{const q=H[k][c]?.q||0,days=m?.prices[c],p=days?.[Object.keys(days).sort().at(-1)]?.c;return a+(q>0&&p?q*p:0);},0),total=Object.keys(PF_NAME).reduce((a,k)=>a+value(k),0),never=value("neverless"),on=planState(ui).interest!==false;
+ return card('<div class="k"><strong>Money leak check</strong></div>'+
+  (Object.keys(cost).length?Object.entries(cost).map(([k,o])=>{const p=(o.paid/o.market-1)*100;return planLine(PF_NAME[k]+", "+o.n+" buys",Math.abs(p)<.05?"at the market price":Math.abs(p).toFixed(1)+"% "+(p>0?"above":"below")+" market ("+usd(Math.abs(o.paid-o.market),2)+")",p>.5?"d":"");}).join(""):'<p class="s" style="margin:8px 0 0">Reading past prices…</p>')+
+  (total>0&&never>0?planLine("Value held in Neverless",Math.round(never/total*100)+"% of your coins",on?"w":"")+'<div class="ex" style="margin:8px 0">'+(on?"Interest on: these coins are placed with other companies. There is no insurance, and you could lose them.":"Interest off. Ask Neverless to confirm that your coins are not placed with others.")+'</div><button class="ts" data-planinterest="'+(on?"0":"1")+'"><span>Neverless interest is '+(on?"on":"off")+'</span><u>Change</u></button>':"")+
+  '<p class="s" style="margin:9px 0 0">The cost is an estimate from the average price of the 4 hours of each buy. Small differences are normal.</p>');
+}
+// Your average price, and the price of buying the same amount every week since your first buy.
+function planScore(ui,m,now){
+ const buys=planBuys(ui).filter(b=>b.coin==="BTC").sort((a,b)=>a.at-b.at);if(!buys.length||!m)return"";
+ const paid=buys.reduce((a,b)=>a+b.paid,0),qty=buys.reduce((a,b)=>a+b.qty,0),weekly=[];
+ for(let t=buys[0].at;t<now;t+=7*CPX.DAY){const x=m.days[CPX.dayKey(t)];if(x)weekly.push(x.c);}
+ if(!weekly.length)return"";
+ const flat=weekly.length/weekly.reduce((a,p)=>a+1/p,0),avg=paid/qty;
+ return card('<div class="k"><strong>Your Bitcoin buys</strong></div>'+planLine("Bought",qty.toFixed(5)+" BTC")+planLine("Your average price",usd(avg))+planLine("Same money every week since your first buy",usd(flat))+planLine("Value now against money paid",pct((qty*m.s.price/paid-1)*100),qty*m.s.price>=paid?"u":"d"));
+}
+function planPage(d,ui,now){
+ const m=planMarket(ui,now),move=typeof moveCard==="function"&&d?moveCard(d,d.page?.prices||[],ui,now):"";
+ if(!m)return card('<div class="k"><strong>Buy plan</strong></div><p class="p">'+(ui.plan?.failed?"The prices cannot be read now. The app tries again by itself.":"Reading the prices…")+'</p>')+planGraph(d,now)+planLeak(ui,now)+'<div class="note">This app is information only. It is not financial advice.</div>';
+ return planWeek(d,ui,now,m)+move+planGraph(d,now)+planLevels(m)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
+}
+function planSettings(ui){
+ const set=planSet(ui),s=planState(ui),toggle=k=>'<button class="pn pw" data-plantoggle="'+k+'" aria-pressed="'+set[k]+'"><span>'+PLAN_NAMES[k]+'</span><i class="'+(set[k]?"on":"")+'"></i></button>';
+ const choose=(name,key,values,unit)=>'<div class="pn"><span>'+name+'</span></div><div class="tabs">'+values.map(v=>'<button data-planpick="'+key+':'+v+'" class="'+(set[key]===v?"on":"")+'">'+unit(v)+'</button>').join("")+'</div>';
+ return card('<h2>Alerts</h2>'+Object.keys(PLAN_NAMES).map(toggle).join("")+choose("Weekly amount","budget",[10,15,20],v=>"$"+v)+choose("Size of a big move","move",[2,3,4,5],v=>v+"%")+
+  '<button class="up2" data-planallow="1">'+(s.alerts?"Alerts are on · send my changes again":"Allow alerts on this phone")+'</button>'+(s.alerts?'<button class="card del" data-planallow="0">Stop alerts on this phone</button>':"")+(s.message?'<p class="ex" style="margin-top:9px">'+esc(s.message)+'</p>':""));
+}
+
+/* The browser part of the plan */
+if(globalThis.document?.addEventListener){
+ const save=()=>{const{settings,done,interest,alerts}=planState(ui);localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts}));};
+ const open=()=>["plan","settings"].includes(route(location.hash).page);
+ let loading=false;
+ const loadPlan=async()=>{
+  if(!open()||loading)return;loading=true;const now=Date.now(),p=planState(ui);
+  try{
+   if(!(now-p.market?.at<5*60000)){
+    const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-30*60000,endTime:now}});
+    p.market={at:now,prices,price:Number(five.at(-1).c)};p.failed=false;draw();
+   }
+   // Past prices of 4 hours for the money leak check: only the name of the coin and the dates are sent.
+   const buys=planBuys(ui),coins=[...new Set(buys.map(b=>b.coin))];
+   if(coins.length&&!(now-p.barsAt<CPX.HOUR)){
+    const from=Math.max(Math.min(...buys.map(b=>b.at))-4*CPX.HOUR,now-800*CPX.DAY),all=await Promise.all(coins.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"4h",startTime:from,endTime:now}})));
+    p.bars=Object.fromEntries(coins.map((c,i)=>[c,all[i].map(x=>[x.t,(+x.o+ +x.h+ +x.l+ +x.c)/4])]));p.barsAt=now;draw();
+   }
+   const res=await fetch("private/alerts",{cache:"no-store",redirect:"manual"});p.server=res.ok?await res.json():null;draw();
+  }catch(e){p.failed=true;draw();}finally{loading=false;}
+ };
+ const sendPhone=async remove=>{
+  const p=planState(ui);
+  try{
+   if(!("PushManager" in window))throw new Error("This browser cannot show alerts.");
+   const info=await fetch("private/alerts",{cache:"no-store",redirect:"manual"});if(!info.ok)throw new Error(info.status===503?"Alerts are not set up yet (docs/alerts.md).":"Sign in to the app again, then retry.");
+   const{publicKey}=await info.json(),reg=await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;
+   if(!remove&&await Notification.requestPermission()!=="granted")throw new Error("Alerts are blocked in the phone settings.");
+   let sub=await reg.pushManager.getSubscription();
+   if(!sub&&!remove)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))});
+   if(sub){const res=await fetch("private/alerts",{method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),settings:planSet(ui),done:p.done||"",remove})});if(!res.ok)throw new Error("The settings were not saved. Try again.");}
+   if(remove&&sub)await sub.unsubscribe();
+   p.alerts=!remove;p.message=remove?"Alerts are off on this phone.":"Saved. Alerts come to this phone.";
+  }catch(e){p.message=e.message;}
+  save();draw();
+ };
+ document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;const s=b.dataset,p=planState(ui);
+  if(s.plandone!==undefined){p.done=s.plandone==="1"?CPX.weekId(Date.now()):"";}
+  else if(s.plantoggle)p.settings={...planSet(ui),[s.plantoggle]:!planSet(ui)[s.plantoggle]};
+  else if(s.planpick){const[k,v]=s.planpick.split(":");p.settings={...planSet(ui),[k]:Number(v)};}
+  else if(s.planinterest!==undefined)p.interest=s.planinterest==="1";
+  else if(s.planallow!==undefined){sendPhone(s.planallow==="0");return;}
+  else return;
+  save();draw();if(p.alerts&&s.planinterest===undefined)sendPhone(false);
+ });
+ window.addEventListener("hashchange",loadPlan);
+ setInterval(()=>{if(document.visibilityState==="visible")loadPlan();},60000);
+ loadPlan();
+}

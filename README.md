@@ -62,6 +62,7 @@ Work-package status changes continuously. Track live task ownership, status, and
 - `models/`: independent challenger workers (`Chronos`, `TimesFM 2.5`, `E1` ETF model) and walk-forward evaluation.
 - `scripts/`: `keeper_recovery.py`, `pages_skip.py`, and fixture helpers.
 - `site/index.html`: static mobile-first read-only dashboard.
+- `site/plan.js`, `site/rules.js`, `alerts/`: the Buy plan tab and its phone alerts (`docs/alerts.md`).
 - `.github/workflows/`: `ci.yml`, `collect.yml`, `keeper.yml`, `agent-pr.yml`, `private-backup.yml`, and `pages-guard.yml`.
 - `docs/`: technical contracts (`technical-feature-contract-v2.md`, `wp04-evaluation-contract-v1.md`, `architecture/PULSEWORKER_CONTEXT_API_V1.md`, `operations/pages-build-budget.md`).
 
