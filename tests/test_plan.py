@@ -263,3 +263,19 @@ def test_the_buy_plan_reads_only_prices_and_its_own_private_address():
     src = (ROOT / "site/plan.js").read_text()
     assert set(re.findall(r'fetch\("([^"]+)"', src)) == {"private/alerts"}
     assert "http://" not in src and "https://" not in src
+
+
+def test_the_fall_levels_show_a_chance_and_the_graph_shows_the_middle_price():
+    from tests.test_site_contract import node as page
+    page(r"""
+const days=Object.fromEntries(Array.from({length:500},(_,i)=>[CPX.dayKey(now-(500-i)*CPX.DAY),{h:100,l:90,c:100*Math.exp(.05*Math.sin(i*1.7))}]));
+const odds=planChances(days,100,[99,80,50,1],now);
+for(const[q,y]of odds)assert(q>=0&&q<=y&&y<=1); // a longer time never lowers the chance
+for(let i=1;i<odds.length;i++)assert(odds[i][1]<=odds[i-1][1]); // a lower level is never more likely
+assert(odds[0][1]>.9);assert.deepStrictEqual(odds[3],[0,0]);
+assert.equal(planChances(Object.fromEntries(Object.entries(days).slice(-300)),100,[80],now),null);
+assert.equal(planOdds(0),"under 1%");assert.equal(planOdds(.254),"25%");
+const h=planLevels({s:CPX.stats(days,100,now),days},now);
+has(h,"Chance of a daily close that low","within 1 year");not(h,"NaN","undefined");
+const g=planGraph(make(),now);has(g,"Middle of the range",'style="fill:#fff;font-size:11px');not(g,"NaN","undefined");
+""")
