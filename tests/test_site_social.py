@@ -20,14 +20,14 @@ const daily=()=>{const d=make();d.page.prices=series(48689,49120);d.page.more={L
 def test_the_script_says_the_prices_the_confirmed_news_and_the_levels():
     node(DATA + r"""
 const k=socialKit(daily(),now);
-has(k.script[0],"$49,120","up 0.9%","High $49,120, low $48,689");
+assert.equal(k.script[0],"Bitcoin, last 24 hours: $49,120, up 0.9%.");
 assert.equal(k.script[1],"Main news: Fed minutes hint at rate hikes.");
-has(k.script[2],"above its 20-day average and 27% below its 200-day average","$50,665","$42,489");
-has(k.script[3],"$7.34","down 1.2%","No major LINK news.","$7.92","$6.87","Not financial advice.");
+has(k.script[2],"27% below its 200-day average","$50,665","$42,489");
+has(k.script[3],"$7.34","down 1.2%","No major LINK news.","Not financial advice.");not(k.script[3],"$7.92");
 assert.equal(k.news.sure[0].all.length,3);
 has(k.news.alone.map(x=>x.title).join(),"Strikes");not(k.script.join(" "),"Strikes","forecast","Foufi");
-assert(socialCount(k.script)<=SOCIAL_WORDS+10,socialCount(k.script));
-const q=socialPrompt(k,k.script);has(q,"9:16","30-second","HOW IT MUST LOOK","Scene 4, 22 to 30 seconds",'"BTC $49,120 ▲ 0.9%"','"LINK $7.34 ▼ 1.2%"',...k.script);not(q,"undefined","NaN");
+assert(socialCount(k.script)<=SOCIAL_WORDS,socialCount(k.script));
+const q=socialPrompt(k,k.script);has(q,"9:16","20-second","HOW IT MUST LOOK","Scene 4, 14 to 20 seconds",'"BTC $49,120 ▲ 0.9%"','"LINK $7.34 ▼ 1.2%"',...k.script);not(q,"undefined","NaN");
 """)
 
 
@@ -47,10 +47,10 @@ const e=daily();e.readings.made_at="2026-12-24T09:00:00Z";const k=socialKit(e,no
 """)
 
 
-def test_the_captions_cover_30_seconds_and_an_edit_of_the_owner_is_kept():
+def test_the_captions_cover_20_seconds_and_an_edit_of_the_owner_is_kept():
     node(DATA + r"""
 const k=socialKit(daily(),now),srt=socialSrt(k.script);
-has(srt,"00:00:00,000 -->","--> 00:00:30,000","00:00:08,000","00:00:22,000");not(srt,"NaN","undefined");
+has(srt,"00:00:00,000 -->","--> 00:00:20,000","00:00:05,000","00:00:14,000");not(srt,"NaN","undefined");
 const ui={social:{1:{from:k.script[1],text:"My <words>."}}};
 let t=socialTexts(k,ui);has(socialPrompt(k,t.map(x=>x.text)),"My <words>.");assert.equal(t[1].text,"My <words>.");assert(!t[1].changed);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
 ui.social[1].from="older";has(socialPage(daily(),ui,now),"The data changed after your edit");

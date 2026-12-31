@@ -1,10 +1,10 @@
 "use strict";
-// The Social page: the kit for a 30-second TikTok video about Bitcoin and Chainlink over the last 24 hours.
+// The Social page: the kit for a 20-second TikTok video about Bitcoin and Chainlink over the last 24 hours.
 // It writes the script, the captions, one prompt for Google's video generator and the post text from fixed rules and the
 // public data that the app already has. It calls no AI service and sends nothing: the owner copies the texts.
 // It never uses forecasts, the Foufi summaries, ETF numbers or the portfolio.
 
-const SOCIAL_PARTS=[[0,8,"Bitcoin price"],[8,15,"Main news"],[15,22,"Bitcoin chart"],[22,30,"Chainlink"]],SOCIAL_WORDS=80;
+const SOCIAL_PARTS=[[0,5,"Bitcoin price"],[5,9,"Main news"],[9,14,"Bitcoin chart"],[14,20,"Chainlink"]],SOCIAL_SECONDS=20,SOCIAL_WORDS=50;
 const SOCIAL_SKIP=new Set("a an and are as at be bitcoin btc but by chainlink crypto day for from has hours important in is it its link major market markets more new news no of on or price prices than the this to with".split(" "));
 const socialWords=t=>new Set(String(t).toLowerCase().replace(/[^a-z0-9 ]+/g," ").split(" ").map(w=>w.length>3?w.replace(/s$/,""):w).filter(w=>w&&!SOCIAL_SKIP.has(w)));
 const socialNothing=t=>/^no\b|\bno (important|material|major|significant)\b/i.test(t);
@@ -14,9 +14,9 @@ const socialEnd=t=>t.replace(/[\s.;:,]+$/,"")+".";
 function socialDay(list,now){
  const p=(Array.isArray(list)?list:[]).filter(x=>finite(x?.[0])&&finite(x?.[1])&&x[1]>0),last=p.at(-1);
  if(!last||now-last[0]>2*3600000||last[0]-now>SKEW_MS)return null;
- const day=p.filter(x=>x[0]>=last[0]-86400000),all=day.map(x=>x[1]);
+ const day=p.filter(x=>x[0]>=last[0]-86400000);
  if(day.length<90)return null;
- return{at:last[0],price:last[1],pct:(last[1]/day[0][1]-1)*100,high:Math.max(...all),low:Math.min(...all)};
+ return{at:last[0],price:last[1],pct:(last[1]/day[0][1]-1)*100};
 }
 const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFixed(1)+"%";
 
@@ -24,9 +24,9 @@ const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFix
 function socialChart(d,coin,now){
  if(!fresh(d?.readings?.made_at,now))return{};
  const lines=Object.fromEntries(d.readings.coins?.[coin]?.lines??[]);
- const long=/(\d+)% (above|below) its 200-day/.exec(lines["Long trend"]??""),short=/^(Above|Below) the 20-day/.exec(lines["Short move"]??"");
+ const long=/(\d+)% (above|below) its 200-day/.exec(lines["Long trend"]??"");
  const up=/above (\$[\d,]+(?:\.\d+)?)/.exec(lines.Watch??""),down=/below (\$[\d,]+(?:\.\d+)?)/.exec(lines.Watch??"");
- return{short:short?.[1].toLowerCase(),long:long?long[1]+"% "+long[2]:"",up:up?.[1],down:down?.[1]};
+ return{long:long?long[1]+"% "+long[2]:"",up:up?.[1],down:down?.[1]};
 }
 
 // A story counts only if two news writers report it, each with a link. Two headlines are the same story
@@ -50,19 +50,19 @@ function socialStories(d){
 function socialKit(d,now){
  const btc=socialDay(d?.page?.prices,now),link=socialDay(d?.page?.more?.LINK?.prices,now);
  if(!btc||!link)return null;
- const news=socialStories(d),b=socialChart(d,"BTC",now),l=socialChart(d,"LINK",now),main=news.sure.filter(s=>!s.coin),own=news.sure.find(s=>s.coin),checked=news.writers>1;
- const first="Bitcoin and Chainlink, the last 24 hours. Bitcoin is at "+usd(btc.price)+", "+socialMove(btc.pct)+". High "+usd(btc.high)+", low "+usd(btc.low)+".";
+ const news=socialStories(d),b=socialChart(d,"BTC",now),main=news.sure.filter(s=>!s.coin),own=news.sure.find(s=>s.coin),checked=news.writers>1;
+ const first="Bitcoin, last 24 hours: "+usd(btc.price)+", "+socialMove(btc.pct)+".";
  const second=!checked?"News could not be checked today.":main.length?"Main news: "+socialEnd(main[0].title):"No big news confirmed by two sources.";
  const chart=[];
- if(b.short&&b.long)chart.push("Bitcoin is "+b.short+" its 20-day average and "+b.long+" its 200-day average.");
- if(b.up&&b.down)chart.push("Watch "+b.up+" above and "+b.down+" below.");
+ if(b.long)chart.push("Bitcoin is "+b.long+" its 200-day average.");
+ if(b.up&&b.down)chart.push("Watch "+b.up+" above, "+b.down+" below.");
  const linkNews=!checked?"":own?"LINK news: "+socialEnd(own.title):news.alone.some(x=>x.coin)?"No LINK news confirmed by two sources.":"No major LINK news.";
- const fourth=["Chainlink is at "+usd(link.price,2)+", "+socialMove(link.pct)+".",linkNews,l.up&&l.down?"Watch "+l.up+" above and "+l.down+" below.":"","Not financial advice."].filter(Boolean).join(" ");
+ const fourth=["Chainlink: "+usd(link.price,2)+", "+socialMove(link.pct)+".",linkNews,"Not financial advice."].filter(Boolean).join(" ");
  const big=(name,v,digits)=>name+" "+usd(v.price,digits)+" "+(Math.abs(v.pct)<.05?"":v.pct>0?"▲ ":"▼ ")+Math.abs(v.pct).toFixed(1)+"%";
- return{at:btc.at,news,old:!b.up||!l.up,
+ return{at:btc.at,news,old:!b.up,
   script:[first,second,chart.join(" ")||"No chart reading today.",fourth],
   big:{btc:big("BTC",btc,0),link:big("LINK",link,2)},mood:btc.pct>.5?"rising":btc.pct<-.5?"falling":"flat",
-  post:"Bitcoin and Chainlink in 30 seconds, "+date(btc.at)+". BTC "+socialMove(btc.pct)+", LINK "+socialMove(link.pct)+". Information only, not financial advice. #bitcoin #btc #chainlink #crypto #cryptonews"};
+  post:"Bitcoin and Chainlink in "+SOCIAL_SECONDS+" seconds, "+date(btc.at)+". BTC "+socialMove(btc.pct)+", LINK "+socialMove(link.pct)+". Information only, not financial advice. #bitcoin #btc #chainlink #crypto #cryptonews"};
 }
 
 // One prompt for the whole video: the look, then each scene with its picture, its text on screen and its voice.
@@ -73,7 +73,7 @@ function socialPrompt(kit,texts){
   ["A digital globe with streams of light turns, like a modern news studio.",'Label at the top: "MAIN NEWS"'],
   ["A glowing price chart made of light draws itself from left to right, with one level line above the price and one below it.",'Label at the top: "BITCOIN CHART"'],
   ["A blue hexagon linked to a network of glowing nodes pulses gently.",'Big number in the middle: "'+kit.big.link+'". Small line at the end: "Not financial advice"']];
- return["Make one continuous 30-second vertical video (9:16, 1080x1920) for TikTok: a daily news recap about Bitcoin and Chainlink.",
+ return["Make one continuous "+SOCIAL_SECONDS+"-second vertical video (9:16, 1080x1920) for TikTok: a daily news recap about Bitcoin and Chainlink.",
   "HOW IT MUST LOOK\n- Clean, modern financial news style. Dark navy background with cyan and violet neon accents. The same style from start to end.\n- Large bold white sans-serif text with high contrast. Green for a rise, red for a fall.\n- Title and big numbers in the upper middle. Captions in the lower middle, one short sentence at a time, at most two lines.\n- Keep the top 10%, the bottom 20% and the right edge free: TikTok puts its buttons there.\n- Slow, smooth camera movement and soft transitions. No people, no real brand logos, no watermarks of news sites.",
   "SOUND\n- One calm, clear news voice in English reads the VOICE lines at a natural speed.\n- Soft electronic background music, quieter than the voice.",
   "SCENES",
@@ -105,8 +105,8 @@ function socialPage(d,ui,now){
  const texts=socialTexts(kit,ui),words=socialCount(texts.map(t=>t.text)),open=href=>'<a href="'+href+'" target="_blank" rel="noopener noreferrer" class="up2" style="text-decoration:none">';
  const from=s=>esc(s.all.map(x=>x.source).join(", "));
  const story=(x,who)=>'<div class="vo"><h3><b>'+who+'</b></h3><p class="p">'+esc(x.title)+'</p>'+(x.all??[x]).filter(y=>y.link).map(y=>'<a class="s" style="color:var(--cyan);margin-right:12px" href="'+esc(y.link)+'" target="_blank" rel="noopener noreferrer">'+esc(y.source)+' link ↗</a>').join("")+'</div>';
- return card('<div class="k">30-second video, Bitcoin and Chainlink</div><h2>Today’s video kit</h2><p class="p">Prices of '+esc(date(kit.at))+', '+esc(clock(kit.at))+'.'+(kit.old?' <span class="w">The chart reading is missing or old: some lines are left out.</span>':"")+'</p>')+
-  card('<div class="k"><strong>1. Script</strong></div><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in 30 seconds.</p>'+
+ return card('<div class="k">'+SOCIAL_SECONDS+'-second video, Bitcoin and Chainlink</div><h2>Today’s video kit</h2><p class="p">Prices of '+esc(date(kit.at))+', '+esc(clock(kit.at))+'.'+(kit.old?' <span class="w">The chart reading is missing or old: some lines are left out.</span>':"")+'</p>')+
+  card('<div class="k"><strong>1. Script</strong></div><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
    texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="'+i+'" rows="4">'+esc(t.text)+'</textarea></label>'+(t.changed?'<p class="s w">The data changed after your edit. <button data-social="new'+i+'" style="color:var(--cyan)">Use the new text</button></p>':"")).join("")+
    socialButton("script","Copy the script"))+
   card('<div class="k"><strong>2. Video with Google</strong></div><p class="s">One prompt for the whole video. It uses your script above. Copy it into the video generator of your Google plan.</p>'+
@@ -131,7 +131,7 @@ if(globalThis.document?.addEventListener){
   const kit=socialKit(data,Date.now());if(!kit)return;
   ui.social??={};ui.social[i]={from:ui.social[i]?.from??kit.script[i],text:e.target.value};
   const q=document.getElementById("socialprompt");if(q)q.textContent=socialPrompt(kit,socialTexts(kit,ui).map(t=>t.text));
-  const n=document.getElementById("socialn");if(n)n.textContent=socialCount(socialTexts(kit,ui).map(t=>t.text))+" words. About "+SOCIAL_WORDS+" fit in 30 seconds.";
+  const n=document.getElementById("socialn");if(n)n.textContent=socialCount(socialTexts(kit,ui).map(t=>t.text))+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
  });
  document.addEventListener("click",e=>{
   const button=e.target?.closest?.("button[data-social]");if(!button)return;
