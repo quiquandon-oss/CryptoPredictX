@@ -354,7 +354,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadStocks=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -432,7 +432,7 @@ def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
     node(r"""
 (async()=>{
 const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
-const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadStocks=()=>{};let location={hash:"#news/etf"},screen="";
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{};let location={hash:"#news/etf"},screen="";
 const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
 const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
 """ + part + start + r"""
