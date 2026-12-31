@@ -32,7 +32,7 @@ export async function run(env,now=Date.now(),push=send){
   const set=settings(p.settings),id=p.subscription.endpoint,adv=advice({s,now,done:p.done,bad,event,change24:m.change24});
   const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
-  const queue=[...waiting(old.queue,set,now,p.done),...r.out],left=quiet(set,now)?queue:[];
+  const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],left=quiet(set,now)?queue:[];
   if(!quiet(set,now))for(const msg of queue){
    const status=await push(p.subscription,{title:msg.title,body:msg.body},keys,env.VAPID_SUBJECT||"https://github.com/quiquandon-oss/CryptoPredictX").catch(()=>0);
    if(status===404||status===410){gone.push(id);break;}

@@ -1025,7 +1025,8 @@ function route(hash){
 function view(d,r,ui,now){
  if(r.page==="help")return help();
  if(r.page==="settings")return settings(d,"",ui,now)+(typeof planSettings==="function"?planSettings(ui):"");
- if(!d)return empty("No data now","The app cannot read its data. Check your internet connection. It tries again by itself.");
+ // The Buy plan has its own prices: it opens without our data.
+ if(!d&&r.page!=="plan")return empty("No data now","The app cannot read its data. Check your internet connection. It tries again by itself.");
  // A broken value on one page never leaves an empty screen.
  try{return PAGES[r.page](d,r.sub,ui,now);}catch(e){return empty("This page has a problem","The last update has data that the app cannot read. The other pages can still work.");}
 }

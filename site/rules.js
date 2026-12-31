@@ -65,8 +65,9 @@ function alerts({state,set,s,now,done,adv,hour,bottom}){
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
  const buy="$"+set.budget;
  if(set.week&&done!==week){
+  // One weekly message at a time: on Sunday only "missing", and "buy now" replaces the plan of the week.
+  if(day!==6&&adv.act==="buy"&&st.buy!==week&&h>=9){st.buy=st.plan=week;send("week","Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+".");}
   if(st.plan!==week&&day===0&&h>=9){st.plan=week;send("week","This week: "+buy+" of Bitcoin","Place a limit buy at "+usd(s.line)+" on Revolut X (5% under Monday's price). If it is not filled, you buy on Friday.");}
-  if(adv.act==="buy"&&st.buy!==week&&h>=9){st.buy=week;send("week","Buy now: "+buy+" of Bitcoin",adv.why+" Price "+usd(s.price)+".");}
   if(st.missed!==week&&day===6&&h>=9){st.missed=week;send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");}
  }
  const z=zone(s);
@@ -89,7 +90,7 @@ function alerts({state,set,s,now,done,adv,hour,bottom}){
  return{out,state:st};
 }
 // A message that did not arrive is sent again, unless it is too old, switched off, or about a buy that is made.
-function waiting(queue,set,now,done){return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&(m.week!==weekId(now)||done===m.week)));}
+function waiting(queue,set,now,done,next=[]){const newer=next.some(m=>m.kind==="week");return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&(newer||m.week!==weekId(now)||done===m.week)));}
 // The 26-week trial of the news rule: the first buy of the week with it (price) and without it (base). Only the news rule differs.
 // A dip buy is a limit order, so it counts at the dip line.
 function trialWeek(row,s,now,bad,change24){

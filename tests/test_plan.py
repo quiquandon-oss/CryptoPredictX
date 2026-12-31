@@ -68,6 +68,10 @@ assert.equal(go({state:a.state,set:C.settings({week:false}),adv:{act:"buy",why:"
 assert.equal(go({state:a.state,adv:{act:"buy",why:"Dip."}}).out[0].title,"Buy now: $15 of Bitcoin");
 assert.equal(go({state:a.state,now:at(6)}).out[0].title,"This week's buy is missing");
 assert.equal(go({state:a.state,now:at(6),done:C.weekId(MON)}).out.length,0);
+const due={act:"buy",why:"Friday."},titles=o=>go(o).out.map(m=>m.title);
+assert.deepStrictEqual(titles({state:{},now:at(6),adv:due}),["This week's buy is missing"]); // one message on Sunday, not two
+assert.deepStrictEqual(titles({state:{},adv:due}),["Buy now: $15 of Bitcoin"]); // not also "place a limit"
+assert.equal(go({state:go({state:{},adv:due}).state,adv:due}).out.length,0);
 const move={price:103.5,before:100};a=go({state:a.state,hour:move});assert(a.out[0].title.startsWith("Bitcoin +3.5%"));
 assert.equal(go({state:a.state,hour:move,now:MON+3600000}).out.length,0);assert.equal(go({state:a.state,hour:move,now:MON+7*3600000}).out.length,1);
 assert.equal(go({state:a.state,bottom:7}).out[0].title,"Bottom signal is now strong");assert.equal(go({bottom:7,state:{plan:C.weekId(MON)}}).out.length,0);
@@ -76,6 +80,7 @@ assert(go({state:a.state,s:S(40)}).out.some(m=>m.title.includes("Deep crash")===
 const night=go({set:C.settings({quiet:true}),now:Date.parse("2026-12-28T23:30:00Z")});assert.deepStrictEqual(night,{out:[],state:{}});
 const m={kind:"week",week:C.weekId(MON),until:MON+DAY};
 assert.equal(C.waiting([m],set,MON,"").length,1);
+assert.equal(C.waiting([m],set,MON,"",[{kind:"week"}]).length,0);assert.equal(C.waiting([m],set,MON,"",[{kind:"big"}]).length,1);
 for(const[s2,now,done]of[[set,MON+2*DAY,""],[set,MON,C.weekId(MON)],[C.settings({week:false}),MON,""],[set,at(7),""]])assert.equal(C.waiting([m],s2,now,done).length,0);
 assert.deepStrictEqual(C.settings({budget:1000,move:0,tz:"Nowhere/x",quiet:"yes"}),C.DEFAULTS);
 """)
