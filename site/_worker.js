@@ -1,4 +1,4 @@
-// The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards and the summaries of the Foufi videos, for the logged-in owner only.
+// The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards, the summaries of the Foufi videos and two series for News > AI impact, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
 // Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret. /private/alerts also needs the store ALERTS (docs/alerts.md).
@@ -90,6 +90,32 @@ async function foufi(db,now){
  for(const v of shown)delete v.price;
  return out;
 }
+// News > AI impact: two public series, for the logged-in owner. Nothing is stored; kept in memory for half an hour.
+const TREASURY=y=>"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"+y+"/all?type=daily_treasury_real_yield_curve&field_tdr_date_value="+y+"&_format=csv";
+const STABLES="https://stablecoins.llama.fi/stablecoincharts/all";
+// The 10-year column of the US Treasury file as [day, percent], oldest first. The file has the newest day first.
+export function realYields(csv){
+ const lines=String(csv).trim().split(/\r?\n/).map(l=>l.split(",").map(x=>x.replace(/"/g,"").trim())),at=lines[0].indexOf("10 YR");if(at<0)throw new Error("another file");
+ return lines.slice(1).map(l=>{const d=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(l[0]);return d&&l[at]!==""&&Number.isFinite(Number(l[at]))?[d[3]+"-"+d[1]+"-"+d[2],Number(l[at])]:null;}).filter(Boolean).sort((a,b)=>a[0]<b[0]?-1:1);
+}
+// The dollar value of all stablecoins per day, finished days only, in billions.
+export function stableDays(rows,now=Date.now()){
+ const today=new Date(now).toISOString().slice(0,10),first=new Date(now-100*864e5).toISOString().slice(0,10);
+ return rows.map(x=>{const t=Number(x?.date)*1000,v=x?.totalCirculatingUSD?.peggedUSD;return t>0&&v>0?[new Date(t).toISOString().slice(0,10),Math.round(v/1e7)/100]:null;}).filter(x=>x&&x[0]>=first&&x[0]<today);
+}
+async function series(url,read,now){
+ if(kept[url]&&now-kept[url].at<KEEP)return kept[url].days;
+ const res=await fetch(url,{signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);
+ const days=await read(res);if(!days.length)throw new Error("empty");kept[url]={at:now,days};return days;
+}
+async function rotation(now){
+ const year=new Date(now).getUTCFullYear(),rates=y=>series(TREASURY(y),async r=>realYields(await r.text()),now);
+ // The weeks on the page reach back into last year for the first months of a year.
+ const[real10y,stables]=await Promise.all([
+  Promise.all([rates(year-1),rates(year).catch(e=>{if(new Date(now).getUTCMonth())throw e;return[];})]).then(([a,b])=>[...a,...b].slice(-90)).catch(()=>null),
+  series(STABLES,async r=>stableDays(await r.json(),now),now).catch(()=>null)]);
+ return{real10y,stables};
+}
 // The same rules as settings() in rules.js and pushAddress() in alerts/push.js; tests/test_plan.py compares them. This file imports nothing.
 // Only the push services of the big browsers. So the program can never be made to call another address.
 const pushAddress=u=>{try{const x=new URL(u);return x.protocol==="https:"&&!x.port&&!x.username&&/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(x.hostname);}catch(e){return false;}};
@@ -128,8 +154,10 @@ export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
  const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE,videos=path==="/private/foufi"&&env.FOUFI;
  if(path==="/private/alerts"&&env.ALERTS&&["GET","POST"].includes(request.method))try{return await alertsPage(request,env);}catch(e){return answer(502,{error:"no alerts now"});}
- if(path!=="/private/etf-days"&&!cards&&!videos)return answer(404,{error:"not found"});
+ const signs=path==="/private/rotation";
+ if(path!=="/private/etf-days"&&!cards&&!videos&&!signs)return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
+ if(signs){const x=await rotation(Date.now());return x.real10y||x.stables?answer(200,x):answer(502,{error:"no numbers now"});}
  // The cards that Muse updated through its own door (door/muse_door.js). This only reads them.
  if(cards)try{return answer(200,await shown(cards));}catch(e){return answer(502,{error:"no cards now"});}
  if(videos)try{return answer(200,await foufi(videos,Date.now()));}catch(e){return answer(502,{error:"no videos now"});}

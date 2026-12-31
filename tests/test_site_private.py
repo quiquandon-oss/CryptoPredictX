@@ -112,3 +112,18 @@ assert.equal(kind("2026-11-30","⚠️CLÔTURE NOVEMBRE : Bitcoin finit à -23,6
 assert.equal(kind("2026-10-31","Bilan d’octobre : Bitcoin"),"month");assert.equal(kind("2026-10-31","Bilan d'octobre"),"month");
 assert.equal(kind("2026-10-03","🚀Octobre sera-t-il explosif ? Septembre a brisé la tendance"),"evening");assert.equal(kind("2026-12-15","Clôture novembre"),"evening");assert.equal(kind("2026-11-29","🔴 Live Crypto",{special_edition:"weekly_close"}),"week");
 """.replace("WORKER", (SITE / "_worker.js").as_uri()))
+
+
+def test_the_two_series_of_ai_impact_need_a_login_and_one_fault_keeps_the_other():
+    node(r"""
+const {realYields,stableDays}=await import("%URL%");
+assert.deepStrictEqual(realYields('Date,"5 YR","10 YR"\n12/30/2026,2.72,2.90\n12/29/2026,2.73,\n12/28/2026,2.70,2.87'),[["2026-12-28",2.87],["2026-12-30",2.9]]);
+assert.throws(()=>realYields("<html>"));
+const at=n=>String(Math.floor(Date.now()/864e5-n)*86400),row=(n,v)=>({date:at(n),totalCirculatingUSD:{peggedUSD:v}});
+assert.deepStrictEqual(stableDays([row(1,280e9),row(0,999e9),row(200,1e9)]).map(x=>x[1]),[280]); // not today, not the old past
+assert.equal((await ask(null,"/private/rotation")).status,403);
+globalThis.fetch=async u=>String(u).includes("/access/certs")?Response.json({keys:[jwk]}):String(u).includes("treasury.gov")?new Response('Date,"10 YR"\n12/30/2026,2.90'):new Response("x",{status:500});
+const r=await ask(await pass(),"/private/rotation"),b=await r.json();
+assert.equal(r.status,200);assert.equal(b.stables,null);assert.deepStrictEqual(b.real10y.at(-1),["2026-12-30",2.9]);
+""".replace("%URL%", (SITE / "_worker.js").as_uri()))
+

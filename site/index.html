@@ -109,7 +109,7 @@ const HZ={"1h":"1 hour","4h":"4 hours","24h":"24 hours"},COINS=["BTC","ETH","LIN
 const COIN={BTC:["Bitcoin","#f7931a","₿"],ETH:["Ethereum","#627eea","Ξ"],LINK:["Chainlink","#2a5ada","⬡"],HYPE:["Hyperliquid","#0f5c4c","H"],SOL:["Solana","#7a4be0","S"]};
 const MENU={overview:["Overview",'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],analysis:["Analysis",'<path d="M7 3v4M7 15v5M4 7h6v8H4zM17 3v6M17 16v4M14 9h6v7h-6z"/>'],news:["News",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'],plan:["Buy plan",'<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M9 14h6M12 11v6"/>'],results:["Results",'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'],status:["Status",'<path d="M3 12h4l3-8 4 16 3-8h4"/>']};
 // The first sub-page of each page is its start page.
-const SUB={overview:{forecast:"Forecast",montecarlo:"Monte Carlo",trend:"3 months",dca:"DCA",yesterday:"Yesterday"},analysis:{technical:"Technical",levels:"Levels",bottom:"Bottom"},news:{today:"Today",foufi:"Foufi",etf:"ETF",calendar:"Events",stocks:"Stocks"},plan:{"":""},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
+const SUB={overview:{forecast:"Forecast",montecarlo:"Monte Carlo",trend:"3 months",dca:"DCA",yesterday:"Yesterday"},analysis:{technical:"Technical",levels:"Levels",bottom:"Bottom"},news:{today:"Today",foufi:"Foufi",etf:"ETF",calendar:"Events",stocks:"Stocks",ai:"AI impact"},plan:{"":""},results:{week:"Last 7 days",all:"All results"},status:{summary:"Summary",sources:"Sources"},settings:{"":""},help:{"":""}};
 const WORD={UP:["▲","Up","u"],DOWN:["▼","Down","d"],NEUTRAL:["●","Flat",""]};
 const LOOK={...WORD,UNCLEAR:["↕","Not clear",""]}; // what the Overview shows; the data has only the three calls above
 const ARROW={UNCLEAR:'<path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/>',UP:'<path d="M12 20V4M5 11l7-7 7 7"/>',DOWN:'<path d="M12 4v16M5 13l7 7 7-7"/>',NEUTRAL:'<path d="M4 12h16M14 6l6 6-6 6"/>',YES:'<path d="M5 13l5 5L19 7"/>',NO:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -607,6 +607,41 @@ function stocksPage(ui,now){
   '<div class="note">This graph is information only. It does <b>not</b> change the forecast.</div><div class="s mid">Trading prices of Hyperliquid, day and night. They can differ from the prices of the stock exchange.</div>';
 }
 
+/* AI impact: four weekly signs that money comes back from AI shares to crypto. The weeks are worked out again from the past data
+   each time, so nothing is stored and no timer is needed. The limits of each sign are a choice of this app. Information only. */
+const AI_STOCKS=["NVDA","AVGO","MSFT","GOOGL","AMZN","META"],ROT_WEEKS=6,WEEK=7*DAY;
+// The last value before the end of a week. A value older than `old` is no value. A series is [[time, value]], oldest first; `time` is when the value counted.
+function rotAt(series,end,old){let v=null;for(const p of series||[]){if(p[0]>=end)break;v=p;}return v&&v[1]>0&&end-v[0]<=old?v[1]:null;}
+const rotChange=(series,end,old)=>{const a=rotAt(series,end-4*WEEK,old),b=rotAt(series,end,old);return a===null||b===null?null:(b/a-1)*100;};
+// One finished week, Monday to Sunday in UTC. Each sign is true, false or null (not known), over the last 4 weeks.
+function rotationWeek(monday,rot,etf){
+ const end=monday+WEEK,btc=rotChange(rot.prices?.BTC,end,2*DAY),each=AI_STOCKS.map(k=>rotChange(rot.prices?.[k],end,2*DAY)).filter(v=>v!==null),ai=each.length>=4?mean(each):null;
+ const weeks=new Map((etf||[]).filter(x=>finite(x?.[1])).map(x=>[utcMs(x[0]+"T00:00:00Z"),x[1]])),four=[3,2,1,0].map(i=>weeks.get(monday-i*WEEK));
+ const flows=four.every(finite)?{sum:four.reduce((a,b)=>a+b,0),last:four[3]}:null;
+ const y0=rotAt(rot.real10y,end-4*WEEK,6*DAY),y1=rotAt(rot.real10y,end,6*DAY),rate=y0===null||y1===null?null:{now:y1,move:Math.round((y1-y0)*100)/100};
+ const coins=rotChange(rot.stables,end,3*DAY);
+ return{monday,btc,ai,flows,rate,coins,signs:[btc===null||ai===null?null:ai<0&&btc>=0,flows&&flows.sum>0&&flows.last>0,rate&&rate.move<=-.05,coins===null?null:coins>0]};
+}
+function rotationPage(d,ui,now){
+ const title='<div class="k"><strong>Is money moving from AI back to crypto?</strong></div>',rot=ui.rot;
+ if(!rot)return card(title+'<p class="p">'+(rot===undefined?"Loading the four signs…":"No numbers now. The app tries again by itself.")+'</p>');
+ // 1 Jan 1970 was a Thursday.
+ const last=Math.floor((now+3*DAY)/WEEK)*WEEK-3*DAY-WEEK,weeks=Array.from({length:ROT_WEEKS},(_,i)=>rotationWeek(last-i*WEEK,rot,d?.page?.etf?.BTC?.weeks)),w=weeks[0];
+ const yes=w.signs.filter(x=>x===true).length,unknown=w.signs.filter(x=>x===null).length,MARK=s=>s===true?["u","✓","Yes"]:s===false?["d","✕","No"]:["","?","Not known"];
+ const points=v=>(v>0?"+":v<0?"−":"")+Math.abs(v).toFixed(2);
+ const rows=[
+  ["Bitcoin holds while AI stocks fall",w.btc===null||w.ai===null?"No prices now":"Bitcoin "+pct(w.btc)+" · AI stocks "+pct(w.ai)],
+  ["Money comes back into Bitcoin ETFs",w.flows?"4 weeks "+money(w.flows.sum)+" · last week "+money(w.flows.last):"The ETF week is not out yet"],
+  ["US real interest rate falls",w.rate?"10 years: "+w.rate.now.toFixed(2)+"% · "+points(w.rate.move)+" in 4 weeks":"No rate now"],
+  ["More stablecoins",w.coins===null?"No supply number now":"Supply "+pct(w.coins)+" in 4 weeks"]];
+ const head=unknown===4?"No signs can be read now":yes===4?"All four signs are there":yes+" of 4 signs"+(unknown?" · "+unknown+" not known":"");
+ return card(title+'<h2>'+head+'</h2><p class="p">Week of '+date(last)+'. '+(yes===4?"This is a strong sign that money is coming back to crypto.":"The case for money coming back to crypto is strong only with all four.")+(w.btc<0&&w.ai<0?" Bitcoin fell together with the AI stocks.":"")+'</p>')+
+  card(rows.map(([name,text],i)=>{const m=MARK(w.signs[i]);return '<div class="gn"><span><b>'+(i+1)+". "+name+'</b><br><span class="s">'+text+'</span></span><span class="'+m[0]+'">'+m[1]+" "+m[2]+'</span></div>';}).join(""))+
+  card('<div class="k" style="margin-bottom:6px"><strong>Week by week</strong></div><div class="st">'+weeks.map(x=>'<div><span>'+date(x.monday)+'</span><b>'+x.signs.map((s,i)=>'<span class="'+MARK(s)[0]+'" role="img" aria-label="Sign '+(i+1)+": "+MARK(s)[2]+'"> '+MARK(s)[1]+'</span>').join("")+'</b></div>').join("")+'</div><div class="ex">Signs 1 to 4, from left to right.</div>')+
+  mcInfo(ui,"rot-info","How the signs are counted","Each sign compares the last 4 finished weeks. 1: the average of Nvidia, Broadcom, Microsoft, Alphabet, Amazon and Meta fell, and Bitcoin did not fall. 2: the 4 weeks of Bitcoin ETF money add up to more than zero, and the last week too. We have no free source for the money of AI funds, so that half is not checked. 3: the 10-year real rate of the US Treasury fell by 0.05 points or more. 4: the dollar value of all stablecoins grew (DeFiLlama). These limits are our choice and are not tested.")+
+  '<div class="note">These signs do <b>not</b> change the forecast, and they are no advice to buy.</div><div class="s mid">Stock prices of Hyperliquid, day and night. ETF money of cryptoetf.today.</div>';
+}
+
 /* Levels and risk (owner decision 197). Prices of Hyperliquid, days in UTC. A description of now: no forecast and no advice. */
 const FALL={"5":"5%","10":"10%","20":"20%","30":"30%"};
 // Prices that many traders watch, from finished days only: [name, price]. A list with a missing day gives no level.
@@ -1088,7 +1123,7 @@ function calendar(d,now,ui){
 // Muse can write through GitHub (hourly data) or through its own door (ui.muse). For each card, the newer list counts.
 const newerList=(own,old)=>Array.isArray(own?.rows)&&Number.isFinite(utcMs(own.posted_at))&&!(utcMs(old?.posted_at)>=utcMs(own.posted_at))?own:old;
 const newestMuse=(d,own)=>({...d,muse:{events:newerList(own?.events,d.muse?.events),voices:newerList(own?.voices,d.muse?.voices)}});
-const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="foufi"?foufi(d,ui,now):sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):sub==="stocks"?stocksPage(ui,now):today(d,ui,now));
+const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")+(sub==="foufi"?foufi(d,ui,now):sub==="etf"?etf(d,ui):sub==="calendar"?calendar(d,now,ui):sub==="stocks"?stocksPage(ui,now):sub==="ai"?rotationPage(d,ui,now):today(d,ui,now));
 
 /* Results */
 const TESTED={maths:["Maths","#ffc05c"],m1:["Model 1","#ff8ad8"]};
@@ -1183,7 +1218,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},mc:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},open:["pf","move"]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0;const ui={live:{},pf:{},mc:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},rot:undefined,open:["pf","move"]};
 const el=id=>document.getElementById(id);
 // The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
@@ -1219,7 +1254,7 @@ async function loadFoufi(){
  draw();
 }
 async function loadMuse(){
- const r=route(location.hash);if(r.page!=="overview"&&!(r.page==="analysis"&&r.sub==="technical")&&(r.page!=="news"||["etf","stocks"].includes(r.sub)))return;
+ const r=route(location.hash);if(r.page!=="overview"&&!(r.page==="analysis"&&r.sub==="technical")&&(r.page!=="news"||["etf","stocks","ai"].includes(r.sub)))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
  // The Bitcoin prices around the past events, at most once in 15 minutes.
  const now=Date.now();if(r.sub!=="calendar"||!ui.muse?.results?.rows?.length||now-ui.btc?.at<HOUR/4)return;
@@ -1333,6 +1368,21 @@ async function loadStocks(){
   if(compare(series,span))ui.stocks[span]={at:now,full,series};else ui.stocks[span]??=null;
  });
 }
+// The daily prices are public; the real rate and the stablecoins come through the private part. Once an hour is enough for weekly signs.
+async function loadRotation(){
+ const r=route(location.hash);if(r.page!=="news"||r.sub!=="ai"||(ui.rot&&Date.now()-ui.rot.at<(ui.rot.full?HOUR:5*60000)))return;
+ await once("rotation",async()=>{
+  const now=Date.now();let full=true,more={},out=false;
+  try{const res=await fetch("private/rotation",{cache:"no-store",redirect:"manual",signal:globalThis.AbortSignal?.timeout?.(30000)});
+   if(res.type==="opaqueredirect"||res.status===401||res.status===403)out=true;
+   if(!res.ok)throw new Error("HTTP "+res.status);more=await res.json()||{};}catch(e){full=false;}
+  const prices={},ask=async k=>{try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:k==="BTC"?k:"xyz:"+k,interval:"1d",startTime:now-100*DAY,endTime:now}});prices[k]=x.map(b=>[Math.min(b.t+DAY-1,now),Number(b.c)]);if(!x.length)full=false;}catch(e){full=false;prices[k]=ui.rot?.prices?.[k]||[];}};
+  const list=["BTC",...AI_STOCKS];for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(ask));
+  const pairs=x=>Array.isArray(x)?x.map(([d,v])=>[utcMs(d+"T00:00:00Z"),v]).filter(p=>finite(p[0])&&finite(p[1])):null,old=out?null:ui.rot;
+  const next={at:now,full,prices,real10y:pairs(more.real10y)??old?.real10y??[],stables:pairs(more.stables)??old?.stables??[]};
+  ui.rot=next.prices.BTC.length||next.real10y.length?next:null;draw();
+ });
+}
 async function addFiles(files){
  ui.busy=true;ui.msg=[];ui.del=false;draw();
  for(const f of files){
@@ -1349,7 +1399,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadMc();loadStocks();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadMc();loadStocks();loadRotation();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -1365,7 +1415,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadMc();loadStocks();});
+window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadMc();loadStocks();loadRotation();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
