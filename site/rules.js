@@ -31,7 +31,7 @@ function badNews(rows){return(Array.isArray(rows)?rows:[]).filter(r=>r?.status==
 // The next event of the highest importance in the next 24 hours.
 function bigEvent(rows,muse,now){
  const all=[...(Array.isArray(rows)?rows:[]).flatMap(r=>r?.status==="ok"&&Array.isArray(r.recap?.events)?r.recap.events:[]),...(Array.isArray(muse)?muse:[])];
- return all.map(e=>({name:String(e?.name||"").slice(0,60),at:Date.parse(e?.time_utc),importance:e?.importance})).filter(e=>e.importance>=3&&e.at>now&&e.at-now<=DAY).sort((a,b)=>a.at-b.at)[0]||null;
+ return all.map(e=>({name:String(e?.name||"").slice(0,60),at:Date.parse(e?.time_utc),day:e?.all_day===true,importance:e?.importance})).filter(e=>e.importance>=3&&e.at+(e.day?DAY:0)>now&&e.at-now<=DAY).sort((a,b)=>a.at-b.at)[0]||null;
 }
 // What to do now. The order matters: the Friday deadline beats every "wait".
 function advice({s,now,done,bad,event,change24}){

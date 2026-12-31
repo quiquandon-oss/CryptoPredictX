@@ -50,7 +50,14 @@ assert(!C.badNews([r(-2),r(0)]));assert(C.badNews([r(-1),r(-1.5),r(1)]));assert(
 const e=(importance,h)=>({importance,name:"E",time_utc:new Date(MON+h*3600000).toISOString()});
 assert.equal(C.bigEvent([r(0,[e(2,3)])],[],MON),null);assert.equal(C.bigEvent([r(0,[e(3,25),e(3,-1)])],undefined,MON),null);
 assert.equal(C.bigEvent([],[e(3,5)],MON).name,"E");
+assert.equal(C.bigEvent([],[{...e(3,-10),all_day:true}],MON).name,"E"); // today, all day
 """)
+
+
+def test_the_events_of_muse_are_read_from_their_rows():
+    # The shape of summary.json and of the app's own door: {"posted_at": ..., "rows": [...]} (site/index.html, museEvents).
+    for path in ("site/plan.js", "alerts/worker.js"):
+        assert "muse?.events?.rows" in (ROOT / path).read_text()
 
 
 def test_alerts_come_once_and_follow_the_settings():

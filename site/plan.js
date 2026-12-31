@@ -13,7 +13,7 @@ function planMarket(ui,now){
  return{s,change24:y?(last/y.c-1)*100:0,days};
 }
 function planAdvice(d,ui,now,m){
- const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.items??ui.muse?.events??d?.muse?.events;
+ const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
  return CPX.advice({s:m.s,now,done:planState(ui).done,bad:ok&&CPX.badNews(d.news?.rows),event:ok?CPX.bigEvent(d.news?.rows,muse,now):null,change24:m.change24});
 }
 function planWeek(d,ui,now,m){

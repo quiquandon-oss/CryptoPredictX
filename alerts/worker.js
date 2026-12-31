@@ -23,7 +23,7 @@ export async function run(env,now=Date.now(),push=send){
  const m=await market(now),s=stats(m.days,m.price,now);if(!s)throw new Error("not enough prices");
  // Without our summary the price rules still work; the news rules stay off.
  const d=await get(DATA+"?t="+Math.floor(now/60000)).catch(()=>null),fresh=d&&now-Date.parse(d.generated_at)<=2*HOUR;
- const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.items??d.muse?.events,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
+ const bad=fresh&&badNews(d.news?.rows),event=fresh?bigEvent(d.news?.rows,d.muse?.events?.rows,now):null,bottom=fresh&&Number.isFinite(d.page?.bottom?.points)?d.page.bottom.points:null;
  const state=(await read("state"))||{},before=JSON.stringify(state),week=weekId(now);
  // The 26-week trial of the news layer: the first price at which it said "buy", against Monday's price.
  const trial=(await read("trial"))||{},tried=JSON.stringify(trial),news=advice({s,now,done:"",bad,event,change24:m.change24});
