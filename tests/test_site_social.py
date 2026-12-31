@@ -27,7 +27,7 @@ has(k.script[3],"$7.34","down 1.2%","No major LINK news.","$7.92","$6.87","Not f
 assert.equal(k.news.sure[0].all.length,3);
 has(k.news.alone.map(x=>x.title).join(),"Strikes");not(k.script.join(" "),"Strikes","forecast","Foufi");
 assert(socialCount(k.script)<=SOCIAL_WORDS+10,socialCount(k.script));
-assert.equal(k.prompts.length,4);for(const p of k.prompts)has(p,"9:16","No text, no numbers");
+const q=socialPrompt(k,k.script);has(q,"9:16","30-second","HOW IT MUST LOOK","Scene 4, 22 to 30 seconds",'"BTC $49,120 ▲ 0.9%"','"LINK $7.34 ▼ 1.2%"',...k.script);not(q,"undefined","NaN");
 """)
 
 
@@ -52,7 +52,7 @@ def test_the_captions_cover_30_seconds_and_an_edit_of_the_owner_is_kept():
 const k=socialKit(daily(),now),srt=socialSrt(k.script);
 has(srt,"00:00:00,000 -->","--> 00:00:30,000","00:00:08,000","00:00:22,000");not(srt,"NaN","undefined");
 const ui={social:{1:{from:k.script[1],text:"My <words>."}}};
-let t=socialTexts(k,ui);assert.equal(t[1].text,"My <words>.");assert(!t[1].changed);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
+let t=socialTexts(k,ui);has(socialPrompt(k,t.map(x=>x.text)),"My <words>.");assert.equal(t[1].text,"My <words>.");assert(!t[1].changed);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
 ui.social[1].from="older";has(socialPage(daily(),ui,now),"The data changed after your edit");
 """)
 
