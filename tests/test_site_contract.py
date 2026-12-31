@@ -10,7 +10,9 @@ from models.raw_sources import FREE_SIGNALS, SIGNALS
 
 HTML = (Path(__file__).resolve().parents[1] / "site/index.html").read_text()
 SCRIPT = HTML.split("<script>")[1].split("</script>")[0]
-LOGIC = SCRIPT.split("/* The browser part */")[0]
+SITE = Path(__file__).resolve().parents[1] / "site"
+# rules.js and plan.js load before the page draws (the Buy plan tab). They do nothing by themselves without a browser.
+LOGIC = (SITE / "rules.js").read_text() + (SITE / "plan.js").read_text() + SCRIPT.split("/* The browser part */")[0]
 V1_NEW = ("vix", "credit_stress", "dollar_liquidity", "usdc_supply", "econ_calendar")
 
 SETUP = r"""
@@ -62,10 +64,18 @@ def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and f"{int.from_bytes(data[16:20])}x{int.from_bytes(data[20:24])}" == size
 
 
+def test_the_buy_plan_opens_without_the_data():
+    node(r"""
+const open=h=>view(null,route(h),{open:[]},Date.parse("2026-12-31T06:00:00Z"));
+assert(open("#plan").includes("Buy plan")&&open("#plan").includes("Money leak check"));
+assert(!open("#plan").includes("No data now"));assert(open("#overview").includes("No data now"));
+""")
+
+
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
-assert.deepStrictEqual(Object.keys(MENU),["overview","analysis","news","results","status"]);
+assert.deepStrictEqual(Object.keys(MENU),["overview","analysis","news","plan","results","status"]);
 for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
 """)
 
