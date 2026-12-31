@@ -8,7 +8,8 @@ a few public sources. It makes no forecast and changes no stored record.
              real result), `today` (the first of the latest origin's UTC day) and `recent` (2 hours before). The page draws the real price
              inside the ranges of `today` and `recent`.
   results    for each horizon: how often Chronos, TimesFM and the best simple model were right on the same origins,
-             and one forecast per day; `tests` has the same for the maths line and model 1, on their own origins
+             and one forecast per day, with each test model that stored one; `tests` has the same for the maths line and model 1,
+             on their own origins
   updates    for each of the last 24 hours: is there a forecast?
   coins      price and 24-hour change of the other coins (Hyperliquid)
   etf        for each coin with ETFs: our own totals of finished weeks and finished months, from the private store (owner decision 91).
@@ -55,7 +56,8 @@ HORIZONS = ("1h", "4h", "24h")
 AI = {"chronos": "C1-chronos3-tiny", "timesfm": "C2-timesfm2.5"}
 SIMPLE = ("B0-always-neutral", "B1-class-prior", "B2-persistence")
 TESTS = {"maths": price_stats.MODEL, "m1": model_one.MODEL}
-DAILY_HOUR = 15                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
+DAILY_HOUR = 12                 # UTC. One forecast per day at a fixed hour: hourly forecasts for 24 hours overlap.
+                                # Model 1 starts only at 00, 06, 12 and 18, so the hour must be one of these.
 DAY_MS = 24 * HOUR_MS
 RECENT_MS = 2 * HOUR_MS         # half of the 4-hour forecast
 ETF_WEEKS, ETF_MONTHS = 8, 6
@@ -158,7 +160,10 @@ def results_part(forecasts: dict[Key, dict[str, Any]], outcomes: dict[Key, dict[
             real = outcomes[o, horizon, AI["chronos"]]
             days.append({"origin_utc": iso(o), "real": real["label"], "real_pct": move(real["log_return"]), **{
                 n: {"call": call(forecasts[o, horizon, m]), "move_pct": move(forecasts[o, horizon, m]["quantiles"][4]), "right": right(o, m)}
-                for n, m in AI.items()}})
+                for n, m in AI.items()},
+                # A test model is in a day only with its own forecast and result. It changes no count above.
+                **{n: {"call": call(forecasts[o, horizon, m]), "right": right(o, m)}
+                   for n, m in TESTS.items() if (o, horizon, m) in forecasts and (o, horizon, m) in outcomes}})
     counts = {m: sum(right(o, m) for o in origins) for m in models}
     return {"checks": len(origins), "right": {**{n: counts[m] for n, m in AI.items()}, "simple": max(counts[m] for m in SIMPLE)},
             "in_range": sum(map(inside, origins)), "days_checked": len(days), "days": days[-7:]}

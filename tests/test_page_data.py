@@ -92,9 +92,20 @@ def test_results_compare_all_models_on_the_same_origins(tmp_path):
 
 def test_there_is_one_result_per_day_at_the_fixed_hour(tmp_path):
     r = pd.build(ledger(tmp_path), NOW, lambda: COINS)["results"]["24h"]
-    assert [d["origin_utc"] for d in r["days"]] == ["2026-12-22T15:00:00Z", "2026-12-23T15:00:00Z"] and r["days_checked"] == 2
-    assert r["days"][0] == {"origin_utc": "2026-12-22T15:00:00Z", "real": "UP", "real_pct": 2.02,
+    assert [d["origin_utc"] for d in r["days"]] == ["2026-12-23T12:00:00Z"] and r["days_checked"] == 1
+    assert r["days"][0] == {"origin_utc": "2026-12-23T12:00:00Z", "real": "UP", "real_pct": 2.02,
                             "chronos": {"call": "UP", "move_pct": 0, "right": True}, "timesfm": {"call": "DOWN", "move_pct": 0, "right": False}}
+
+
+def test_a_test_model_is_in_a_day_only_with_its_own_forecast_and_result(tmp_path):
+    root, o = ledger(tmp_path), pd.DAILY_HOUR * HOUR_MS
+    origin = LAST // pd.DAY_MS * pd.DAY_MS - pd.DAY_MS + o
+    for name, row in (("forecasts", {"probs": UP, "quantiles": Q}), ("outcomes", {"status": "RESOLVED", "label": "UP", "log_return": 0.02})):
+        with (root / name / "BTC/2026-12.jsonl").open("a") as f:
+            f.write(json.dumps({"origin_ms": origin, "horizon": "24h", "model": pd.model_one.MODEL, "target_utc": iso(origin + pd.DAY_MS), **row}) + "\n")
+    r = pd.build(root, NOW, lambda: COINS)["results"]["24h"]
+    assert r["days"][0]["m1"] == {"call": "UP", "right": True} and "maths" not in r["days"][0]
+    assert r["right"] == {"chronos": 26, "timesfm": 0, "simple": 0} and pd.DAILY_HOUR % (pd.model_one.STEP_MS // HOUR_MS) == 0
 
 
 def test_prices_start_with_yesterday_and_a_missed_update_is_visible(tmp_path):

@@ -258,7 +258,11 @@ d.page.etf.ETH.months=[];has(show("news/etf",d,{coin:"ETH",period:"months"}),"th
 
 def test_results_never_claim_that_the_forecast_works():
     node(r"""
-has(show("results"),"1 of 2 right","2 of 2");const h=show("results/all");has(h,"Too early to say","only 2 days","60%","40%","ahead","90 of 100 times");
+has(show("results"),"days with at least","within 3% of the forecast price","<b>2/2</b>","<b>2<small> of 2</small></b>");not(show("results"),"test model","Maths","Model 1","✓","✕");
+const m=make(),far={call:"UP",move_pct:-2,right:true},near={call:"DOWN",move_pct:-.9,right:false},miss={call:"DOWN",right:false};
+m.page.results["24h"]={...res,days:[{...res.days[0],chronos:near,timesfm:far,maths:miss,m1:{call:"DOWN",right:true}},{...res.days[1],chronos:far,timesfm:far,maths:miss}]};
+const w=show("results",m);has(w,"<b>1<small> of 2</small></b>",'class="o g" role="img" aria-label="Chronos, 22','class="o r" role="img" aria-label="TimesFM, 22','aria-label="Model 1, 23 Dec: no forecast"',"Maths and Model 1");not(w,"undefined","NaN","✓","✕");
+for(const[h,margin,n]of[["1h",".5",0],["4h","1",0],["24h","3",2]]){const z=show("results",make(),{h});has(z,"within "+margin.replace(/^\./,"0.")+"% of the forecast price","<b>"+n+"<small> of 2</small></b>");}const h=show("results/all");has(h,"Too early to say","only 2 days","60%","40%","ahead","90 of 100 times");
 const d=make();d.page.results["24h"].days_checked=40;d.page.results["1h"]={...res,right:{chronos:30,timesfm:1,simple:40}};
 has(show("results/all",d),"the forecast is not proven","behind");not(show("results/all",d),"Too early");
 """)

@@ -56,8 +56,12 @@ h2{font-size:23px;line-height:1.15;margin:3px 0 4px}.p{font-size:14px;color:var(
 .ib{position:relative;height:12px;border-radius:6px;background:#142444;margin:8px 0 6px;overflow:hidden}.ib::after{content:"";position:absolute;left:50%;top:0;width:2px;height:100%;background:#8fa2c7;margin-left:-1px}.ib i{position:absolute;top:0;height:100%}.ib .g{background:var(--up)}.ib .r{background:#ff5470}
 .ai{background:var(--in);border-radius:12px;padding:11px 12px;margin-bottom:10px}.ai h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;font-size:13px}.ai p+p{margin-top:7px}.ai a{display:inline-block;color:var(--cyan);font-size:13px;padding:8px 14px 2px 0;overflow-wrap:anywhere}
 .date{width:54px;height:54px;border-radius:14px;background:var(--in);display:grid;place-items:center;align-content:center;font-weight:800;font-size:19px;line-height:1.05}.date em{font-style:normal;font-size:11px;color:var(--dim);font-weight:650}.ev{grid-template-columns:54px 1fr}.pill{border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:700}
+.hero{display:flex;align-items:center;gap:14px;margin:6px 0 16px}.hero b{font-size:52px;line-height:1;background:linear-gradient(90deg,#22d9f5,#a06bff);-webkit-background-clip:text;background-clip:text;color:transparent}.hero b small{font-size:22px}.hero span{font-size:14px;color:var(--soft);line-height:1.3}
+.sb{display:grid;gap:4px}.sl{display:grid;grid-template-columns:68px repeat(var(--n),1fr) 34px;align-items:center;justify-items:center;background:var(--in);border-radius:14px;padding:11px 8px}.sl>span{justify-self:start;font-size:13px;font-weight:700}.sl>b{justify-self:end;font-size:13.5px}.sl.hd{background:none;padding:0 8px}.sl em{font-style:normal;font-size:11.5px;color:var(--dim)}
+.o{display:inline-block;flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #3a537f}.o.g{background:var(--up);box-shadow:0 0 9px #2ee68a80}.o.r{background:#ff5470;box-shadow:0 0 9px #ff547055}.key{display:flex;justify-content:center;gap:16px;margin-top:12px;font-size:12px;color:var(--dim)}.key span{display:flex;align-items:center;gap:6px}.key .o{width:10px;height:10px}
+.dy{padding:13px 0 4px;border-top:1px solid var(--line)}.dy:first-of-type{border-top:0}.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:14px}.md{display:grid;grid-template-columns:1fr 1fr;gap:6px}.md div{display:flex;align-items:center;gap:8px;background:var(--in);border-radius:12px;padding:8px 10px;font-size:13px}.md span{color:var(--dim);font-size:12.5px;margin-right:auto}.md .o{width:12px;height:12px}
 .dots{display:flex;gap:8px;margin:12px 0 4px}.dots i{flex:1;height:40px;border-radius:11px;display:grid;place-items:center;font:800 19px sans-serif}.dots .e{border:1.5px dashed #2b4169;color:#8c9cc0;font-size:12px;font-weight:600}
-.row{display:grid;grid-template-columns:58px 1fr 1fr 40px;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}.row.h0{border:0;padding:0 0 7px;font-size:12px;color:var(--dim)}.row small{display:block;font-size:12px;color:var(--dim)}.ok{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px}
+.row{display:grid;grid-template-columns:58px 1fr 1fr 40px;align-items:center;gap:6px;padding:11px 0;border-top:1px solid var(--line)}.row.h0{border:0;padding:0 0 7px;font-size:12px;color:var(--dim)}.row small{display:block;font-size:12px;color:var(--dim)}
 .b{margin:12px 0}.b div{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}.b div b{font-size:16px}.b p,.pg{margin:0;height:14px;border-radius:7px;background:#142444;overflow:hidden}.b p i,.pg i{display:block;height:100%;border-radius:7px}.pg{height:12px;margin:12px 0 6px}.pg i{background:linear-gradient(90deg,#12b6d6,#8a3df0)}
 .tb{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.2fr;font-size:14px}.tb>*{padding:9px 0;border-top:1px solid var(--line)}.tb .hh{border:0;color:var(--dim);font-size:12px;padding:0 0 6px}
 .li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15.5px}.li.f0{border-top:0}.li small{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}.li>span{flex:1}.li em{font-style:normal;font-size:13.5px;font-weight:700}.li.sm{padding:9px 0 9px 12px;font-size:14px}
@@ -140,7 +144,6 @@ const icon=d=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg
 const card=(html,c="")=>'<section class="card '+c+'">'+html+'</section>';
 const tabs=(items,on,attr,c="")=>'<div class="tabs '+c+'">'+Object.entries(items).map(([k,n])=>'<button '+attr+'="'+esc(k)+'" aria-pressed="'+(k===on)+'" class="'+(k===on?"on":"")+'">'+esc(n)+'</button>').join("")+'</div>';
 const callOf=x=>{const w=WORD[x]||["","—",""];return '<b class="'+w[2]+'">'+w[0]+" "+w[1]+'</b>';};
-const tick=ok=>'<span class="ok '+(ok?"g":"r")+'" role="img" aria-label="'+(ok?"right":"wrong")+'">'+(ok?"✓":"✕")+'</span>';
 const empty=(title,text)=>card('<h2>'+title+'</h2><p class="p">'+text+'</p>',"warn");
 
 /* Overview */
@@ -1092,6 +1095,8 @@ const news=(x,sub,ui,now,d=newestMuse(x,ui.muse))=>tabs(SUB.news,sub,"data-sub")
 
 /* Results */
 const TESTED={maths:["Maths","#ffc05c"],m1:["Model 1","#ff8ad8"]};
+const MARGIN={"1h":.5,"4h":1,"24h":3}; // %
+const NAMES={chronos:["Chronos","#f2f6ff"],timesfm:["TimesFM","#b9a5ff"],...TESTED};
 function testModels(T,h){
  const share=(x,n)=>Math.round(100*x/n)+"%",part=k=>{
   const[name,col]=TESTED[k],t=T[k],top='<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px"><b style="color:'+col+'">'+name+'</b><span class="s">'+(t?.checks?t.checks+" check"+(t.checks===1?"":"s"):"")+'</span></div>',line=x=>top+'<p class="s" style="margin:0">'+x+'</p>';
@@ -1106,12 +1111,19 @@ function results(d,sub,ui){
  if(!r)return head+empty(coin==="BTC"?"No results now":"No "+who+" results yet",coin==="BTC"?"The results are missing in the last update.":"They start when the first forecasts end.");
  if(!r.checks)return head+card(hz+'<h2>No results yet</h2><p class="p">A forecast can be checked only when its time is over. The first result for '+who+' comes soon.</p>')+(sub==="all"&&r.tests?testModels(r.tests,h):"");
  if(sub==="week"){
-  const D=r.days||[],n=D.length,right=m=>D.filter(x=>x[m]?.right).length;
+  const D=r.days||[],n=D.length;
   if(!n)return head+card(hz+'<h2>No results yet</h2><p class="p">The first result comes soon.</p>');
-  return head+card('<div class="k">Chronos, '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast for '+who+'</div><h2 style="font-size:31px">'+right("chronos")+' of '+n+' right</h2><p class="p">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.</p><div class="dots">'+D.map(x=>'<i class="'+(x.chronos.right?"g":"r")+'">'+(x.chronos.right?"✓":"✕")+'</i>').join("")+'<i class="e">soon</i>'.repeat(Math.max(0,7-n))+'</div>')+
-   card(hz+'<div class="row h0"><span>Day</span><span>Forecast</span><span>Real</span><span></span></div>'+[...D].reverse().map(x=>'<div class="row"><b>'+date(utcMs(x.origin_utc))+'</b><span>'+callOf(x.chronos.call)+'<small>'+pct(x.chronos.move_pct)+'</small></span><span>'+callOf(x.real)+'<small>'+pct(x.real_pct)+'</small></span>'+tick(x.chronos.right)+'</div>').join(""))+
-   card('<div class="box"><div><span>Chronos</span><b>'+right("chronos")+' of '+n+'</b></div><div><span>TimesFM</span><b style="color:var(--violet)">'+right("timesfm")+' of '+n+'</b></div></div>')+
-   '<div class="note"><b>Flat</b> means a small move. For 24 hours, this is less than about 1% to 2%. The limit changes with the market.</div>';
+  // Chronos and TimesFM: right when the real price ends within MARGIN % of their forecast price (owner, 31 Dec 2026).
+  // Maths and Model 1: right when the direction is right. The counts under "All results" stay with the direction.
+  const M=Object.keys(NAMES).filter(k=>D.some(x=>x[k])),ok=(x,k)=>TESTED[k]?x[k].right:Math.abs((100+x.real_pct)/(100+x[k].move_pct)-1)*100<=MARGIN[h],hit=x=>M.filter(k=>x[k]&&ok(x,k)).length,good=D.filter(hit).length,
+   dot=(x,k)=>{const c=!x[k]?"":ok(x,k)?"g":"r";return'<i class="o '+c+'" role="img" aria-label="'+NAMES[k][0]+", "+date(utcMs(x.origin_utc))+": "+(c==="g"?"right":c?"wrong":"no forecast")+'"></i>';},
+   line=(name,cells,score,cls="")=>'<div class="sl '+cls+'">'+name+cells+score+'</div>',who2=M.filter(k=>!TESTED[k]).map(k=>NAMES[k][0]).join(" and ");
+  return head+card(hz+'<div class="k">'+who+', '+HZ[h].replace(/ (hour)s?/,"-$1")+' forecast</div><div class="hero"><b>'+good+'<small> of '+n+'</small></b><span>days with at least<br>one model right</span></div><div class="sb" style="--n:'+n+'">'+
+    line('<span></span>',D.map(x=>'<em>'+fmt(utcMs(x.origin_utc),{day:"numeric"})+'</em>').join(""),'<span></span>',"hd")+
+    M.map(k=>line('<span style="color:'+NAMES[k][1]+'">'+NAMES[k][0]+'</span>',D.map(x=>dot(x,k)).join(""),'<b>'+D.filter(x=>x[k]&&ok(x,k)).length+'/'+D.filter(x=>x[k]).length+'</b>')).join("")+
+    '</div><div class="key"><span><i class="o g"></i>right</span><span><i class="o r"></i>wrong</span><span><i class="o"></i>no forecast</span></div>')+
+   card('<div class="k"><strong>Day by day</strong></div>'+[...D].reverse().map(x=>'<div class="dy"><div class="dh"><b>'+date(utcMs(x.origin_utc))+'</b><span>Real '+callOf(x.real)+' '+pct(x.real_pct)+'</span></div><div class="md">'+M.map(k=>'<div>'+dot(x,k)+'<span>'+NAMES[k][0]+'</span>'+(!x[k]?'<small>—</small>':TESTED[k]?callOf(x[k].call):'<b>'+pct(x[k].move_pct)+'</b>')+'</div>').join("")+'</div></div>').join(""))+
+   '<div class="note">One forecast per day, made at '+clock(utcMs(D.at(-1).origin_utc))+' and checked '+HZ[h]+' later.<br><b>'+who2+'</b>: green when the real price is within '+MARGIN[h]+'% of the forecast price.'+(M.includes("maths")?' <b>'+(M.includes("m1")?"Maths and Model 1</b> (test models)":"Maths</b> (test model)")+': green when the direction is right. <b>Flat</b> means a small move.':"")+'</div>';
  }
  const share=(x,n)=>n?Math.round(100*x/n):0,bar=(name,x,col)=>'<div class="b"><div><span>'+name+'</span><b>'+share(x,r.checks)+'%</b></div><p><i style="width:'+share(x,r.checks)+'%;background:'+col+'"></i></p></div>',days=all["24h"]?.days_checked||0,early=days<30;
  const table=Object.keys(HZ).filter(x=>all[x]?.checks).map(x=>{const q=all[x],a=q.right.chronos,b=q.right.simple;return '<span>'+HZ[x]+'</span><b>'+share(a,q.checks)+'%</b><span>'+share(b,q.checks)+'%</span>'+(a>b?'<b class="u">▲ ahead</b>':a<b?'<b class="d">▼ behind</b>':'<b>● same</b>');}).join("");
