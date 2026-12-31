@@ -295,3 +295,33 @@ assert.equal(JSON.parse(data.trial2)["2026-12-28"].price,null); // the old price
 """)
     door = (ROOT / "site/_worker.js").read_text()
     assert 'read("trial2")' in door and 'read("trial")' not in door  # the app shows the new weeks only
+
+
+def test_the_fall_levels_show_a_chance_and_the_graph_shows_the_middle_price():
+    from tests.test_site_contract import node as page
+    page(r"""
+const days=Object.fromEntries(Array.from({length:500},(_,i)=>[CPX.dayKey(now-(500-i)*CPX.DAY),{h:100,l:90,c:100*Math.exp(.05*Math.sin(i*1.7))}]));
+const odds=planChances(days,100,[99,80,50,1],now);
+for(const[q,y]of odds)assert(q>=0&&q<=y&&y<=1); // a longer time never lowers the chance
+for(let i=1;i<odds.length;i++)assert(odds[i][1]<=odds[i-1][1]); // a lower level is never more likely
+assert(odds[0][1]>.9);assert.deepStrictEqual(odds[3],[0,0]);
+assert.equal(planChances(Object.fromEntries(Object.entries(days).slice(-300)),100,[80],now),null);
+assert.equal(planOdds(0),"under 1%");assert.equal(planOdds(.254),"25%");
+const h=planLevels({s:CPX.stats(days,100,now),days,at:now},now);
+not(planLevels({s:CPX.stats(days,100,now),days,at:now-CPX.DAY},now),"Chance of a daily close");
+has(h,"Chance of a daily close that low","within 1 year");not(h,"NaN","undefined");
+const g=planGraph(make(),now);has(g,"Middle of the range",'style="fill:#fff;font-size:11px');not(g,"NaN","undefined");
+""")
+
+
+def test_the_daily_prices_of_the_day_before_are_read_again_after_midnight():
+    from tests.test_site_contract import HTML, node as page
+    cache = HTML[HTML.index("const PF_OLD="):HTML.index("// The official euro and rupiah rates")]
+    # The real cache code, with its own names and a counted read in place of the exchange.
+    page(r"""
+let reads=0;(async(HELD,HL_URL,getJson)=>{
+""" + cache + r"""
+const late=Date.parse("2026-12-30T23:50:00Z"),min=60000;
+await dailyPrices(late,late);await dailyPrices(late,late+5*min);assert.equal(reads,1);
+await dailyPrices(late,late+15*min);assert.equal(reads,2);})(["BTC"],"x",async()=>{reads++;return[];});
+""")

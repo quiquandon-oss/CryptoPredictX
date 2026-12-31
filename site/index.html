@@ -1213,7 +1213,7 @@ async function getJson(url,body,tries=2){
 // One download for all files and the graph, used for one hour. It starts in 2025, so it tells nothing about a file.
 const PF_OLD=Date.parse("2025-01-01T00:00:00Z");let history=null;
 async function dailyPrices(from,now){
- if(history&&history.from<=from&&now-history.at<HOUR)return history.prices;
+ if(history&&history.from<=from&&now-history.at<HOUR&&dayOf(history.at)===dayOf(now))return history.prices;
  from=Math.min(from,PF_OLD);
  const all=await Promise.all(HELD.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:from,endTime:now}})));
  const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
