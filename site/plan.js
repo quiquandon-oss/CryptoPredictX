@@ -9,7 +9,7 @@ const planLine=(a,b,c="")=>'<div class="pn"><span>'+a+'</span><b class="'+c+'">'
 function planMarket(ui,now){
  const m=ui.plan?.market;if(!m||now-m.at>LATE_MS)return null;
  const days=m.prices.BTC,last=ui.px?.live?.BTC?.[0]??m.price,s=CPX.stats(days,last,now);if(!s)return null;
- return{s,change24:CPX.change24(m.bars,last,now),days};
+ return{s,change24:CPX.change24(m.bars,last,now),days,at:m.at};
 }
 function planAdvice(d,ui,now,m){
  const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
@@ -42,7 +42,9 @@ function planChances(days,price,levels,now){
 }
 const planOdds=p=>p<.01?"under 1%":p>.99?"over 99%":Math.round(p*100)+"%";
 function planLevels(m,now){
- const s=m.s,levels=CPX.levels(s),odds=planChances(m.days,s.price,levels.map(l=>l.price),now);
+ const s=m.s,levels=CPX.levels(s);
+ // Prices read before midnight UTC hold an unfinished last day: no chance until they are read again.
+ const odds=CPX.dayKey(m.at)===CPX.dayKey(now)?planChances(m.days,s.price,levels.map(l=>l.price),now):null;
  return card('<div class="k"><strong>How far could it fall?</strong></div><div class="pt c3"><span>Level</span><span>From now</span><span>$100 becomes</span></div>'+levels.map((l,i)=>{const c=l.price/s.price-1;
   return'<div class="pt ln c3"><span>'+usd(l.price)+'<small class="s" style="display:block">'+l.name+'</small></span><b class="'+(c<0?"d":"u")+'">'+(c<0?pct(c*100):"passed")+'</b><b>'+(c<0?usd(100*(1+c)):"—")+'</b></div>'+(c<0&&odds?'<p class="s" style="margin:0 0 6px">Chance of a daily close that low: <b>'+planOdds(odds[i][0])+'</b> within 3 months, <b>'+planOdds(odds[i][1])+'</b> within 1 year</p>':"");}).join("")+
   '<p class="s" style="margin:9px 0 0">Past patterns, not a forecast. Top since 2020: '+usd(s.top)+'.</p>'+(odds?'<p class="s" style="margin:6px 0 0">Chances: 10,000 simulated paths from the daily moves of the last 365 days, with no direction up or down. Not tested on the past for such long times. A crash larger than anything in the last year can be more likely than shown.</p>':""));
@@ -116,7 +118,7 @@ if(globalThis.document?.addEventListener){
  const loadPlan=async()=>{
   if(!open()||loading)return;loading=true;const now=Date.now(),p=planState(ui);
   try{
-   if(!(now-p.market?.at<5*60000)){
+   if(!(now-p.market?.at<5*60000&&CPX.dayKey(p.market.at)===CPX.dayKey(now))){
     const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}});
     p.market={at:now,prices,bars:five,price:Number(five.at(-1).c)};p.failed=false;draw();
    }
