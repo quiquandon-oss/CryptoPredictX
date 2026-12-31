@@ -346,6 +346,9 @@ assert(show({}).includes("Save my order"));assert(show({draft:{price:"88"}}).inc
 const h=show({order:{price:78,amount:21.3,at:MON}});
 for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
 assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
+const order={price:98,amount:20,at:MON-3*DAY},entry={at:order.at,bars:[{t:order.at+600000,l:"97"}]};
+assert(show({order,entry}).includes("Check Revolut X"));assert(!show({order}).includes("Check Revolut X"));
+assert(!show({order,entry:{...entry,at:1}}).includes("Check Revolut X")); // candles of an older order do not count
 """)
 
 
@@ -388,4 +391,23 @@ const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleap
 const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
 await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
 assert(got.includes("The price reached your limit"),String(got));
+""")
+
+
+def test_a_fall_later_on_the_day_of_entry_is_still_seen_days_later():
+    # The 24 hours of candles no longer reach it, for example after the program was stopped (review of PR 141).
+    node(r"""
+const from=MON-3*DAY,end=Date.parse(C.dayKey(from))+DAY-1;
+assert.equal(C.entryDay(MON-DAY+1,MON),null);assert.equal(C.entryDay(0,MON),null);
+assert.deepStrictEqual(C.entryDay(from,MON),{interval:"5m",startTime:from,endTime:end});assert.equal(C.entryDay(MON-20*DAY,MON).interval,"1h");
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+const asked=[];
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);if(req.interval==="1d")return new Response(JSON.stringify(days));
+ if(req.startTime===from){asked.push(req.endTime);return new Response(JSON.stringify([{t:from+600000,l:"97",c:"100"}]));}
+ return new Response(JSON.stringify([{t:MON-4000000,l:"100",c:"100"},{t:MON,l:"100",c:"100"}]));};
+const data={phones:JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{order:98,orderAt:from},done:""}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},got=[];
+await worker.run(env,mem(),MON,async(s,m)=>{got.push(m.title);return 201;});
+assert.deepStrictEqual(asked,[end]);assert(got.includes("The price reached your limit"),String(got));
 """)

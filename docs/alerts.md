@@ -25,7 +25,8 @@ The app buys at 18:00 UTC, the test used the close at 24:00 UTC.
 The owner types the limit and the amount of the order that is open on Revolut X. The app cannot see or change it.
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
 "Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
-so a short fall between two checks counts. A fall before the order is typed in is not seen.
+so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
+after 16 days 1-hour candles, which leave out the first hour). A fall before the order is typed in is not seen.
 The limit price and the time it was typed in (never the amount) are saved in the alert store, so the weekly message can say "keep" or "move from A to B".
 
 **The news rule is not tested.** For 26 weeks the alert program records the first "buy" price of each week (a dip buy at the dip line).

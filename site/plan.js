@@ -31,7 +31,7 @@ function planOrder(d,ui,now,m){
  const form=(price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="1">'+(o?"Save the change":"Save my order")+'</button>'+(planState(ui).orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
  const head='<div class="k"><strong>My limit order</strong> <span class="s">on Revolut X</span></div>';
  if(!o)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+form(planState(ui).draft?.price,planState(ui).draft?.amount??set.budget)+rule);
- const x=CPX.orderStep({order:o,s,adv,low:CPX.lowSince({bars:m.bars,days:m.days,price:s.price,from:o.at,now})});
+ const x=CPX.orderStep({order:o,s,adv,low:CPX.lowSince({bars:[...(planState(ui).entry?.at===o.at?planState(ui).entry.bars:[]),...(m.bars||[])],days:m.days,price:s.price,from:o.at,now})});
  const step={keep:["Keep "+usd(o.price),"Your limit is at the dip line, 5% under Monday's price."],up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
   down:["Move down to "+usd(x.target),"Your limit is above the dip line, 5% under Monday's price."],now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit. If the order filled, tap Filled."],
   extra:["Cancel it or keep it as extra","You already bought this week."]}[x.act];
@@ -142,6 +142,9 @@ if(globalThis.document?.addEventListener){
     const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}});
     p.market={at:now,prices,bars:five,price:Number(five.at(-1).c)};p.failed=false;draw();
    }
+   // The rest of the day the order was typed in, once: the candles of the last 24 hours no longer reach it.
+   const at=p.order?.at,day=CPX.entryDay(at,now);
+   if(day&&p.entry?.at!==at){const bars=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",...day}}).catch(()=>null);if(bars){p.entry={at,bars};draw();}}
    // Past prices of 4 hours for the money leak check: only the name of the coin and the dates are sent.
    const buys=planBuys(ui),coins=[...new Set(buys.map(b=>b.coin))];
    if(coins.length&&!(now-p.barsAt<CPX.HOUR)){

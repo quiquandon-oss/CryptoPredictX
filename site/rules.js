@@ -58,6 +58,12 @@ function lowSince({bars,days,price,from,now}){
  const first=dayKey(from);
  return Math.min(price,...(bars||[]).filter(b=>b.t>=from&&num(Number(b.l))).map(b=>Number(b.l)),...Object.keys(days||{}).filter(d=>d>first&&d<=dayKey(now)).map(d=>days[d].l));
 }
+// The 24 hours of candles stop reaching the day of entry after one day. The rest of that day is then read on its own:
+// the request, or null when it is not needed. Hyperliquid keeps about 17 days of 5-minute candles, much more of 1-hour ones.
+function entryDay(from,now){
+ if(!num(from)||from>now-DAY)return null;
+ return{interval:now-from<16*DAY?"5m":"1h",startTime:from,endTime:Date.parse(dayKey(from))+DAY-1};
+}
 // What to do with a limit order that is open on the exchange. It only compares prices: it cannot see the exchange.
 // order: {price, at: when it was typed in}. low: the lowest price since then (lowSince).
 function orderStep({order,s,adv,low}){
@@ -143,5 +149,5 @@ function trialWeek(row,s,now,bad,change24){
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,orderStep,lowSince,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,orderStep,lowSince,entryDay,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();
