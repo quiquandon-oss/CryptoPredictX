@@ -300,7 +300,7 @@ def test_the_overview_menu_is_first_on_each_of_its_pages():
     node(r"""
 const menu='<div class="tabs "><button data-sub="forecast"';
 for(const k of Object.keys(SUB.overview))for(const c of["BTC","LINK"]){const h=show("overview/"+k,make(),{coin:c});assert(h.startsWith(menu),k);assert.equal(h.split(menu).length,2,k);has(h,'data-sub="'+k+'" aria-pressed="true"');}
-const f=show("overview");has(f,"My portfolio");not(f,"average price");not(show("overview/yesterday"),"My portfolio");
+const f=show("overview");has(f,"My portfolio");not(f,"average price");not(show("overview/yesterday"),"My portfolio");not(show("overview/montecarlo"),"My portfolio");
 has(show("overview/dca"),"My average price (DCA)","Add my files",'data-go="settings"');
 const file={revolut:{type:"revolut",n:1,rows:[["2026-05-01T00:00:00","LINK",2,20]]}};
 has(dcaPage({pf:file,px:null},now),"Loading prices");has(dcaPage({pf:file,px:null,pxError:true},now),"cannot get the prices");

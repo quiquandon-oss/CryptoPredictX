@@ -414,7 +414,7 @@ function overview(d,sub,ui,now){
  const menu=tabs(SUB.overview,sub,"data-sub");
  if(sub==="trend")return menu+trendPage(d,now);
  if(sub==="dca")return menu+dcaPage(ui,now);
- if(sub==="montecarlo")return menu+portfolio(d,ui,now)+monteCarlo(d,ui.coin,ui,now);
+ if(sub==="montecarlo")return menu+monteCarlo(d,ui.coin,ui,now);
  const coin=ui.coin,name=COIN[coin][0],found=asset(d,coin),a=found&&{...found,prices:withLive(found.prices,ui.live?.[coin],now)},row=menu+(sub==="forecast"?portfolio(d,ui,now):"")+coinRow(d,coin,now,ui.live)+(sub==="forecast"&&coin==="BTC"?moveCard(d,a?.prices||[],ui,now):""),h=ui.h,test='<button class="ts" data-go="results/all"><span>Test phase: these forecasts are not proven yet.</span><u>See results</u></button>';
  if(sub==="yesterday"){
   const y=a?.forecasts?.yesterday,c=y?.models?.chronos?.["24h"],t=y?.models?.timesfm?.["24h"],m=y?.models?.m1?.["24h"];
