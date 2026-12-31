@@ -9,8 +9,7 @@ const planLine=(a,b,c="")=>'<div class="pn"><span>'+a+'</span><b class="'+c+'">'
 function planMarket(ui,now){
  const m=ui.plan?.market;if(!m||now-m.at>LATE_MS)return null;
  const days=m.prices.BTC,last=ui.px?.live?.BTC?.[0]??m.price,s=CPX.stats(days,last,now);if(!s)return null;
- const y=days[CPX.dayKey(now-CPX.DAY)];
- return{s,change24:y?(last/y.c-1)*100:0,days};
+ return{s,change24:CPX.change24(m.bars,last,now),days};
 }
 function planAdvice(d,ui,now,m){
  const ok=d&&now-utcMs(d.generated_at)<=2*CPX.HOUR,muse=ui.muse?.events?.rows??d?.muse?.events?.rows;
@@ -99,8 +98,8 @@ if(globalThis.document?.addEventListener){
   if(!open()||loading)return;loading=true;const now=Date.now(),p=planState(ui);
   try{
    if(!(now-p.market?.at<5*60000)){
-    const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-30*60000,endTime:now}});
-    p.market={at:now,prices,price:Number(five.at(-1).c)};p.failed=false;draw();
+    const prices=await dailyPrices(Date.parse("2020-08-01T00:00:00Z"),now),five=await getJson(HL_URL,{type:"candleSnapshot",req:{coin:"BTC",interval:"5m",startTime:now-CPX.DAY-30*60000,endTime:now}});
+    p.market={at:now,prices,bars:five,price:Number(five.at(-1).c)};p.failed=false;draw();
    }
    // Past prices of 4 hours for the money leak check: only the name of the coin and the dates are sent.
    const buys=planBuys(ui),coins=[...new Set(buys.map(b=>b.coin))];
