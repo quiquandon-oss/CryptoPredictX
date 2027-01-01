@@ -116,6 +116,24 @@ const f=file("neverless",row("2026-05-01","BTC",2,20000),["2026-06-01T10:00:00",
 assert(screen(f,{BTC:[30000,1]}).includes("its losses are not used here"));""")
 
 
+def test_a_loss_can_be_used_in_the_fourth_year_after_and_not_in_the_fifth():
+    node(r"""
+const y=(gain,savings=0)=>({gain,savings});
+near(esCarry({2022:y(-1000)},"2026"),1000);near(esCarry({2021:y(-1000)},"2026"),0);
+near(esCarry({2022:y(-1000),2026:y(300)},"2027"),0);near(esCarry({2023:y(-1000),2026:y(300)},"2027"),700);
+// The oldest loss is used first, so the newer one is still there later.
+near(esCarry({2022:y(-500),2025:y(-500),2026:y(500)},"2027"),500);
+// An old loss also takes up to 25% of the interest of a year, and that part is used up.
+near(esCarry({2025:y(-1000),2026:y(0,400)},"2027"),900);""")
+
+
+def test_a_fee_paid_in_a_coin_is_a_disposal_at_the_price_of_the_day():
+    node(r"""
+const f=file("neverless",row("2026-05-01","BTC",1,10000),row("2026-06-01","BTC",-.1,null,"","fee"));
+const at=p=>esLots([f],"2026-12-31T23:59:59",()=>p,v=>v).years["2026"];
+near(at(30000).gain,2000);near(at(5000).gain,-500);near(at(30000).sales,0);assert.equal(at(0).unknown,true);""")
+
+
 def test_the_page_opens_with_the_coins_and_price_of_now():
     node(r"""
 const h=screen(file("neverless",row("2026-05-01","BTC",1,10000)),{BTC:[30000,1]});

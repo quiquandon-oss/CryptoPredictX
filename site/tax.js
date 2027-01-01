@@ -42,7 +42,8 @@ function esLots(files,time,price,toEur){
   if(r.short>1e-6||r.unk)y.unknown=true;
   if(r.est>.005)y.est=true;
   if(kind===undefined)y.unknown=true;
-  else if(kind==="fee")y.gain-=r.cost;
+  // A fee paid in a coin is a disposal of that coin at its price of the day. The fee is not taken off as a cost: the tax can be a little higher, never lower.
+  else if(kind==="fee"){const eur=-q*price(coin,day);if(eur>0)y.gain+=eur-r.cost;else y.unknown=true;}
   else{y.sales++;const eur=value>=0&&value!==null?toEur(value,x[5]||day):0;if(eur>0||value===0)y.gain+=eur-r.cost;else y.unknown=true;}
  }
  // Interest and rewards in money or stablecoins.
@@ -53,12 +54,24 @@ function esLots(files,time,price,toEur){
  return{lots,missing,unpriced,years};
 }
 const NO_YEAR={gain:0,sales:0,savings:0,other:0,unknown:false,est:false};
-// Losses of earlier years that are still to use when "year" starts.
-function esCarry(years,year){
- let carry=0;
- for(const y of Object.keys(years).filter(y=>y<year).sort()){const v=years[y],used=Math.min(carry,Math.max(v.gain,0));carry=carry-used+esSavings(v.gain-used,v.savings).carry;}
- return carry;
+// One year with the losses of earlier years: [year of the loss, amount]. A loss lasts for the four years that follow its own (art. 49).
+// It takes away gains first, oldest loss first, and then what is left of the 25% of interest and dividends.
+function esYear(old,v,year){
+ const losses=old.filter(([y])=>year-y<=4).map(l=>[...l]);
+ let gain=Math.max(v.gain,0),income=Math.max(v.savings*.25-Math.max(-v.gain,0),0),used=0,off=0;
+ for(const l of losses){const n=Math.min(l[1],gain);l[1]-=n;gain-=n;used+=n;}
+ for(const l of losses){const n=Math.min(l[1],income);l[1]-=n;income-=n;off+=n;}
+ const r=esSavings(v.gain-used,v.savings-off),left=losses.filter(l=>l[1]>.000001);
+ if(r.carry>0)left.push([Number(year),r.carry]);
+ return{used:used+off,tax:r.tax,left,carry:r.carry};
 }
+function esLosses(years,year){
+ let losses=[];
+ for(const y of Object.keys(years).filter(y=>y<year).sort())losses=esYear(losses,years[y],Number(y)).left;
+ return losses;
+}
+// Losses of earlier years that are still to use when "year" starts.
+const esCarry=(years,year)=>esLosses(years,year).filter(([y])=>year-y<=4).reduce((a,l)=>a+l[1],0);
 // The order that gives the lowest tax for the money: each time, the oldest lots of the coin whose next lots have the smallest gain for each euro.
 // Inside a coin the oldest lots always go first, so a cheap lot behind an expensive one is taken together with it.
 function esOrder(lots,prices){
@@ -164,7 +177,7 @@ function taxSummary(b){
  const year=String(Number(b.year)-1),y=b.years[year],title='<div class="k"><strong>'+year+' summary, for your return</strong></div>';
  if(!y)return card(title+'<p class="p">Your files have no sale and no reward in '+year+'.</p>');
  if(y.unknown)return card(title+taxWarn(b.old?"Not complete: add your files again to count the sales and rewards of "+year+".":"Not complete: a value, a cost or an older purchase of "+year+" is missing in your files."));
- const carry=esCarry(b.years,year),used=Math.min(carry,Math.max(y.gain,0)),r=esSavings(y.gain-used,y.savings);
+ const r=esYear(esLosses(b.years,year),y,Number(year)),used=r.used;
  return card(title+taxLine("Sales and swaps",String(y.sales))+taxLine("Gains minus losses",euro(y.gain),y.gain<0?"d":"u")+
   (used>.005?taxLine("Earlier losses used",euro(used)):"")+taxLine("Staking and interest",euro(y.savings))+
   taxLine("Tax on these, savings base",euro(r.tax),"w")+(r.carry>.005?taxLine("Loss to carry to "+b.year,euro(r.carry)):"")+
@@ -212,6 +225,7 @@ function taxPage(d,ui,now){
    ["When is there tax?","When you sell, swap or pay with a coin. Buying and holding is not taxed."],
    ["How much?","On the savings base of one year: 19% up to €6,000, 21% up to €50,000, 23% up to €200,000, 27% up to €300,000, 30% above."],
    ["Rewards and interest in crypto","Their value in euros on the day you get them is taxed that year. Staking or interest can count as savings income: the page counts them so. Other rewards go to the general base, with other rates, and the page does not calculate that tax. The value is then the cost of these coins, so you must declare it."],
+   ["A fee paid in a coin","The page counts it as a sale of that coin at the price of the day. It does not take the fee off as a cost, so the tax can be a little higher."],
    ["Which coins do I sell?","The oldest first (FIFO), over all your apps and wallets together."],
    ["Lowest tax","Selling all coins, the page can take first the coins with the smallest gain, or with a loss. Inside one coin the oldest always go first."],
    ["Losses","They take away gains. A loss that is left can take away up to 25% of interest and dividends, and then waits up to 4 years."],
