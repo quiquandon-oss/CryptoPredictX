@@ -148,14 +148,29 @@ const ui={socialKind:"update",...old(),muse:{voices:{posted_at:ago(1),rows:[said
 const d=daily();d.news.rows=[writer("grok","A story","No material news")];
 let k=socialKit(d,now,{...ui,socialPick:{event:"none"}});
 assert.deepEqual(k.voices.map(v=>v.who),["ECB","Powell"]); // the decision first, the old one is not offered
-assert.equal(k.third,"voice");assert.equal(k.script[2],"ECB spoke on interest rates. One analyst's view: bad for Bitcoin."); // a long quote is not cut
+assert.equal(k.third,"voice");assert.equal(k.script[2],"A key voice spoke on interest rates. One analyst's view: bad for Bitcoin."); // a long quote is not cut
 has(socialPrompt1(k,k.script),'"IMPORTANT VOICE"');
 not([socialPrompt1(k,k.script),socialPrompt2(k,k.script),socialSrt(k.script),k.post].join(" "),"Foufi"); // never in the video or the post
+not([socialPrompt1(k,k.script),socialPrompt2(k,k.script),socialSrt(k.script),k.post].join(" "),"ECB","Powell");
 k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","analyst's view");not(k.script[2],"ECB");
-k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(3)+" Powell",foufi:"none"}});assert.equal(k.script[2],"Powell: Rates stay high.");
+k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(3)+" Powell",foufi:"none"}});assert.equal(k.script[2],"The former Federal Reserve chair: Rates stay high.");
 const page=socialPage(d,ui,now);has(page,"The proposed video","Grok ✓","Important voices ✓ 2","Foufi ✓","He waits for lower prices.");
 has(socialPage(d,{socialKind:"update",...old()},now),"Important voices (not read yet)","Foufi (not read yet)");
 assert(showsFoufi(route("#social")));
+""")
+
+
+def test_the_video_gives_the_function_not_the_name():
+    node(DATA + r"""
+assert.equal(socialWho("Donald Trump"),"The US President");assert.equal(socialWho("Someone New"),"A key voice");
+assert.equal(socialNoNames("News: President Trump signs an order."),"News: The US President signs an order.");
+assert.equal(socialNoNames("Markets wait for Fed Chair Powell."),"Markets wait for the former Federal Reserve chair.");
+assert.equal(socialNoNames("A talk with the President Xi."),"A talk with China's President.");
+assert.equal(socialNoNames("Trump Media buys more."),"Trump Media buys more.");
+const d=daily();d.news.rows=[writer("grok","Trump and Musk talk about tariffs","No material news")];
+const k=socialKit(d,now,{socialKind:"update",...old(),socialPick:{event:"none"},muse:{voices:{posted_at:ago(1),rows:[{said_utc:ago(3),who:"Donald Trump",text:"one two three four five six seven eight nine ten eleven twelve thirteen",topic:"trade",url:"https://example.com/v",source:"x"}]}}});
+assert.equal(k.script[1],"News: The US President and the Tesla chief talk about tariffs.");assert.equal(k.script[2],"The US President spoke on trade.");
+not(socialPrompt1(k,k.script),"Trump","Musk");
 """)
 
 
