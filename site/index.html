@@ -94,7 +94,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 .pn{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.pn span{color:var(--soft)}.pn b{text-align:right}button.pn{width:100%;text-align:left}.pw i{width:40px;height:23px;border-radius:12px;background:#33456b;position:relative;flex:none}.pw i::after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;left:3px}.pw i.on{background:var(--up)}.pw i.on::after{left:20px}.pb1{font-size:34px;font-weight:800;margin:6px 0}.pz{float:right;font-size:12.5px;font-weight:800;background:var(--in);border-radius:99px;padding:3px 11px}
 .info{margin-top:8px;font-size:13px;color:var(--soft)}.info summary{list-style:none;cursor:pointer;color:var(--cyan);font-weight:700;padding:11px 0}.info summary::-webkit-details-marker{display:none}.info summary i{font-style:normal;font-size:16px}.info p{margin:0;background:var(--in);border-radius:12px;padding:9px 12px}
 textarea[data-social]{display:block;width:100%;margin:4px 0 10px;background:var(--in);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;font-family:inherit;font-size:14px;line-height:1.45;resize:vertical}
-.tf{display:block;font-size:13px;color:var(--soft);margin:0 0 10px}.tf input{display:block;width:100%;margin-top:4px;background:var(--in);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit}
+.tq{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}.tr{width:100%;accent-color:var(--cyan);height:34px}.t2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.keep{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px}.keep b{font-size:26px}.tf{display:block;font-size:13px;color:var(--soft);margin:0 0 10px}.tf input{display:block;width:100%;margin-top:4px;background:var(--in);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit}
 </style>
 </head>
 <body>
@@ -741,15 +741,18 @@ function nearMarket(market,coin,day,price,line){
 // One result row: [UTC time, coin, change of the quantity, dollars paid, move, day, ID of Neverless]. Dollars are null for a sale.
 // "day" is the day of the payment as Revolut writes it. The euro rate uses it, so a new time zone changes nothing. Neverless writes UTC: no "day" is needed.
 // "move" is "in" or "out" when the coins only change place: that is not a purchase or a sale.
+// Two more, for the Tax page: the kind ("sale", "fee", "staking", "interest", "reward" or "") and the dollars that a sale brought.
+// "cash" lists interest and rewards in money or stablecoins: [UTC time, name, quantity, ID of Neverless, kind].
 // Revolut writes the time of the phone. Without this, a purchase of this evening could be on the wrong side of now.
 const utcOf=local=>new Date(local).toISOString().slice(0,19);
 function readRevolut(list,rates,market){
- const rows=[],other={};
+ const rows=[],other={},cash=[];
  list.forEach((x,i)=>{
-  const n=i+2,coin=x.Symbol,type=x.Type,local=localTime(x.Date,n),t=utcOf(local),day=local.slice(0,10);
+  const n=i+2,coin=x.Symbol,type=x.Type,local=localTime(x.Date,n),t=utcOf(local),day=local.slice(0,10),kind=/^Staking/i.test(type)?"staking":"reward";
+  if(CASH.includes(coin)&&/ reward$/.test(type)){try{cash.push([t,coin,amount(x.Quantity,n).v,"",kind]);}catch(e){/* a money line that we cannot read is left out, as before */}return;}
   if(CASH.includes(coin)||type==="Stake"||type==="Unstake")return;           // money, or a move inside Revolut
   const q=amount(x.Quantity,n).v;
-  if(/ reward$/.test(type)){if(HELD.includes(coin))rows.push([t,coin,q,0]);else other[coin]=(other[coin]||0)+q;return;}
+  if(/ reward$/.test(type)){if(HELD.includes(coin))rows.push([t,coin,q,0,"",day,"",kind,null]);else other[coin]=(other[coin]||0)+q;return;}
   const buy=/^(Buy|Receive)( - Revolut X)?$/.test(type),sell=/^(Sell|Send)( - Revolut X)?$/.test(type);
   if(!buy&&!sell)stop("Line "+n+": “"+type.slice(0,30)+"” is a new type. We do not know it yet.");
   const p=amount(x.Price,n),v=amount(x.Value,n),fee=x.Fees?amount(x.Fees,n):{v:0,cur:p.cur};
@@ -762,13 +765,16 @@ function readRevolut(list,rates,market){
   if(!HELD.includes(coin)){other[coin]=(other[coin]||0)+got;return;}
   nearMarket(market,coin,day,p.v*rate,n);
   const move=/^Receive/.test(type)?"in":/^Send/.test(type)?"out":"";
-  rows.push([t,coin,got,buy?v.v*rate:null,move,day]);
+  const sale=sell&&!move;
+  rows.push([t,coin,got,buy?v.v*rate:null,move,day,"",sale?"sale":"",sale?v.v*rate-(fee.v?fee.v*rateOf(rates,day,fee.cur):0):null]);
  });
- return{rows,other};
+ return{rows,other,cash};
 }
 function readNeverless(list,rates,market){
- const rows=[],other={},ids=new Set();
- const add=(t,coin,q,paid,move,id)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,move,"",id]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;};
+ const rows=[],other={},cash=[],ids=new Set();
+ const add=(t,coin,q,paid,move,id,kind="",value=null)=>{if(HELD.includes(coin))rows.push([t,coin,q,paid,move,"",id,kind,value]);else if(!CASH.includes(coin))other[coin]=(other[coin]||0)+q;else if(kind==="interest"||kind==="reward")cash.push([t,coin,q,id,kind]);};
+ // The dollars that a trade brought, or null when the file does not tell.
+ const brought=(x,day)=>{try{const c=x["Asset received"],q=amount(x["Amount received"],0).v;if(CASH.includes(c))return q*rateOf(rates,day,c==="EURC"?"EUR":["USDC","USDT"].includes(c)?"USD":c);return q*amount(x["USD price of asset received"],0).v;}catch(e){return null;}};
  list.forEach((x,i)=>{
   const n=i+2,t=x.Date.slice(0,19),day=t.slice(0,10);
   if(!Number.isFinite(utcMs(x.Date)))stop("Line "+n+": we cannot read the date.");
@@ -778,12 +784,12 @@ function readNeverless(list,rates,market){
   if(inn){
    const q=amount(x["Amount received"],n).v,gift=x.Type==="Deposit"&&/interest|reward/i.test(x.Description);let paid=0;
    if(HELD.includes(inn)&&!gift){const p=amount(x["USD price of asset received"],n).v;nearMarket(market,inn,day,p,n);paid=q*p;}
-   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"",x.ID);
+   add(t,inn,q,paid,x.Type==="Deposit"&&!gift?"in":"",x.ID,gift?(/interest/i.test(x.Description)?"interest":"reward"):"");
   }
-  if(out)add(t,out,-amount(x["Amount sent"],n).v,null,x.Type==="Withdrawal"?"out":"",x.ID);
-  if(fee)add(t,fee,-amount(x.Fee,n).v,null,"",x.ID);
+  if(out){const moved=x.Type==="Withdrawal";add(t,out,-amount(x["Amount sent"],n).v,null,moved?"out":"",x.ID,moved?"":"sale",moved||!inn?null:brought(x,day));}
+  if(fee)add(t,fee,-amount(x.Fee,n).v,null,"",x.ID,"fee");
  });
- return{rows,other};
+ return{rows,other,cash};
 }
 const fileType=list=>{const x=list[0]||{};return"Symbol"in x&&"Quantity"in x&&"Fees"in x?"revolut":"Asset received"in x&&"USD price of asset received"in x&&"ID"in x?"neverless":stop("This is not a Revolut crypto statement or a Neverless statement.");};
 const fileDays=(type,list)=>{const d=list.map((x,i)=>(type==="revolut"?localTime(x.Date,i+2):x.Date).slice(0,10)).sort();return[d[0],d.at(-1)];};
@@ -835,7 +841,7 @@ function join(type,saved,rows,unsure=[]){
  const out=saved.map(x=>[...x]),free=new Set(out),ms=x=>Date.parse(x[0]+"Z"),near=(a,b,part)=>Math.abs(a-b)<=part*Math.abs(b)+1e-12;
  const kind=(a,b)=>(a[3]===null)===(b[3]===null)&&(a[3]===0)===(b[3]===0)&&(b[4]==null||(a[4]||"")===b[4])&&near(a[3]||0,b[3]||0,.03);
  const same=(a,b)=>!(a[6]&&b[6])&&a[1]===b[1]&&near(a[2],b[2],5e-4)&&kind(a,b);
- const exact=[],left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);exact.push(ms(x));if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}return false;});
+ const exact=[],left=(list,fits)=>list.filter(x=>{let best;for(const s of free)if(fits(x,s)&&(!best||Math.abs(x[2]-s[2])<Math.abs(x[2]-best[2])))best=s;if(!best)return true;free.delete(best);exact.push(ms(x));if(x[6]&&!best[6]){best[4]??="";best[5]??="";best[6]=x[6];}if(x[7]!==undefined&&best[7]===undefined){best[4]??="";best[5]??="";best[6]??="";best[7]=x[7];best[8]=x[8];}return false;});
  let rest=left(rows,(a,b)=>!!a[6]&&a[6]===b[6]&&a[1]===b[1]&&(a[2]<0)===(b[2]<0));
  rest=left(rest,(a,b)=>a[0]===b[0]&&same(a,b));
  if(type!=="revolut")return[...out,...rest];
@@ -852,7 +858,8 @@ function importFile(type,list,rates,market,old,now=Date.now(),unsure=[]){
  const[from,to]=fileDays(type,list);
  if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market);let file={type,from,to,n:list.length,...got};
- if(old){const rows=join(type,old.rows,got.rows,unsure);file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other}};}
+ // Two equal cash lines in a file are two payments: a line of the new file is left out only for a saved one that is not yet matched.
+ if(old){const rows=join(type,old.rows,got.rows,unsure);const money=[...old.cash||[]],key=c=>c[3]?c[3]+c[1]:c[0]+c[1]+c[2]+c[4],seen={};for(const c of money)seen[key(c)]=(seen[key(c)]||0)+1;for(const c of got.cash){const k=key(c);if(seen[k]>0)seen[k]--;else money.push(c);}file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other},cash:money};}
  holdings(file);return file;
 }
 // What the owner reads after a file. Days that no file covers are named: a purchase in them would be missing.
@@ -1437,7 +1444,7 @@ async function addFiles(files){
   try{
    if(f.size>5e6)stop("The file is too big.");
    const list=csvRows(await f.text()),type=fileType(list),[from]=fileDays(type,list),a=Date.parse(from)-8*DAY;let rates={},market;
-   try{[rates,market]=await Promise.all([type==="revolut"?dailyRates(a,Date.now()):{},dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
+   try{[rates,market]=await Promise.all([dailyRates(a,Date.now()),dailyPrices(a,Date.now())]);}catch(e){stop("We cannot get the exchange rates or prices now. Try again in a minute.");}
    const unsure=[],before=ui.pf[type],file=importFile(type,list,rates,market,before,Date.now(),unsure);ui.pf[type]=file;
    try{keep();}catch(e){ui.pf[type]=before;stop("This browser does not let the app save data.");}
    ui.msg.push([true,added(type,before,file,list,unsure)]);
