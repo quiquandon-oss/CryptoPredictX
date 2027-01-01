@@ -1,88 +1,95 @@
-"""The Social page: the texts of the daily video. It never says old numbers, and no news goes in without a tick."""
+"""The Social page: the video kit for Google Flow. It never says old numbers and always says it is not advice."""
 from pathlib import Path
 
 from tests.test_site_contract import HTML, node
 
 SITE = Path(__file__).resolve().parents[1] / "site"
 DATA = r"""
-const series=(a,b)=>Array.from({length:97},(_,i)=>[now-(96-i)*900000,a+(b-a)*i/96]);
-const reading=(up,down)=>({lines:[["Long trend","The price is 27% below its 200-day average."],["Short move","Above the 20-day average. The speed turns up."],["Watch","Better if a day closes above "+up+". Worse if a day closes below "+down+"."]]});
-const newsPart=(title,links=["https://example.com/a"])=>({title,links,weight:25});
-const writer=(source,macro,geo,link)=>({source,status:"ok",recap:{status:"ok",sections:{macro:newsPart(macro),geopolitics:newsPart(geo)},coins:{LINK:newsPart(link,[])}}});
-const daily=()=>{const d=make();d.page.prices=series(48689,49120);d.page.more={LINK:{prices:series(7.433,7.3421)}};
- d.readings={made_at:"2026-12-24T15:30:00Z",coins:{BTC:reading("$50,665","$42,489"),LINK:reading("$7.92","$6.87")}};
- d.news={rows:[writer("chatgpt","Fed minutes signal more rate rises","No important new geopolitical news","No important LINK news"),
-  writer("grok","Fed minutes show more rate hikes likely","No major geopolitics news","No major LINK news"),
-  writer("gemini","Fed minutes hint at rate hikes","Strikes in one country heighten risk","No material news")]};return d;};
+const cone=(price)=>({call:"NEUTRAL",probs:[.3,.3,.4],move_pct:.1,prices:[.97,.98,.985,.99,1,1.01,1.015,1.02,1.03].map(x=>price*x)});
+const forecast=(price)=>({latest:{origin_utc:"2026-12-24T15:00:00Z",price,models:{chronos:{"24h":cone(price)}}}});
+const item=(title,links=["https://example.com/a"],weight=25)=>({title,links,weight});
+const writer=(source,macro,link,events=[])=>({source,status:"ok",recap:{status:"ok",sections:{macro:item(macro)},coins:{LINK:item(link)},events}});
+const later=h=>new Date(now+h*3600000).toISOString().slice(0,19)+"Z";
+const daily=()=>{const d=make();d.page.forecasts=forecast(49120);d.page.more={LINK:{forecasts:forecast(7.34)}};d.muse=undefined;
+ d.news={rows:[writer("chatgpt","Fed minutes signal more rate rises","No important LINK news",[{time_utc:later(20),name:"US jobs report",importance:3},{time_utc:later(100),name:"Far event",importance:3}]),
+  writer("grok","Fed minutes show more rate hikes likely","No major LINK news",[{time_utc:later(5),name:"Small speech",importance:1}])]};return d;};
+const old=()=>({past:{list:[{news:{rows:[writer("grok","Exchange hack hits record","Chainlink signs a large bank",[{time_utc:later(30),name:"Options expiry",importance:2}])]}}]}});
 """
 
 
-def test_the_script_says_the_prices_the_confirmed_news_and_the_levels():
+def test_the_update_says_the_ranges_the_news_of_48_hours_and_the_next_events():
     node(DATA + r"""
-const none=socialKit(daily(),now);assert.equal(none.script[1],"No news confirmed today.");
-const k=socialKit(daily(),now,{[none.news.maybe[0].key]:true});
-assert.equal(k.script[0],"Bitcoin, last 24 hours: $49,120, up 0.9%.");
-assert.equal(k.script[1],"Main news: Fed minutes hint at rate hikes.");
-has(k.script[2],"27% below its 200-day average","$50,665","$42,489");
-has(k.script[3],"$7.34","down 1.2%","No major LINK news.","Not financial advice.");not(k.script[3],"$7.92");
-assert.equal(k.news.maybe[0].all.length,3);
-has(k.news.alone.map(x=>x.title).join(),"Strikes");not(k.script.join(" "),"Strikes","forecast","Foufi");
-assert(socialCount(k.script)<=SOCIAL_WORDS,socialCount(k.script));
-const q=socialPrompt(k,k.script);has(q,"9:16","20-second","HOW IT MUST LOOK","Scene 4, 14 to 20 seconds",'"BTC $49,120 ▲ 0.9%"','"LINK $7.34 ▼ 1.2%"',...k.script);not(q,"undefined","NaN");
+const ui={socialKind:"update",...old()},k=socialKit(daily(),now,ui);
+assert.equal(k.script[0],"Bitcoin, next 24 hours: $47,600 to $50,600.");
+assert.equal(k.script[1],"News: Fed minutes signal more rate rises.");
+assert.equal(k.script[2],"Coming up: US jobs report, Friday.");
+assert.equal(k.script[3],"Chainlink: $7.11 to $7.57. Chainlink signs a large bank. Study only, not financial advice.");
+has(k.news.map(x=>x.title).join(),"Exchange hack");has(k.events.map(x=>x.name).join(),"Options expiry","Small speech");
+not(k.events.map(x=>x.name).join(),"Far event");assert.equal(k.missing,0);
 """)
 
 
-def test_one_writer_alone_or_a_story_without_a_link_is_not_suggested():
+def test_the_owner_can_change_or_leave_out_each_choice():
     node(DATA + r"""
-const d=daily();d.news.rows[0].recap.sections.macro.links=[];d.news.rows[1].status="stale";
-assert.equal(socialKit(d,now).news.maybe.length,0);
-d.news.rows=[d.news.rows[2]];assert.equal(socialKit(d,now).script[1],"News could not be checked today.");
+const ui={socialKind:"update",socialPick:{news:"Exchange hack hits record",event:"none",link:"none"},...old()},k=socialKit(daily(),now,ui);
+assert.equal(k.script[1],"News: Exchange hack hits record.");assert.equal(k.script[2],"No big event in the next 48 hours.");
+assert.equal(k.script[3],"Chainlink: $7.11 to $7.57. Study only, not financial advice.");
+const page=socialPage(daily(),ui,now);has(page,'value="none" checked',"check ↗");
 """)
 
 
-def test_unrelated_stories_with_the_same_words_stay_out_until_the_owner_ticks_them():
+def test_the_prompts_carry_the_brand_the_numbers_and_the_warning():
     node(DATA + r"""
-const d=daily();d.news.rows=[writer("chatgpt","Court blocks new crypto rules after exchange case","No important news","No material news"),
- writer("grok","Court blocks new pipeline rules after climate case","No important news","No material news")];
-const k=socialKit(d,now);assert.equal(k.news.maybe.length,1);
-assert.equal(k.script[1],"No news confirmed today.");not(socialPrompt(k,k.script),"Court");
-const page=socialPage(d,{},now);has(page,"exchange case","climate case",'data-social="pick0"');not(page," checked");
-const ui={socialPick:{[k.news.maybe[0].key]:true}};has(socialPage(d,ui,now)," checked","Main news: Court");
-// Another headline: the tick of the old one does not count.
-d.news.rows[1].recap.sections.macro.title="Court blocks new pipeline rules after water case";
-assert.equal(socialKit(d,now,ui.socialPick).script[1],"No news confirmed today.");
+const k=socialKit(daily(),now,{socialKind:"update"}),a=socialPrompt1(k,k.script),b=socialPrompt2(k,k.script);
+has(a,"14-second","9:16","CryptoPredict X","NOT FINANCIAL ADVICE",'"BTC $47,600 – $50,600"',"TEST FORECAST","Scene 3, 9 to 14 seconds",k.script[0]);not(a,"Scene 4","undefined","NaN");
+has(b,"Extend this video by 6 seconds","CryptoPredict X",'"LINK $7.11 – $7.57"',"For study only. Not financial advice.",k.script[3]);not(b,"undefined","NaN");
+has(SOCIAL_BRANDING,"CryptoPredict X","study only","not financial advice","logo");
+has(k.post,"CryptoPredict X","For study only. Not financial advice.");
 """)
 
 
-def test_prices_that_do_not_cover_24_hours_give_no_video():
+def test_the_week_uses_the_daily_closes_and_is_the_default_on_sunday():
     node(DATA + r"""
-const dense=(n,step)=>Array.from({length:n},(_,i)=>[now-(n-1-i)*step,49000+i]);
-for(const list of[dense(97,60000),[[now-86400000,48000],...dense(96,60000)],dense(97,900000).filter((x,i)=>i<30||i>36),dense(91,900000)]){
- const d=daily();d.page.prices=list;assert.equal(socialKit(d,now),null);
-}
-const d=daily();d.page.more.LINK.prices=dense(97,60000);assert.equal(socialKit(d,now),null);
+const d0=Math.floor(now/86400000)-1,ui={socialKind:"week",week:{BTC:{day:d0,close:49000,change:2.14,low:45050,high:53020},LINK:{day:d0,close:7.3,change:-1.2,low:6.505,high:8.104}}};
+const k=socialKit(daily(),now,ui);
+assert.equal(k.script[0],"Bitcoin this week: up 2.1%. Next 7 days: $45,000 to $53,100.");
+has(k.script[2],"Next week: ");has(k.script[3],"down 1.2% this week","$6.50 to $8.11","not financial advice");
+has(socialPrompt1(k,k.script),"weekly recap","NOT A FORECAST");has(k.events.map(x=>x.name).join(),"Far event");assert.equal(k.missing,6);
+assert.equal(socialKit(daily(),now,{socialKind:"week"}),null);
+ui.week.BTC.day=d0-1;assert.equal(socialKit(daily(),now,ui),null);
+assert.equal(socialKind({},Date.parse("2026-12-27T12:00:00Z")),"week");assert.equal(socialKind({},Date.parse("2026-12-28T12:00:00Z")),"update");
 """)
 
 
-def test_old_prices_give_no_video_and_an_old_reading_gives_no_levels():
+def test_an_old_forecast_gives_no_video_but_the_branding_stays():
     node(DATA + r"""
-assert.equal(socialKit(daily(),now+3*3600000),null);has(socialPage(daily(),{},now+3*3600000),"No video today");
-const d=daily();delete d.page.more;has(show("#social",d),"No video today");
-const e=daily();e.readings.made_at="2026-12-24T09:00:00Z";const k=socialKit(e,now);assert(k.old);not(k.script.join(" "),"$50,665","$7.92");
+const ui={socialKind:"update"};
+assert.equal(socialKit(daily(),now+3*3600000,ui),null);
+const page=socialPage(daily(),ui,now+3*3600000);has(page,"No video now","Copy the branding prompt");not(page,"prompt1");
+const d=daily();delete d.page.more;assert.equal(socialKit(d,now,ui),null);
+""")
+
+
+def test_a_story_without_a_link_is_not_offered_and_text_is_escaped():
+    node(DATA + r"""
+const d=daily();d.news.rows=[writer("chatgpt","A <b>story</b>","No material news")];d.news.rows[0].recap.sections.macro.links=[];
+assert.equal(socialKit(d,now,{socialKind:"update"}).news.length,0);
+d.news.rows[0].recap.sections.macro.links=["https://example.com/a"];
+const page=socialPage(d,{socialKind:"update"},now);has(page,"A &lt;b&gt;story");not(page,"A <b>story");
 """)
 
 
 def test_the_captions_cover_20_seconds_and_an_edit_for_old_data_is_not_used():
     node(DATA + r"""
-const k=socialKit(daily(),now),srt=socialSrt(k.script);
+const ui={socialKind:"update"},k=socialKit(daily(),now,ui),srt=socialSrt(k.script);
 has(srt,"00:00:00,000 -->","--> 00:00:20,000","00:00:05,000","00:00:14,000");not(srt,"NaN","undefined");
-const ui={social:{1:{from:k.script[1],text:"My <words>."}}};
-let t=socialTexts(k,ui);has(socialPrompt(k,t.map(x=>x.text)),"My <words>.");assert.equal(t[1].text,"My <words>.");assert.equal(t[1].old,null);has(socialPage(daily(),ui,now),"My &lt;words&gt;.");not(socialPage(daily(),ui,now),"My <words>");
-ui.social[1].from="older";assert.equal(socialTexts(k,ui)[1].text,k.script[1]);has(socialPage(daily(),ui,now),"your edit is not used","My &lt;words&gt;.");
+ui.social={update1:{from:k.script[1],text:"My <words>."}};
+const t=socialTexts(k,ui);assert.equal(t[1].text,"My <words>.");has(socialPage(daily(),ui,now),"My &lt;words&gt;.");
+ui.social.update1.from="older";assert.equal(socialTexts(k,ui)[1].text,k.script[1]);has(socialPage(daily(),ui,now),"your edit is not used");
 """)
 
 
-def test_the_page_is_in_the_menu_and_calls_no_service():
+def test_the_page_is_in_the_menu_and_the_script_file_calls_no_service():
     js = (SITE / "social.js").read_text()
     assert '<script src="social.js" defer></script>' in HTML
     assert not any(x in js for x in ("fetch(", "XMLHttpRequest", "sendBeacon", "localStorage", "private/"))

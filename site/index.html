@@ -1249,6 +1249,34 @@ function draw(){
  const side=["help","settings"].includes(r.page);el("title").innerHTML=side?(r.page==="help"?"Help":"Settings"):"CryptoPredict <b>X</b>";el("help").textContent=side?"✕ Close":"? Help";el("help").dataset.go=side?before:"help";
  el("nav").innerHTML=Object.entries(MENU).map(([k,[n,i]])=>'<button data-go="'+k+'" class="'+(k===r.page?"on":"")+'"'+(k===r.page?' aria-current="page"':"")+'>'+icon(i)+'<span>'+n+'</span></button>').join("");
 }
+/* The Social video needs the news and events of older hours, and the daily closes for the week. The older data is the
+   public ledger itself, as it was then. Read only on the Social page, and once an hour. */
+const HISTORY_URL="https://api.github.com/repos/quiquandon-oss/CryptoPredictX/commits?sha=ledger&path=summary.json&per_page=1&until=";
+const FILE_URL="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/";
+let socialBusy=false,socialRead={};
+async function loadSocial(){
+ if(route(location.hash).page!=="social"||socialBusy||typeof socialKind!=="function")return; // social.js starts this again when it is there
+ const now=Date.now(),kind=socialKind(ui,now),key=kind+Math.floor(now/HOUR);
+ if(socialRead.key===key)return;socialBusy=true;
+ const list=[];let week=null,whole=true;
+ for(const back of socialBack(kind)){
+  try{const found=await getJson(HISTORY_URL+new Date(now-back*DAY).toISOString(),null,0),sha=found?.[0]?.sha;
+   if(!/^[0-9a-f]{40}$/.test(sha))throw new Error("no file");list.push(await getJson(FILE_URL+sha+"/summary.json",null,0));}catch(e){whole=false;}
+ }
+ if(kind==="week"){week={};
+  for(const coin of["BTC","LINK"])try{
+   const days=mcDays(await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1d",startTime:now-2500*DAY,endTime:now}}),now);
+   if(!days)throw new Error("daily prices not complete");const x=mcNow(days,coin);
+   week[coin]={day:x.day,close:x.close,change:(x.close/days.at(-8)[1]-1)*100,low:x.fan[7][1],high:x.fan[7][3]};
+  }catch(e){whole=false;}
+  ui.week=week;
+ }
+ ui.past={list};socialBusy=false;
+ // After a fault, the next round reads again.
+ socialRead={key:whole?key:""};draw();
+ if(socialKind(ui,Date.now())!==kind)loadSocial();
+}
+
 // The time of the last good backup, read once an hour. A failed read keeps the last answer: its age is checked.
 async function loadBackup(){
  if(Date.now()-backupRead<HOUR)return;backupRead=Date.now();
@@ -1419,7 +1447,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadMc();loadStocks();loadRotation();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadTech();loadMc();loadStocks();loadRotation();loadSocial();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -1435,7 +1463,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadMc();loadStocks();loadRotation();});
+window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadLevels();loadTech();loadMc();loadStocks();loadRotation();loadSocial();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.

@@ -172,7 +172,10 @@ def test_the_portfolio_never_leaves_the_browser():
     assert hourly in calls                                  # its view of the last 3 days: the hourly prices of the same coin
     rotation = 'HL_URL,{type:"candleSnapshot",req:{coin:k==="BTC"?k:"xyz:"+k,interval:"1d",startTime:now-100*DAY,endTime:now}}'
     assert rotation in calls                                # AI impact: Bitcoin and six fixed companies, the same for everybody
-    assert len(calls) == 12 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    # the Social video: the public ledger as it was, and the daily prices of Bitcoin and Chainlink; fixed text, no data of the owner
+    social = ['HISTORY_URL+new Date(now-back*DAY).toISOString(),null,0', 'FILE_URL+sha+"/summary.json",null,0', daily]
+    assert social[0].split(").")[0] in " ".join(calls) and social[1] in calls and calls.count(daily) == 2
+    assert len(calls) == 15 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser
