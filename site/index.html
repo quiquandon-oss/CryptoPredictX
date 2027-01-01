@@ -858,7 +858,8 @@ function importFile(type,list,rates,market,old,now=Date.now(),unsure=[]){
  const[from,to]=fileDays(type,list);
  if(to>dayOf(now+DAY))stop("The file has a line in the future ("+to+").");
  const got=(type==="revolut"?readRevolut:readNeverless)(list,rates,market);let file={type,from,to,n:list.length,...got};
- if(old){const rows=join(type,old.rows,got.rows,unsure);const money=new Map([...got.cash,...old.cash||[]].map(c=>[c[3]?c[3]+c[1]:c[0]+c[1]+c[2]+c[4],c]));file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other},cash:[...money.values()]};}
+ // Two equal cash lines in a file are two payments: a line of the new file is left out only for a saved one that is not yet matched.
+ if(old){const rows=join(type,old.rows,got.rows,unsure);const money=[...old.cash||[]],key=c=>c[3]?c[3]+c[1]:c[0]+c[1]+c[2]+c[4],seen={};for(const c of money)seen[key(c)]=(seen[key(c)]||0)+1;for(const c of got.cash){const k=key(c);if(seen[k]>0)seen[k]--;else money.push(c);}file={...old,from:from<old.from?from:old.from,to:to>old.to?to:old.to,n:old.n+rows.length-old.rows.length,rows,other:{...got.other,...old.other},cash:money};}
  holdings(file);return file;
 }
 // What the owner reads after a file. Days that no file covers are named: a purchase in them would be missing.

@@ -126,8 +126,10 @@ function taxBase(ui,now){
   const price=(c,d)=>{const usd=ui.px.candles?.[c]?.[d]?.c??(d===dayOf(now)?ui.px.live[c]?.[0]:0);return usd>0?toEur(usd,d):0;};
   const day=second(now),year=day.slice(0,4),x=esLots(inEuros(files,ui.px.fx),day,price,toEur),rate=rateOf(ui.px.fx,dayOf(now),"EUR");
   const held=Object.fromEntries(HELD.map(c=>[c,(x.lots[c]||[]).reduce((a,l)=>a+l.q,0)])),coins=HELD.filter(c=>held[c]>1e-9&&ui.px.live[c]);
+  const noQuote=HELD.filter(c=>held[c]>1e-9&&!(ui.px.live[c]?.[0]>0));
+  if(noQuote.length)return{why:'No price now for '+noQuote.join(", ")+', so your total would be wrong. The app tries again by itself.</p>'};
   const live=Object.fromEntries(coins.map(c=>[c,ui.px.live[c][0]/rate]));
-  const noCarry=Object.keys(x.years).some(y=>y<year&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year),lateLoss=Object.values(x.years).some(y=>y.rebuy);
+  const noCarry=Object.keys(x.years).some(y=>y<year&&year-y<=4&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year),lateLoss=Object.values(x.years).some(y=>y.rebuy);
   return{...x,coins,held,live,year,carry,noCarry,lateLoss,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
  }catch(e){return{why:esc(e.message)+'</p>'};}
 }
@@ -137,6 +139,12 @@ function taxYear(b,s){
  const y=b.years[b.year]||NO_YEAR,other=taxNumber(s.other,true)??0,income=taxNumber(s.income,true)??0;
  return{y,gain:y.gain+other-b.carry,income:y.savings+income,ok:finite(other)&&finite(income)&&income>=0};
 }
+// Why there is no tax figure: a figure from incomplete records would look exact and be wrong.
+function taxGap(b){
+ if(b.old)return"Add your Revolut and Neverless files again one time.";
+ if(b.years[b.year]?.unknown)return"Your files are not complete for "+b.year+": a value, a cost or an older purchase is missing.";
+ return b.noCarry?"An earlier year is not complete in your files, so its losses are not known.":"";
+}
 function taxResult(ui,now,b=taxBase(ui,now)){
  if(b.why||!b.coins.length)return"";
  const s=taxState(ui),base=taxYear(b,s),bad=taxWarn("Check the numbers. Write money without a thousands mark: 60000, not 60.000.");
@@ -144,6 +152,8 @@ function taxResult(ui,now,b=taxBase(ui,now)){
  const noPrice=HELD.filter(c=>b.unpriced[c]);
  if(noPrice.length)return taxWarn("No estimate: there is no price for the day of a "+noPrice.join(", ")+" reward, so its cost is not known.");
  let sale,coins,note="";
+ const gap=taxGap(b),none=taxWarn("No tax estimate. "+gap);
+ if(gap&&s.mode==="euros")return none;
  if(s.mode==="coin"){
   const c=taxCoin(b,s),held=b.held[c],qty=taxNumber(s.qty,false)??held*s.pct/100,price=taxNumber(s.price,true)??b.live[c];
   if(!(qty>0)||!(price>0))return bad;
@@ -163,14 +173,15 @@ function taxResult(ui,now,b=taxBase(ui,now)){
   sale=run(value);coins=sale.parts.map(p=>p.coin);
  }
  const short=coins.filter(c=>b.missing[c]),loss=sale.gain<0;
+ if(short.length)return taxWarn("No tax estimate. Your files sell more "+short.join(", ")+" than they buy: add the older file.");
+ // With a gap, the money and the gain of this sale are still known, but not the tax.
+ if(gap)return'<div class="pn"><span>You receive</span><b>'+euro(sale.money)+'</b></div>'+taxLine(loss?"Loss":"Gain",euro(sale.gain),loss?"d":"u")+none;
  return note+
-  (short.length?taxWarn("Your files sell more "+short.join(", ")+" than they buy. This result is not reliable: add the older file."):"")+
   '<div class="pn"><span>You receive</span><b>'+euro(sale.money)+'</b></div>'+
   taxLine(loss?"Loss":"Gain",euro(sale.gain),loss?"d":"u")+
   taxLine("Tax change in "+b.year,(sale.extra>.005?"+":"")+euro(sale.extra),"w")+
   '<div class="keep"><span>You keep</span><b>'+euro(sale.keep)+'</b></div><p class="s">An estimate, not a figure for your tax return.</p>'+
   (b.lateLoss?taxWarn(REBUY):"")+
-  (b.noCarry?taxWarn("An earlier year is not complete in your files, so its losses are not used here."):"")+
   (s.mode==="coin"?"":'<div class="k" style="margin-top:10px"><strong>Sell</strong></div>'+sale.parts.map(p=>taxLine(coinText(p.qty)+" "+p.coin,euro(p.value))).join(""))+
   (loss?'<p class="s">This loss can take away '+euro(-sale.gain)+' of other gains: '+euro(-sale.gain*.19)+' to '+euro(-sale.gain*.3)+' less tax. Buying the same coin again within a year can delay it.</p>':"")+
   taxFold(ui,"taxcost","Cost of the oldest coins (FIFO): "+euro(sale.cost),'<p>The oldest coins are sold first, over both apps, at the euro rate of each purchase day.'+(sale.carry>.005?" Loss to carry to a later year: "+euro(sale.carry)+".":"")+'</p>')+

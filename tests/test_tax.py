@@ -110,10 +110,25 @@ const x=lots(file("neverless",row("2026-05-01","BTC",1,0,"","staking"),row("2027
 assert.equal(x.years["2027"].unknown,true);assert.equal(x.unpriced.BTC,true);""")
 
 
-def test_an_incomplete_earlier_year_is_said_and_its_losses_are_not_used():
+def test_no_tax_figure_when_this_year_or_an_earlier_year_is_not_complete():
     node(r"""
-const f=file("neverless",row("2026-05-01","BTC",2,20000),["2026-06-01T10:00:00","BTC",-1,null]);
-assert(screen(f,{BTC:[30000,1]}).includes("its losses are not used here"));""")
+const blocked=h=>{assert(h.includes("No tax estimate")&&!h.includes("You keep")&&!h.includes("Tax change"),h);};
+// A sale of an earlier year without its value.
+blocked(screen(file("neverless",row("2026-05-01","BTC",2,20000),["2026-05-08T10:00:00","BTC",-1,null,"","","","sale",null]),{BTC:[30000,1]}));
+// The same in this year.
+const now_=file("neverless",row("2026-05-01","BTC",2,20000),["2027-01-04T10:00:00","BTC",-1,null,"","","","sale",null]);
+blocked(screen(now_,{BTC:[30000,1]}));blocked(screen(now_,{BTC:[30000,1]},{mode:"euros",eur:"500"}));""")
+
+
+def test_no_total_when_a_coin_that_is_held_has_no_price():
+    node(r"""
+const h=screen(TWO(),{BTC:[30000,1]});assert(h.includes("No price now for ETH")&&!h.includes("Your coins now")&&!h.includes("You keep"),h);""")
+
+
+def test_two_equal_cash_rewards_stay_two_when_the_file_is_added_again():
+    node(r"""
+const pay="EURC,Staking reward,7,,,,"+D,rows="LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\n"+pay+"\n"+pay;
+const one=rev(rows);assert.equal(one.cash.length,2);assert.equal(rev(rows,one).cash.length,2);""")
 
 
 def test_a_loss_can_be_used_in_the_fourth_year_after_and_not_in_the_fifth():
@@ -169,8 +184,9 @@ assert(screen(file("neverless",row("2026-05-01","BTC",1,10000)),{BTC:[30000,1]},
 
 def test_the_summary_of_the_year_before():
     node(r"""
-const f=file("neverless",row("2026-05-01","BTC",2,20000),row("2026-06-01","BTC",-1,null,"","sale",30000));
-const h=screen(f,{BTC:[30000,1]});assert(h.includes("2026 summary")&&h.includes("€20,000.00")&&h.includes("€4,080.00"));""")
+const f=file("neverless",row("2026-05-01","BTC",2,20000),row("2026-05-08","BTC",-1,null,"","sale",30000));
+const card_=screen(f,{BTC:[30000,1]}).split("2026 summary, for your return")[1].split("</section>")[0];
+assert(card_.includes("€20,000.00")&&card_.includes("€4,080.00")&&!card_.includes("Not complete"),card_);""")
 
 
 def test_the_page_loads_the_script():
