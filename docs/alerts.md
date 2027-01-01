@@ -26,6 +26,7 @@ The owner types the limit and the amount of the order that is open on Revolut X.
 A coin can have up to 5 orders (owner request, 1 Jan 2027). The highest one follows the dip line and the weekly routine;
 the lower ones only wait, and show when their price is reached or close. Each has its own alerts.
 The alert program must be deployed again to watch the second and later orders.
+It reads the day of entry of each order once and keeps its low; with many new orders this takes a few runs (15 reads per run).
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
 "Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,

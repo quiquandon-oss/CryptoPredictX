@@ -520,3 +520,27 @@ assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at $80"));assert(!h.includ
 assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
 assert(!show({orders:{BTC:Array.from({length:5},(_,i)=>({id:i+1,price:80,amount:1,at:MON}))}}).includes("Add another order"));
 """)
+
+
+def test_more_orders_than_one_run_can_read_are_all_watched():
+    # 3 phones, 5 coins, 5 orders each: 75 entry days, each reached only on its day of entry (review of PR 150).
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+let reads=0,n=0;
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);if(req.interval==="1d")return new Response(JSON.stringify(days));
+ if(req.startTime<MON-2*DAY){reads++;return new Response(JSON.stringify([{t:req.startTime+600000,l:"80",c:"100"}]));}
+ return new Response(JSON.stringify([{t:MON-4000000,l:"100",c:"100"},{t:MON,l:"100",c:"100"}]));};
+const phone=p=>{const at=()=>MON-3*DAY-(++n)*1000,list=()=>[94,93,92,91].map(price=>({price,at:at()})),one=()=>({price:95,at:at()});
+ const btc=one();return{subscription:{endpoint:"https://fcm.googleapis.com/"+p},done:"",settings:{order:btc.price,orderAt:btc.at,orders:Object.fromEntries(C.ALTS.map(c=>[c,one()])),more:Object.fromEntries(Object.keys(C.DIPS).map(c=>[c,list()]))}};};
+const data={phones:JSON.stringify(["a","b","c"].map(phone))};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(),told=[];
+const catchAll=async(s,m)=>{if(m.title.endsWith("reached your limit"))told.push(...m.body.split(":")[0].split(" and ").map(x=>s.endpoint+" "+m.title+" "+x));return 201;};
+for(let i=0;i<7;i++){const before=reads;await worker.run(env,store,MON+i*300000,catchAll);assert(reads-before<=15);}
+assert.equal(reads,75); // each day is read once
+assert.equal(told.length,75);
+assert.equal(Object.keys(JSON.parse(store.d.entry)).length,75);
+// Removed orders are dropped from what is kept.
+data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
+await worker.run(env,store,MON+7*300000,catchAll);assert.deepStrictEqual(JSON.parse(store.d.entry),{});
+""")

@@ -9,7 +9,7 @@
 import "../site/rules.js";
 import{newKeys,send}from"./push.js";
 const{stats,change24,advice,alerts,badNews,bigEvent,settings,weekId,quiet,waiting,trialWeek,lowSince,entryDay,ordersOf,orderKey,DIPS,HOUR,DAY}=globalThis.CPX;
-// The free plan limits the requests of one run, so the reads of entry days are limited too.
+// The free plan limits the requests of one run. So each entry day is read once and its low is kept; what is left is read on the next runs.
 const TRIAL_WEEKS=26,EVERY=5*60000,ENTRY_READS=15;
 const HL="https://api.hyperliquid.xyz/info",DATA="https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json";
 async function get(url,init){const res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});if(!res.ok)throw new Error("HTTP "+res.status);return res.json();}
@@ -45,8 +45,20 @@ export async function run(env,store,now=Date.now(),push=send){
  // The trial is 26 weeks. After the last one, nothing is added: the result to judge stays the same.
  if(trial[week]||Object.keys(trial).length<TRIAL_WEEKS)trial[week]=trialWeek(trial[week],s,now,bad,m.change24);
  let sent=0;const gone=[],others={};
- // Without the candles of the entry day, the rest still works.
- const read1={},entry=async(from,coin)=>{const d=entryDay(from,now),k=coin+":"+from;if(!d||!read1[k]&&Object.keys(read1).length>=ENTRY_READS)return[];return read1[k]??=candles(d.interval,d.startTime,d.endTime,coin).catch(()=>[]);};
+ // The lowest price of the rest of the day of entry of each order. That day is over, so it never changes: {"ETH:time": low or null}.
+ // An order that is not read yet (the limit, or no answer) is watched without it for now: nothing is marked, and a later run reads it.
+ const kept=(await store.get("entry"))||{},lows1={};let reads=0;
+ const open=new Set(phones.slice(0,3).flatMap(p=>{const set=settings(p.settings);return Object.keys(DIPS).flatMap(c=>ordersOf(set,c).map(o=>c+":"+o.at));}));
+ for(const k of open)if(k in kept)lows1[k]=kept[k];
+ const entry=async(from,coin)=>{
+  const d=entryDay(from,now),k=coin+":"+from;if(!d)return[];
+  if(!(k in lows1)&&reads<ENTRY_READS){
+   reads++;
+   const bars=await candles(d.interval,d.startTime,d.endTime,coin).catch(()=>null);
+   if(Array.isArray(bars)){const low=lowSince({bars,days:{},price:Infinity,from,now});lows1[k]=Number.isFinite(low)?low:null;}
+  }
+  return lows1[k]?[{t:from,T:from,l:lows1[k]}]:[];
+ };
  // The lowest price since each order was typed in.
  const lowsOf=async(list,coin,c)=>{const out={};for(const o of list)out[orderKey(o)]=lowSince({bars:[...await entry(o.at,coin),...c.bars],days:c.days,price:c.price,from:o.at,now});return out;};
  for(const p of phones.slice(0,3)){
@@ -79,6 +91,8 @@ export async function run(env,store,now=Date.now(),push=send){
  }
  for(const id of gone)delete state[id];
  await save();
+ // Only the open orders are kept. A failed write only means that they are read again.
+ if(JSON.stringify(lows1)!==JSON.stringify(kept))await store.put("entry",lows1).catch(e=>console.error("entry lows not saved:",e.message));
  // The free plan has a small number of writes a day: write only what changed.
  if(JSON.stringify(trial)!==tried)await env.ALERTS.put("trial2",JSON.stringify(trial));
  if(gone.length)await env.ALERTS.put("phones",JSON.stringify(phones.filter(p=>!gone.includes(p.subscription.endpoint))));
