@@ -46,6 +46,7 @@ def test_the_prompts_carry_the_brand_the_numbers_and_the_warning():
 const k=socialKit(daily(),now,{socialKind:"update",...old()}),a=socialPrompt1(k,k.script),b=socialPrompt2(k,k.script);
 has(a,"14-second","9:16","CryptoPredict X","NOT FINANCIAL ADVICE",'"BTC $47,600 – $50,600"',"TEST FORECAST","Scene 3, 9 to 14 seconds",k.script[0]);not(a,"Scene 4","undefined","NaN");
 has(b,"Extend this video by 6 seconds","CryptoPredict X",'"LINK $7.11 – $7.57"',"For study only. Not financial advice.",k.script[3]);not(b,"undefined","NaN");
+has(a,"Use the image cpx-intro as the opening frame");has(b,"End on the image cpx-intro, unchanged.");
 has(SOCIAL_BRANDING,"CryptoPredict X","study only","not financial advice","logo");
 has(k.post,"CryptoPredict X","For study only. Not financial advice.");
 """)

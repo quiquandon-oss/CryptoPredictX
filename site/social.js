@@ -138,8 +138,8 @@ function socialScene(kit,texts,i){
 }
 const SOCIAL_RULES="RULES\nWrite and say every number and word exactly as given. Add no other number, text, price, forecast or advice.";
 // Flow makes at most 15 seconds at once: a 14-second clip, then an extension of 6 seconds.
-const socialPrompt1=(kit,texts)=>["Make a 14-second vertical video (9:16), the first part of a 20-second "+(kit.kind==="week"?"weekly recap":"update")+" about Bitcoin and Chainlink.",SOCIAL_BRAND,...[0,1,2].map(i=>socialScene(kit,texts,i)),SOCIAL_RULES].join("\n\n");
-const socialPrompt2=(kit,texts)=>["Extend this video by 6 seconds. Same style, same voice, same music, no cut in the look. Times below are times of the whole video.",SOCIAL_BRAND,socialScene(kit,texts,3),SOCIAL_RULES].join("\n\n");
+const socialPrompt1=(kit,texts)=>["Make a 14-second vertical video (9:16), the first part of a 20-second "+(kit.kind==="week"?"weekly recap":"update")+" about Bitcoin and Chainlink.",SOCIAL_BRAND,...[0,1,2].map(i=>socialScene(kit,texts,i)),SOCIAL_RULES,"Use the image cpx-intro as the opening frame and keep its logo, name and colors unchanged."].join("\n\n");
+const socialPrompt2=(kit,texts)=>["Extend this video by 6 seconds. Same style, same voice, same music, no cut in the look. Times below are times of the whole video.",SOCIAL_BRAND,socialScene(kit,texts,3),SOCIAL_RULES,"End on the image cpx-intro, unchanged."].join("\n\n");
 
 // Captions: one for each sentence, inside the time of its part, longer sentences shown longer.
 const socialTime=s=>"00:00:"+String(Math.floor(s)).padStart(2,"0")+","+String(Math.round(s%1*1000)).padStart(3,"0");
@@ -174,7 +174,7 @@ const socialEventLine=e=>esc(e.name)+' <span class="s">('+socialWeekday(e.t)+" "
 function socialPage(d,ui,now){
  const kind=socialKind(ui,now),kit=socialKit(d,now,ui);
  const head=card('<div class="k">CryptoPredict X · '+SOCIAL_SECONDS+'-second video</div><h2>'+(kind==="week"?"The week":"Next 48 hours")+'</h2><p class="s">Monday, Wednesday, Friday: the update. Sunday: the week.</p>'+(socialPlanned(now)?"":'<p class="s w">No video is planned today. You can still make one.</p>')+''+tabs({update:"Update",week:"Week"},kind,"data-social-kind"));
- const brand=card('<div class="k"><strong>Brand, only once</strong></div><p class="s">Save the logo, open Gemini, attach the logo and paste the prompt. Keep the images that it makes: you add them in Flow as references.</p>'+
+ const brand=card('<div class="k"><strong>Brand, only once</strong></div><p class="s">Save the logo, open Gemini, attach the logo and paste the prompt. Put the intro image that it makes in your Flow project and name it cpx-intro.</p>'+
   socialOpen("icons/icon-512.png","Save the logo",' download="cryptopredictx-logo.png"')+socialButton("branding","Copy the branding prompt")+socialOpen("https://gemini.google.com/app","Open Gemini ↗")+socialBox("socialbranding",SOCIAL_BRANDING));
  if(!kit)return head+card('<h2>No video now</h2><p class="p">'+(kind==="week"?"The daily prices for the week are not read yet. Wait a few seconds. If this stays, try again later.":"The Bitcoin or Chainlink forecast is old or not complete. A video with old numbers must not go out. Try again after the next update.")+'</p>',"down")+brand;
  const texts=socialTexts(kit,ui),said=texts.map(t=>t.text),words=socialCount(said);
@@ -182,7 +182,7 @@ function socialPage(d,ui,now){
  return head+
   card('<div class="k"><strong>1. Check the choices</strong></div><p class="s">Already chosen for you. Open "check" before you post.</p>'+
    socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
-  card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. Add your brand images as references.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
+  card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. In your CryptoPredict X project, add the image <b>cpx-intro</b> before each paste.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
    socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
    socialCopy("B. Press Extend, length 6 s, paste","prompt2",socialPrompt2(kit,said))+
    '<p class="s">Then download the video. About 72 Flow credits at 720p.</p>')+
