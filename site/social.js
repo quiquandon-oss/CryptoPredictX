@@ -201,7 +201,23 @@ function socialDoubts(said){
  if(socialCount(said)>SOCIAL_WORDS)out.push("The text is too long for "+SOCIAL_SECONDS+" seconds.");
  return out;
 }
-const socialCheck=said=>["Read this voice text of a "+SOCIAL_SECONDS+"-second video as a viewer who knows nothing about it. Does each sentence mean something, and does the whole text make sense? Answer OK, or name each problem and give a better line. Add no new fact, number or name.",...said].join("\n\n");
+// Muse reviews and improves the text. The app cannot call Muse: the owner copies the request, and pastes the answer back.
+const socialCheck=said=>["Review the voice text of a "+SOCIAL_SECONDS+"-second video, as a viewer who knows nothing about it. Then improve it: each sentence must mean something, and the four parts must read as one clear story.",
+ "Rules: keep every number exactly as it is, in the same part. Add no new fact, number or name of a person. Give no advice. At most "+SOCIAL_WORDS+" words in total. Part 4 must end with \"Study only, not financial advice.\"",
+ "Answer with exactly four lines, and nothing else, in this form:\n1: ...\n2: ...\n3: ...\n4: ...",
+ said.map((t,i)=>(i+1)+": "+t).join("\n")].join("\n\n");
+// The four lines of the answer, each one checked: a line that changes a number or drops the warning is not used.
+function socialAnswer(answer,said){
+ const got={};
+ for(const line of String(answer).split("\n")){const m=/^[\s*>]*([1-4])\s*[:.)\]]\**\s*(.*\S)/.exec(line);if(m)got[m[1]-1]=m[2].replace(/^["“*]+|["”*]+$/g,"");}
+ if(Object.keys(got).length!==4)return{lines:null,note:"The answer does not have the four lines 1: to 4:. Nothing was changed."};
+ const numbers=t=>(t.match(/\d+(?:[.,]\d+)*/g)??[]).sort().join(" "),refused=[];
+ const lines=said.map((old,i)=>{
+  const t=socialNoNames(got[i].trim());
+  if(numbers(t)!==numbers(old)||/foufi/i.test(t)||(i===3&&!/study only, not financial advice\.?$/i.test(t))){refused.push(i+1);return old;}
+  return t;});
+ return{lines,note:refused.length?"Not used, because a number or the warning changed: line "+refused.join(", ")+". Read the text again.":"Muse's words are in. Read the text again."};
+}
 
 // Captions: one for each sentence, inside the time of its part, longer sentences shown longer.
 const socialTime=s=>"00:00:"+String(Math.floor(s)).padStart(2,"0")+","+String(Math.round(s%1*1000)).padStart(3,"0");
@@ -249,7 +265,8 @@ function socialPage(d,ui,now){
    socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("voice","Important voice (said when no event is chosen)",kit.voices,kit.voice,v=>esc(v.who)+": "+esc(v.text)+' <a class="s" style="color:var(--cyan)" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer">check ↗</a>')+
    socialChoice("foufi","Foufi",kit.views,kit.view,f=>esc(f.line)+(f.reason?' <span class="s">'+esc(f.reason)+'</span>':""))+
    socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
-  card('<div class="k"><strong>2. Does the text make sense?</strong></div><p class="p">'+esc(said.join(" "))+'</p>'+doubts.map(x=>'<p class="s w">'+x+'</p>').join("")+socialButton("check","Copy the check for Gemini")+
+  card('<div class="k"><strong>2. Does the text make sense?</strong></div><p class="p">'+esc(said.join(" "))+'</p>'+doubts.map(x=>'<p class="s w">'+x+'</p>').join("")+socialButton("check","Muse check: copy the request")+
+   '<label class="s" style="display:block;margin-top:10px">Paste Muse\'s answer<textarea data-social="paste" rows="4">'+esc(ui.musePaste??"")+'</textarea></label>'+socialButton("muse","Use Muse\'s words")+(ui.museNote?'<p class="s w">'+esc(ui.museNote)+'</p>':"")+
    '<label class="p" style="display:block;margin:10px 0"><input type="checkbox" data-social="ok"'+(ok?" checked":"")+'> I read the whole text and it makes sense</label>',doubts.length?"warn":"")+
   card('<div class="k"><strong>3. Make it in Flow</strong></div>'+(ok?"":'<p class="s w">Tick step 2 to get the prompts.</p>')+'<p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. In your CryptoPredict X project, add the image <b>cpx-intro</b> before each paste.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
    (ok?socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
@@ -271,7 +288,9 @@ if(globalThis.document?.addEventListener){
  };
  globalThis.loadSocial?.(); // opened directly on this page
  document.addEventListener("input",e=>{
-  const what=e.target?.dataset?.social;if(e.target?.tagName!=="TEXTAREA"||!what?.startsWith("text"))return;
+  const what=e.target?.dataset?.social;
+  if(what==="paste"){ui.musePaste=e.target.value;return;} // kept when the page is drawn again
+  if(e.target?.tagName!=="TEXTAREA"||!what?.startsWith("text"))return;
   const kit=socialKit(data,Date.now(),ui);if(!kit)return;
   const i=Number(what.slice(4));ui.social??={};ui.social[kit.kind+i]={from:kit.script[i],text:e.target.value};
   const said=socialTexts(kit,ui).map(t=>t.text);
@@ -292,6 +311,11 @@ if(globalThis.document?.addEventListener){
   const kit=socialKit(data,Date.now(),ui);
   if(!kit||kit.missing){draw();return;} // the numbers or the news became old while the page was open
   const said=socialTexts(kit,ui).map(t=>t.text);
+  if(what==="muse"){
+   const{lines,note}=socialAnswer(ui.musePaste??"",said);ui.museNote=note;
+   if(lines){ui.social??={};lines.forEach((t,i)=>{if(t!==said[i])ui.social[kit.kind+i]={from:kit.script[i],text:t};});ui.musePaste="";}
+   draw();return;
+  }
   // The prompts only for the exact text that was read: a change of a word or of the data asks for a new reading.
   if((what==="prompt1"||what==="prompt2")&&ui.socialOk!==said.join("\n")){draw();return;}
   put(button,what==="check"?socialCheck(said):what==="script"?said.join("\n\n"):what==="srt"?socialSrt(said):what==="post"?kit.post:what==="prompt1"?socialPrompt1(kit,said):socialPrompt2(kit,said));

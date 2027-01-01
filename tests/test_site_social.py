@@ -180,11 +180,23 @@ const ui={socialKind:"update",...old()},d=daily(),k=socialKit(d,now,ui),said=k.s
 const locked=socialPage(d,ui,now);has(locked,"Does the text make sense?","Tick step 2");not(locked,'id="socialprompt1"');
 const open=socialPage(d,{...ui,socialOk:said.join("\n")},now);has(open,'id="socialprompt1"','id="socialprompt2"');
 not(socialPage(d,{...ui,socialOk:"an older text"},now),'id="socialprompt1"');
-has(socialCheck(said),"make sense",said[0]);
+has(socialCheck(said),"mean something","1: "+said[0],"4: "+said[3]);
 assert.equal(socialDoubts(["The US President spoke on trade.","A key voice says no."]).length,2);assert.deepEqual(socialDoubts(["Rates stay high."]),[]);
 has(socialPrompt1(k,said),"half a second at most");
 const long={voices:{posted_at:ago(1),rows:[{said_utc:ago(3),who:"Donald Trump",text:"one two three four five six seven eight nine ten eleven twelve thirteen",topic:"trade",url:"https://example.com/v",source:"x"}]}};
 assert.equal(socialKit(d,now,{...ui,muse:long}).voice,null); // a voice without its words is not chosen by itself
+""")
+
+
+def test_muse_words_are_used_only_with_the_same_numbers_and_warning():
+    node(DATA + r"""
+const said=["Bitcoin: $47,700 to $51,300.","News: Rates stay high.","One subject.","Chainlink: $7.17 to $7.88. Study only, not financial advice."];
+let r=socialAnswer("Here:\n1: Next day, Bitcoin: $47,700 to $51,300.\n**2:** Rates may stay high, says Powell.\n3. A new subject.\n4: Chainlink, $7.17 to $7.88. Study only, not financial advice.",said);
+assert.deepEqual(r.lines,["Next day, Bitcoin: $47,700 to $51,300.","Rates may stay high, says the former Federal Reserve chair.","A new subject.","Chainlink, $7.17 to $7.88. Study only, not financial advice."]);
+r=socialAnswer("1: Bitcoin: $50,000 to $51,300.\n2: Foufi says so.\n3: Fine.\n4: Chainlink: $7.17 to $7.88. Buy now.",said);
+assert.deepEqual(r.lines,[said[0],said[1],"Fine.",said[3]]);has(r.note,"line 1, 2, 4");
+assert.equal(socialAnswer("It looks good.",said).lines,null);
+has(socialPage(daily(),{socialKind:"update",...old(),musePaste:"<b>"},now),"Muse check","&lt;b&gt;");
 """)
 
 
