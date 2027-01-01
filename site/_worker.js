@@ -120,7 +120,7 @@ async function rotation(now){
 // Only the push services of the big browsers. So the program can never be made to call another address.
 const pushAddress=u=>{try{const x=new URL(u);return x.protocol==="https:"&&!x.port&&!x.username&&/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/.test(x.hostname);}catch(e){return false;}};
 function choices(x){
- const o={orders:{},coins:true,order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
+ const o={more:{},orders:{},coins:true,order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
  for(const k of["quiet","week","zone","level","trend","big","bottom","coins"])if(typeof x?.[k]==="boolean")o[k]=x[k];
  if([10,15,20].includes(x?.budget))o.budget=x.budget;
  if([2,3,4,5].includes(x?.move))o.move=x.move;
@@ -128,6 +128,7 @@ function choices(x){
  if(typeof x?.order==="number"&&Number.isFinite(x.order)&&x.order>0&&x.order<1e7)o.order=x.order;
  if(typeof x?.orderAt==="number"&&Number.isFinite(x.orderAt)&&x.orderAt>0)o.orderAt=x.orderAt;
  for(const c of["ETH","LINK","HYPE","SOL"]){const v=x?.orders?.[c],ok=n=>typeof n==="number"&&Number.isFinite(n)&&n>0;if(ok(v?.price)&&v.price<1e7)o.orders[c]={price:v.price,at:ok(v.at)?v.at:0};}
+ for(const c of["BTC","ETH","LINK","HYPE","SOL"]){const ok=n=>typeof n==="number"&&Number.isFinite(n)&&n>0,list=(Array.isArray(x?.more?.[c])?x.more[c]:[]).filter(v=>ok(v?.price)&&v.price<1e7).slice(0,4).map(v=>({price:v.price,at:ok(v.at)?v.at:0}));if(list.length)o.more[c]=list;}
  if(typeof x?.tz==="string"){try{new Intl.DateTimeFormat("en-GB",{timeZone:x.tz});o.tz=x.tz;}catch(e){/* stays UTC */}}
  return o;
 }
