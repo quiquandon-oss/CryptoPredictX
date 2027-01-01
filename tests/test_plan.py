@@ -344,7 +344,7 @@ Object.assign(globalThis,{card:h=>h,esc:s=>String(s),usd:v=>"$"+Math.round(v),pc
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 assert(show({}).includes("Save my order"));assert(show({drafts:{BTC:{price:"88"}}}).includes('value="88"'));
 const h=show({order:{price:78,amount:21.3,at:MON},edit:{coin:"BTC",id:MON}});
-for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","Add another order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
+for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","I moved it","Weeks reached","Add another order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
 assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
 const order={price:98,amount:20,at:MON-3*DAY},entries={["BTC:"+order.at]:[{t:order.at+600000,l:"97"}]};
 assert(show({order,entries}).includes("Check Revolut X"));assert(!show({order}).includes("Check Revolut X"));
@@ -461,7 +461,8 @@ const show=plan=>planOrder(null,{plan:{...base,...plan}},MON,m);
 assert(show({pick:"SOL"}).includes("Reading the prices of Solana"));
 const empty=show({pick:"ETH"});for(const x of["Save my order","6% under Monday","No forced buy","$94"])assert(empty.includes(x),x);assert(!empty.includes("Deadline</span>"));
 const h=show({pick:"ETH",orders:{ETH:{price:90,amount:20,at:MON}}});
-for(const x of["Getting close","ETH •","Move up to $94","0.22222 ETH","Filled"])assert(h.includes(x),x);
+for(const x of["Getting close","ETH •","Move up to $94","I moved it"])assert(h.includes(x),x);
+assert(show({pick:"ETH",orders:{ETH:{id:7,price:90,amount:20,at:MON}},edit:{coin:"ETH",id:7}}).includes("Filled"));
 """)
 
 
@@ -515,8 +516,9 @@ Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LAT
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 const old={order:{price:90,amount:20,at:MON}};assert.equal(planOrdersOf(old,"BTC")[0].id,MON); // the order typed before is kept
 const orders={BTC:[{id:1,price:80,amount:10,at:MON},{id:2,price:90,amount:20,at:MON}]};
-const h=show({orders});for(const x of["BTC 2","2 orders, together","$30","Move up to $95","Waiting at $80","+ Add another order"])assert(h.includes(x),x);
-assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at $80"));assert(!h.includes("data-planorder="));
+const h=show({orders});for(const x of["BTC 2","Move up to $95","Waiting at ","$80","+ Add another order"])assert(h.includes(x),x);
+assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at "));assert(!h.includes("data-planorder="));
+assert(h.includes('data-planordermove="2" data-price="95"'));assert(h.includes("$30 in 2 orders"));assert(h.includes("Add your files to see the effect on your BTC average"));
 assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
 assert(!show({orders:{BTC:Array.from({length:5},(_,i)=>({id:i+1,price:80,amount:1,at:MON}))}}).includes("Add another order"));
 """)
@@ -543,4 +545,19 @@ assert.equal(Object.keys(JSON.parse(store.d.entry)).length,75);
 // Removed orders are dropped from what is kept.
 data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
 await worker.run(env,store,MON+7*300000,catchAll);assert.deepStrictEqual(JSON.parse(store.d.entry),{});
+""")
+
+
+def test_the_order_card_shows_the_effect_on_the_average_of_the_dca_page():
+    from tests.test_site_contract import node as page
+    page(r"""
+const days=Object.fromEntries(Array.from({length:400},(_,i)=>[CPX.dayKey(now-(400-i)*CPX.DAY),{h:100,l:100,c:100}]));
+const m={s:CPX.stats(days,100,now),days,change24:0};
+// Two coins bought at $150 and a reward of two coins: the average of the DCA page is $75.
+const pf={revolut:{type:"revolut",rows:[["2026-05-01T10:00:00","BTC",2,300],["2026-05-02T10:00:00","BTC",2,0]]}};
+const h=planOrder(null,{pf,open:[],cur:"USD",plan:{order:{price:90,amount:90,at:now}}},now,m);
+assert.equal(planDca({pf},"BTC",now).avg,75);
+// Keep at $90: (300+90)/5 = $78. Move to $95: (300+90)/(4+90/95) = $78.83.
+has(h,"Your BTC average (DCA) now","$75","$78.00","+$3.00","$78.83","+$3.83","I moved it");
+assert.equal(planDca({pf},"ETH",now),null);
 """)
