@@ -46,7 +46,7 @@ async function shown(store){
 // The Foufi videos. V1 watches each new video with Gemini and keeps a summary in its database (table foufi_digest). This only reads the newest
 // summary of each type. It is the opinion of one person: it stays behind the login and never goes to the public repository or into a forecast.
 const FOUFI="SELECT f.video_id,f.published_ts,f.title,f.video_type,f.special_edition,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM foufi_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC LIMIT 90";
-const MONTH=/\b(cloture|fini\w*|bilan|fin)( du mois)?( de| d)?[ ']+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
+const MONTH=/\b(cloture|fini\w*|bilan|fin)( du mois)?( de| d)?[ ']+(monthly|mensuel|mensuelle|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/;
 const say=(x,n=700)=>typeof x==="string"&&x.trim()&&!/^not addressed/i.test(x.trim())?x.trim().slice(0,n):null,lean=x=>["bullish","bearish","neutral"].includes(x)?x:null,score=x=>Number.isInteger(x)&&Math.abs(x)<=2?x:null;
 const seconds=t=>/^(\d{1,2}:)?\d{1,2}:\d\d$/.test(t||"")?t.split(":").reduce((a,x)=>a*60+Number(x),0):null;
 // The summary of a month comes in the last or the first days of a month. The date alone is not enough, so the title must say it.
