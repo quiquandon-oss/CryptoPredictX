@@ -75,7 +75,7 @@ assert(!open("#plan").includes("No data now"));assert(open("#overview").includes
 def test_every_page_and_sub_page_opens_and_an_unknown_address_gives_the_overview():
     node(r"""
 for(const[p,subs]of Object.entries(SUB))for(const s of Object.keys(subs)){const h=show(p+"/"+s);assert(h.length>200,p+s);not(h,"undefined","NaN","has a problem</h2>");}
-assert.deepStrictEqual(Object.keys(MENU),["overview","analysis","news","social","plan","results","status"]);
+assert.deepStrictEqual(Object.keys(MENU),["overview","analysis","news","plan","results","social","status"]);
 for(const x of ["","#x/y","#constructor","#overview/toString"])assert.deepStrictEqual(route(x),{page:"overview",sub:"forecast"});
 """)
 
