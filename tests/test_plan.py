@@ -344,7 +344,7 @@ Object.assign(globalThis,{card:h=>h,esc:s=>String(s),usd:v=>"$"+Math.round(v),pc
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 assert(show({}).includes("Save my order"));assert(show({drafts:{BTC:{price:"88"}}}).includes('value="88"'));
 const h=show({order:{price:78,amount:21.3,at:MON},edit:{coin:"BTC",id:MON}});
-for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","Add another order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
+for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","I moved it","Weeks reached","Add another order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
 assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
 const order={price:98,amount:20,at:MON-3*DAY},entries={["BTC:"+order.at]:[{t:order.at+600000,l:"97"}]};
 assert(show({order,entries}).includes("Check Revolut X"));assert(!show({order}).includes("Check Revolut X"));
@@ -461,7 +461,8 @@ const show=plan=>planOrder(null,{plan:{...base,...plan}},MON,m);
 assert(show({pick:"SOL"}).includes("Reading the prices of Solana"));
 const empty=show({pick:"ETH"});for(const x of["Save my order","6% under Monday","No forced buy","$94"])assert(empty.includes(x),x);assert(!empty.includes("Deadline</span>"));
 const h=show({pick:"ETH",orders:{ETH:{price:90,amount:20,at:MON}}});
-for(const x of["Getting close","ETH •","Move up to $94","0.22222 ETH","Filled"])assert(h.includes(x),x);
+for(const x of["Getting close","ETH •","Move up to $94","ETH you get","0.22222","I moved it"])assert(h.includes(x),x);
+assert(show({pick:"ETH",orders:{ETH:{id:7,price:90,amount:20,at:MON}},edit:{coin:"ETH",id:7}}).includes("Filled"));
 """)
 
 
@@ -515,8 +516,13 @@ Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LAT
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 const old={order:{price:90,amount:20,at:MON}};assert.equal(planOrdersOf(old,"BTC")[0].id,MON); // the order typed before is kept
 const orders={BTC:[{id:1,price:80,amount:10,at:MON},{id:2,price:90,amount:20,at:MON}]};
-const h=show({orders});for(const x of["BTC 2","2 orders, together","$30","Move up to $95","Waiting at $80","+ Add another order"])assert(h.includes(x),x);
-assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at $80"));assert(!h.includes("data-planorder="));
+const h=show({orders});for(const x of["BTC 2","2 orders, together","$30","Move up to $95","Waiting at ","$80","+ Add another order"])assert(h.includes(x),x);
+assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at "));assert(!h.includes("data-planorder="));
+// The average of the open orders, before and after the move; with past buys, also the average of the coin.
+assert(h.includes("average $86"));assert(h.includes('data-planordermove="2" data-price="95"'));assert(h.includes("raises the average of your open orders by $3"));assert(!h.includes("Your BTC average"));
+Object.assign(globalThis,{HELD:["BTC"]});
+const own=planOrder(null,{plan:{orders},pf:{revolut:{rows:[["2026-01-01T00:00:00","BTC",1,50]]}}},MON,m);
+assert(own.includes("Your BTC average"));assert(own.includes("Your average now: $50"));
 assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
 assert(!show({orders:{BTC:Array.from({length:5},(_,i)=>({id:i+1,price:80,amount:1,at:MON}))}}).includes("Add another order"));
 """)
