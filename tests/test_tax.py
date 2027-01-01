@@ -134,6 +134,14 @@ const at=p=>esLots([f],"2026-12-31T23:59:59",()=>p,v=>v).years["2026"];
 near(at(30000).gain,2000);near(at(5000).gain,-500);near(at(30000).sales,0);assert.equal(at(0).unknown,true);""")
 
 
+def test_a_loss_with_a_new_purchase_within_a_year_is_warned():
+    node(r"""
+const sell=[row("2025-05-01","BTC",1,40000),row("2026-03-01","BTC",-1,null,"","sale",30000)];
+assert.equal(lots(file("neverless",...sell,row("2026-04-01","BTC",1,30000))).years["2026"].rebuy,true);
+assert.equal(lots(file("neverless",...sell,row("2027-04-01","BTC",1,30000))).years["2026"].rebuy,undefined);
+assert(screen(file("neverless",...sell,row("2026-04-01","BTC",1,30000)),{BTC:[30000,1]}).includes("can be too low"));""")
+
+
 def test_the_page_opens_with_the_coins_and_price_of_now():
     node(r"""
 const h=screen(file("neverless",row("2026-05-01","BTC",1,10000)),{BTC:[30000,1]});

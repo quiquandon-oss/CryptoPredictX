@@ -19,7 +19,7 @@ function esTake(lots,qty){
 // then the year is marked as not complete, and a cost or a value is never taken as zero in silence.
 // A line saved by an older version has no kind (x[7]): it is also not complete.
 function esLots(files,time,price,toEur){
- const rows=ledger(files).filter(r=>r.t<=time),arrived=new Map(),lots={},missing={},unpriced={},years={};
+ const rows=ledger(files).filter(r=>r.t<=time),arrived=new Map(),lots={},missing={},unpriced={},years={},losses=[];
  const year=t=>years[t.slice(0,4)]??={gain:0,sales:0,savings:0,other:0,unknown:false,est:false};
  for(const r of rows)if(r.pair&&r.x[4]==="in")arrived.set(r.pair,r.x[2]);
  for(const{x,t,pair}of rows){
@@ -44,8 +44,10 @@ function esLots(files,time,price,toEur){
   if(kind===undefined)y.unknown=true;
   // A fee paid in a coin is a disposal of that coin at its price of the day. The fee is not taken off as a cost: the tax can be a little higher, never lower.
   else if(kind==="fee"){const eur=-q*price(coin,day);if(eur>0)y.gain+=eur-r.cost;else y.unknown=true;}
-  else{y.sales++;const eur=value>=0&&value!==null?toEur(value,x[5]||day):0;if(eur>0||value===0)y.gain+=eur-r.cost;else y.unknown=true;}
+  else{y.sales++;const eur=value>=0&&value!==null?toEur(value,x[5]||day):0;if(eur>0||value===0){y.gain+=eur-r.cost;if(eur<r.cost-.005)losses.push({coin,t,y});}else y.unknown=true;}
  }
+ // A loss on a coin that is acquired again within a year is counted later (art. 33.5 e). The page only warns: it does not move the loss.
+ for(const{coin,t,y}of losses){const end=String(Number(t.slice(0,4))+1)+t.slice(4);if(rows.some(r=>r.x[1]===coin&&r.x[2]>0&&!r.x[4]&&r.t>t&&r.t<=end))y.rebuy=true;}
  // Interest and rewards in money or stablecoins.
  for(const f of files)for(const[t,name,q,,kind]of f.cash||[]){
   if(t>time)continue;const y=year(t),eur=name==="EUR"||name==="EURC"?q:["USD","USDC","USDT"].includes(name)?toEur(q,t.slice(0,10)):0;
@@ -53,6 +55,7 @@ function esLots(files,time,price,toEur){
  }
  return{lots,missing,unpriced,years};
 }
+const REBUY="A coin sold at a loss was acquired again within a year. That loss counts only later, so the tax here can be too low.";
 const NO_YEAR={gain:0,sales:0,savings:0,other:0,unknown:false,est:false};
 // One year with the losses of earlier years: [year of the loss, amount]. A loss lasts for the four years that follow its own (art. 49).
 // It takes away gains first, oldest loss first, and then what is left of the 25% of interest and dividends.
@@ -124,8 +127,8 @@ function taxBase(ui,now){
   const day=second(now),year=day.slice(0,4),x=esLots(inEuros(files,ui.px.fx),day,price,toEur),rate=rateOf(ui.px.fx,dayOf(now),"EUR");
   const held=Object.fromEntries(HELD.map(c=>[c,(x.lots[c]||[]).reduce((a,l)=>a+l.q,0)])),coins=HELD.filter(c=>held[c]>1e-9&&ui.px.live[c]);
   const live=Object.fromEntries(coins.map(c=>[c,ui.px.live[c][0]/rate]));
-  const noCarry=Object.keys(x.years).some(y=>y<year&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year);
-  return{...x,coins,held,live,year,carry,noCarry,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
+  const noCarry=Object.keys(x.years).some(y=>y<year&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year),lateLoss=Object.values(x.years).some(y=>y.rebuy);
+  return{...x,coins,held,live,year,carry,noCarry,lateLoss,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
  }catch(e){return{why:esc(e.message)+'</p>'};}
 }
 const taxCoin=(b,s)=>b.coins.includes(s.coin)?s.coin:b.coins[0];
@@ -166,6 +169,7 @@ function taxResult(ui,now,b=taxBase(ui,now)){
   taxLine(loss?"Loss":"Gain",euro(sale.gain),loss?"d":"u")+
   taxLine("Tax change in "+b.year,(sale.extra>.005?"+":"")+euro(sale.extra),"w")+
   '<div class="keep"><span>You keep</span><b>'+euro(sale.keep)+'</b></div><p class="s">An estimate, not a figure for your tax return.</p>'+
+  (b.lateLoss?taxWarn(REBUY):"")+
   (b.noCarry?taxWarn("An earlier year is not complete in your files, so its losses are not used here."):"")+
   (s.mode==="coin"?"":'<div class="k" style="margin-top:10px"><strong>Sell</strong></div>'+sale.parts.map(p=>taxLine(coinText(p.qty)+" "+p.coin,euro(p.value))).join(""))+
   (loss?'<p class="s">This loss can take away '+euro(-sale.gain)+' of other gains: '+euro(-sale.gain*.19)+' to '+euro(-sale.gain*.3)+' less tax. Buying the same coin again within a year can delay it.</p>':"")+
@@ -182,6 +186,7 @@ function taxSummary(b){
   (used>.005?taxLine("Earlier losses used",euro(used)):"")+taxLine("Staking and interest",euro(y.savings))+
   taxLine("Tax on these, savings base",euro(r.tax),"w")+(r.carry>.005?taxLine("Loss to carry to "+b.year,euro(r.carry)):"")+
   (y.other>.005?taxWarn("Other rewards: "+euro(y.other)+". They go to your general base: this tax is not calculated."):"")+
+  (y.rebuy?taxWarn(REBUY):"")+
   (y.est?taxWarn("Part of a cost is estimated: coins came from outside your two apps."):"")+
   '<p class="s">Bank interest, dividends and shares are not here and can raise the rate. You file and pay April to June '+b.year+'.</p>');
 }
@@ -226,13 +231,14 @@ function taxPage(d,ui,now){
    ["How much?","On the savings base of one year: 19% up to €6,000, 21% up to €50,000, 23% up to €200,000, 27% up to €300,000, 30% above."],
    ["Rewards and interest in crypto","Their value in euros on the day you get them is taxed that year. Staking or interest can count as savings income: the page counts them so. Other rewards go to the general base, with other rates, and the page does not calculate that tax. The value is then the cost of these coins, so you must declare it."],
    ["A fee paid in a coin","The page counts it as a sale of that coin at the price of the day. It does not take the fee off as a cost, so the tax can be a little higher."],
+   ["Swaps","In a swap, also to a stablecoin, the law takes the higher of the value that you give and the value that you get. The page only has the value that you get, so the gain can be a little higher."],
    ["Which coins do I sell?","The oldest first (FIFO), over all your apps and wallets together."],
    ["Lowest tax","Selling all coins, the page can take first the coins with the smallest gain, or with a loss. Inside one coin the oldest always go first."],
    ["Losses","They take away gains. A loss that is left can take away up to 25% of interest and dividends, and then waits up to 4 years."],
-   ["Buying again after a loss","Buying the same coin again within a year can delay the loss. The law is not clear for crypto."],
+   ["Buying again after a loss","The law says: if you buy again within a year what you sold at a loss, that loss counts later, when you sell again. It names no exception for crypto. The page warns, but does not move the loss."],
    ["When do I pay?","With the income tax return, April to June of the next year."],
    ["Modelo 721 (short version)","A report without tax, January to March. It is about crypto that a company keeps for you and that it does not have to report to Spain: more than €50,000 in total on 31 December. Coins in your own wallet do not count. There are exceptions."]])))+
-  '<div class="note">An estimate for a tax resident of Spain, not for the Basque Country or Navarre. It counts only BTC, ETH, LINK, HYPE and SOL from your files, and it needs your files from the first purchase. Gains on dollars or stablecoins that you change later are not counted. Checked on 1 January 2027 in search results of the Tax Agency pages: oldest coins first, the 25% and 4 year rule for losses, and coins in your own wallet outside Modelo 721. Not confirmed there: the rates, the 50,000 euro limit, how rewards and fees are taxed, and buying again after a loss. This is not tax advice: ask a tax adviser before a large sale.</div>';
+  '<div class="note">An estimate for a tax resident of Spain, not for the Basque Country or Navarre. It counts only BTC, ETH, LINK, HYPE and SOL from your files, and it needs your files from the first purchase. Gains on dollars or stablecoins that you change later are not counted. Checked on 1 January 2027 in the law (BOE) and on Tax Agency pages: the rates, oldest coins first, swaps, costs and fees, the losses rules, and coins in your own wallet outside Modelo 721. Not checked there: the 50,000 euro limit, and how staking, other rewards and a fee paid in a coin are taxed. This is not tax advice: ask a tax adviser before a large sale.</div>';
 }
 if(globalThis.document?.addEventListener){
  // Typing and the slider change only the result: a new page would close the keyboard or stop the finger.
