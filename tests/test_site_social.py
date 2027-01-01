@@ -146,13 +146,13 @@ const said=(h,who,text,more={})=>({said_utc:ago(h),who,text,topic:"interest_rate
 const ui={socialKind:"update",...old(),muse:{voices:{posted_at:ago(1),rows:[said(3,"Powell","Rates stay high."),said(5,"ECB","One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen",{words_or_decision:"decision"}),said(60,"Old voice","Too old.")]}},
  foufi:{evening:{at:now-3600000,score:-1,reason:"He waits for lower prices."},morning:null}};
 const d=daily();d.news.rows=[writer("grok","A story","No material news")];
-let k=socialKit(d,now,{...ui,socialPick:{event:"none"}});
+let k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(5)+" ECB"}});
 assert.deepEqual(k.voices.map(v=>v.who),["ECB","Powell"]); // the decision first, the old one is not offered
-assert.equal(k.third,"voice");assert.equal(k.script[2],"A key voice spoke on interest rates. One analyst's view: bad for Bitcoin."); // a long quote is not cut
+assert.equal(k.third,"voice");assert.equal(k.script[2],"A key voice spoke on interest rates. Separately, one analyst is negative on Bitcoin."); // a long quote is not cut
 has(socialPrompt1(k,k.script),'"IMPORTANT VOICE"');
 not([socialPrompt1(k,k.script),socialPrompt2(k,k.script),socialSrt(k.script),k.post].join(" "),"Foufi"); // never in the video or the post
 not([socialPrompt1(k,k.script),socialPrompt2(k,k.script),socialSrt(k.script),k.post].join(" "),"ECB","Powell");
-k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","analyst's view");not(k.script[2],"ECB");
+k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","one analyst");not(k.script[2],"ECB");
 k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(3)+" Powell",foufi:"none"}});assert.equal(k.script[2],"The former Federal Reserve chair: Rates stay high.");
 const page=socialPage(d,ui,now);has(page,"The proposed video","Grok ✓","Important voices ✓ 2","Foufi ✓","He waits for lower prices.");
 has(socialPage(d,{socialKind:"update",...old()},now),"Important voices (not read yet)","Foufi (not read yet)");
@@ -168,9 +168,23 @@ assert.equal(socialNoNames("Markets wait for Fed Chair Powell."),"Markets wait f
 assert.equal(socialNoNames("A talk with the President Xi."),"A talk with China's President.");
 assert.equal(socialNoNames("Trump Media buys more."),"Trump Media buys more.");
 const d=daily();d.news.rows=[writer("grok","Trump and Musk talk about tariffs","No material news")];
-const k=socialKit(d,now,{socialKind:"update",...old(),socialPick:{event:"none"},muse:{voices:{posted_at:ago(1),rows:[{said_utc:ago(3),who:"Donald Trump",text:"one two three four five six seven eight nine ten eleven twelve thirteen",topic:"trade",url:"https://example.com/v",source:"x"}]}}});
+const k=socialKit(d,now,{socialKind:"update",...old(),socialPick:{event:"none",voice:ago(3)+" Donald Trump"},muse:{voices:{posted_at:ago(1),rows:[{said_utc:ago(3),who:"Donald Trump",text:"one two three four five six seven eight nine ten eleven twelve thirteen",topic:"trade",url:"https://example.com/v",source:"x"}]}}});
 assert.equal(k.script[1],"News: The US President and the Tesla chief talk about tariffs.");assert.equal(k.script[2],"The US President spoke on trade.");
 not(socialPrompt1(k,k.script),"Trump","Musk");
+""")
+
+
+def test_the_prompts_come_only_after_the_whole_text_is_read():
+    node(DATA + r"""
+const ui={socialKind:"update",...old()},d=daily(),k=socialKit(d,now,ui),said=k.script;
+const locked=socialPage(d,ui,now);has(locked,"Does the text make sense?","Tick step 2");not(locked,'id="socialprompt1"');
+const open=socialPage(d,{...ui,socialOk:said.join("\n")},now);has(open,'id="socialprompt1"','id="socialprompt2"');
+not(socialPage(d,{...ui,socialOk:"an older text"},now),'id="socialprompt1"');
+has(socialCheck(said),"make sense",said[0]);
+assert.equal(socialDoubts(["The US President spoke on trade.","A key voice says no."]).length,2);assert.deepEqual(socialDoubts(["Rates stay high."]),[]);
+has(socialPrompt1(k,said),"half a second at most");
+const long={voices:{posted_at:ago(1),rows:[{said_utc:ago(3),who:"Donald Trump",text:"one two three four five six seven eight nine ten eleven twelve thirteen",topic:"trade",url:"https://example.com/v",source:"x"}]}};
+assert.equal(socialKit(d,now,{...ui,muse:long}).voice,null); // a voice without its words is not chosen by itself
 """)
 
 

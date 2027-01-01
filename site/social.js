@@ -113,7 +113,7 @@ function socialVoices(d,ui,now){
  const rows=newestMuse(d,ui.muse).muse.voices?.rows;
  return(Array.isArray(rows)?rows:[]).filter(v=>v&&utcMs(v.said_utc)<=now&&now-utcMs(v.said_utc)<=2*86400000&&typeof v.who==="string"&&typeof v.text==="string"&&Object.hasOwn(TOPIC,v.topic)&&safeUrl(v.url))
   .sort((a,b)=>(b.words_or_decision==="decision")-(a.words_or_decision==="decision")||utcMs(b.said_utc)-utcMs(a.said_utc))
-  .map(v=>{const who=socialWho(v.who),full=who+": "+socialNoNames(v.text.trim());return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,line:full.split(/\s+/).length<=14?socialEnd(full):who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
+  .map(v=>{const who=socialWho(v.who),full=who+": "+socialNoNames(v.text.trim());return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,says:full.split(/\s+/).length<=14,line:full.split(/\s+/).length<=14?socialEnd(full):who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
 }
 // Foufi's newest video, if it is from the last 2 days (the week: 8 days). Only the direction is said, in fixed words and
 // without the name (the owner's decision):
@@ -121,7 +121,7 @@ function socialVoices(d,ui,now){
 function socialFoufi(ui,now,week){
  const x=ui.foufi,of=(week?["week","morning","evening"]:["morning","evening"]).map(k=>x?.[k]).filter(v=>v&&v.at<=now+SKEW_MS&&now-v.at<=(week?8:2)*86400000&&finite(v.score)).sort((a,b)=>b.at-a.at);
  const v=week&&x?.week&&of.includes(x.week)?x.week:of[0];
- return v?[{key:String(v.at),at:v.at,reason:v.reason,line:v.score>0?"One analyst's view: good for Bitcoin.":v.score<0?"One analyst's view: bad for Bitcoin.":"One analyst sees no clear direction."}]:[];
+ return v?[{key:String(v.at),at:v.at,reason:v.reason,line:v.score>0?"Separately, one analyst is positive on Bitcoin.":v.score<0?"Separately, one analyst is negative on Bitcoin.":"Separately, one analyst sees no clear direction for Bitcoin."}]:[];
 }
 // What was read to make this proposal, so that a missing source is seen.
 function socialSources(d,ui,voices,foufi){
@@ -143,7 +143,7 @@ function socialKit(d,now,ui={}){
  const voices=socialVoices(d,ui,now),views=socialFoufi(ui,now,week);
  const picked=ui.socialPick??{},view=socialPicked(views,picked.foufi),main=socialPicked(news,picked.news),own=socialPicked(linkNews,picked.link),next=socialPicked(events,picked.event);
  // The third scene has one subject: the coming event, or an important voice when there is no event.
- const voice=socialPicked(voices,picked.voice),third=next?"event":voice?"voice":"";
+ const voice=picked.voice?socialPicked(voices,picked.voice):voices.find(v=>v.says)??null,third=next?"event":voice?"voice":"";
  const since=week?"this week":"in the last 48 hours";
  // "None" is said only when there is none. A choice that is left out, or news that are not complete, claim nothing.
  const quiet="Forecasts are a study, not a promise.";
@@ -188,8 +188,20 @@ function socialScene(kit,texts,i){
 }
 const SOCIAL_RULES="RULES\nWrite and say every number and word exactly as given. Add no other number, text, price, forecast or advice.";
 // Flow makes at most 15 seconds at once: a 14-second clip, then an extension of 6 seconds.
-const socialPrompt1=(kit,texts)=>["Make a 14-second vertical video (9:16), the first part of a 20-second "+(kit.kind==="week"?"weekly recap":"update")+" about Bitcoin and Chainlink.",SOCIAL_BRAND,...[0,1,2].map(i=>socialScene(kit,texts,i)),SOCIAL_RULES,"Use the image cpx-intro as the opening frame and keep its logo, name and colors unchanged."].join("\n\n");
+const socialPrompt1=(kit,texts)=>["Make a 14-second vertical video (9:16), the first part of a 20-second "+(kit.kind==="week"?"weekly recap":"update")+" about Bitcoin and Chainlink.",SOCIAL_BRAND,...[0,1,2].map(i=>socialScene(kit,texts,i)),SOCIAL_RULES,"Use the image cpx-intro as the opening frame and keep its logo, name and colors unchanged. Show it for half a second at most, then go straight to scene 1: the voice starts at once."].join("\n\n");
 const socialPrompt2=(kit,texts)=>["Extend this video by 6 seconds. Same style, same voice, same music, no cut in the look. Times below are times of the whole video.",SOCIAL_BRAND,socialScene(kit,texts,3),SOCIAL_RULES,"End on the image cpx-intro, unchanged."].join("\n\n");
+
+// Before the prompts: the whole text is read as one, by the owner and, if wanted, by Gemini. What a program can see
+// is listed; whether the text means something is the owner's answer.
+function socialDoubts(said){
+ const all=said.join(" "),out=[];
+ if(/ spoke on /.test(all))out.push("A line says who spoke, but not what they said.");
+ if(/\bA key voice\b/.test(all))out.push("A line does not say who the voice is.");
+ if(said.some(t=>/(\.\.\.|…)/.test(t)||!/[.!?]["”')]?$/.test(t.trim())))out.push("A line looks cut.");
+ if(socialCount(said)>SOCIAL_WORDS)out.push("The text is too long for "+SOCIAL_SECONDS+" seconds.");
+ return out;
+}
+const socialCheck=said=>["Read this voice text of a "+SOCIAL_SECONDS+"-second video as a viewer who knows nothing about it. Does each sentence mean something, and does the whole text make sense? Answer OK, or name each problem and give a better line. Add no new fact, number or name.",...said].join("\n\n");
 
 // Captions: one for each sentence, inside the time of its part, longer sentences shown longer.
 const socialTime=s=>"00:00:"+String(Math.floor(s)).padStart(2,"0")+","+String(Math.round(s%1*1000)).padStart(3,"0");
@@ -228,6 +240,7 @@ function socialPage(d,ui,now){
   socialOpen("icons/icon-512.png","Save the logo",' download="cryptopredictx-logo.png"')+socialButton("branding","Copy the branding prompt")+socialOpen("https://gemini.google.com/app","Open Gemini ↗")+socialBox("socialbranding",SOCIAL_BRANDING));
  if(!kit)return head+card('<h2>No video now</h2><p class="p">'+(kind==="week"?"The daily prices for the week are not read yet. Wait a few seconds. If this stays, try again later.":"The Bitcoin or Chainlink forecast is old or not complete. A video with old numbers must not go out. Try again after the next update.")+'</p>',"down")+brand;
  const texts=socialTexts(kit,ui),said=texts.map(t=>t.text),words=socialCount(said);
+ const doubts=socialDoubts(said),ok=ui.socialOk===said.join("\n");
  if(kit.missing)return head+card('<h2>News not complete</h2><p class="p">'+kit.missing+' day'+(kit.missing>1?"s":"")+' of news could not be read. A video must not go out with a part of the news. The app tries again by itself.</p>',"warn")+brand;
  return head+
   card('<div class="k"><strong>The proposed video</strong></div><p class="s">'+esc(kit.sources)+'</p>'+
@@ -236,11 +249,13 @@ function socialPage(d,ui,now){
    socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("voice","Important voice (said when no event is chosen)",kit.voices,kit.voice,v=>esc(v.who)+": "+esc(v.text)+' <a class="s" style="color:var(--cyan)" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer">check ↗</a>')+
    socialChoice("foufi","Foufi",kit.views,kit.view,f=>esc(f.line)+(f.reason?' <span class="s">'+esc(f.reason)+'</span>':""))+
    socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
-  card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. In your CryptoPredict X project, add the image <b>cpx-intro</b> before each paste.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
-   socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
-   socialCopy("B. Press Extend, length 6 s, paste","prompt2",socialPrompt2(kit,said))+
+  card('<div class="k"><strong>2. Does the text make sense?</strong></div><p class="p">'+esc(said.join(" "))+'</p>'+doubts.map(x=>'<p class="s w">'+x+'</p>').join("")+socialButton("check","Copy the check for Gemini")+
+   '<label class="p" style="display:block;margin:10px 0"><input type="checkbox" data-social="ok"'+(ok?" checked":"")+'> I read the whole text and it makes sense</label>',doubts.length?"warn":"")+
+  card('<div class="k"><strong>3. Make it in Flow</strong></div>'+(ok?"":'<p class="s w">Tick step 2 to get the prompts.</p>')+'<p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. In your CryptoPredict X project, add the image <b>cpx-intro</b> before each paste.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
+   (ok?socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
+   socialCopy("B. Press Extend, length 6 s, paste","prompt2",socialPrompt2(kit,said)):"")+
    '<p class="s">Then download the video. About 72 Flow credits at 720p.</p>')+
-  card('<div class="k"><strong>3. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+socialOpen("https://www.tiktok.com/upload","Open TikTok upload ↗")+
+  card('<div class="k"><strong>4. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+socialOpen("https://www.tiktok.com/upload","Open TikTok upload ↗")+
    '<div class="qr"><b>Before posting</b><span>Check every number and the name. Turn on the “AI-generated content” label. No buy or sell words, no paid promotion.</span></div>')+
   card('<details class="info"><summary>Change the words, or get captions</summary><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
    texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="text'+i+'" rows="3">'+esc(t.text)+'</textarea></label>'+(t.old===null?"":'<p class="s w">The data changed, so your edit is not used. It was: “'+esc(t.old)+'”</p>')).join("")+
@@ -264,7 +279,8 @@ if(globalThis.document?.addEventListener){
   const n=document.getElementById("socialn");if(n)n.textContent=socialCount(said)+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
  });
  document.addEventListener("change",e=>{
-  const what=e.target?.dataset?.social;if(!["news","event","link","voice","foufi"].includes(what))return;
+  const what=e.target?.dataset?.social;
+  if(what==="ok"){const kit=socialKit(data,Date.now(),ui);ui.socialOk=e.target.checked&&kit?socialTexts(kit,ui).map(t=>t.text).join("\n"):"";draw();return;}if(!["news","event","link","voice","foufi"].includes(what))return;
   ui.socialPick??={};ui.socialPick[what]=e.target.value;draw();
  });
  document.addEventListener("click",e=>{
@@ -276,6 +292,8 @@ if(globalThis.document?.addEventListener){
   const kit=socialKit(data,Date.now(),ui);
   if(!kit||kit.missing){draw();return;} // the numbers or the news became old while the page was open
   const said=socialTexts(kit,ui).map(t=>t.text);
-  put(button,what==="script"?said.join("\n\n"):what==="srt"?socialSrt(said):what==="post"?kit.post:what==="prompt1"?socialPrompt1(kit,said):socialPrompt2(kit,said));
+  // The prompts only for the exact text that was read: a change of a word or of the data asks for a new reading.
+  if((what==="prompt1"||what==="prompt2")&&ui.socialOk!==said.join("\n")){draw();return;}
+  put(button,what==="check"?socialCheck(said):what==="script"?said.join("\n\n"):what==="srt"?socialSrt(said):what==="post"?kit.post:what==="prompt1"?socialPrompt1(kit,said):socialPrompt2(kit,said));
  });
 }
