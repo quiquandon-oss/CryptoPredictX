@@ -517,6 +517,9 @@ const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{pl
 const old={order:{price:90,amount:20,at:MON}};assert.equal(planOrdersOf(old,"BTC")[0].id,MON); // the order typed before is kept
 const orders={BTC:[{id:1,price:80,amount:10,at:MON},{id:2,price:90,amount:20,at:MON}]};
 const h=show({orders});for(const x of["BTC 2","Move up to $95","$80","Average after","+ Add another order"])assert(h.includes(x),x);
+// Each position has its own button; there is no global one while orders are open.
+assert.equal(h.split("data-planorderdone=\"1\"").length-1,2);assert(!h.includes("data-plandone"));
+assert(show({}).includes("Done, I bought without an order"));
 assert(h.indexOf('data-planorderedit="2"')<h.indexOf('data-planorderedit="1"'));assert(!h.includes("data-planorder="));
 assert(h.includes('data-planordermove="2" data-price="95"'));assert(h.includes("Add your files to see the effect on your BTC average"));
 assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
