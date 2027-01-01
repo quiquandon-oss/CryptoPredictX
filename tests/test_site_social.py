@@ -148,9 +148,10 @@ const ui={socialKind:"update",...old(),muse:{voices:{posted_at:ago(1),rows:[said
 const d=daily();d.news.rows=[writer("grok","A story","No material news")];
 let k=socialKit(d,now,{...ui,socialPick:{event:"none"}});
 assert.deepEqual(k.voices.map(v=>v.who),["ECB","Powell"]); // the decision first, the old one is not offered
-assert.equal(k.third,"voice");assert.equal(k.script[2],"ECB spoke on interest rates. Foufi's view: bad for Bitcoin."); // a long quote is not cut
+assert.equal(k.third,"voice");assert.equal(k.script[2],"ECB spoke on interest rates. One analyst's view: bad for Bitcoin."); // a long quote is not cut
 has(socialPrompt1(k,k.script),'"IMPORTANT VOICE"');
-k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","Foufi's view");not(k.script[2],"ECB");
+not([socialPrompt1(k,k.script),socialPrompt2(k,k.script),socialSrt(k.script),k.post].join(" "),"Foufi"); // never in the video or the post
+k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","analyst's view");not(k.script[2],"ECB");
 k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(3)+" Powell",foufi:"none"}});assert.equal(k.script[2],"Powell: Rates stay high.");
 const page=socialPage(d,ui,now);has(page,"The proposed video","Grok ✓","Important voices ✓ 2","Foufi ✓","He waits for lower prices.");
 has(socialPage(d,{socialKind:"update",...old()},now),"Important voices (not read yet)","Foufi (not read yet)");

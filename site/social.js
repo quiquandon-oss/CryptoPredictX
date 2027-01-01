@@ -93,12 +93,13 @@ function socialVoices(d,ui,now){
   .sort((a,b)=>(b.words_or_decision==="decision")-(a.words_or_decision==="decision")||utcMs(b.said_utc)-utcMs(a.said_utc))
   .map(v=>{const full=v.who+": "+v.text.trim();return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,line:full.split(/\s+/).length<=14?socialEnd(full):v.who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
 }
-// Foufi's newest video, if it is from the last 2 days (the week: 8 days). Only the direction is said, in fixed words:
+// Foufi's newest video, if it is from the last 2 days (the week: 8 days). Only the direction is said, in fixed words and
+// without the name (the owner's decision):
 // it is the opinion of one person, summed up by an AI.
 function socialFoufi(ui,now,week){
  const x=ui.foufi,of=(week?["week","morning","evening"]:["morning","evening"]).map(k=>x?.[k]).filter(v=>v&&v.at<=now+SKEW_MS&&now-v.at<=(week?8:2)*86400000&&finite(v.score)).sort((a,b)=>b.at-a.at);
  const v=week&&x?.week&&of.includes(x.week)?x.week:of[0];
- return v?[{key:String(v.at),at:v.at,reason:v.reason,line:v.score>0?"Foufi's view: good for Bitcoin.":v.score<0?"Foufi's view: bad for Bitcoin.":"Foufi sees no clear direction."}]:[];
+ return v?[{key:String(v.at),at:v.at,reason:v.reason,line:v.score>0?"One analyst's view: good for Bitcoin.":v.score<0?"One analyst's view: bad for Bitcoin.":"One analyst sees no clear direction."}]:[];
 }
 // What was read to make this proposal, so that a missing source is seen.
 function socialSources(d,ui,voices,foufi){
