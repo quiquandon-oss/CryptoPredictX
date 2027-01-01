@@ -1048,10 +1048,20 @@ function foufi(d,ui,now){
   (market.length||v.waits?card('<div class="k"><strong>What moves the market</strong></div>'+market.map(([n,m])=>{const l=LEAN[m.lean];return'<div class="fc"><h3><b>'+n+'</b>'+(l?'<span class="'+l[2]+'">'+l[0]+" "+l[1]+'</span>':"")+'</h3><p class="p">'+esc(m.text)+'</p></div>';}).join("")+(v.waits?'<div class="fc"><h3><b>What he waits for</b></h3><p class="p"><b>'+esc(v.waits.name)+'</b>'+(v.waits.status?": "+esc(v.waits.status):"")+'</p></div>':"")):"")+
   '<div class="note">The opinion of one person, read from his video by AI. It can be wrong. It does <b>not</b> change the forecast.</div>';
 }
+// How often Hugo was right, next to two simple rules. Only calls that do not overlap are shown, and few of them prove nothing.
+const ENOUGH=30;
+function hugoRecord(r){
+ if(!r?.days)return"";
+ const head='<div class="k"><strong>His track record</strong></div><p class="p" style="margin:3px 0 8px">Did Bitcoin go the way he said, counted from the time the app read his video? Videos of the last two years.</p>';
+ return card(head+[[1,"After 1 day"],[7,"After 7 days"],[30,"After 30 days"],[90,"After 90 days"]].map(([k,n])=>{const x=r.days[k]?.independent,all=r.days[k]?.all?.calls;
+  if(!(x?.calls>0))return'<div class="fc"><h3><b>'+n+'</b><span class="s">No result yet</span></h3></div>';
+  const of=v=>Number(v)+" of "+Number(x.calls);
+  return'<div class="fc"><h3><b>'+n+'</b><span>Right '+of(x.right)+'</span></h3><p class="p">Saying “up” every time: '+of(x.up)+'. Saying “the same as before”: '+of(x.trend)+'.'+(all>x.calls?" "+Number(all)+" calls, some at the same time: counted "+Number(x.calls)+".":"")+(x.calls<ENOUGH?" <b>Too few to tell.</b>":"")+'</p></div>';}).join(""));
+}
 // Hugo's newest video with an opinion on Bitcoin. One reading only, and it changes no forecast.
 function hugo(d,ui,now){
  const x=ui.hugo,v=x?.video;
- if(!v||!(v.at<=now+SKEW_MS))return x?empty("No video now","The app shows his next video as soon as it is read."):x===undefined?card('<p class="p">Loading the video…</p>'):empty("No video now","We cannot read the video. The app tries again by itself.");
+ if(!v||!(v.at<=now+SKEW_MS))return x?empty("No video now","The app shows his next video as soon as it is read.")+hugoRecord(x.record):x===undefined?card('<p class="p">Loading the video…</p>'):empty("No video now","We cannot read the video. The app tries again by itself.");
  const[way,word,tone]=opinion(v.score),px=(asset(d,"BTC")?.prices||[]).filter(p=>p[0]<=now).at(-1),at=t=>"https://www.youtube.com/watch?v="+encodeURIComponent(v.id)+(t?"&t="+Math.floor(t)+"s":""),min=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),link=t=>'<a href="'+at(t)+'" target="_blank" rel="noopener noreferrer">▶ '+min(t)+'</a>';
  const rows=[...new Map((v.levels||[]).map(l=>[l.price,l])).values(),...(px?[{price:px[1],now:1}]:[])].sort((a,b)=>b.price-a.price),coins=Object.entries(v.coins||{}),market=[["Economy and politics",v.macro],["Stock market",v.stocks],["Companies",v.companies]].filter(r=>r[1]);
  return card('<div class="k"><span class="who Hugo">Hugo</span> &nbsp;'+cap(dayWord(v.at,now))+", "+clock(v.at)+'</div>'+(v.title?'<p class="s" style="margin:6px 0 0">'+esc(v.title)+'</p>':"")+'<div class="vr"><div class="ar '+way+'">'+icon(ARROW[way])+'</div><div><div class="big '+tone+'" style="font-size:27px">'+word+'</div><div class="wd">For Bitcoin'+(FOUFI_FRAME[v.frame]?", "+FOUFI_FRAME[v.frame]:"")+'</div></div></div>'+(finite(v.score)?gauge(v.score)+GAUGE_ENDS:"")+(v.reason?'<div class="ex" style="margin-top:10px">'+esc(v.reason)+'</div>':"")+'<a class="up2" href="'+at(0)+'" target="_blank" rel="noopener noreferrer">Watch the video ↗</a>',way==="UP"?"up":way==="DOWN"?"down":"")+
@@ -1060,6 +1070,7 @@ function hugo(d,ui,now){
   (v.quotes?.length?card('<div class="k"><strong>In his words</strong></div>'+v.quotes.map(q=>'<p class="p" lang="fr">“'+esc(q.text)+'” '+link(q.t)+'</p>').join("")):"")+
   (coins.length?card('<div class="k"><strong>Other coins</strong></div>'+coins.map(([c,o])=>{const[w,t,k]=opinion(o.score);return'<div class="fc"><h3><b>'+c+'</b><span class="'+k+'">'+SIGN[w]+" "+t+'</span></h3>'+(o.note?'<p class="p">'+esc(o.note)+'</p>':"")+'</div>';}).join("")):"")+
   (market.length||v.waits?card('<div class="k"><strong>What moves the market</strong></div>'+market.map(([n,m])=>{const l=LEAN[m.lean];return'<div class="fc"><h3><b>'+n+'</b>'+(l?'<span class="'+l[2]+'">'+l[0]+" "+l[1]+'</span>':"")+'</h3><p class="p">'+esc(m.text)+'</p></div>';}).join("")+(v.waits?'<div class="fc"><h3><b>What he waits for</b></h3><p class="p"><b>'+esc(v.waits.name)+'</b>'+(v.waits.status?": "+esc(v.waits.status):"")+'</p></div>':"")):"")+
+  hugoRecord(x.record)+
   '<div class="note">The opinion of one person, read from his video by AI. It can be wrong. It does <b>not</b> change the forecast.</div>';
 }
 // The page of a video that has the second, detailed reading (owner decision 240).

@@ -90,8 +90,49 @@ assert.equal(b.video.id,"good_______");assert.deepEqual([b.video.score,b.video.t
 assert(/^SELECT /.test(sql)&&sql.includes("FROM hugo_digest")&&!/insert|update|delete|drop/i.test(sql));
 // The newest video with a Bitcoin opinion counts, however many newer ones have none.
 assert.equal((await get([...Array.from({length:20},(_,i)=>i%2?row("n"+i,i+1,{},{coins:{}}):row("b"+i,i+1,{summary_json:"{broken"})),row("late",30)])).video.id,"late_______");
-assert.deepEqual(await get([]),{video:null});assert.deepEqual(await get([row("<script>",1,{video_id:"<script>"})]),{video:null});
+for(const rows of[[],[row("<script>",1,{video_id:"<script>"})]]){const x=await get(rows);assert.equal(x.video,null);assert.equal(x.record.calls,0);}
 assert.equal((await ask(t,"/private/hugo",e(null))).status,502);assert.equal((await ask(t,"/private/hugo",e([]),"POST")).status,405);assert.equal((await ask(t,"/private/hugo")).status,404);
+""")
+
+
+def test_hugo_track_record_starts_when_the_video_was_read_and_never_hides_the_video():
+    node(r"""
+import {grade} from "WORKER";
+const H=36e5,DAY=24*H,N=Math.floor(Date.now()/H)*H,T0=N-5*DAY;
+// Hourly prices: 100 until T0, then up 1 a day.
+const candles=Array.from({length:24*15},(_,i)=>{const t=T0-10*DAY+i*H;return{t,T:t+H-1,c:String(100+Math.max(0,t-T0)/DAY)};}).filter(c=>c.t<N);
+const g=grade([{start:T0+DAY,way:1},{start:T0+DAY+H,way:-1},{start:T0+3*DAY,way:1}],candles,N);
+assert.deepEqual(g[1],{all:{calls:3,right:2,up:3,trend:3},independent:{calls:2,right:2,up:2,trend:2}});assert.equal(g[7].all.calls,0);
+let prices=()=>Response.json(candles);const base=globalThis.fetch,asked=[];globalThis.fetch=async(u,o)=>{if(String(u).includes("hyperliquid")){asked.push(JSON.parse(o.body).req);return prices();}return base(u,o);};
+const t=await pass(),row=(score,fetched)=>({video_id:"abcdefghij1",published_ts:fetched-H,fetched_ts:fetched,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score}}})});
+const e=rows=>({...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})}}),get=async rows=>(await ask(t,"/private/hugo",e(rows))).json();
+{const x=await get([row(0,T0),row(1,T0+DAY)]);assert.equal(x.record.calls,1);assert.equal(x.record.days[1].all.right,1);assert.equal(asked[0].coin,"BTC");assert.equal(asked[0].interval,"4h");}
+prices=()=>new Response("inside text",{status:500});const x=await get([row(1,T0-DAY)]);assert.equal(x.record,null);assert.equal(x.video.score,1); // older than the prices in memory: a new read, which fails
+""".replace("WORKER", (SITE / "_worker.js").as_uri()))
+
+
+def test_hugo_track_record_keeps_an_old_call_in_the_90_day_result():
+    node(r"""
+const H=36e5,DAY=24*H,N=Date.now();
+// Like Hyperliquid: for each size of candle, only the newest 5,000 are there.
+const base=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(!String(u).includes("hyperliquid"))return base(u,o);const{interval,startTime,endTime}=JSON.parse(o.body).req,step={"1h":H,"4h":4*H}[interval],first=Math.max(Math.floor(startTime/step),Math.floor(endTime/step)-4999),out=[];
+ for(let i=first;i*step<=endTime;i++)out.push({t:i*step,T:(i+1)*step-1,c:String(i*step/DAY)});return Response.json(out);};
+const t=await pass(),row={video_id:"abcdefghij1",published_ts:N-150*DAY,fetched_ts:N-150*DAY,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score:1}}})};
+const x=await (await ask(t,"/private/hugo",{...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:[row]})})})}})).json();
+for(const days of[1,7,30,90])assert.equal(x.record.days[days].all.calls,1,days+" days");assert.equal(x.record.days[90].all.right,1);
+""")
+
+
+def test_hugo_track_record_skips_a_video_that_a_newer_one_had_already_replaced():
+    node(r"""
+const H=36e5,DAY=24*H,N=Date.now();
+const base=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(!String(u).includes("hyperliquid"))return base(u,o);const{startTime,endTime}=JSON.parse(o.body).req,out=[];
+ for(let i=Math.floor(startTime/(4*H));i*4*H<=endTime;i++)out.push({t:i*4*H,T:(i+1)*4*H-1,c:String(i)});return Response.json(out);};
+const t=await pass(),row=(published,fetched,score)=>({video_id:"abcdefghij1",published_ts:N-published,fetched_ts:N-fetched,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score}}})});
+const counted=async rows=>(await (await ask(t,"/private/hugo",{...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})}})).json()).record.calls;
+assert.equal(await counted([row(3*DAY,3*DAY,1),row(6*DAY,2*DAY,-1)]),1); // the older video was read after a newer one
+assert.equal(await counted([row(3*DAY,3*DAY,0),row(6*DAY,2*DAY,-1)]),0); // also when the newer one has no direction
+assert.equal(await counted([row(6*DAY,6*DAY,-1),row(3*DAY,3*DAY,1)]),2); // each was the newest when it was read
 """)
 
 
