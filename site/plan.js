@@ -16,11 +16,13 @@ function planAdvice(d,ui,now,m){
  return CPX.advice({s:m.s,now,done:planState(ui).done,bad:ok&&CPX.badNews(d.news?.rows),event:ok?CPX.bigEvent(d.news?.rows,muse,now):null,change24:m.change24,deadline:planSet(ui).deadline});
 }
 function planWeek(d,ui,now,m){
- const a=planAdvice(d,ui,now,m),set=planSet(ui),s=m.s,head={buy:"Buy $"+set.budget+" now",wait:"Wait",done:"Done for this week"}[a.act],z=CPX.zone(s);
- return card('<div class="k"><strong>This week, Bitcoin</strong> <span class="pz '+(z==="high"?"w":z==="normal"?"":"u")+'">'+CPX.ZONE[z]+'</span></div><div class="pb1 '+(a.act==="buy"?"u":"")+'">'+head+'</div><div class="ex">'+esc(a.why)+'</div>'+
-  planLine("Price now",usd(s.price))+planLine("Dip line, your limit price on Revolut X",usd(s.line))+(set.deadline==="none"?planLine("Deadline","none: buy only on a dip or bad news"):planLine("Sunday 18:00 UTC","buy if not bought yet"))+planLine("50-day average",usd(s.ma50)+(s.price<s.ma50?" · trend down":" · trend up"),s.price<s.ma50?"d":"u")+
-  (a.act==="done"?'<button class="card del" data-plandone="0">I did not buy yet</button>':'<button class="up2" data-plandone="1">Done, I bought</button>')+
-  '<p class="s" style="margin:9px 0 0">The news layer is a test and is not proven. Information only, not advice.</p>');
+ const usd=CPX.money;
+ const a=planAdvice(d,ui,now,m),set=planSet(ui),s=m.s,head={buy:"Buy $"+set.budget+" now",wait:"Wait",done:"Done for this week"}[a.act];
+ return{a,
+  top:'<div class="ex" style="margin-top:10px"><b class="'+(a.act==="buy"?"u":"")+'" style="font-size:'+(a.act==="buy"?20:16)+'px">'+head+'.</b> '+esc(a.why)+(a.act==="done"?' <button style="color:var(--cyan);font-weight:700;padding:4px 0" data-plandone="0">I did not buy yet</button>':"")+'</div>',
+  bottom:'<p class="s" style="margin:12px 0 0">'+(set.deadline==="none"?"No deadline: buy only on a dip or bad news.":"Sunday 18:00 UTC: buy if not bought yet.")+' 50-day average '+usd(s.ma50)+', <b class="'+(s.price<s.ma50?"d":"u")+'">trend '+(s.price<s.ma50?"down":"up")+'</b>.</p>',
+  // Without an order there is no position to mark: a buy at the market price is marked here.
+  button:a.act==="done"?"":'<button class="card" style="width:100%;text-align:center;margin:9px 0 0" data-plandone="1">Done, I bought without an order</button>'};
 }
 // The limit orders that are open on the exchange, typed in by hand, and what to do with each now. Bitcoin also keeps the weekly buy.
 // The orders of one coin, highest price first. Before 1 Jan 2027 there was one: p.order (Bitcoin) or p.orders[coin].
@@ -48,7 +50,8 @@ function planDca(ui,coin,now){
 const planRound=v=>v>=1000?Math.round(v):+v.toFixed(v>=1?2:4);
 function planOrder(d,ui,now,m){
  const p=planState(ui),coin=planPicked(p),list=planOrdersOf(p,coin),draft=p.drafts?.[coin],set=planSet(ui),usd=CPX.money,btc=coin==="BTC";
- const head='<div class="k"><strong>My limit orders</strong> <span class="s">on Revolut X</span></div><div class="tabs">'+Object.keys(CPX.DIPS).map(c=>{const n=planOrdersOf(p,c).length;return'<button data-planpick="coin:'+c+'" class="'+(c===coin?"on":"")+'">'+c+(n>1?" "+n:n?" •":"")+'</button>';}).join("")+'</div>';
+ const week=planWeek(d,ui,now,m),z=CPX.zone(m.s);
+ const head='<div class="k"><strong>My buy plan</strong> <span class="pz '+(z==="high"?"w":z==="normal"?"":"u")+'">BTC: '+CPX.ZONE[z]+'</span></div><div class="tabs" style="margin-top:8px">'+Object.keys(CPX.DIPS).map(c=>{const n=planOrdersOf(p,c).length;return'<button data-planpick="coin:'+c+'" class="'+(c===coin?"on":"")+'">'+c+(n>1?" "+n:n?" •":"")+'</button>';}).join("")+'</div>';
  const cm=planCoinMarket(ui,coin,now,m);
  if(!cm)return card(head+'<p class="s" style="margin:8px 0 0">Reading the prices of '+CPX.NAMES[coin]+'…</p>');
  const s=cm.s,dip=+(CPX.DIPS[coin]*100).toFixed(1),adv=btc?planAdvice(d,ui,now,m):{act:"wait",code:"normal"};
@@ -57,7 +60,7 @@ function planOrder(d,ui,now,m){
   :'<p class="s" style="margin:9px 0 0">No forced buy: the order waits. The dip line of '+CPX.NAMES[coin]+' is '+dip+'% under Monday\'s price. In past prices, waiting for it got '+PLAN_PAST[coin]+' buying every Monday.</p>';
  const field=(name,label,v)=>'<label class="pn"><span>'+label+'</span><input data-planorder="'+name+'" inputmode="decimal" autocomplete="off" value="'+esc(v??"")+'" style="width:45%;background:var(--in);color:#fff;border:1px solid var(--line);border-radius:9px;padding:8px;text-align:right;font:inherit"></label>';
  const form=(id,label,price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="'+id+'">'+label+'</button>'+(p.orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
- if(!list.length)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+planLine("Price now",usd(s.price))+planLine("Dip line, "+dip+"% under Monday",usd(s.line))+form("new","Save my order",draft?.price,draft?.amount??set.budget)+rule);
+ if(!list.length)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+(btc?week.top:"")+planLine("Price now",usd(s.price))+planLine("Dip line, "+dip+"% under Monday",usd(s.line))+form("new","Save my order",draft?.price,draft?.amount??set.budget)+(btc?week.bottom+week.button:"")+rule);
  const editing=p.edit?.coin===coin?p.edit.id:null,line="the dip line, "+dip+"% under Monday's price.";
  // The highest order follows the dip line and the weekly routine. A lower one only waits for its price.
  const steps=list.map((o,i)=>{
@@ -77,7 +80,7 @@ function planOrder(d,ui,now,m){
     :'<button class="ts" data-go="settings" style="margin:10px 0 0"><span>Add your files to see the effect on your '+coin+' average.</span><u>Add</u></button>')+
    (last&&last>s.price?'<p class="s" style="margin:6px 0 0">Your average stays above the price now.</p>':"");
  };
- const done=(o,cls)=>'<button class="'+cls+'" '+(cls==="up2"?"":'style="width:100%;text-align:center;margin-top:9px" ')+'data-planorderdone="1" data-id="'+o.id+'">Filled</button>';
+ const done=(o,cls)=>'<button class="'+cls+'" '+(cls==="up2"?"":'style="width:100%;text-align:center;margin-top:9px" ')+'data-planorderdone="1" data-id="'+o.id+'">Filled, I bought</button>';
  const action=({o,i,x,act})=>{
   if(act==="wait"||act==="keep")return"";
   const move=act==="up"||act==="down",target=move?planRound(x.target):0;
@@ -89,27 +92,40 @@ function planOrder(d,ui,now,m){
    (!i&&x.far?'<p class="s" style="margin:8px 0 0">Far under the dip line. Keeping it for a crash? Then treat it as a separate order.</p>':"")+'</div>';
  };
  const TAG={wait:["Wait","n"],keep:["Keep","g"],up:["Move","a"],down:["Move","a"],now:["Buy now","g"],check:["Check","g"],extra:["Extra","n"]};
- // One short row for each order. A tap opens its details, Filled, change and remove.
+ // One short row for each order, highest first. A lower order fills only after the higher ones, so its average counts them too.
+ const GRID="width:100%;display:grid;grid-template-columns:1.25fr .6fr 1fr 14px;gap:8px;align-items:center";
+ const filled=n=>{const l=list.slice(0,n),amount=l.reduce((a,o)=>a+o.amount,0);return{amount,price:amount/l.reduce((a,o)=>a+o.amount/o.price,0)};};
+ const after=n=>{const f=filled(n);return dca.after(f.amount,f.price);};
  const row=({o,i,x,act})=>{
-  const open=editing===o.id,w=reach(o.price),[tag,tone]=TAG[act];
-  return'<div style="border-top:1px solid var(--line);padding:9px 0"><button style="width:100%;display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center" data-planorderedit="'+(open?"":o.id)+'" aria-expanded="'+open+'">'+
-   '<b style="font-size:17px">'+(act==="wait"?'<span class="s">Waiting at </span>':"")+usd(o.price)+'</b><span class="s">'+pct((o.price/s.price-1)*100)+'</span><span>'+usd(o.amount)+'</span><span><i class="pill '+tone+'" style="font-style:normal">'+tag+'</i> '+(open?"⌃":"⋯")+'</span></button>'+
-   (w?'<div class="s">Reached in '+share(o.price)+' of weeks</div>':"")+
+  const open=editing===o.id,w=reach(o.price),[tag,tone]=TAG[act],v=dca&&after(i+1);
+  return'<div style="border-top:1px solid var(--line);padding:9px 0"><button style="'+GRID+'" data-planorderedit="'+(open?"":o.id)+'" aria-expanded="'+open+'">'+
+   '<span><b style="font-size:17px">'+usd(o.price)+'</b> '+(act==="wait"||act==="keep"?"":'<i class="pill '+tone+'" style="font-style:normal">'+tag+'</i>')+'<small class="s" style="display:block">'+pct((o.price/s.price-1)*100)+(w?" · "+share(o.price)+" of weeks":"")+'</small></span>'+
+   '<span>'+usd(o.amount)+'</span>'+
+   '<span style="text-align:right">'+(dca?'<b style="font-size:17px">'+dca.m(v)+'</b><small class="'+(v<dca.avg?"u":"w")+'" style="display:block">'+dca.change(v-dca.avg)+'</small>':'<span class="s">—</span>')+'</span><span class="s">'+(open?"⌃":"⋯")+'</span></button>'+
+   (act==="check"||act==="now"?"":'<div style="text-align:right;margin-top:6px"><button class="pill n" style="border:1px solid #2b4169;padding:6px 13px;font-size:12.5px" data-planorderdone="1" data-id="'+o.id+'">Filled, I bought</button></div>')+
    (x.close?'<p class="ex" style="margin:8px 0 0"><b class="w">Getting close:</b> the price is '+((s.price/o.price-1)*100).toFixed(1)+'% above your limit. Review it now.</p>':"")+
-   (open?planLine("You get",(o.amount/o.price).toFixed(digits)+" "+coin)+(dca?planLine("Your "+coin+" average if it fills",dca.m(dca.avg)+" → "+dca.m(dca.after(o.amount,o.price))):"")+(w?planLine("Weeks with a fall this deep",w.hit+" of "+w.all+" past weeks"):"")+
+   (open?planLine("You get",(o.amount/o.price).toFixed(digits)+" "+coin)+(w?planLine("Weeks with a fall this deep",w.hit+" of "+w.all+" past weeks"):"")+
     (act==="wait"?'<p class="s" style="margin:4px 0">A lower order. Only your highest order follows the dip line.</p>':"")+
-    done(o,"card")+form(o.id,"Save the change",draft?.price??o.price,draft?.amount??o.amount)+'<button class="card del" style="margin-top:8px" data-planorderdone="0" data-id="'+o.id+'">Remove the order</button>':"")+'</div>';
+    form(o.id,"Save the change",draft?.price??o.price,draft?.amount??o.amount)+'<button class="card del" style="margin-top:8px" data-planorderdone="0" data-id="'+o.id+'">Remove the order</button>':"")+'</div>';
  };
+ // The first thing to read: your average now, and where your open orders take it.
+ const all=filled(list.length),end=dca&&after(list.length);
+ const hero=dca?'<div style="margin-top:12px"><div class="s">Your '+coin+' average (DCA), if '+(list.length>1?"all "+list.length+" orders fill":"your order fills")+'</div>'+
+   '<div style="display:flex;align-items:baseline;gap:9px;flex-wrap:wrap"><span class="s" style="font-size:19px">'+dca.m(dca.avg)+' →</span><b style="font-size:34px;line-height:1.2">'+dca.m(end)+'</b></div>'+
+   '<b class="'+(end<dca.avg?"u":"w")+'">'+dca.change(end-dca.avg)+' per '+coin+'</b> <span class="s">for '+usd(all.amount)+'</span></div>'
+  :'<button class="ts" data-go="settings" style="margin:12px 0 0"><span>Add your files to see what your orders do to your '+coin+' average.</span><u>Add</u></button>';
  const actions=steps.map(action).join("");
- const total=list.reduce((a,o)=>a+o.amount,0);
- const top='<div class="pn"><span>'+coin+' <b style="color:#fff">'+usd(s.price)+'</b></span><span>Dip line (−'+dip+'%) <b style="color:#fff">'+usd(s.line)+'</b></span></div>';
+ const prices='<div class="pn" style="margin-top:10px"><span>'+coin+' <b style="color:#fff">'+usd(s.price)+'</b></span><span>Dip line (−'+dip+'%) <b style="color:#fff">'+usd(s.line)+'</b></span></div>';
+ // The weekly Bitcoin buy is not lost on another coin's tab.
+ const other=!btc&&week.a.act==="buy"?'<div class="ex" style="margin-top:10px"><b class="u">Bitcoin: buy $'+set.budget+' now.</b> Open the BTC tab.</div>':"";
  const add=list.length>=CPX.MAX_ORDERS?'<p class="s" style="margin:9px 0 0">'+CPX.MAX_ORDERS+' orders for one coin is the most.</p>'
   :editing==="new"?'<div class="pn"><span><strong>New order</strong></span></div>'+form("new","Save my order",draft?.price,draft?.amount??set.budget)+'<button class="card" style="width:100%;text-align:center;margin-top:8px" data-planorderedit="">Close</button>'
   :'<button class="card" style="width:100%;text-align:center;margin-top:8px" data-planorderedit="new">+ Add another order</button>';
  // The rule is read once: it stays closed until tapped.
  const more=btc?'<details class="info" data-grp="planrule"'+(ui.open?.includes("planrule")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> Deadline: '+(set.deadline==="none"?"none":"Sunday")+'</summary>'+rule+'</details>':rule;
- return card(head+top+(actions||'<p class="ex" style="margin-top:10px">Nothing to do now.'+(adv.code==="event"?" "+esc(adv.why):"")+'</p>')+
-  '<div class="pk" style="margin:14px 0 6px"><b>Your orders</b><span class="s">'+usd(total)+' in '+(list.length>1?list.length+" orders":"1 order")+'</span></div>'+steps.map(row).join("")+add+more);
+ return card(head+hero+(btc?week.top:other)+prices+actions+
+  '<div class="s" style="'+GRID+';margin:10px 0 5px"><span>Buy at</span><span>Amount</span><span style="text-align:right">Average after</span><span></span></div>'+steps.map(row).join("")+add+(btc?week.bottom:"")+more+
+  '<p class="s" style="margin:6px 0 0">'+(btc?"The news layer is a test and is not proven. ":"")+'Information only, not advice.</p>');
 }
 // The chance that a day closes at or below each level within 3 months and 1 year. Same method as Monte Carlo: moves of the last
 // 365 closed days in blocks of 5, average taken out. It takes no direction. null: too few closed days without a gap.
@@ -190,7 +206,7 @@ function planScore(ui,m,now){
 function planPage(d,ui,now){
  const m=planMarket(ui,now),move=typeof moveCard==="function"&&d?moveCard(d,d.page?.prices||[],ui,now):"";
  if(!m)return card('<div class="k"><strong>Buy plan</strong></div><p class="p">'+(ui.plan?.failed?"The prices cannot be read now. The app tries again by itself.":"Reading the prices…")+'</p>')+planGraph(d,now)+planLeak(ui,now)+'<div class="note">This app is information only. It is not financial advice.</div>';
- return planWeek(d,ui,now,m)+planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m,now)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
+ return planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m,now)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
 }
 function planSettings(ui){
  const set=planSet(ui),s=planState(ui),toggle=k=>'<button class="pn pw" data-plantoggle="'+k+'" aria-pressed="'+set[k]+'"><span>'+PLAN_NAMES[k]+'</span><i class="'+(set[k]?"on":"")+'"></i></button>';
@@ -273,7 +289,7 @@ if(globalThis.document?.addEventListener){
   }
   else if(s.planorderdone!==undefined){
    // A wrong tap would remove the order, so Filled asks first.
-   if(s.planorderdone==="1"&&!window.confirm("Mark this order as filled?"))return;
+   if(s.planorderdone==="1"&&!window.confirm("Did this order fill? It is removed from the list."))return;
    const coin=planPicked(p),list=planOrdersOf(p,coin);
    (p.orders??={})[coin]=list.filter(x=>String(x.id)!==s.id);p.edit=null;delete p.drafts?.[coin];
    if(coin==="BTC"){p.order=undefined;if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());}
