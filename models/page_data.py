@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from models.etf_features import daily_flows, features, read_snapshots, visible_snapshot
+from models.etf_features import daily_flows, days_digest, features, read_snapshots, visible_snapshot
 from models.etf_model import ASSET_PATH
 from models.challengers import CLASSES, HOUR_MS, INTERVAL_MS, iso, read_bars, read_jsonl
 from models.free_sources import HYPERLIQUID, fetch
@@ -222,6 +222,25 @@ def etf_periods(flows: list[tuple[dt.date, float]], seen: dt.date, monthly: bool
     return out[-(ETF_MONTHS if monthly else ETF_WEEKS):]
 
 
+def stored_flows(snapshots: list[dict[str, Any]], asset_path: str, now: dt.datetime) -> list[tuple[dt.date, float]]:
+    """The days of all stored reads of one coin; a newer read replaces the value of a day. One read holds only about 30 days,
+    so a month can be complete only with older reads. A read with a wrong checksum, or from after `now`, is left out."""
+    reads = []
+    for s in snapshots:
+        if s.get("asset_path") != asset_path:
+            continue
+        try:
+            seen = dt.datetime.fromisoformat(s["first_seen_utc"].replace("Z", "+00:00"))
+            if seen <= now and s.get("days_sha256") == days_digest(s):
+                reads.append((seen, dict(daily_flows(s, seen))))
+        except Exception:  # one bad old read never stops the coin
+            continue
+    merged: dict[dt.date, float] = {}
+    for _, days in sorted(reads, key=lambda r: r[0]):
+        merged.update(days)
+    return sorted(merged.items())
+
+
 def etf_part(research: Path, now: dt.datetime) -> dict[str, Any]:
     """The same checks as the ETF model: a store with a wrong checksum gives nothing. A log line never has a value."""
     out = {}
@@ -234,7 +253,7 @@ def etf_part(research: Path, now: dt.datetime) -> dict[str, Any]:
                 continue
             snapshot = visible_snapshot(snapshots, ASSET_PATH[coin], now)
             seen = min(now, dt.datetime.fromisoformat(snapshot["first_seen_utc"].replace("Z", "+00:00"))).astimezone(dt.timezone.utc).date()
-            flows = daily_flows(snapshot, now)
+            flows = stored_flows(snapshots, ASSET_PATH[coin], now)
             weeks, months = etf_periods(flows, seen, False), etf_periods(flows, seen, True)
             if weeks or months:
                 out[coin] = {"weeks": weeks, "months": months}

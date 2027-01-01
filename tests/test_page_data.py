@@ -309,6 +309,20 @@ def test_a_new_day_in_a_running_week_changes_nothing_in_public(tmp_path):
     assert a == b and set(a["BTC"]) == {"weeks", "months"}
 
 
+def test_a_month_is_built_from_older_and_newer_reads(tmp_path):
+    """One read holds about 30 days. The newer read wins on a day that both have, and an older read with a wrong checksum is left out."""
+    old = store(tmp_path, weekdays("2026-10-20", "2026-11-18"), "2026-11-19T13:00:00Z")
+    raw = old / "etf/raw/btc.jsonl"
+    first = raw.read_text()
+    store(tmp_path, weekdays("2026-11-16", "2026-12-15", lambda d: 2.0), "2026-12-16T13:00:00Z")
+    new = raw.read_text()
+    raw.write_text(first + new)
+    e = pd.etf_part(old, NOW)["BTC"]
+    assert e["months"] == [["2026-11-01", 10 * 1.5 + 11 * 2.0]]                  # 2 to 13 Nov old, from 16 Nov new
+    raw.write_text(first.replace('"days_sha256": "', '"days_sha256": "0') + new)
+    assert pd.etf_part(old, NOW)["BTC"]["months"] == []
+
+
 def test_a_week_waits_until_its_last_day_is_published(tmp_path):
     days = weekdays("2026-06-01", "2026-12-20")
     last = lambda seen: pd.etf_part(store(tmp_path, days, seen), NOW)["BTC"]["weeks"][-1][0]
