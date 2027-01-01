@@ -90,9 +90,25 @@ assert.equal(b.video.id,"good_______");assert.deepEqual([b.video.score,b.video.t
 assert(/^SELECT /.test(sql)&&sql.includes("FROM hugo_digest")&&!/insert|update|delete|drop/i.test(sql));
 // The newest video with a Bitcoin opinion counts, however many newer ones have none.
 assert.equal((await get([...Array.from({length:20},(_,i)=>i%2?row("n"+i,i+1,{},{coins:{}}):row("b"+i,i+1,{summary_json:"{broken"})),row("late",30)])).video.id,"late_______");
-assert.deepEqual(await get([]),{video:null});assert.deepEqual(await get([row("<script>",1,{video_id:"<script>"})]),{video:null});
+for(const rows of[[],[row("<script>",1,{video_id:"<script>"})]]){const x=await get(rows);assert.equal(x.video,null);assert.equal(x.record.calls,0);}
 assert.equal((await ask(t,"/private/hugo",e(null))).status,502);assert.equal((await ask(t,"/private/hugo",e([]),"POST")).status,405);assert.equal((await ask(t,"/private/hugo")).status,404);
 """)
+
+
+def test_hugo_track_record_starts_when_the_video_was_read_and_never_hides_the_video():
+    node(r"""
+import {grade} from "WORKER";
+const H=36e5,DAY=24*H,N=Math.floor(Date.now()/H)*H,T0=N-5*DAY;
+// Hourly prices: 100 until T0, then up 1 a day.
+const candles=Array.from({length:24*15},(_,i)=>{const t=T0-10*DAY+i*H;return{t,T:t+H-1,c:String(100+Math.max(0,t-T0)/DAY)};}).filter(c=>c.t<N);
+const g=grade([{start:T0+DAY,way:1},{start:T0+DAY+H,way:-1},{start:T0+3*DAY,way:1}],candles,N);
+assert.deepEqual(g[1],{all:{calls:3,right:2,up:3,trend:3},independent:{calls:2,right:2,up:2,trend:2}});assert.equal(g[7].all.calls,0);
+let prices=()=>Response.json(candles);const base=globalThis.fetch,asked=[];globalThis.fetch=async(u,o)=>{if(String(u).includes("hyperliquid")){asked.push(JSON.parse(o.body).req);return prices();}return base(u,o);};
+const t=await pass(),row=(score,fetched)=>({video_id:"abcdefghij1",published_ts:fetched-H,fetched_ts:fetched,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score}}})});
+const e=rows=>({...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})}}),get=async rows=>(await ask(t,"/private/hugo",e(rows))).json();
+{const x=await get([row(0,T0),row(1,T0+DAY)]);assert.equal(x.record.calls,1);assert.equal(x.record.days[1].all.right,1);assert.equal(asked[0].coin,"BTC");assert.equal(asked[0].interval,"1h");}
+prices=()=>new Response("inside text",{status:500});const x=await get([row(1,T0-DAY)]);assert.equal(x.record,null);assert.equal(x.video.score,1); // older than the prices in memory: a new read, which fails
+""".replace("WORKER", (SITE / "_worker.js").as_uri()))
 
 
 def test_the_owner_reads_the_foufi_summaries_and_nothing_wrong_is_shown():

@@ -655,6 +655,9 @@ has(h,'data-sub="hugo"',"Today, ","BITCOIN","For Bitcoin, next days","Whales buy
 has(show("news/hugo",make(),{}),"Loading");has(show("news/hugo",make(),{hugo:null}),"cannot read the video");has(show("news/hugo",make(),{hugo:{video:null}}),"next video");
 not(show("news/hugo",make(),H({at:now+DAY})),"Whales buy.");
 not(show("news/hugo",make(),H({title:"<img>",reason:"<img>",summary:"<img>",quotes:[{text:"<img>",t:1}],coins:{ETH:{score:0,note:"<img>"}},macro:{lean:"bullish",text:"<img>"},waits:{name:"<img>",status:"<img>"}})),"<img");
+const R=(n,calls)=>{const z={calls:0,right:0,up:0,trend:0},x={calls:n,right:1,up:2,trend:0};return{calls,days:{1:{all:{...x,calls},independent:x},7:{all:z,independent:z},30:{all:z,independent:z},90:{all:z,independent:z}}};};
+const rec=r=>show("news/hugo",make(),{hugo:{video:V(),record:r}});has(rec(R(3,5)),"His track record","Right 1 of 3","every time: 2 of 3","as before”: 0 of 3","5 calls, some at the same time: counted 3","Too few to tell","No result yet");not(rec(R(40,40)),"Too few to tell","some at the same time");
+not(rec(null),"His track record");has(show("news/hugo",make(),{hugo:{video:null,record:R(3,3)}}),"His track record","next video");not(rec(R(3,5)),"undefined","NaN");
 for(const p of["overview","news","results"])assert.equal(show(p,make(),H()),show(p));
 """)
 
