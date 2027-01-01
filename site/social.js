@@ -1,87 +1,145 @@
 "use strict";
-// The Social page: the kit for a 20-second TikTok video about Bitcoin and Chainlink over the last 24 hours.
-// It writes the script, the captions, one prompt for Google's video generator and the post text from fixed rules and the
-// public data that the app already has. It calls no AI service and sends nothing: the owner copies the texts.
-// It never uses forecasts, the Foufi summaries, ETF numbers or the portfolio.
+// The Social page: the CryptoPredict X video kit for Google Flow (QUI-134). It is ready to copy: a branding prompt for
+// Gemini (once), one prompt for a 14-second clip, one for the 6-second extension, and the post text. Monday, Wednesday
+// and Friday: the model's range for the next 24 hours, the news of the last 48 hours, the events of the next 48 hours.
+// Sunday: the week. It calls no AI service and sends nothing: the owner copies the texts.
 
-const SOCIAL_PARTS=[[0,5,"Bitcoin price"],[5,9,"Main news"],[9,14,"Bitcoin chart"],[14,20,"Chainlink"]],SOCIAL_SECONDS=20,SOCIAL_WORDS=50;
+const SOCIAL_PARTS=[[0,5,"Bitcoin range"],[5,9,"Main news"],[9,14,"Coming events"],[14,20,"Chainlink"]],SOCIAL_SECONDS=20,SOCIAL_WORDS=50;
+const SOCIAL_STUDY="For study only. Not financial advice.";
+const SOCIAL_FLOW="https://labs.google/fx/tools/flow";
 const SOCIAL_SKIP=new Set("a an and are as at be bitcoin btc but by chainlink crypto day for from has hours important in is it its link major market markets more new news no of on or price prices than the this to with".split(" "));
 const socialWords=t=>new Set(String(t).toLowerCase().replace(/[^a-z0-9 ]+/g," ").split(" ").map(w=>w.length>3?w.replace(/s$/,""):w).filter(w=>w&&!SOCIAL_SKIP.has(w)));
 const socialNothing=t=>/^no\b|\bno (important|material|major|significant)\b/i.test(t);
 const socialEnd=t=>t.replace(/[\s.;:,]+$/,"")+".";
+const socialWeekday=t=>fmt(t,{weekday:"long"});
+// Sunday is the recap of the week, every other day the update. The owner can change it on the page.
+const socialKind=(ui,now)=>ui.socialKind||(new Date(now).getDay()===0?"week":"update");
+// The days of older data that each video needs besides the newest.
+const socialBack=kind=>kind==="week"?[1,2,3,4,5,6]:[1];
+// Videos are planned on Monday, Wednesday, Friday (update) and Sunday (week). The other days are only made by hand.
+const socialPlanned=now=>[0,1,3,5].includes(new Date(now).getDay());
 
-// The last 24 hours of a price list [[time, price]]. Without fresh and complete prices there is nothing to say.
-function socialDay(list,now){
- const p=(Array.isArray(list)?list:[]).filter(x=>finite(x?.[0])&&finite(x?.[1])&&x[1]>0),last=p.at(-1);
- if(!last||now-last[0]>2*3600000||last[0]-now>SKEW_MS)return null;
- const day=p.filter(x=>x[0]>=last[0]-86400000);
- // The first price is about 24 hours old and no hole is longer than an hour: many prices of a few hours are not a day.
- if(day.length<90||last[0]-day[0][0]<23.5*3600000||day.some((x,i)=>i&&!(x[0]>day[i-1][0]&&x[0]-day[i-1][0]<=3600000)))return null;
- return{at:last[0],price:last[1],pct:(last[1]/day[0][1]-1)*100};
+// An older data file counts only if it was really made near the time that it stands for.
+const socialAt=(d,t)=>{const made=utcMs(d?.generated_at);return made>=t-4*3600000&&made<=t+2*3600000;};
+// The news recaps of one data file that were posted inside the window.
+const socialRows=(d,now,span)=>(d?.news?.rows??[]).filter(r=>{const t=utcMs(r?.recap?.posted_at);return r?.status==="ok"&&r.recap?.status==="ok"&&t<=now+SKEW_MS&&t>=now-span;});
+// The news are complete only when every older file was read and every 24 hours of the window has a recap.
+function socialWindow(d,past,kind,now){
+ const days=kind==="week"?7:2,list=[d],gaps=new Set();
+ for(const back of socialBack(kind)){const x=past.find(y=>socialAt(y,now-back*86400000));if(x)list.push(x);else gaps.add(back);}
+ const posted=list.flatMap(x=>socialRows(x,now,days*86400000)).map(r=>utcMs(r.recap.posted_at));
+ for(let k=0;k<days;k++)if(!posted.some(t=>t<=now-k*86400000+SKEW_MS&&t>now-(k+1)*86400000))gaps.add(k);
+ return{list,span:days*86400000,missing:gaps.size};
+}
+
+// The news of all the data files of the window. The same story of several writers is one line, ranked by writers, then by
+// how much it moves the market in their view.
+function socialStories(list,now,span){
+ const stories=[],seen=new Set();
+ for(const d of list)for(const r of socialRows(d,now,span)){
+  const parts=[...Object.entries(r.recap.sections??{}),["LINK",r.recap.coins?.LINK]];
+  for(const[part,v]of parts){
+   const title=v?.title||v?.facts?.[0],coin=part==="LINK";
+   const id=coin+" "+r.source+" "+title;
+   if(!title||socialNothing(title)||seen.has(id))continue;seen.add(id); // the same recap in two data files
+   const link=(v.links??[]).find(x=>/^https:\/\/[^\s<>"']+$/.test(x)),x={source:r.source,title,link,weight:finite(v.weight)?v.weight:0,impact:finite(v.score)?Math.abs(v.score):0,words:socialWords(title)};
+   const same=stories.find(s=>s.coin===coin&&!s.all.some(y=>y.source===x.source)&&s.all.some(y=>y.title===title||[...x.words].filter(w=>y.words.has(w)).length>=3));
+   if(same)same.all.push(x);else stories.push({coin,all:[x]});
+  }
+ }
+ const rank=s=>s.all.length*10000+Math.max(...s.all.map(y=>y.impact*1000+y.weight));
+ // Without a link the owner cannot check a story: it is not offered.
+ return stories.filter(s=>s.all.some(y=>y.link)).sort((a,b)=>rank(b)-rank(a)).map(s=>{
+  const title=s.all.map(y=>y.title).sort((a,b)=>a.length-b.length)[0];
+  return{key:title,title,coin:s.coin,writers:s.all.length,all:s.all};
+ });
+}
+
+// Events still ahead: from the news AIs, from Muse and the US rate decisions. The most important first, then the soonest.
+// Two events are the same only by name and time, or when both name the same US rate decision.
+const socialFed=name=>/\b(fed|fomc|federal reserve|interest)\b.*\bdecision\b/i.test(name);
+function socialEvents(list,ui,now,ahead){
+ const out=[],seen=new Set();
+ const add=(t,name,rank)=>{const id=t+String(name).toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(!(t>now&&t<=now+ahead)||!name||seen.has(id)||(socialFed(name)&&out.some(e=>socialFed(e.name)&&Math.abs(e.t-t)<=3600000)))return;seen.add(id);out.push({t,name,rank,key:t+" "+name});};
+ for(const t of FED.map(utcMs))add(t,"US interest rate decision",3);
+ for(const d of list){
+  for(const r of d?.news?.rows??[])if(r?.status==="ok")for(const e of r.recap?.events??[])add(utcMs(e?.time_utc),e?.name,e?.importance);
+ }
+ for(const e of museEvents(newestMuse(list[0],ui.muse),now))add(e.t,e.name,e.level===LEVELS[3]?3:e.level===LEVELS[2]?2:1);
+ return out.sort((a,b)=>b.rank-a.rank||a.t-b.t);
+}
+
+// The 8 in 10 range of the main model for the next 24 hours, only from a fresh forecast. Rounded outward, so it never
+// sounds narrower than it is.
+function socialRange(d,coin,now,step,digits){
+ const l=asset(d,coin)?.forecasts?.latest,f=l&&fresh(l.origin_utc,now)?l.models?.chronos?.["24h"]:null;
+ if(!good(f)||!finite(l.price))return null;
+ return{at:utcMs(l.origin_utc),price:l.price,low:usd(Math.floor(f.prices[0]/step)*step,digits),high:usd(Math.ceil(f.prices[8]/step)*step,digits)};
+}
+// The week that ended and the range of the next 7 days, made from the daily closes (the Monte Carlo of the Overview).
+function socialWeek(ui,coin,now,step,digits){
+ const w=ui.week?.[coin];
+ if(!w||w.day!==Math.floor(now/86400000)-1)return null;
+ return{price:w.close,change:socialMove(w.change),low:usd(Math.floor(w.low/step)*step,digits),high:usd(Math.ceil(w.high/step)*step,digits)};
 }
 const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFixed(1)+"%";
 
-// The averages and levels, read from the words of the quick reading (site/index.html, inWords).
-function socialChart(d,coin,now){
- if(!fresh(d?.readings?.made_at,now))return{};
- const lines=Object.fromEntries(d.readings.coins?.[coin]?.lines??[]);
- const long=/(\d+)% (above|below) its 200-day/.exec(lines["Long trend"]??"");
- const up=/above (\$[\d,]+(?:\.\d+)?)/.exec(lines.Watch??""),down=/below (\$[\d,]+(?:\.\d+)?)/.exec(lines.Watch??"");
- return{long:long?long[1]+"% "+long[2]:"",up:up?.[1],down:down?.[1]};
-}
+// The choice of the owner if it is still there, else the first one. "none" leaves it out.
+const socialPicked=(list,key)=>key==="none"?null:list.find(x=>x.key===key)??list[0]??null;
 
-// Two news writers can report the same story. Shared headline words only suggest it: they cannot show that both
-// mean the same event. So nothing goes into the script until the owner ticks it, after reading both headlines.
-// A tick belongs to the exact headlines: when one changes, the tick is gone.
-function socialStories(d){
- const rows=(d?.news?.rows??[]).filter(r=>r?.status==="ok"&&r.recap?.status==="ok"),stories=[],links=[];
- for(const r of rows){
-  const parts=[...Object.entries(r.recap.sections??{}).map(([k,v])=>[k,v]),["LINK",r.recap.coins?.LINK]];
-  for(const[part,v]of parts){
-   const title=v?.title||v?.facts?.[0];if(!title||socialNothing(title))continue;
-   const link=(v.links??[]).find(x=>/^https:\/\/[^\s<>"']+$/.test(x)),x={source:r.source,title,link,coin:part==="LINK",weight:finite(v.weight)?v.weight:0,words:socialWords(title)};
-   const same=link&&stories.find(s=>s.coin===x.coin&&!s.all.some(y=>y.source===x.source)&&s.all.some(y=>[...x.words].filter(w=>y.words.has(w)).length>=3));
-   if(same)same.all.push(x);else if(link)stories.push({coin:x.coin,all:[x]});else links.push(x);
-  }
- }
- const rank=s=>s.all.length*1000+Math.max(...s.all.map(y=>y.weight)),shortest=s=>s.all.map(y=>y.title).sort((a,b)=>a.length-b.length)[0];
- const maybe=stories.filter(s=>s.all.length>1).sort((a,b)=>rank(b)-rank(a)).map(s=>({coin:s.coin,title:shortest(s),key:JSON.stringify(s.all.map(y=>[y.source,y.title])),all:s.all}));
- return{writers:rows.length,maybe,alone:[...stories.filter(s=>s.all.length<2).flatMap(s=>s.all),...links]};
-}
-
-function socialKit(d,now,picked={}){
- const btc=socialDay(d?.page?.prices,now),link=socialDay(d?.page?.more?.LINK?.prices,now);
+function socialKit(d,now,ui={}){
+ const kind=socialKind(ui,now),week=kind==="week",range=week?(c,s,n)=>socialWeek(ui,c,now,s,n):(c,s,n)=>socialRange(d,c,now,s,n);
+ const btc=range("BTC",100,0),link=range("LINK",.01,2);
  if(!btc||!link)return null;
- const news=socialStories(d),b=socialChart(d,"BTC",now),ticked=news.maybe.filter(s=>picked[s.key]),main=ticked.find(s=>!s.coin),own=ticked.find(s=>s.coin),checked=news.writers>1;
- const first="Bitcoin, last 24 hours: "+usd(btc.price)+", "+socialMove(btc.pct)+".";
- const second=!checked?"News could not be checked today.":main?"Main news: "+socialEnd(main.title):"No news confirmed today.";
- const chart=[];
- if(b.long)chart.push("Bitcoin is "+b.long+" its 200-day average.");
- if(b.up&&b.down)chart.push("Watch "+b.up+" above, "+b.down+" below.");
- const linkNews=!checked?"":own?"LINK news: "+socialEnd(own.title):[...news.alone,...news.maybe].some(x=>x.coin)?"No LINK news confirmed today.":"No major LINK news.";
- const fourth=["Chainlink: "+usd(link.price,2)+", "+socialMove(link.pct)+".",linkNews,"Not financial advice."].filter(Boolean).join(" ");
- const big=(name,v,digits)=>name+" "+usd(v.price,digits)+" "+(Math.abs(v.pct)<.05?"":v.pct>0?"▲ ":"▼ ")+Math.abs(v.pct).toFixed(1)+"%";
- return{at:btc.at,news,old:!b.up,
-  script:[first,second,chart.join(" ")||"No chart reading today.",fourth],
-  big:{btc:big("BTC",btc,0),link:big("LINK",link,2)},mood:btc.pct>.5?"rising":btc.pct<-.5?"falling":"flat",
-  post:"Bitcoin and Chainlink in "+SOCIAL_SECONDS+" seconds, "+date(btc.at)+". BTC "+socialMove(btc.pct)+", LINK "+socialMove(link.pct)+". Information only, not financial advice. #bitcoin #btc #chainlink #crypto #cryptonews"};
+ const{list,span,missing}=socialWindow(d,ui.past?.list??[],kind,now);
+ const stories=socialStories(list,now,span),news=stories.filter(s=>!s.coin),linkNews=stories.filter(s=>s.coin),events=socialEvents(list,ui,now,(week?7:2)*86400000);
+ const picked=ui.socialPick??{},main=socialPicked(news,picked.news),own=socialPicked(linkNews,picked.link),next=socialPicked(events,picked.event);
+ const since=week?"this week":"in the last 48 hours";
+ // "None" is said only when there is none. A choice that is left out, or news that are not complete, claim nothing.
+ const quiet="Forecasts are a study, not a promise.";
+ const script=[
+  week?"Bitcoin this week: "+btc.change+". Next 7 days: "+btc.low+" to "+btc.high+".":"Bitcoin, next 24 hours: "+btc.low+" to "+btc.high+".",
+  main?(week?"Main news: ":"News: ")+socialEnd(main.title):!news.length&&!missing?"No major news "+since+".":quiet,
+  next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":!events.length?"No big event listed yet.":quiet,
+  [week?"Chainlink: "+link.change+" this week, "+link.low+" to "+link.high+" next.":"Chainlink: "+link.low+" to "+link.high+".",own?socialEnd(own.title):"","Study only, not financial advice."].filter(Boolean).join(" ")];
+ const label=week?"RANGE FROM PAST MOVES, NOT A FORECAST":"TEST FORECAST, NEXT 24 HOURS, 8 IN 10";
+ return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,missing,script,label,
+  big:{btc:"BTC "+btc.low+" – "+btc.high,link:"LINK "+link.low+" – "+link.high},
+  post:"CryptoPredict X: "+(week?"the week in Bitcoin and Chainlink":"Bitcoin and Chainlink, what comes next")+", "+date(now)+". "+SOCIAL_STUDY+" #CryptoPredictX #bitcoin #btc #chainlink #crypto"};
 }
 
-// One prompt for the whole video: the look, then each scene with its picture, its text on screen and its voice.
-const SOCIAL_LIGHT={rising:"green light and a line that climbs",falling:"red light and a line that falls",flat:"calm blue light and a flat line"};
-function socialPrompt(kit,texts){
- const scenes=[
-  ["A golden coin with the Bitcoin symbol turns slowly above a dark trading desk, with "+SOCIAL_LIGHT[kit.mood]+" behind it.",'Big number in the middle: "'+kit.big.btc+'"'],
-  ["A digital globe with streams of light turns, like a modern news studio.",'Label at the top: "MAIN NEWS"'],
-  ["A glowing price chart made of light draws itself from left to right, with one level line above the price and one below it.",'Label at the top: "BITCOIN CHART"'],
-  ["A blue hexagon linked to a network of glowing nodes pulses gently.",'Big number in the middle: "'+kit.big.link+'". Small line at the end: "Not financial advice"']];
- return["Make one continuous "+SOCIAL_SECONDS+"-second vertical video (9:16, 1080x1920) for TikTok: a daily news recap about Bitcoin and Chainlink.",
-  "HOW IT MUST LOOK\n- Clean, modern financial news style. Dark navy background with cyan and violet neon accents. The same style from start to end.\n- Large bold white sans-serif text with high contrast. Green for a rise, red for a fall.\n- Title and big numbers in the upper middle. Captions in the lower middle, one short sentence at a time, at most two lines.\n- Keep the top 10%, the bottom 20% and the right edge free: TikTok puts its buttons there.\n- Slow, smooth camera movement and soft transitions. No people, no real brand logos, no watermarks of news sites.",
-  "SOUND\n- One calm, clear news voice in English reads the VOICE lines at a natural speed.\n- Soft electronic background music, quieter than the voice.",
-  "SCENES",
-  ...scenes.map(([picture,screen],i)=>"Scene "+(i+1)+", "+SOCIAL_PARTS[i][0]+" to "+SOCIAL_PARTS[i][1]+" seconds, "+SOCIAL_PARTS[i][2]+"\nPicture: "+picture+"\nOn screen: "+screen+"\nVOICE and captions: \""+String(texts[i]).trim()+"\""),
-  "RULES\nWrite every number and word exactly as given above. Do not add any other number, text, price, forecast or advice."].join("\n\n");
+// The same brand words go into every prompt, so all the videos look alike even without the branding files.
+const SOCIAL_BRAND=["BRAND: CryptoPredict X",
+ "- Dark navy background (#081428), accents cyan (#22d9f5) and violet (#b9a5ff), green (#2ee68a) for up, red (#ff6f87) for down.",
+ "- The name \"CryptoPredict X\" at the top for the whole video, with the X in a cyan to violet gradient.",
+ "- Small line at the bottom of the title area, for the whole video: \"FOR STUDY ONLY · NOT FINANCIAL ADVICE\".",
+ "- Large bold white sans-serif text with high contrast. Keep the top 10%, the bottom 20% and the right edge free.",
+ "- One calm, clear news voice in English. Soft electronic music, quieter than the voice. No people, no other logos."].join("\n");
+
+// For Gemini, once: the branding files that Flow can then use as references.
+const SOCIAL_BRANDING=["You are the brand designer of \"CryptoPredict X\", an app that studies crypto forecasts. I attach its logo. Keep the logo exactly as it is: do not redraw it.",
+ SOCIAL_BRAND,
+ "Make these for vertical videos (9:16, 1080x1920):\n1. A brand board image: the logo, the name, the colors with their codes, the text style and where each text goes.\n2. A background image with no text, in the brand style, that I can use as a reference in Google Flow.\n3. An end card image: the logo, \"CryptoPredict X\" and \"For study only. Not financial advice.\"\n4. A short brand description, at most 80 words, that I can paste into a video prompt.",
+ "RULES\nEvery item must say or respect this: the content is for study only and is not financial advice. No promise of gain, no \"buy\" or \"sell\", no rocket or money pictures, no guarantee that a forecast is right."].join("\n\n");
+
+const SOCIAL_PICTURES=[
+ "A golden coin with the Bitcoin symbol turns slowly above a dark trading desk, and a soft band of light shows a price range.",
+ "A digital globe with streams of light turns, like a modern news studio.",
+ "A glowing calendar made of light turns its page.",
+ "A blue hexagon linked to a network of glowing nodes pulses gently, then the end card with the CryptoPredict X logo."];
+function socialScene(kit,texts,i){
+ const screen=[
+  'Big in the middle: "'+kit.big.btc+'". Small under it: "'+kit.label+'"',
+  'Label: "MAIN NEWS"',
+  'Label: "COMING UP"',
+  'Big in the middle: "'+kit.big.link+'". Small under it: "'+kit.label+'". End card: "'+SOCIAL_STUDY+'"'][i];
+ return"Scene "+(i+1)+", "+SOCIAL_PARTS[i][0]+" to "+SOCIAL_PARTS[i][1]+" seconds\nPicture: "+SOCIAL_PICTURES[i]+"\nOn screen: "+screen+"\nVOICE: \""+String(texts[i]).trim()+"\"";
 }
+const SOCIAL_RULES="RULES\nWrite and say every number and word exactly as given. Add no other number, text, price, forecast or advice.";
+// Flow makes at most 15 seconds at once: a 14-second clip, then an extension of 6 seconds.
+const socialPrompt1=(kit,texts)=>["Make a 14-second vertical video (9:16), the first part of a 20-second "+(kit.kind==="week"?"weekly recap":"update")+" about Bitcoin and Chainlink.",SOCIAL_BRAND,...[0,1,2].map(i=>socialScene(kit,texts,i)),SOCIAL_RULES].join("\n\n");
+const socialPrompt2=(kit,texts)=>["Extend this video by 6 seconds. Same style, same voice, same music, no cut in the look. Times below are times of the whole video.",SOCIAL_BRAND,socialScene(kit,texts,3),SOCIAL_RULES].join("\n\n");
 
 // Captions: one for each sentence, inside the time of its part, longer sentences shown longer.
 const socialTime=s=>"00:00:"+String(Math.floor(s)).padStart(2,"0")+","+String(Math.round(s%1*1000)).padStart(3,"0");
@@ -98,29 +156,42 @@ function socialSrt(script){
 // The owner's own words replace the made ones. When the data changes, they are no longer used: they can hold old numbers.
 // The page still shows them.
 function socialTexts(kit,ui){
- return kit.script.map((made,i)=>{const e=ui.social?.[i];const old=e&&e.from!==made?e.text:null;return{text:e&&old===null?e.text:made,old};});
+ return kit.script.map((made,i)=>{const e=ui.social?.[kit.kind+i];const old=e&&e.from!==made?e.text:null;return{text:e&&old===null?e.text:made,old};});
 }
 const socialCount=texts=>texts.join(" ").split(/\s+/).filter(Boolean).length;
 const socialButton=(what,label)=>'<button class="up2" data-social="'+what+'">'+label+'</button>';
+const socialOpen=(href,label,more="")=>'<a href="'+href+'" target="_blank" rel="noopener noreferrer" class="up2" style="text-decoration:none"'+more+'>'+label+'</a>';
+const socialBox=(id,text)=>'<details class="info"><summary>Read it</summary><div class="ex" id="'+id+'" style="white-space:pre-wrap">'+esc(text)+'</div></details>';
+const socialCopy=(title,what,text)=>'<div class="vo"><b>'+title+'</b>'+socialButton(what,"Copy")+socialBox("social"+what,text)+'</div>';
+// One choice: the list with the chosen one marked, and "none".
+function socialChoice(name,title,list,chosen,line){
+ const option=(value,on,html)=>'<label class="p" style="display:block;margin:8px 0"><input type="radio" name="social'+name+'" data-social="'+name+'" value="'+esc(value)+'"'+(on?" checked":"")+'> '+html+'</label>';
+ return'<div class="vo"><b>'+title+'</b>'+(list.length?"":'<p class="s">Nothing found.</p>')+list.slice(0,5).map(x=>option(x.key,chosen===x,line(x))).join("")+option("none",!chosen,"Leave it out")+'</div>';
+}
+const socialStoryLine=s=>esc(s.title)+' <span class="s">('+(s.writers>1?s.writers+" writers":esc(s.all[0].source))+')</span> <a class="s" style="color:var(--cyan)" href="'+esc(s.all.find(y=>y.link).link)+'" target="_blank" rel="noopener noreferrer">check ↗</a>';
+const socialEventLine=e=>esc(e.name)+' <span class="s">('+socialWeekday(e.t)+" "+clock(e.t)+')</span>';
+
 function socialPage(d,ui,now){
- const kit=socialKit(d,now,ui.socialPick);
- if(!kit)return card('<div class="k">Social</div><h2>No video today</h2><p class="p">The Bitcoin or Chainlink prices are old or not complete. A video with old numbers must not go out. Try again after the next update.</p>',"down");
- const texts=socialTexts(kit,ui),words=socialCount(texts.map(t=>t.text)),open=href=>'<a href="'+href+'" target="_blank" rel="noopener noreferrer" class="up2" style="text-decoration:none">';
-  const links=all=>all.map(y=>'<p class="p">'+esc(y.source)+': '+esc(y.title)+(y.link?' <a class="s" style="color:var(--cyan)" href="'+esc(y.link)+'" target="_blank" rel="noopener noreferrer">link ↗</a>':"")+'</p>').join("");
- const match=(s,i)=>'<div class="vo"><label><input type="checkbox" data-social="pick'+i+'"'+(ui.socialPick?.[s.key]?" checked":"")+'> <b>Same story, use it'+(s.coin?" (LINK)":"")+'</b></label>'+links(s.all)+'</div>';
- return card('<div class="k">'+SOCIAL_SECONDS+'-second video, Bitcoin and Chainlink</div><h2>Today’s video kit</h2><p class="p">Prices of '+esc(date(kit.at))+', '+esc(clock(kit.at))+'.'+(kit.old?' <span class="w">The chart reading is missing or old: some lines are left out.</span>':"")+'</p>')+
-  card('<div class="k"><strong>1. News</strong></div><p class="s">These headlines look alike. Read them, open the links, and tick only when they report the same event. The app does not check this.</p>'+
-   (kit.news.maybe.length?kit.news.maybe.map(match).join(""):'<p class="p">No story from two writers.</p>')+
-   (kit.news.alone.length?'<details class="info"><summary>Left out: one writer only ('+kit.news.alone.length+')</summary><div class="vo">'+links(kit.news.alone)+'</div></details>':""))+
-  card('<div class="k"><strong>2. Script</strong></div><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
-   texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="'+i+'" rows="4">'+esc(t.text)+'</textarea></label>'+(t.old===null?"":'<p class="s w">The data changed, so your edit is not used. It was: “'+esc(t.old)+'”</p>')).join("")+
-   socialButton("script","Copy the script"))+
-  card('<div class="k"><strong>3. Video with Google</strong></div><p class="s">One prompt for the whole video. It uses your script above. Copy it into the video generator of your Google plan.</p>'+
-   '<div class="ex" id="socialprompt" style="white-space:pre-wrap;max-height:260px;overflow:auto">'+esc(socialPrompt(kit,texts.map(t=>t.text)))+'</div>'+socialButton("prompt","Copy the video prompt")+
-   open("https://gemini.google.com/app")+'Open Gemini ↗</a>')+
-  card('<div class="k"><strong>4. Captions</strong></div><p class="s">Only if the video shows a wrong number or word: ask for the video again without text, and add these captions in your video editor.</p>'+socialButton("srt","Copy the captions (SRT)")+socialButton("file","Download the captions file"))+
-  card('<div class="k"><strong>5. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+open("https://www.tiktok.com/upload")+'Open TikTok upload ↗</a>'+
-   '<div class="qr"><b>Before posting</b><span>Turn on the “AI-generated content” label. Check the numbers on the video. No buy or sell words, no paid promotion.</span></div>');
+ const kind=socialKind(ui,now),kit=socialKit(d,now,ui);
+ const head=card('<div class="k">CryptoPredict X · '+SOCIAL_SECONDS+'-second video</div><h2>'+(kind==="week"?"The week":"Next 48 hours")+'</h2><p class="s">Monday, Wednesday, Friday: the update. Sunday: the week.</p>'+(socialPlanned(now)?"":'<p class="s w">No video is planned today. You can still make one.</p>')+''+tabs({update:"Update",week:"Week"},kind,"data-social-kind"));
+ const brand=card('<div class="k"><strong>Brand, only once</strong></div><p class="s">Save the logo, open Gemini, attach the logo and paste the prompt. Keep the images that it makes: you add them in Flow as references.</p>'+
+  socialOpen("icons/icon-512.png","Save the logo",' download="cryptopredictx-logo.png"')+socialButton("branding","Copy the branding prompt")+socialOpen("https://gemini.google.com/app","Open Gemini ↗")+socialBox("socialbranding",SOCIAL_BRANDING));
+ if(!kit)return head+card('<h2>No video now</h2><p class="p">'+(kind==="week"?"The daily prices for the week are not read yet. Wait a few seconds. If this stays, try again later.":"The Bitcoin or Chainlink forecast is old or not complete. A video with old numbers must not go out. Try again after the next update.")+'</p>',"down")+brand;
+ const texts=socialTexts(kit,ui),said=texts.map(t=>t.text),words=socialCount(said);
+ if(kit.missing)return head+card('<h2>News not complete</h2><p class="p">'+kit.missing+' day'+(kit.missing>1?"s":"")+' of news could not be read. A video must not go out with a part of the news. The app tries again by itself.</p>',"warn")+brand;
+ return head+
+  card('<div class="k"><strong>1. Check the choices</strong></div><p class="s">Already chosen for you. Open "check" before you post.</p>'+
+   socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
+  card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. Add your brand images as references.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
+   socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
+   socialCopy("B. Press Extend, length 6 s, paste","prompt2",socialPrompt2(kit,said))+
+   '<p class="s">Then download the video. About 72 Flow credits at 720p.</p>')+
+  card('<div class="k"><strong>3. Post on TikTok</strong></div><p class="p">'+esc(kit.post)+'</p>'+socialButton("post","Copy the post text")+socialOpen("https://www.tiktok.com/upload","Open TikTok upload ↗")+
+   '<div class="qr"><b>Before posting</b><span>Check every number and the name. Turn on the “AI-generated content” label. No buy or sell words, no paid promotion.</span></div>')+
+  card('<details class="info"><summary>Change the words, or get captions</summary><p class="s" id="socialn">'+words+' words. About '+SOCIAL_WORDS+' fit in '+SOCIAL_SECONDS+' seconds.</p>'+
+   texts.map((t,i)=>'<label class="s">'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s · '+SOCIAL_PARTS[i][2]+'<textarea data-social="text'+i+'" rows="3">'+esc(t.text)+'</textarea></label>'+(t.old===null?"":'<p class="s w">The data changed, so your edit is not used. It was: “'+esc(t.old)+'”</p>')).join("")+
+   socialButton("script","Copy the script")+socialButton("srt","Copy the captions (SRT)")+'</details>'+(words>SOCIAL_WORDS?'<p class="s w">'+words+' words: too long for '+SOCIAL_SECONDS+' seconds. Shorten the news or the event.</p>':""))+
+  brand;
 }
 
 if(globalThis.document?.addEventListener){
@@ -129,27 +200,28 @@ if(globalThis.document?.addEventListener){
   try{await navigator.clipboard.writeText(text);button.textContent="Copied ✓";}catch(e){button.textContent="Copy did not work";}
   setTimeout(()=>{button.textContent=label;},2000);
  };
+ globalThis.loadSocial?.(); // opened directly on this page
  document.addEventListener("input",e=>{
-  const i=e.target?.dataset?.social;if(e.target?.tagName!=="TEXTAREA"||i===undefined)return;
-  const kit=socialKit(data,Date.now(),ui.socialPick);if(!kit)return;
-  ui.social??={};ui.social[i]={from:kit.script[i],text:e.target.value};
-  const q=document.getElementById("socialprompt");if(q)q.textContent=socialPrompt(kit,socialTexts(kit,ui).map(t=>t.text));
-  const n=document.getElementById("socialn");if(n)n.textContent=socialCount(socialTexts(kit,ui).map(t=>t.text))+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
+  const what=e.target?.dataset?.social;if(e.target?.tagName!=="TEXTAREA"||!what?.startsWith("text"))return;
+  const kit=socialKit(data,Date.now(),ui);if(!kit)return;
+  const i=Number(what.slice(4));ui.social??={};ui.social[kit.kind+i]={from:kit.script[i],text:e.target.value};
+  const said=socialTexts(kit,ui).map(t=>t.text);
+  for(const[id,text]of[["socialprompt1",socialPrompt1(kit,said)],["socialprompt2",socialPrompt2(kit,said)]]){const q=document.getElementById(id);if(q)q.textContent=text;}
+  const n=document.getElementById("socialn");if(n)n.textContent=socialCount(said)+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
  });
  document.addEventListener("change",e=>{
-  const what=e.target?.dataset?.social;if(!what?.startsWith("pick"))return;
-  const story=socialStories(data).maybe[what.slice(4)];if(!story)return;
-  ui.socialPick??={};ui.socialPick[story.key]=e.target.checked;draw();
+  const what=e.target?.dataset?.social;if(!["news","event","link"].includes(what))return;
+  ui.socialPick??={};ui.socialPick[what]=e.target.value;draw();
  });
  document.addEventListener("click",e=>{
+  const kind=e.target?.closest?.("button[data-social-kind]");
+  if(kind){ui.socialKind=kind.dataset.socialKind;ui.socialPick={};draw();loadSocial();return;}
   const button=e.target?.closest?.("button[data-social]");if(!button)return;
-  const what=button.dataset.social,kit=socialKit(data,Date.now(),ui.socialPick);
-  if(!kit){draw();return;} // the prices became old while the page was open
-  const texts=socialTexts(kit,ui).map(t=>t.text);
-  if(what==="script")put(button,texts.join("\n\n"));
-  else if(what==="srt")put(button,socialSrt(texts));
-  else if(what==="post")put(button,kit.post);
-  else if(what==="prompt")put(button,socialPrompt(kit,texts));
-  else if(what==="file"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([socialSrt(texts)],{type:"text/plain"}));a.download="btc-link-"+new Date(kit.at).toISOString().slice(0,10)+".srt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+  const what=button.dataset.social;
+  if(what==="branding"){put(button,SOCIAL_BRANDING);return;}
+  const kit=socialKit(data,Date.now(),ui);
+  if(!kit||kit.missing){draw();return;} // the numbers or the news became old while the page was open
+  const said=socialTexts(kit,ui).map(t=>t.text);
+  put(button,what==="script"?said.join("\n\n"):what==="srt"?socialSrt(said):what==="post"?kit.post:what==="prompt1"?socialPrompt1(kit,said):socialPrompt2(kit,said));
  });
 }

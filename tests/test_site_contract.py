@@ -47,6 +47,9 @@ def test_the_page_reads_only_the_public_ledger():
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/ledger/summary.json", "https://cryptoetf.today",
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/actions/workflows/private-backup.yml/runs?status=success&per_page=1",
         "https://api.hyperliquid.xyz/info", "https://api.frankfurter.dev/v1/",
+        # the Social video reads the public ledger as it was some days ago
+        "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/commits?sha=ledger&path=summary.json&per_page=1&until=",
+        "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/",
         "https://www.youtube.com/watch?v="}  # only a link to the video that the owner taps, never a read
     assert HTML.count("fetch(") == 8 and 'fetch("private/rotation"' in HTML and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
@@ -368,7 +371,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadSocial=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -446,7 +449,7 @@ def test_the_private_etf_days_disappear_when_the_login_is_no_longer_valid():
     node(r"""
 (async()=>{
 const d=make();d.page.etf={BTC:{weeks:[["2026-12-14",-905.4]],months:[]}};
-const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{};let location={hash:"#news/etf"},screen="";
+const ui={...UI,period:"days"},asked=[],on={},window={addEventListener:(k,f)=>{on[k]=f;}},loadLive=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadSocial=()=>{};let location={hash:"#news/etf"},screen="";
 const draw=()=>{screen=view(d,route(location.hash),ui,now);},fetch=u=>new Promise((ok,no)=>asked.push({u,ok,no})),rest=()=>new Promise(r=>setTimeout(r,0));
 const good={ok:true,json:async()=>({BTC:[["2026-12-23",146]]})};
 """ + part + start + r"""
