@@ -106,9 +106,21 @@ assert.deepEqual(g[1],{all:{calls:3,right:2,up:3,trend:3},independent:{calls:2,r
 let prices=()=>Response.json(candles);const base=globalThis.fetch,asked=[];globalThis.fetch=async(u,o)=>{if(String(u).includes("hyperliquid")){asked.push(JSON.parse(o.body).req);return prices();}return base(u,o);};
 const t=await pass(),row=(score,fetched)=>({video_id:"abcdefghij1",published_ts:fetched-H,fetched_ts:fetched,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score}}})});
 const e=rows=>({...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})}}),get=async rows=>(await ask(t,"/private/hugo",e(rows))).json();
-{const x=await get([row(0,T0),row(1,T0+DAY)]);assert.equal(x.record.calls,1);assert.equal(x.record.days[1].all.right,1);assert.equal(asked[0].coin,"BTC");assert.equal(asked[0].interval,"1h");}
+{const x=await get([row(0,T0),row(1,T0+DAY)]);assert.equal(x.record.calls,1);assert.equal(x.record.days[1].all.right,1);assert.equal(asked[0].coin,"BTC");assert.equal(asked[0].interval,"4h");}
 prices=()=>new Response("inside text",{status:500});const x=await get([row(1,T0-DAY)]);assert.equal(x.record,null);assert.equal(x.video.score,1); // older than the prices in memory: a new read, which fails
 """.replace("WORKER", (SITE / "_worker.js").as_uri()))
+
+
+def test_hugo_track_record_keeps_an_old_call_in_the_90_day_result():
+    node(r"""
+const H=36e5,DAY=24*H,N=Date.now();
+// Like Hyperliquid: for each size of candle, only the newest 5,000 are there.
+const base=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(!String(u).includes("hyperliquid"))return base(u,o);const{interval,startTime,endTime}=JSON.parse(o.body).req,step={"1h":H,"4h":4*H}[interval],first=Math.max(Math.floor(startTime/step),Math.floor(endTime/step)-4999),out=[];
+ for(let i=first;i*step<=endTime;i++)out.push({t:i*step,T:(i+1)*step-1,c:String(i*step/DAY)});return Response.json(out);};
+const t=await pass(),row={video_id:"abcdefghij1",published_ts:N-150*DAY,fetched_ts:N-150*DAY,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score:1}}})};
+const x=await (await ask(t,"/private/hugo",{...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:[row]})})})}})).json();
+for(const days of[1,7,30,90])assert.equal(x.record.days[days].all.calls,1,days+" days");assert.equal(x.record.days[90].all.right,1);
+""")
 
 
 def test_the_owner_reads_the_foufi_summaries_and_nothing_wrong_is_shown():

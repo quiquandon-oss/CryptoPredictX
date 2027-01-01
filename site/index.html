@@ -1052,7 +1052,7 @@ function foufi(d,ui,now){
 const ENOUGH=30;
 function hugoRecord(r){
  if(!r?.days)return"";
- const head='<div class="k"><strong>His track record</strong></div><p class="p" style="margin:3px 0 8px">Did Bitcoin go the way he said, counted from the time the app read his video?</p>';
+ const head='<div class="k"><strong>His track record</strong></div><p class="p" style="margin:3px 0 8px">Did Bitcoin go the way he said, counted from the time the app read his video? Videos of the last two years.</p>';
  return card(head+[[1,"After 1 day"],[7,"After 7 days"],[30,"After 30 days"],[90,"After 90 days"]].map(([k,n])=>{const x=r.days[k]?.independent,all=r.days[k]?.all?.calls;
   if(!(x?.calls>0))return'<div class="fc"><h3><b>'+n+'</b><span class="s">No result yet</span></h3></div>';
   const of=v=>Number(v)+" of "+Number(x.calls);

@@ -97,10 +97,13 @@ const HUGO="SELECT f.video_id,f.published_ts,f.title,f.summary_json,(SELECT b.ma
 // uses it. A call is a video with a Bitcoin view above or below 0. Only the direction is graded, after fixed times. It starts when V1 had read
 // the video, so no price is used that was already known. "independent" counts only calls whose times do not overlap.
 const CALLS="SELECT published_ts,fetched_ts,summary_json FROM hugo_digest WHERE transcript_status='ok' AND published_ts>?1 ORDER BY fetched_ts";
-const HOUR_MS=36e5,DAY_MS=864e5,GRADED=[1,7,30,90],OLDEST=200*DAY_MS; // one answer of Hyperliquid has at most 5,000 hourly prices
+const HOUR_MS=36e5,DAY_MS=864e5,GRADED=[1,7,30,90];
+// Hyperliquid keeps only the newest 5,000 candles of each size. Candles of 4 hours reach 833 days: enough for the calls of two years, and the
+// 90 days before the oldest one that "the same as before" needs. So no old call drops out of a result without a word.
+const STEP_MS=4*HOUR_MS,CALL_AGE=730*DAY_MS,PRICE_AGE=CALL_AGE+90*DAY_MS;
 export function grade(calls,candles,now){
- // The close of the first finished hour that ends at or after t.
- const price=t=>{const c=candles.find(x=>x.T>=t);return c&&c.T<=now&&c.T-t<=3*HOUR_MS&&Number(c.c)>0?Number(c.c):null;};
+ // The close of the first finished candle that ends at or after t.
+ const price=t=>{const c=candles.find(x=>x.T>=t);return c&&c.T<=now&&c.T-t<=STEP_MS&&Number(c.c)>0?Number(c.c):null;};
  const count=rows=>({calls:rows.length,right:rows.filter(r=>r.right).length,up:rows.filter(r=>r.up).length,trend:rows.filter(r=>r.trend).length});
  return Object.fromEntries(GRADED.map(days=>{const span=days*DAY_MS,all=[],apart=[];let free=0;
   for(const c of calls){const entry=price(c.start),exit=price(c.start+span),before=price(c.start-span);if(entry===null||exit===null||before===null)continue;
@@ -108,14 +111,14 @@ export function grade(calls,candles,now){
   return[days,{all:count(all),independent:count(apart)}];}));
 }
 async function record(db,now){
- const{results}=await db.prepare(CALLS).bind(now-OLDEST).all();
+ const{results}=await db.prepare(CALLS).bind(now-CALL_AGE).all();
  const calls=results.map(r=>{let s=null;try{s=score(JSON.parse(r.summary_json).coins?.BTC?.score);}catch(e){/* one broken row never stops the others */}
   return s&&r.fetched_ts>0&&r.fetched_ts<=now?{start:Math.max(r.published_ts||0,r.fetched_ts),way:Math.sign(s)}:null;}).filter(Boolean).sort((a,b)=>a.start-b.start);
  if(!calls.length)return{calls:0,days:grade([],[],now)};
- const from=Math.max(calls[0].start-90*DAY_MS,now-OLDEST);
+ const from=Math.max(calls[0].start-90*DAY_MS,now-PRICE_AGE);
  // One list in memory, used again for half an hour if it reaches back far enough.
- if(!kept.hugo||now-kept.hugo.at>=KEEP||kept.hugo.from>from+HOUR_MS){
-  const res=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:"BTC",interval:"1h",startTime:from,endTime:now}}),signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);
+ if(!kept.hugo||now-kept.hugo.at>=KEEP||kept.hugo.from>from+STEP_MS){
+  const res=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:"BTC",interval:"4h",startTime:from,endTime:now}}),signal:AbortSignal.timeout(WAIT)});if(!res.ok)throw new Error("HTTP "+res.status);
   const candles=await res.json();if(!Array.isArray(candles)||!candles.length)throw new Error("no prices");kept.hugo={at:now,from,candles};
  }
  return{calls:calls.length,days:grade(calls,kept.hugo.candles,now)};
