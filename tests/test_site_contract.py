@@ -51,7 +51,7 @@ def test_the_page_reads_only_the_public_ledger():
         "https://api.github.com/repos/quiquandon-oss/CryptoPredictX/commits?sha=ledger&path=summary.json&per_page=1&until=",
         "https://raw.githubusercontent.com/quiquandon-oss/CryptoPredictX/",
         "https://www.youtube.com/watch?v="}  # only a link to the video that the owner taps, never a read
-    assert HTML.count("fetch(") == 8 and 'fetch("private/rotation"' in HTML and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
+    assert HTML.count("fetch(") == 9 and 'fetch("private/hugo"' in HTML and 'fetch("private/rotation"' in HTML and 'fetch("private/foufi"' in HTML and 'fetch("private/muse"' in HTML and 'fetch("private/etf-days"' in HTML and "await fetch(url,body?" in HTML and "fetch(HL_URL" in HTML and "fetch(DATA_URL" in HTML and "fetch(BACKUP_URL" in HTML and 'name="viewport"' in HTML
 
 
 def test_the_icons_of_the_page_and_the_phone_app_exist_in_the_right_size():
@@ -375,7 +375,7 @@ def test_the_page_data_is_downloaded_one_at_a_time_and_each_minute_only_when_a_f
     timers = SCRIPT[SCRIPT.index('document.addEventListener("visibilitychange"'):SCRIPT.rindex("load();")]
     node(r"""
 let data=null,loaded=false,clock_=0,side=0,shown;const open=[],each={},document={visibilityState:"visible",addEventListener:(_,f)=>shown=f};
-const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadSocial=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
+const draw=()=>{},loadLive=()=>{},loadBackup=()=>side++,loadEtf=()=>{},loadMuse=()=>{},loadFoufi=()=>{},loadHugo=()=>{},loadLevels=()=>{},loadTech=()=>{},loadMc=()=>{},loadStocks=()=>{},loadRotation=()=>{},loadSocial=()=>{},loadPrices=async()=>side++,setInterval=(f,ms)=>each[ms]=f;
 Date.now=()=>clock_;const fetch=(u,o)=>{assert(o.signal instanceof AbortSignal);return new Promise((ok,no)=>open.push({ok:v=>ok({ok:true,json:async()=>v}),no}));};
 const rest=()=>new Promise(r=>setImmediate(r));
 """ + read + timers + r"""
@@ -645,6 +645,17 @@ const bare=P({own:null,levels:[],plan:null,quote:null,coins:[],drivers:[],market
 const bad="<img src=x>",evil=P({own:bad,plan:{if:bad,then:bad,wrong:bad},quote:{text:bad,t:1},coins:[{coin:"ETH",score:1,reason:bad,t:1}],drivers:[{type:"macro",effect:"up",lasts:"days",text:bad}],markets:[{name:bad,effect:"up"}],events:[{date:"2099-01-01",text:bad}]});not(evil,"<img src=x>");
 // The labels of the graph never cover each other and stay inside it, also with twelve prices close together.
 const many12=Array.from({length:12},(_,i)=>({price:47000+i*20,kind:"target"})),ty=[...foufiChart([[now-DAY,46000],[now,47000]],many12.slice(0,11),47000,now).matchAll(/<rect x="[\d.]+" y="([-\d.]+)"/g)].map(m=>Number(m[1])).sort((a,b)=>a-b);assert.equal(ty.length,12);assert(ty.every((y,i)=>y>=0&&y<=230-17&&(!i||y-ty[i-1]>=17)),ty.join());
+""")
+
+
+def test_hugo_is_a_part_of_the_news_and_never_of_the_mood():
+    node(FOUFI + r"""
+const H=o=>({hugo:{video:V({title:"BITCOIN",quotes:[{text:"C'est fini",t:62}],...o})}}),h=show("news/hugo",make(),H());
+has(h,'data-sub="hugo"',"Today, ","BITCOIN","For Bitcoin, next days","Whales buy.","A green day.","Should hold","$47,000","Bitcoin now","▶ 9:30","C&#39;est fini","▶ 1:02","▼ Bad","High rates.","Chip law","The opinion of one person","not</b> change the forecast");not(h,"undefined","null","This page has a problem");
+has(show("news/hugo",make(),{}),"Loading");has(show("news/hugo",make(),{hugo:null}),"cannot read the video");has(show("news/hugo",make(),{hugo:{video:null}}),"next video");
+not(show("news/hugo",make(),H({at:now+DAY})),"Whales buy.");
+not(show("news/hugo",make(),H({title:"<img>",reason:"<img>",summary:"<img>",quotes:[{text:"<img>",t:1}],coins:{ETH:{score:0,note:"<img>"}},macro:{lean:"bullish",text:"<img>"},waits:{name:"<img>",status:"<img>"}})),"<img");
+for(const p of["overview","news","results"])assert.equal(show(p,make(),H()),show(p));
 """)
 
 

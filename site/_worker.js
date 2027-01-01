@@ -1,4 +1,4 @@
-// The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards, the summaries of the Foufi videos and two series for News > AI impact, for the logged-in owner only.
+// The private part of the app (owner decisions 140, 153 and 204): the last 8 trading days of ETF money, the Muse cards, the summaries of the Foufi and Hugo videos and two series for News > AI impact, for the logged-in owner only.
 // Cloudflare runs this only for /private/* (see _routes.json); the page itself never passes here. Nothing is stored.
 // It reads the public service of CryptoETF.today that needs no key (last 30 days, 60 requests per minute).
 // Settings in Cloudflare Pages: ACCESS_TEAM and ACCESS_AUD. There is no secret. /private/alerts also needs the store ALERTS (docs/alerts.md).
@@ -90,6 +90,18 @@ async function foufi(db,now){
  for(const v of shown)delete v.price;
  return out;
 }
+// Hugo's videos (@hugobossai), news > Hugo. V1 keeps one Gemini reading per long video (table hugo_digest). This only reads the newest one
+// with an opinion on Bitcoin. Same rules as for Foufi: one person's opinion, behind the login, never in the public repository or a forecast.
+const HUGO="SELECT f.video_id,f.published_ts,f.title,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM hugo_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC";
+async function hugo(db,now){
+ const{results}=await db.prepare(HUGO).bind(now-45*864e5).all();
+ for(const r of results)try{if(!/^[\w-]{11}$/.test(r.video_id)||!(r.published_ts<=now))continue;const v=video(r);if(v.score===null)continue;
+  delete v.price;
+  // Unlike the Foufi page, this one shows his exact words, each with its time, so that the summary can be checked.
+  return{video:{...v,title:say(r.title,200),quotes:list(JSON.parse(r.summary_json).evidence?.quotes,3,q=>say(q?.fr,300)&&seconds(q.t)!==null&&{text:say(q.fr,300),t:seconds(q.t)})}};
+ }catch(e){/* one broken summary never stops the others: the one before it counts */}
+ return{video:null};
+}
 // News > AI impact: two public series, for the logged-in owner. Nothing is stored; kept in memory for half an hour.
 const TREASURY=y=>"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"+y+"/all?type=daily_treasury_real_yield_curve&field_tdr_date_value="+y+"&_format=csv";
 const STABLES="https://stablecoins.llama.fi/stablecoincharts/all";
@@ -153,15 +165,16 @@ async function alertsPage(request,env){
 export{choices,pushAddress};
 export default{async fetch(request,env){
  if(!await loggedIn(request,env))return answer(403,{error:"not logged in"});
- const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE,videos=path==="/private/foufi"&&env.FOUFI;
+ const path=new URL(request.url).pathname,cards=path==="/private/muse"&&env.MUSE,videos=path==="/private/foufi"&&env.FOUFI,hugos=path==="/private/hugo"&&env.FOUFI;
  if(path==="/private/alerts"&&env.ALERTS&&["GET","POST"].includes(request.method))try{return await alertsPage(request,env);}catch(e){return answer(502,{error:"no alerts now"});}
  const signs=path==="/private/rotation";
- if(path!=="/private/etf-days"&&!cards&&!videos&&!signs)return answer(404,{error:"not found"});
+ if(path!=="/private/etf-days"&&!cards&&!videos&&!hugos&&!signs)return answer(404,{error:"not found"});
  if(request.method!=="GET")return answer(405,{error:"only GET"});
  if(signs){const x=await rotation(Date.now());return x.real10y||x.stables?answer(200,x):answer(502,{error:"no numbers now"});}
  // The cards that Muse updated through its own door (door/muse_door.js). This only reads them.
  if(cards)try{return answer(200,await shown(cards));}catch(e){return answer(502,{error:"no cards now"});}
  if(videos)try{return answer(200,await foufi(videos,Date.now()));}catch(e){return answer(502,{error:"no videos now"});}
+ if(hugos)try{return answer(200,await hugo(hugos,Date.now()));}catch(e){return answer(502,{error:"no videos now"});}
  const now=Date.now(),out={};
  await Promise.all(Object.entries(COINS).map(async([coin,path])=>{try{const d=await coinDays(coin,path,now);if(d.length)out[coin]=d;}catch(e){/* one coin without numbers never stops the others */}}));
  return Object.keys(out).length?answer(200,out):answer(502,{error:"no numbers now"});
