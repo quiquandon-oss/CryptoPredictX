@@ -516,9 +516,9 @@ Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LAT
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
 const old={order:{price:90,amount:20,at:MON}};assert.equal(planOrdersOf(old,"BTC")[0].id,MON); // the order typed before is kept
 const orders={BTC:[{id:1,price:80,amount:10,at:MON},{id:2,price:90,amount:20,at:MON}]};
-const h=show({orders});for(const x of["BTC 2","Move up to $95","Waiting at ","$80","+ Add another order"])assert(h.includes(x),x);
-assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at "));assert(!h.includes("data-planorder="));
-assert(h.includes('data-planordermove="2" data-price="95"'));assert(h.includes("$30 in 2 orders"));assert(h.includes("Add your files to see the effect on your BTC average"));
+const h=show({orders});for(const x of["BTC 2","Move up to $95","$80","Average after","+ Add another order"])assert(h.includes(x),x);
+assert(h.indexOf('data-planorderedit="2"')<h.indexOf('data-planorderedit="1"'));assert(!h.includes("data-planorder="));
+assert(h.includes('data-planordermove="2" data-price="95"'));assert(h.includes("Add your files to see the effect on your BTC average"));
 assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
 assert(!show({orders:{BTC:Array.from({length:5},(_,i)=>({id:i+1,price:80,amount:1,at:MON}))}}).includes("Add another order"));
 """)
@@ -560,4 +560,7 @@ assert.equal(planDca({pf},"BTC",now).avg,75);
 // Keep at $90: (300+90)/5 = $78. Move to $95: (300+90)/(4+90/95) = $78.83.
 has(h,"Your BTC average (DCA) now","$75","$78.00","+$3.00","$78.83","+$3.83","I moved it");
 assert.equal(planDca({pf},"ETH",now),null);
+// A lower order counts the orders above it: (300+90+80)/(4+1+1) = $78.33. The same figure is at the top of the card.
+const two=planOrder(null,{pf,open:[],cur:"USD",plan:{orders:{BTC:[{id:1,price:80,amount:80,at:now},{id:2,price:90,amount:90,at:now}]}}},now,m);
+has(two,"if all 2 orders fill","$78.33","for $170");
 """)
