@@ -104,6 +104,18 @@ assert.equal(all(f,()=>0).unpriced.LINK,true);
 const h=screen(f,{LINK:[20,1]},null,{});assert(h.includes("No estimate")&&!h.includes("You keep"));""")
 
 
+def test_a_reward_without_a_price_makes_the_year_of_its_later_sale_incomplete():
+    node(r"""
+const x=lots(file("neverless",row("2026-05-01","BTC",1,0,"","staking"),row("2027-02-01","BTC",-1,null,"","sale",30000)));
+assert.equal(x.years["2027"].unknown,true);assert.equal(x.unpriced.BTC,true);""")
+
+
+def test_an_incomplete_earlier_year_is_said_and_its_losses_are_not_used():
+    node(r"""
+const f=file("neverless",row("2026-05-01","BTC",2,20000),["2026-06-01T10:00:00","BTC",-1,null]);
+assert(screen(f,{BTC:[30000,1]}).includes("its losses are not used here"));""")
+
+
 def test_the_page_opens_with_the_coins_and_price_of_now():
     node(r"""
 const h=screen(file("neverless",row("2026-05-01","BTC",1,10000)),{BTC:[30000,1]});

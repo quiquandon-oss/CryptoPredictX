@@ -111,8 +111,8 @@ function taxBase(ui,now){
   const day=second(now),year=day.slice(0,4),x=esLots(inEuros(files,ui.px.fx),day,price,toEur),rate=rateOf(ui.px.fx,dayOf(now),"EUR");
   const held=Object.fromEntries(HELD.map(c=>[c,(x.lots[c]||[]).reduce((a,l)=>a+l.q,0)])),coins=HELD.filter(c=>held[c]>1e-9&&ui.px.live[c]);
   const live=Object.fromEntries(coins.map(c=>[c,ui.px.live[c][0]/rate]));
-  const prior=Object.keys(x.years).filter(y=>y<year),carry=prior.some(y=>x.years[y].unknown)?0:esCarry(x.years,year);
-  return{...x,coins,held,live,year,carry,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
+  const noCarry=Object.keys(x.years).some(y=>y<year&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year);
+  return{...x,coins,held,live,year,carry,noCarry,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
  }catch(e){return{why:esc(e.message)+'</p>'};}
 }
 const taxCoin=(b,s)=>b.coins.includes(s.coin)?s.coin:b.coins[0];
@@ -152,7 +152,8 @@ function taxResult(ui,now,b=taxBase(ui,now)){
   '<div class="pn"><span>You receive</span><b>'+euro(sale.money)+'</b></div>'+
   taxLine(loss?"Loss":"Gain",euro(sale.gain),loss?"d":"u")+
   taxLine("Tax change in "+b.year,(sale.extra>.005?"+":"")+euro(sale.extra),"w")+
-  '<div class="keep"><span>You keep</span><b>'+euro(sale.keep)+'</b></div>'+
+  '<div class="keep"><span>You keep</span><b>'+euro(sale.keep)+'</b></div><p class="s">An estimate, not a figure for your tax return.</p>'+
+  (b.noCarry?taxWarn("An earlier year is not complete in your files, so its losses are not used here."):"")+
   (s.mode==="coin"?"":'<div class="k" style="margin-top:10px"><strong>Sell</strong></div>'+sale.parts.map(p=>taxLine(coinText(p.qty)+" "+p.coin,euro(p.value))).join(""))+
   (loss?'<p class="s">This loss can take away '+euro(-sale.gain)+' of other gains: '+euro(-sale.gain*.19)+' to '+euro(-sale.gain*.3)+' less tax. Buying the same coin again within a year can delay it.</p>':"")+
   taxFold(ui,"taxcost","Cost of the oldest coins (FIFO): "+euro(sale.cost),'<p>The oldest coins are sold first, over both apps, at the euro rate of each purchase day.'+(sale.carry>.005?" Loss to carry to a later year: "+euro(sale.carry)+".":"")+'</p>')+
@@ -217,7 +218,7 @@ function taxPage(d,ui,now){
    ["Buying again after a loss","Buying the same coin again within a year can delay the loss. The law is not clear for crypto."],
    ["When do I pay?","With the income tax return, April to June of the next year."],
    ["Modelo 721 (short version)","A report without tax, January to March. It is about crypto that a company keeps for you and that it does not have to report to Spain: more than €50,000 in total on 31 December. Coins in your own wallet do not count. There are exceptions."]])))+
-  '<div class="note">An estimate for a tax resident of Spain, not for the Basque Country or Navarre. It counts only BTC, ETH, LINK, HYPE and SOL from your files, and it needs your files from the first purchase. Gains on dollars or stablecoins that you change later are not counted. Rules checked on 1 January 2027 in tax guides, not in the law text. This is not tax advice: ask a tax adviser before a large sale.</div>';
+  '<div class="note">An estimate for a tax resident of Spain, not for the Basque Country or Navarre. It counts only BTC, ETH, LINK, HYPE and SOL from your files, and it needs your files from the first purchase. Gains on dollars or stablecoins that you change later are not counted. Checked on 1 January 2027 in search results of the Tax Agency pages: oldest coins first, the 25% and 4 year rule for losses, and coins in your own wallet outside Modelo 721. Not confirmed there: the rates, the 50,000 euro limit, how rewards and fees are taxed, and buying again after a loss. This is not tax advice: ask a tax adviser before a large sale.</div>';
 }
 if(globalThis.document?.addEventListener){
  // Typing and the slider change only the result: a new page would close the keyboard or stop the finger.
