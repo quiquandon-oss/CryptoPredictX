@@ -15,18 +15,24 @@ function esTake(lots,qty){
 }
 // The open lots of each coin, oldest first, over all apps together (the Spanish rule). The files must already be in euros.
 // A move between the two apps is not a sale: the lots stay, and only the coins lost on the way leave them.
-function esLots(files,time,year){
- const rows=ledger(files).filter(r=>r.t<=time),arrived=new Map(),lots={},missing={};let sales=0;
+// A reward is the only row that adds coins and paid nothing. In Spain its value of that day is income, and then the cost of these coins.
+// "price" gives the euro price of a coin on a day, or 0. Without it the cost is not known: the coin is marked and never valued at zero.
+function esLots(files,time,year,price){
+ const rows=ledger(files).filter(r=>r.t<=time),arrived=new Map(),lots={},missing={},unpriced={};let sales=0,rewards=0;
  for(const r of rows)if(r.pair&&r.x[4]==="in")arrived.set(r.pair,r.x[2]);
  for(const{x,t,pair}of rows){
   const[,coin,q,paid,move]=x,have=lots[coin]??=[];
   if(pair&&move==="in")continue;
-  if(q>0){have.push({q,cost:paid||0,est:move==="in"});continue;}
+  if(q>0){
+   let cost=paid||0;
+   if(paid===0&&!move){cost=q*price(coin,t.slice(0,10));if(!(cost>0)){unpriced[coin]=true;cost=0;}else if(t.slice(0,4)===year)rewards+=cost;}
+   have.push({q,cost,est:move==="in"});continue;
+  }
   const out=pair&&move==="out"?Math.max(0,-q-(arrived.get(pair)||0)):-q;
   if(!pair&&move===""&&t.slice(0,4)===year)sales++;
   const r=esTake(have,out);lots[coin]=r.left;if(r.short>1e-6)missing[coin]=true;
  }
- return{lots,missing,sales};
+ return{lots,missing,unpriced,sales,rewards};
 }
 // A typed number. "60.000" can be sixty or sixty thousand: for money it is refused, never guessed.
 function taxNumber(s,money){
@@ -43,7 +49,8 @@ function taxBase(ui,now){
  if(files.some(oldFile))return{why:'Add your Revolut file again one time, to get your cost in euros.</p>'+add};
  if(!ui.px?.fx||now-ui.px.at>LATE_MS)return{why:ui.pxError?'No price or euro rate now. The app tries again by itself.</p>':'Reading the prices and euro rates…</p>'};
  try{
-  const day=second(now),x=esLots(inEuros(files,ui.px.fx),day,day.slice(0,4)),rate=rateOf(ui.px.fx,dayOf(now),"EUR"),coins=HELD.filter(c=>x.lots[c]?.length&&ui.px.live[c]);
+  const price=(c,d)=>{const usd=ui.px.candles?.[c]?.[d]?.c??(d===dayOf(now)?ui.px.live[c]?.[0]:0);return usd>0?usd/rateOf(ui.px.fx,d,"EUR"):0;};
+  const day=second(now),x=esLots(inEuros(files,ui.px.fx),day,day.slice(0,4),price),rate=rateOf(ui.px.fx,dayOf(now),"EUR"),coins=HELD.filter(c=>x.lots[c]?.length&&ui.px.live[c]);
   if(!coins.length)return{why:'There is no coin to sell in your files.</p>'};
   const s=taxState(ui),coin=coins.includes(s.coin)?s.coin:coins[0];
   return{...x,coins,coin,live:ui.px.live[coin][0]/rate,year:day.slice(0,4)};
@@ -56,14 +63,18 @@ function taxResult(ui,now){
  const amountText=v=>v.toLocaleString("en-US",{maximumFractionDigits:8}),warn=t=>'<p class="ex"><b class="w">'+t+'</b></p>';
  if(![qty,price,other,income].every(finite)||!(qty>0)||!(price>0)||income<0)return warn("Check the numbers. Write money without a thousands mark: 60000, not 60.000.");
  if(qty>held*(1+1e-9))return warn("You have "+amountText(held)+" "+b.coin+". Enter that or less.");
- const r=esTake(lots,qty),money=qty*price,gain=money-r.cost,was=esSavings(other,income),after=esSavings(other+gain,income),extra=after.tax-was.tax;
+ // A reward without a price has no known cost, and this year's rewards change the tax rate: no number is shown.
+ const noPrice=HELD.filter(c=>b.unpriced[c]);
+ if(noPrice.length)return warn("No estimate: there is no price for the day of a "+noPrice.join(", ")+" reward, so its cost and income are not known.");
+ const r=esTake(lots,qty),money=qty*price,gain=money-r.cost,all=income+b.rewards,was=esSavings(other,all),after=esSavings(other+gain,all),extra=after.tax-was.tax;
  const line=(n,v,c="")=>'<div class="pn"><span>'+n+'</span><b class="'+c+'">'+v+'</b></div>';
  return(b.missing[b.coin]?warn("Your files sell more "+b.coin+" than they buy. This result is not reliable: add the older file."):"")+
+  (r.est>.005?warn("Not reliable: some of these coins came from outside your two apps. "+euro(r.est)+" of the cost is their price on the day they arrived, not what you paid."):"")+
   line("You sell "+amountText(qty)+" of "+amountText(held)+" "+b.coin,euro(money))+line("Cost of the oldest coins (FIFO)",euro(r.cost))+
   line(gain<0?"Loss on this sale":"Gain on this sale",euro(gain),gain<0?"d":"u")+line("Tax change in "+b.year,(extra>0.005?"+":"")+euro(extra),"w")+line("Money left after that tax",euro(money-extra))+
   (after.carry>0?line("Loss to carry to a later year",euro(after.carry)):"")+
-  (gain<0?warn("If you buy "+b.coin+" again within a year, this loss can be delayed."):"")+
-  (r.est>.005?'<p class="s">'+euro(r.est)+' of the cost is a market price, for coins that came from outside your two apps.</p>':"");
+  (b.rewards>.005?line("Rewards received in "+b.year+", counted as income",euro(b.rewards)):"")+
+  (gain<0?warn("If you buy "+b.coin+" again within a year, this loss can be delayed."):"");
 }
 function taxPage(d,ui,now){
  const b=taxBase(ui,now),s=taxState(ui);
@@ -72,7 +83,7 @@ function taxPage(d,ui,now){
  const calc=b.why?card(head+'<p class="p">'+b.why):card(head+
   '<div class="four" style="margin-top:10px">'+b.coins.map(c=>'<button class="chip'+(c===b.coin?" on":"")+'" data-taxcoin="'+c+'" aria-pressed="'+(c===b.coin)+'">'+c+'</button>').join("")+'</div>'+
   field("qty","Quantity to sell","All")+field("price","Price per coin in euros",b.live.toFixed(b.live>=100?0:4)+" (now)")+
-  field("other","Gains or losses already made in "+b.year+", in euros","0")+field("income","Interest and dividends in "+b.year+", in euros","0")+
+  field("other","Gains or losses already made in "+b.year+", in euros","0")+field("income","Interest and dividends in "+b.year+" without your crypto rewards, in euros","0")+
   (b.sales?'<p class="ex"><b class="w">Your files have '+b.sales+' line'+(b.sales>1?"s":"")+' in '+b.year+' that sell, swap or pay with coins.</b> Their gain is not added by itself: enter it above.</p>':"")+
   '<div id="taxout" aria-live="polite">'+taxResult(ui,now)+'</div>');
  const qa=list=>list.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join("");
@@ -84,6 +95,7 @@ function taxPage(d,ui,now){
   card('<div class="k"><strong>The rules in Spain</strong></div>'+qa([
    ["When is there tax?","When you sell, swap or pay with a coin. Buying and holding is not taxed."],
    ["How much?","On the savings base of one year: 19% up to €6,000, 21% up to €50,000, 23% up to €200,000, 27% up to €300,000, 30% above."],
+   ["Rewards and interest in crypto","Their value on the day you get them is income of that year. That value is then the cost of these coins. This page treats every reward in your files this way; a gift for inviting a friend can be taxed in another way."],
    ["Which coins do I sell?","The oldest first (FIFO), over all your apps and wallets together."],
    ["Losses","They take away gains. A loss that is left can take away up to 25% of interest and dividends, and then waits up to 4 years."],
    ["Buying again after a loss","Buying the same coin again within a year can delay the loss. The law is not clear for crypto."],

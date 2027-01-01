@@ -13,7 +13,13 @@ SETUP = r"""
 const assert=require("assert/strict"),near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+" is not "+b);
 const row=(day,coin,q,paid,move="")=>[day+"T10:00:00",coin,q,paid,move,""];
 const file=(type,...rows)=>({type,rows});
-const lots=(...files)=>esLots(files,"2027-12-31T23:59:59","2027");
+const lots=(...files)=>esLots(files,"2027-12-31T23:59:59","2027",()=>0);
+const days=c=>Object.fromEntries(Array.from({length:40},(_,i)=>[dayOf(Date.parse("2026-04-25T00:00:00Z")+i*DAY),{l:c,h:c,c}]));
+const market={BTC:days(80000),ETH:days(2000),LINK:days(10),HYPE:days(40),SOL:days(100)},fxDays={"2026-05-08":{USD:1,IDR:17000}};
+const RH="Symbol,Type,Quantity,Price,Value,Fees,Date\n",NH="ID,Type,Date,Description,Amount received,Asset received,Amount sent,Asset sent,Fee,Asset of the fee,USD price of asset received\n";
+const rev=rows=>importFile("revolut",csvRows(RH+rows),fxDays,market),nev=rows=>importFile("neverless",csvRows(NH+rows),fxDays,market);
+const D='"May 8, 2026, 1:02:03 PM"',price=(c,d)=>market[c][d]?.c||0;
+const all=(file,p=price)=>esLots([file],"2026-12-31T23:59:59","2026",p);
 """
 
 
@@ -65,6 +71,46 @@ const now=Date.parse("2027-01-04T12:00:00Z"),rates={"2026-05-01":{USD:1},"2027-0
 const ui={pf:{neverless:file("neverless",["2026-05-01T10:00:00","BTC",1,10000,"","","a"])},px:{at:now,fx:rates,live:{BTC:[30000,1]}}};
 const h=taxPage(null,ui,now);["€30,000.00","€10,000.00","€20,000.00","+€4,080.00","€25,920.00"].forEach(v=>assert(h.includes(v),v));
 assert(taxPage(null,{pf:{}},now).includes("Add your Revolut"));""")
+
+
+def test_a_revolut_reward_costs_its_value_of_the_day_and_is_income():
+    node(r"""
+const f=rev("LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\nLINK,Staking reward,1,,,,"+D);
+const x=all(f);near(x.rewards,10);near(x.lots.LINK.reduce((a,l)=>a+l.cost,0),30);
+// A part of the oldest lots: the whole purchase and half of the reward.
+near(esTake(x.lots.LINK,2.5).cost,25);""")
+
+
+def test_a_neverless_interest_deposit_is_a_reward():
+    node(r"""
+const x=all(nev("a,Deposit,2026-05-08T10:00:00Z,Daily interest,0.5,ETH,,,,,2000\n"));near(x.rewards,1000);near(x.lots.ETH[0].cost,1000);assert(!x.lots.ETH[0].est);""")
+
+
+def test_a_deposit_from_outside_is_marked_as_a_market_price():
+    node(r"""
+const x=all(nev("a,Deposit,2026-05-08T10:00:00Z,Crypto deposit,1,ETH,,,,,2000\n"));near(x.rewards,0);
+const r=esTake(x.lots.ETH,.25);near(r.cost,500);near(r.est,500);""")
+
+
+def test_a_reward_without_a_price_is_never_valued_at_zero():
+    node(r"""
+const x=all(rev("LINK,Staking reward,1,,,,"+D),()=>0);assert.equal(x.unpriced.LINK,true);near(x.rewards,0);""")
+
+
+def test_the_page_gives_no_number_when_a_reward_has_no_price():
+    node(r"""
+const now=Date.parse("2027-01-04T12:00:00Z"),fx={"2026-05-08":{USD:1},"2027-01-04":{USD:1}};
+const f=rev("LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\nLINK,Staking reward,1,,,,"+D);
+const ui={pf:{revolut:f},px:{at:now,fx,candles:{},live:{LINK:[20,1]}}};
+const h=taxPage(null,ui,now);assert(h.includes("No estimate"));assert(!h.includes("Money left after that tax"));
+ui.px.candles=market;const ok=taxPage(null,ui,now);assert(ok.includes("Money left after that tax")&&!ok.includes("Not reliable"));""")
+
+
+def test_the_page_says_when_coins_came_from_outside():
+    node(r"""
+const now=Date.parse("2027-01-04T12:00:00Z"),fx={"2026-05-08":{USD:1},"2027-01-04":{USD:1}};
+const ui={pf:{neverless:nev("a,Deposit,2026-05-08T10:00:00Z,Crypto deposit,1,ETH,,,,,2000\n")},px:{at:now,fx,candles:market,live:{ETH:[3000,1]}}};
+assert(taxPage(null,ui,now).includes("Not reliable: some of these coins came from outside"));""")
 
 
 def test_the_page_loads_the_script():
