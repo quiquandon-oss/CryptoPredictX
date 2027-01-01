@@ -3,7 +3,7 @@
 // and nothing changes a forecast.
 (function(){
 "use strict";
-const HOUR=3600000,DAY=24*HOUR,DIP=.05,DEADLINE=6,LAST_HOUR=18,NEAR=.005,CLOSE=.02; // 6 = Sunday, counted from Monday = 0; the hour is UTC
+const HOUR=3600000,DAY=24*HOUR,DIP=.05,DEADLINE=6,LAST_HOUR=18,NEAR=.005,CLOSE=.02,MAX_ORDERS=5; // 6 = Sunday, counted from Monday = 0; the hour is UTC
 const dayKey=t=>new Date(t).toISOString().slice(0,10),weekday=t=>(new Date(t).getUTCDay()+6)%7,weekId=t=>dayKey(t-weekday(t)*DAY);
 const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>0;
 // Sunday evening: the last hours of the week.
@@ -92,7 +92,7 @@ function fallWeeks(days,drop,now){
  }
  return{hit,all};
 }
-const DEFAULTS={orders:{},coins:true,order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
+const DEFAULTS={more:{},orders:{},coins:true,order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
 // Only known settings, each of its own kind.
 function settings(x){
  const o={...DEFAULTS};
@@ -104,21 +104,35 @@ function settings(x){
  if(num(x?.orderAt))o.orderAt=x.orderAt;
  o.orders={};
  for(const c of ALTS){const v=x?.orders?.[c];if(num(v?.price)&&v.price<1e7)o.orders[c]={price:v.price,at:num(v.at)?v.at:0};}
+ // One order of a coin is in order/orderAt or orders; more of the same coin are here, so an older alert program still reads the first.
+ o.more={};
+ for(const c of Object.keys(DIPS)){const list=(Array.isArray(x?.more?.[c])?x.more[c]:[]).filter(v=>num(v?.price)&&v.price<1e7).slice(0,MAX_ORDERS-1).map(v=>({price:v.price,at:num(v.at)?v.at:0}));if(list.length)o.more[c]=list;}
  if(typeof x?.tz==="string"){try{new Intl.DateTimeFormat("en-GB",{timeZone:x.tz});o.tz=x.tz;}catch(e){/* stays UTC */}}
  return o;
 }
+// All the open orders of one coin in the settings of a phone, highest price first.
+const ordersOf=(set,coin)=>[coin==="BTC"?set.order&&{price:set.order,at:set.orderAt}:set.orders[coin],...(set.more?.[coin]||[])].filter(Boolean).sort((a,b)=>b.price-a.price);
+const orderKey=o=>o.at+":"+o.price;
+// Which orders are reached or close now, and of those which were not told yet. seen: the keys already told.
+function watch(list,price,lowOf,seen,test){
+ const old=[].concat(seen||[]),now=list.filter(o=>test(price,lowOf(o),o.price)),fresh=now.filter(o=>!old.includes(orderKey(o)));
+ return{fresh,keys:list.map(orderKey).filter(k=>old.includes(k)||fresh.some(o=>orderKey(o)===k))};
+}
+const reached=(price,low,limit)=>Math.min(price,low??price)<=limit;
+const prices=list=>list.map(o=>usd(o.price)).join(" and ");
 const localHour=(now,tz)=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:tz,hour:"2-digit",hourCycle:"h23"}).format(new Date(now)));
 const usd=money;
 const quiet=(set,now)=>{const h=localHour(now,set.tz);return set.quiet&&(h>=23||h<7);};
 // The messages due now for one phone. state: what was already sent. It returns the messages and the new state.
 // hour: {price: now, before: one hour ago} or null. bottom: points of the bottom signal, or null.
-function alerts({state,set,s,now,done,adv,hour,bottom,low,coins=[]}){
+function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[]}){
  const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now);
  // kind: the setting of this message. until: after this time it is too old to send again.
  // tag: the name of this one alert. The phone shows a repeat of the same tag in the same place, not as a new one.
  const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR,tag:kind+":"+now+":"+out.length});
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
- const buy="$"+set.budget,order=set.order,open=set.deadline!=="none",near=order&&Math.abs(order/s.line-1)<=NEAR;
+ // The highest order of Bitcoin is the one that follows the weekly routine; lower ones only wait.
+ const buy="$"+set.budget,list=ordersOf(set,"BTC"),order=list[0]?.price||0,open=set.deadline!=="none",near=order&&Math.abs(order/s.line-1)<=NEAR;
  if(set.week&&done!==week){
   // One weekly message at a time. "Buy now" replaces the plan of the week; the Sunday deadline is sent at any hour.
   const before=out.length;
@@ -128,19 +142,19 @@ function alerts({state,set,s,now,done,adv,hour,bottom,low,coins=[]}){
   if(open&&day===6&&h>=9&&st.missed!==week&&out.length===before){st.missed=week;
    if(st.buy===week)send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");
    else send("week","Last day: "+buy+" of Bitcoin","Keep your limit order today. If it is not filled by Sunday 18:00 UTC, buy at the market price.");}
-  const hit=set.orderAt+":"+order;
-  if(order&&Math.min(s.price,low??s.price)<=order&&st.hit!==hit){st.hit=hit;send("week","The price reached your limit",usd(order)+": check Revolut X. If it filled, tap Filled in the app.");}
-  if(order&&isClose(s.price,low,order)&&st.near!==hit){st.near=hit;send("week","Bitcoin is getting close to your limit","Price "+usd(s.price)+", your limit "+usd(order)+". Review it on Revolut X.");}
+  const low1=o=>lows?.[orderKey(o)]??low,hit=watch(list,s.price,low1,st.hit,reached),near1=watch(list,s.price,low1,st.near,isClose);
+  if(hit.fresh.length){st.hit=hit.keys;send("week","The price reached your limit",prices(hit.fresh)+": check Revolut X. If it filled, tap Filled in the app.");}
+  if(near1.fresh.length){st.near=near1.keys;send("week","Bitcoin is getting close to your limit","Price "+usd(s.price)+", your limit "+prices(near1.fresh)+". Review it on Revolut X.");}
  }
  // The limit orders of the other coins: reached, getting close, or on Monday a line that moved. coins: {coin, price, line, low}.
  if(set.coins){
   st.coins={...st.coins};
   for(const c of coins){
-   const o=set.orders[c.coin];if(!o)continue;
-   const x={...st.coins[c.coin]},key=o.at+":"+o.price,name=NAMES[c.coin],low=Math.min(c.price,c.low??c.price);
-   if(low<=o.price){if(x.hit!==key){x.hit=key;send("coins",name+": the price reached your limit",usd(o.price)+": check Revolut X. If it filled, tap Filled in the app.");}}
-   else if(isClose(c.price,low,o.price)&&x.near!==key){x.near=key;send("coins",name+" is getting close to your limit","Price "+usd(c.price)+", your limit "+usd(o.price)+". Review it on Revolut X.");}
-   else if(day===0&&h>=9&&x.week!==week){x.week=week;if(Math.abs(o.price/c.line-1)>NEAR)send("coins",name+": move your limit","From "+usd(o.price)+" to "+usd(c.line)+" on Revolut X ("+(DIPS[c.coin]*100).toFixed(1)+"% under Monday's price). No forced buy for this coin.");}
+   const mine=ordersOf(set,c.coin),o=mine[0];if(!o)continue;
+   const x={...st.coins[c.coin]},name=NAMES[c.coin],lowOf=v=>c.lows?.[orderKey(v)]??c.low,hit=watch(mine,c.price,lowOf,x.hit,reached),near=watch(mine,c.price,lowOf,x.near,isClose);
+   if(hit.fresh.length){x.hit=hit.keys;send("coins",name+": the price reached your limit",prices(hit.fresh)+": check Revolut X. If it filled, tap Filled in the app.");}
+   if(near.fresh.length){x.near=near.keys;send("coins",name+" is getting close to your limit","Price "+usd(c.price)+", your limit "+prices(near.fresh)+". Review it on Revolut X.");}
+   else if(!hit.fresh.length&&!reached(c.price,lowOf(o),o.price)&&day===0&&h>=9&&x.week!==week){x.week=week;if(Math.abs(o.price/c.line-1)>NEAR)send("coins",name+": move your limit","From "+usd(o.price)+" to "+usd(c.line)+" on Revolut X ("+(DIPS[c.coin]*100).toFixed(1)+"% under Monday's price). No forced buy for this coin.");}
    st.coins[c.coin]=x;
   }
  }
@@ -172,5 +186,5 @@ function trialWeek(row,s,now,bad,change24){
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,DIPS,NAMES,ALTS,money,isClose,orderStep,lowSince,entryDay,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,DIPS,NAMES,ALTS,MAX_ORDERS,ordersOf,orderKey,money,isClose,orderStep,lowSince,entryDay,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();

@@ -342,13 +342,13 @@ vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
 """.replace("%(x)s", (ROOT / "site/plan.js").as_uri()) + r"""
 Object.assign(globalThis,{card:h=>h,esc:s=>String(s),usd:v=>"$"+Math.round(v),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse,COINS:["BTC"],TEST:""});
 const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
-assert(show({}).includes("Save my order"));assert(show({draft:{price:"88"}}).includes('value="88"'));
-const h=show({order:{price:78,amount:21.3,at:MON}});
-for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
+assert(show({}).includes("Save my order"));assert(show({drafts:{BTC:{price:"88"}}}).includes('value="88"'));
+const h=show({order:{price:78,amount:21.3,at:MON},edit:{coin:"BTC",id:MON}});
+for(const x of["Move up to $95","-22.0%","past weeks","treat it as a separate order","Filled","Remove the order","Add another order","No deadline","about the same Bitcoin"])assert(h.includes(x),x);
 assert(show({settings:{deadline:"none"}}).includes("1.4% less"));
-const order={price:98,amount:20,at:MON-3*DAY},entry={at:order.at,bars:[{t:order.at+600000,l:"97"}]};
-assert(show({order,entry}).includes("Check Revolut X"));assert(!show({order}).includes("Check Revolut X"));
-assert(!show({order,entry:{...entry,at:1}}).includes("Check Revolut X")); // candles of an older order do not count
+const order={price:98,amount:20,at:MON-3*DAY},entries={["BTC:"+order.at]:[{t:order.at+600000,l:"97"}]};
+assert(show({order,entries}).includes("Check Revolut X"));assert(!show({order}).includes("Check Revolut X"));
+assert(!show({order,entries:{"BTC:1":entries["BTC:"+order.at]}}).includes("Check Revolut X")); // candles of an older order do not count
 """)
 
 
@@ -487,6 +487,60 @@ const fs=await import("node:fs"),vm=await import("node:vm");
 vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
 Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse});
 const order={price:90,amount:20,at:from},m={s:S(),change24:0,days:flat(100,MON)};
-assert(planOrder(null,{plan:{order,entry:{at:from,bars:[hour]}}},MON,m).includes("Check Revolut X"));
-assert(planOrder(null,{plan:{pick:"ETH",orders:{ETH:order},entries:{ETH:{at:from,bars:[hour]}},market:{prices:{ETH:flat(100,MON)}},coinBars:{ETH:{at:MON,bars:[{t:MON,l:"100",c:"100"}]}}}},MON,m).includes("Check Revolut X"));
+assert(planOrder(null,{plan:{order,entries:{["BTC:"+from]:[hour]}}},MON,m).includes("Check Revolut X"));
+assert(planOrder(null,{plan:{pick:"ETH",orders:{ETH:order},entries:{["ETH:"+from]:[hour]},market:{prices:{ETH:flat(100,MON)}},coinBars:{ETH:{at:MON,bars:[{t:MON,l:"100",c:"100"}]}}}},MON,m).includes("Check Revolut X"));
 """.replace("%(x)s", (ROOT / "site/plan.js").as_uri()))
+
+
+def test_a_coin_can_have_several_limit_orders():
+    node(r"""
+const set=C.settings({week:false,order:90,orderAt:1,orders:{ETH:{price:90,at:1}},more:{BTC:[{price:80,at:2}],ETH:[{price:85,at:2},{price:-1},...Array(9).fill({price:70,at:3})],DOGE:[{price:1}]}});
+assert.deepStrictEqual(C.ordersOf(set,"BTC").map(o=>o.price),[90,80]);assert.equal(C.ordersOf(set,"ETH").length,C.MAX_ORDERS);
+assert.deepStrictEqual(app.choices(set),C.settings(set));
+// Each order is told once when reached, and a lower one later on its own.
+const go=(price,state={})=>C.alerts({state,set,s:S(),now:at(1),done:"",adv:{act:"wait",why:"w"},hour:null,bottom:6,coins:[{coin:"ETH",price,line:94}]});
+const one=go(88),hits=r=>r.out.filter(m=>m.title.endsWith("reached your limit")).map(m=>m.body.split(":")[0]);
+assert.deepStrictEqual(hits(one),["$90"]);assert.deepStrictEqual(hits(go(88,one.state)),[]);
+assert.deepStrictEqual(hits(go(84,one.state)),["$85"]);assert.deepStrictEqual(hits(go(60)),["$90 and $85 and $70 and $70 and $70"]);
+""")
+
+
+def test_the_order_card_lists_every_order_of_the_coin():
+    node(r"""
+globalThis.localStorage={getItem:()=>null};
+const fs=await import("node:fs"),vm=await import("node:vm");
+vm.runInThisContext(fs.readFileSync(new URL("%(x)s"),"utf8"));
+""".replace("%(x)s", (ROOT / "site/plan.js").as_uri()) + r"""
+Object.assign(globalThis,{card:h=>h,esc:s=>String(s),pct:v=>v.toFixed(1)+"%",LATE_MS:1e12,utcMs:Date.parse});
+const days=flat(100,MON),m={s:S(),change24:0,days},show=plan=>planOrder(null,{plan},MON,m);
+const old={order:{price:90,amount:20,at:MON}};assert.equal(planOrdersOf(old,"BTC")[0].id,MON); // the order typed before is kept
+const orders={BTC:[{id:1,price:80,amount:10,at:MON},{id:2,price:90,amount:20,at:MON}]};
+const h=show({orders});for(const x of["BTC 2","2 orders, together","$30","Move up to $95","Waiting at $80","+ Add another order"])assert(h.includes(x),x);
+assert(h.indexOf("Move up to $95")<h.indexOf("Waiting at $80"));assert(!h.includes("data-planorder="));
+assert(show({orders,edit:{coin:"BTC",id:"new"}}).includes("New order"));
+assert(!show({orders:{BTC:Array.from({length:5},(_,i)=>({id:i+1,price:80,amount:1,at:MON}))}}).includes("Add another order"));
+""")
+
+
+def test_more_orders_than_one_run_can_read_are_all_watched():
+    # 3 phones, 5 coins, 5 orders each: 75 entry days, each reached only on its day of entry (review of PR 150).
+    node(r"""
+const days=Array.from({length:400},(_,i)=>({t:Date.parse("2026-12-28T00:00:00Z")-(399-i)*DAY,h:"100",l:"100",c:"100"}));
+let reads=0,n=0;
+globalThis.fetch=async(url,init)=>{if(String(url).includes("summary.json"))return new Response("{}",{status:500});
+ const{req}=JSON.parse(init.body);if(req.interval==="1d")return new Response(JSON.stringify(days));
+ if(req.startTime<MON-2*DAY){reads++;return new Response(JSON.stringify([{t:req.startTime+600000,l:"80",c:"100"}]));}
+ return new Response(JSON.stringify([{t:MON-4000000,l:"100",c:"100"},{t:MON,l:"100",c:"100"}]));};
+const phone=p=>{const at=()=>MON-3*DAY-(++n)*1000,list=()=>[94,93,92,91].map(price=>({price,at:at()})),one=()=>({price:95,at:at()});
+ const btc=one();return{subscription:{endpoint:"https://fcm.googleapis.com/"+p},done:"",settings:{order:btc.price,orderAt:btc.at,orders:Object.fromEntries(C.ALTS.map(c=>[c,one()])),more:Object.fromEntries(Object.keys(C.DIPS).map(c=>[c,list()]))}};};
+const data={phones:JSON.stringify(["a","b","c"].map(phone))};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}},store=mem(),told=[];
+const catchAll=async(s,m)=>{if(m.title.endsWith("reached your limit"))told.push(...m.body.split(":")[0].split(" and ").map(x=>s.endpoint+" "+m.title+" "+x));return 201;};
+for(let i=0;i<7;i++){const before=reads;await worker.run(env,store,MON+i*300000,catchAll);assert(reads-before<=15);}
+assert.equal(reads,75); // each day is read once
+assert.equal(told.length,75);
+assert.equal(Object.keys(JSON.parse(store.d.entry)).length,75);
+// Removed orders are dropped from what is kept.
+data.phones=JSON.stringify([{subscription:{endpoint:"https://fcm.googleapis.com/a"},settings:{},done:""}]);
+await worker.run(env,store,MON+7*300000,catchAll);assert.deepStrictEqual(JSON.parse(store.d.entry),{});
+""")

@@ -23,6 +23,10 @@ The app buys at 18:00 UTC, the test used the close at 24:00 UTC.
 ## My limit order
 
 The owner types the limit and the amount of the order that is open on Revolut X. The app cannot see or change it.
+A coin can have up to 5 orders (owner request, 1 Jan 2027). The highest one follows the dip line and the weekly routine;
+the lower ones only wait, and show when their price is reached or close. Each has its own alerts.
+The alert program must be deployed again to watch the second and later orders.
+It reads the day of entry of each order once and keeps its low; with many new orders this takes a few runs (15 reads per run).
 It shows one step: keep, move up, move down, cancel and buy now, or check Revolut X, with how often a fall that deep happened in a week.
 "Reached" uses the lows of the 5-minute candles since the order was typed in (the last 24 hours) and the daily lows after that day,
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
@@ -56,7 +60,7 @@ The free plan allows 5 schedules for the whole account, so the program uses its 
 4. Open the Buy plan tab: this starts the timer. A few seconds later the program makes its own signing key (nobody types or sees it).
 5. On the phone: open the app, gear, **Alerts**, **Allow alerts on this phone**.
 
-What the store holds: the push address and settings of at most 3 phones (with the limit price of each open order and when it was typed in, if any), the signing key and the trial prices. What was already sent is in the timer's own storage.
+What the store holds: the push address and settings of at most 3 phones (with the limit price of each open order, up to 5 per coin, and when it was typed in, if any), the signing key and the trial prices. What was already sent is in the timer's own storage.
 No portfolio, amount or name. Anyone with access to the Cloudflare account can read it.
 
 To stop: **Stop alerts on this phone** in the app. To stop the program, remove the `TIMER` binding and delete the Worker.
