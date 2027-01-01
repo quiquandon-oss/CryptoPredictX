@@ -15,7 +15,8 @@ function esTake(lots,qty){
 }
 // The open lots of each coin, oldest first, over all apps together (the Spanish rule). The files must already be in euros.
 // A move between the two apps is not a sale: the lots stay, and only the coins lost on the way leave them.
-// A reward is the only row that adds coins and paid nothing. In Spain its value of that day is income, and then the cost of these coins.
+// A reward is the only row that adds coins and paid nothing. Its value of that day is taxed as income, and is then the cost of these coins.
+// The saved files do not keep the kind of a reward, and the kind decides the tax base: the page never adds this income by itself.
 // "price" gives the euro price of a coin on a day, or 0. Without it the cost is not known: the coin is marked and never valued at zero.
 function esLots(files,time,year,price){
  const rows=ledger(files).filter(r=>r.t<=time),arrived=new Map(),lots={},missing={},unpriced={};let sales=0,rewards=0;
@@ -63,17 +64,17 @@ function taxResult(ui,now){
  const amountText=v=>v.toLocaleString("en-US",{maximumFractionDigits:8}),warn=t=>'<p class="ex"><b class="w">'+t+'</b></p>';
  if(![qty,price,other,income].every(finite)||!(qty>0)||!(price>0)||income<0)return warn("Check the numbers. Write money without a thousands mark: 60000, not 60.000.");
  if(qty>held*(1+1e-9))return warn("You have "+amountText(held)+" "+b.coin+". Enter that or less.");
- // A reward without a price has no known cost, and this year's rewards change the tax rate: no number is shown.
+ // A reward without a price has no known cost: no number is shown.
  const noPrice=HELD.filter(c=>b.unpriced[c]);
- if(noPrice.length)return warn("No estimate: there is no price for the day of a "+noPrice.join(", ")+" reward, so its cost and income are not known.");
- const r=esTake(lots,qty),money=qty*price,gain=money-r.cost,all=income+b.rewards,was=esSavings(other,all),after=esSavings(other+gain,all),extra=after.tax-was.tax;
+ if(noPrice.length)return warn("No estimate: there is no price for the day of a "+noPrice.join(", ")+" reward, so its cost is not known.");
+ const r=esTake(lots,qty),money=qty*price,gain=money-r.cost,was=esSavings(other,income),after=esSavings(other+gain,income),extra=after.tax-was.tax;
  const line=(n,v,c="")=>'<div class="pn"><span>'+n+'</span><b class="'+c+'">'+v+'</b></div>';
  return(b.missing[b.coin]?warn("Your files sell more "+b.coin+" than they buy. This result is not reliable: add the older file."):"")+
   (r.est>.005?warn("Not reliable: some of these coins came from outside your two apps. "+euro(r.est)+" of the cost is their price on the day they arrived, not what you paid."):"")+
   line("You sell "+amountText(qty)+" of "+amountText(held)+" "+b.coin,euro(money))+line("Cost of the oldest coins (FIFO)",euro(r.cost))+
   line(gain<0?"Loss on this sale":"Gain on this sale",euro(gain),gain<0?"d":"u")+line("Tax change in "+b.year,(extra>0.005?"+":"")+euro(extra),"w")+line("Money left after that tax",euro(money-extra))+
   (after.carry>0?line("Loss to carry to a later year",euro(after.carry)):"")+
-  (b.rewards>.005?line("Rewards received in "+b.year+", counted as income",euro(b.rewards)):"")+
+  (b.rewards>.005?warn("Your rewards in "+b.year+" are worth "+euro(b.rewards)+". Their own tax is not in this estimate. Add the part that is staking or interest to the interest field."):"")+
   (gain<0?warn("If you buy "+b.coin+" again within a year, this loss can be delayed."):"");
 }
 function taxPage(d,ui,now){
@@ -83,7 +84,7 @@ function taxPage(d,ui,now){
  const calc=b.why?card(head+'<p class="p">'+b.why):card(head+
   '<div class="four" style="margin-top:10px">'+b.coins.map(c=>'<button class="chip'+(c===b.coin?" on":"")+'" data-taxcoin="'+c+'" aria-pressed="'+(c===b.coin)+'">'+c+'</button>').join("")+'</div>'+
   field("qty","Quantity to sell","All")+field("price","Price per coin in euros",b.live.toFixed(b.live>=100?0:4)+" (now)")+
-  field("other","Gains or losses already made in "+b.year+", in euros","0")+field("income","Interest and dividends in "+b.year+" without your crypto rewards, in euros","0")+
+  field("other","Gains or losses already made in "+b.year+", in euros","0")+field("income","Interest and dividends in "+b.year+", in euros","0")+
   (b.sales?'<p class="ex"><b class="w">Your files have '+b.sales+' line'+(b.sales>1?"s":"")+' in '+b.year+' that sell, swap or pay with coins.</b> Their gain is not added by itself: enter it above.</p>':"")+
   '<div id="taxout" aria-live="polite">'+taxResult(ui,now)+'</div>');
  const qa=list=>list.map(([q,a])=>'<div class="qa"><b>'+q+'</b><p>'+a+'</p></div>').join("");
@@ -95,12 +96,12 @@ function taxPage(d,ui,now){
   card('<div class="k"><strong>The rules in Spain</strong></div>'+qa([
    ["When is there tax?","When you sell, swap or pay with a coin. Buying and holding is not taxed."],
    ["How much?","On the savings base of one year: 19% up to €6,000, 21% up to €50,000, 23% up to €200,000, 27% up to €300,000, 30% above."],
-   ["Rewards and interest in crypto","Their value on the day you get them is income of that year. That value is then the cost of these coins. This page treats every reward in your files this way; a gift for inviting a friend can be taxed in another way."],
+   ["Rewards and interest in crypto","Their value in euros on the day you get them is taxed that year. Staking or interest can count as savings income; other rewards go to the general base, with other rates. The page does not calculate that tax. It uses that value as the cost of these coins, so you must declare it."],
    ["Which coins do I sell?","The oldest first (FIFO), over all your apps and wallets together."],
    ["Losses","They take away gains. A loss that is left can take away up to 25% of interest and dividends, and then waits up to 4 years."],
    ["Buying again after a loss","Buying the same coin again within a year can delay the loss. The law is not clear for crypto."],
    ["When do I pay?","With the income tax return, April to June of the next year."],
-   ["Modelo 721","A report without tax, January to March, if companies outside Spain held more than €50,000 of your crypto on 31 December."]]))+
+   ["Modelo 721 (short version)","A report without tax, January to March. It is about crypto that a company keeps for you and that it does not have to report to Spain: more than €50,000 in total on 31 December. Coins in your own wallet do not count. There are exceptions."]]))+
   '<div class="note">An estimate for a tax resident of Spain, not for the Basque Country or Navarre. It counts only BTC, ETH, LINK, HYPE and SOL from your files, and it needs your files from the first purchase. Rules checked on 1 January 2027 in tax guides, not in the law text. This is not tax advice: ask a tax adviser before a large sale.</div>';
 }
 if(globalThis.document?.addEventListener){

@@ -73,7 +73,7 @@ const h=taxPage(null,ui,now);["€30,000.00","€10,000.00","€20,000.00","+€
 assert(taxPage(null,{pf:{}},now).includes("Add your Revolut"));""")
 
 
-def test_a_revolut_reward_costs_its_value_of_the_day_and_is_income():
+def test_a_revolut_reward_costs_its_value_of_the_day():
     node(r"""
 const f=rev("LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\nLINK,Staking reward,1,,,,"+D);
 const x=all(f);near(x.rewards,10);near(x.lots.LINK.reduce((a,l)=>a+l.cost,0),30);
@@ -104,6 +104,16 @@ const f=rev("LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\nLINK,Staking reward,1,,
 const ui={pf:{revolut:f},px:{at:now,fx,candles:{},live:{LINK:[20,1]}}};
 const h=taxPage(null,ui,now);assert(h.includes("No estimate"));assert(!h.includes("Money left after that tax"));
 ui.px.candles=market;const ok=taxPage(null,ui,now);assert(ok.includes("Money left after that tax")&&!ok.includes("Not reliable"));""")
+
+
+def test_this_years_rewards_are_shown_and_not_added_to_the_tax_by_the_page():
+    node(r"""
+const now=Date.parse("2026-12-30T12:00:00Z"),fx={"2026-05-08":{USD:1},"2026-12-30":{USD:1}};
+const f=rev("LINK,Buy,2,€10.00,€20.00,€0.00,"+D+"\nLINK,Staking reward,1000,,,,"+D);
+const h=taxPage(null,{pf:{revolut:f},px:{at:now,fx,candles:market,live:{LINK:[20,1]}}},now);
+assert(h.includes("Your rewards in 2026 are worth €10,000.00"));
+// Sale of all 1002 coins for 20,040 euros, cost 10,020: the tax of the gain of 10,020 alone.
+assert(h.includes("+€1,984.20"));""")
 
 
 def test_the_page_says_when_coins_came_from_outside():
