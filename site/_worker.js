@@ -95,7 +95,7 @@ async function foufi(db,now){
 const HUGO="SELECT f.video_id,f.published_ts,f.title,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM hugo_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC";
 // His track record (owner decision, 1 January 2027), counted here from his stored videos and real prices; nothing is stored and no forecast
 // uses it. A call is a video with a Bitcoin view above or below 0. Only the direction is graded, after fixed times. It starts when V1 had read
-// the video, so no price is used that was already known. "independent" counts only calls whose times do not overlap.
+// the video, so no price is used that was already known. A video read after a newer one is not a call: he had already replaced it. "independent" counts only calls whose times do not overlap.
 const CALLS="SELECT published_ts,fetched_ts,summary_json FROM hugo_digest WHERE transcript_status='ok' AND published_ts>?1 ORDER BY fetched_ts";
 const HOUR_MS=36e5,DAY_MS=864e5,GRADED=[1,7,30,90];
 // Hyperliquid keeps only the newest 5,000 candles of each size. Candles of 4 hours reach 833 days: enough for the calls of two years, and the
@@ -112,7 +112,7 @@ export function grade(calls,candles,now){
 }
 async function record(db,now){
  const{results}=await db.prepare(CALLS).bind(now-CALL_AGE).all();
- const calls=results.map(r=>{let s=null;try{s=score(JSON.parse(r.summary_json).coins?.BTC?.score);}catch(e){/* one broken row never stops the others */}
+ const calls=results.filter(r=>!results.some(o=>o.published_ts>r.published_ts&&o.fetched_ts<=r.fetched_ts)).map(r=>{let s=null;try{s=score(JSON.parse(r.summary_json).coins?.BTC?.score);}catch(e){/* one broken row never stops the others */}
   return s&&r.fetched_ts>0&&r.fetched_ts<=now?{start:Math.max(r.published_ts||0,r.fetched_ts),way:Math.sign(s)}:null;}).filter(Boolean).sort((a,b)=>a.start-b.start);
  if(!calls.length)return{calls:0,days:grade([],[],now)};
  const from=Math.max(calls[0].start-90*DAY_MS,now-PRICE_AGE);

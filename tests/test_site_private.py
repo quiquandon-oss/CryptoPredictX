@@ -123,6 +123,19 @@ for(const days of[1,7,30,90])assert.equal(x.record.days[days].all.calls,1,days+"
 """)
 
 
+def test_hugo_track_record_skips_a_video_that_a_newer_one_had_already_replaced():
+    node(r"""
+const H=36e5,DAY=24*H,N=Date.now();
+const base=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(!String(u).includes("hyperliquid"))return base(u,o);const{startTime,endTime}=JSON.parse(o.body).req,out=[];
+ for(let i=Math.floor(startTime/(4*H));i*4*H<=endTime;i++)out.push({t:i*4*H,T:(i+1)*4*H-1,c:String(i)});return Response.json(out);};
+const t=await pass(),row=(published,fetched,score)=>({video_id:"abcdefghij1",published_ts:N-published,fetched_ts:N-fetched,title:"t",price:100,summary_json:JSON.stringify({coins:{BTC:{score}}})});
+const counted=async rows=>(await (await ask(t,"/private/hugo",{...env,FOUFI:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})}})).json()).record.calls;
+assert.equal(await counted([row(3*DAY,3*DAY,1),row(6*DAY,2*DAY,-1)]),1); // the older video was read after a newer one
+assert.equal(await counted([row(3*DAY,3*DAY,0),row(6*DAY,2*DAY,-1)]),0); // also when the newer one has no direction
+assert.equal(await counted([row(6*DAY,6*DAY,-1),row(3*DAY,3*DAY,1)]),2); // each was the newest when it was read
+""")
+
+
 def test_the_owner_reads_the_foufi_summaries_and_nothing_wrong_is_shown():
     node(r"""
 import {video,videoType,detail} from "WORKER";
