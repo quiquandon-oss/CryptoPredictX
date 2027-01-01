@@ -16,19 +16,34 @@ const socialWeekday=t=>fmt(t,{weekday:"long"});
 const socialKind=(ui,now)=>ui.socialKind||(new Date(now).getDay()===0?"week":"update");
 // The days of older data that each video needs besides the newest.
 const socialBack=kind=>kind==="week"?[1,2,3,4,5,6]:[1];
+// Videos are planned on Monday, Wednesday, Friday (update) and Sunday (week). The other days are only made by hand.
+const socialPlanned=now=>[0,1,3,5].includes(new Date(now).getDay());
+
+// An older data file counts only if it was really made near the time that it stands for.
+const socialAt=(d,t)=>{const made=utcMs(d?.generated_at);return made>=t-4*3600000&&made<=t+2*3600000;};
+// The news recaps of one data file that were posted inside the window.
+const socialRows=(d,now,span)=>(d?.news?.rows??[]).filter(r=>{const t=utcMs(r?.recap?.posted_at);return r?.status==="ok"&&r.recap?.status==="ok"&&t<=now+SKEW_MS&&t>=now-span;});
+// The news are complete only when every older file was read and every 24 hours of the window has a recap.
+function socialWindow(d,past,kind,now){
+ const days=kind==="week"?7:2,list=[d],gaps=new Set();
+ for(const back of socialBack(kind)){const x=past.find(y=>socialAt(y,now-back*86400000));if(x)list.push(x);else gaps.add(back);}
+ const posted=list.flatMap(x=>socialRows(x,now,days*86400000)).map(r=>utcMs(r.recap.posted_at));
+ for(let k=0;k<days;k++)if(!posted.some(t=>t<=now-k*86400000+SKEW_MS&&t>now-(k+1)*86400000))gaps.add(k);
+ return{list,span:days*86400000,missing:gaps.size};
+}
 
 // The news of all the data files of the window. The same story of several writers is one line, ranked by writers, then by
 // how much it moves the market in their view.
-function socialStories(list){
+function socialStories(list,now,span){
  const stories=[],seen=new Set();
- for(const d of list)for(const r of d?.news?.rows??[]){
-  if(r?.status!=="ok"||r.recap?.status!=="ok")continue;
+ for(const d of list)for(const r of socialRows(d,now,span)){
   const parts=[...Object.entries(r.recap.sections??{}),["LINK",r.recap.coins?.LINK]];
   for(const[part,v]of parts){
    const title=v?.title||v?.facts?.[0],coin=part==="LINK";
-   if(!title||socialNothing(title)||seen.has(coin+title))continue;seen.add(coin+title);
+   const id=coin+" "+r.source+" "+title;
+   if(!title||socialNothing(title)||seen.has(id))continue;seen.add(id); // the same recap in two data files
    const link=(v.links??[]).find(x=>/^https:\/\/[^\s<>"']+$/.test(x)),x={source:r.source,title,link,weight:finite(v.weight)?v.weight:0,impact:finite(v.score)?Math.abs(v.score):0,words:socialWords(title)};
-   const same=stories.find(s=>s.coin===coin&&!s.all.some(y=>y.source===x.source)&&s.all.some(y=>[...x.words].filter(w=>y.words.has(w)).length>=3));
+   const same=stories.find(s=>s.coin===coin&&!s.all.some(y=>y.source===x.source)&&s.all.some(y=>y.title===title||[...x.words].filter(w=>y.words.has(w)).length>=3));
    if(same)same.all.push(x);else stories.push({coin,all:[x]});
   }
  }
@@ -41,9 +56,12 @@ function socialStories(list){
 }
 
 // Events still ahead: from the news AIs, from Muse and the US rate decisions. The most important first, then the soonest.
+// Two events are the same only by name and time, or when both name the same US rate decision.
+const socialFed=name=>/\b(fed|fomc|federal reserve|interest)\b.*\bdecision\b/i.test(name);
 function socialEvents(list,ui,now,ahead){
  const out=[],seen=new Set();
- const add=(t,name,rank)=>{if(!(t>now&&t<=now+ahead)||!name||seen.has(t+name)||(rank===3&&out.some(e=>e.rank===3&&Math.abs(e.t-t)<=3600000)))return;seen.add(t+name);out.push({t,name,rank,key:t+" "+name});};
+ const add=(t,name,rank)=>{const id=t+String(name).toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(!(t>now&&t<=now+ahead)||!name||seen.has(id)||(socialFed(name)&&out.some(e=>socialFed(e.name)&&Math.abs(e.t-t)<=3600000)))return;seen.add(id);out.push({t,name,rank,key:t+" "+name});};
  for(const t of FED.map(utcMs))add(t,"US interest rate decision",3);
  for(const d of list){
   for(const r of d?.news?.rows??[])if(r?.status==="ok")for(const e of r.recap?.events??[])add(utcMs(e?.time_utc),e?.name,e?.importance);
@@ -74,17 +92,19 @@ function socialKit(d,now,ui={}){
  const kind=socialKind(ui,now),week=kind==="week",range=week?(c,s,n)=>socialWeek(ui,c,now,s,n):(c,s,n)=>socialRange(d,c,now,s,n);
  const btc=range("BTC",100,0),link=range("LINK",.01,2);
  if(!btc||!link)return null;
- const past=ui.past?.list??[],list=[d,...past],missing=socialBack(kind).length-past.length;
- const stories=socialStories(list),news=stories.filter(s=>!s.coin),linkNews=stories.filter(s=>s.coin),events=socialEvents(list,ui,now,(week?7:2)*86400000);
+ const{list,span,missing}=socialWindow(d,ui.past?.list??[],kind,now);
+ const stories=socialStories(list,now,span),news=stories.filter(s=>!s.coin),linkNews=stories.filter(s=>s.coin),events=socialEvents(list,ui,now,(week?7:2)*86400000);
  const picked=ui.socialPick??{},main=socialPicked(news,picked.news),own=socialPicked(linkNews,picked.link),next=socialPicked(events,picked.event);
- const when=week?"next week":"in the next 48 hours",since=week?"this week":"in the last 48 hours";
+ const since=week?"this week":"in the last 48 hours";
+ // "None" is said only when there is none. A choice that is left out, or news that are not complete, claim nothing.
+ const quiet="Forecasts are a study, not a promise.";
  const script=[
   week?"Bitcoin this week: "+btc.change+". Next 7 days: "+btc.low+" to "+btc.high+".":"Bitcoin, next 24 hours: "+btc.low+" to "+btc.high+".",
-  main?(week?"Main news: ":"News: ")+socialEnd(main.title):"No major news "+since+".",
-  next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":"No big event "+when+".",
+  main?(week?"Main news: ":"News: ")+socialEnd(main.title):!news.length&&!missing?"No major news "+since+".":quiet,
+  next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":!events.length?"No big event listed yet.":quiet,
   [week?"Chainlink: "+link.change+" this week, "+link.low+" to "+link.high+" next.":"Chainlink: "+link.low+" to "+link.high+".",own?socialEnd(own.title):"","Study only, not financial advice."].filter(Boolean).join(" ")];
  const label=week?"RANGE FROM PAST MOVES, NOT A FORECAST":"TEST FORECAST, NEXT 24 HOURS, 8 IN 10";
- return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,missing:Math.max(0,missing),script,label,
+ return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,missing,script,label,
   big:{btc:"BTC "+btc.low+" – "+btc.high,link:"LINK "+link.low+" – "+link.high},
   post:"CryptoPredict X: "+(week?"the week in Bitcoin and Chainlink":"Bitcoin and Chainlink, what comes next")+", "+date(now)+". "+SOCIAL_STUDY+" #CryptoPredictX #bitcoin #btc #chainlink #crypto"};
 }
@@ -153,14 +173,14 @@ const socialEventLine=e=>esc(e.name)+' <span class="s">('+socialWeekday(e.t)+" "
 
 function socialPage(d,ui,now){
  const kind=socialKind(ui,now),kit=socialKit(d,now,ui);
- const head=card('<div class="k">CryptoPredict X · '+SOCIAL_SECONDS+'-second video</div><h2>'+(kind==="week"?"The week":"Next 48 hours")+'</h2><p class="s">Monday, Wednesday, Friday: the update. Sunday: the week.</p>'+tabs({update:"Update",week:"Week"},kind,"data-social-kind"));
+ const head=card('<div class="k">CryptoPredict X · '+SOCIAL_SECONDS+'-second video</div><h2>'+(kind==="week"?"The week":"Next 48 hours")+'</h2><p class="s">Monday, Wednesday, Friday: the update. Sunday: the week.</p>'+(socialPlanned(now)?"":'<p class="s w">No video is planned today. You can still make one.</p>')+''+tabs({update:"Update",week:"Week"},kind,"data-social-kind"));
  const brand=card('<div class="k"><strong>Brand, only once</strong></div><p class="s">Save the logo, open Gemini, attach the logo and paste the prompt. Keep the images that it makes: you add them in Flow as references.</p>'+
   socialOpen("icons/icon-512.png","Save the logo",' download="cryptopredictx-logo.png"')+socialButton("branding","Copy the branding prompt")+socialOpen("https://gemini.google.com/app","Open Gemini ↗")+socialBox("socialbranding",SOCIAL_BRANDING));
  if(!kit)return head+card('<h2>No video now</h2><p class="p">'+(kind==="week"?"The daily prices for the week are not read yet. Wait a few seconds. If this stays, try again later.":"The Bitcoin or Chainlink forecast is old or not complete. A video with old numbers must not go out. Try again after the next update.")+'</p>',"down")+brand;
  const texts=socialTexts(kit,ui),said=texts.map(t=>t.text),words=socialCount(said);
+ if(kit.missing)return head+card('<h2>News not complete</h2><p class="p">'+kit.missing+' day'+(kit.missing>1?"s":"")+' of news could not be read. A video must not go out with a part of the news. The app tries again by itself.</p>',"warn")+brand;
  return head+
   card('<div class="k"><strong>1. Check the choices</strong></div><p class="s">Already chosen for you. Open "check" before you post.</p>'+
-   (kit.missing?'<p class="s w">Older news could not be read yet: '+kit.missing+' day'+(kit.missing>1?"s are":" is")+' missing.</p>':"")+
    socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
   card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. Add your brand images as references.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
    socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
@@ -200,7 +220,7 @@ if(globalThis.document?.addEventListener){
   const what=button.dataset.social;
   if(what==="branding"){put(button,SOCIAL_BRANDING);return;}
   const kit=socialKit(data,Date.now(),ui);
-  if(!kit){draw();return;} // the numbers became old while the page was open
+  if(!kit||kit.missing){draw();return;} // the numbers or the news became old while the page was open
   const said=socialTexts(kit,ui).map(t=>t.text);
   put(button,what==="script"?said.join("\n\n"):what==="srt"?socialSrt(said):what==="post"?kit.post:what==="prompt1"?socialPrompt1(kit,said):socialPrompt2(kit,said));
  });
