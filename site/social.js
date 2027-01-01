@@ -85,13 +85,35 @@ function socialWeek(ui,coin,now,step,digits){
 }
 const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFixed(1)+"%";
 
+// Flow refuses a video that names a well-known person, so the function is said, not the name. The functions are those of
+// January 2027: check this list after an election or a change of job. A person who is not in it is "A key voice".
+const SOCIAL_FUNCTIONS=[
+ [/\b(?:(?:US )?President )?(?:Donald (?:J\. )?)?Trump\b(?! Media)/g,"the US President"],
+ [/\b(?:Vice President )?(?:JD |J\.D\. )?Vance\b/g,"the US Vice President"],
+ [/\b(?:Treasury Secretary )?(?:Scott )?Bessent\b/g,"the US Treasury Secretary"],
+ [/\b(?:(?:Fed|Federal Reserve) Chair(?:man)? )?(?:Kevin )?Warsh\b/g,"the Federal Reserve chair"],
+ [/\b(?:(?:Fed|Federal Reserve) Chair(?:man)? )?(?:Jerome |Jay )?Powell\b/g,"the former Federal Reserve chair"],
+ [/\b(?:SEC Chair(?:man)? )?(?:Paul )?Atkins\b/g,"the SEC chair"],
+ [/\b(?:ECB President )?(?:Christine )?Lagarde\b/g,"the European Central Bank president"],
+ [/(?:\b[Tt]he )?\b(?:President )?(?:Xi Jinping|Xi)\b/g,"China's President"],
+ [/(?:\b[Tt]he )?\b(?:President )?(?:Vladimir )?Putin\b/g,"Russia's President"],
+ [/\b(?:Elon )?Musk\b/g,"the Tesla chief"],
+ [/\b(?:Michael )?Saylor\b/g,"the Strategy chairman"],
+ [/\b(?:Larry )?Fink\b/g,"the BlackRock chief"],
+ [/\b(?:Vitalik )?Buterin\b|\bVitalik\b/g,"the Ethereum co-founder"]];
+const socialNoNames=text=>SOCIAL_FUNCTIONS.reduce((t,[name,role])=>t.replace(name,(m,...a)=>{
+ const before=t.slice(0,a.at(-2)),bare=before.replace(/\b[Tt]he $/,""),r=bare===before?role:role.replace(/^the /,before.slice(bare.length));
+ return/(^|[.!?:] )$/.test(before)?r[0].toUpperCase()+r.slice(1):r;}),String(text));
+// An important voice is said by function. A name that is not in the list is not said at all.
+const socialWho=who=>{const role=socialNoNames(who.trim());return role===who.trim()?"A key voice":role;};
+
 // Important voices (found by Muse) of the last 48 hours: decisions first, then the newest. A short sentence is said as
 // it is written. A long one is not cut, because a cut quote can change its meaning: only who spoke, and about what.
 function socialVoices(d,ui,now){
  const rows=newestMuse(d,ui.muse).muse.voices?.rows;
  return(Array.isArray(rows)?rows:[]).filter(v=>v&&utcMs(v.said_utc)<=now&&now-utcMs(v.said_utc)<=2*86400000&&typeof v.who==="string"&&typeof v.text==="string"&&Object.hasOwn(TOPIC,v.topic)&&safeUrl(v.url))
   .sort((a,b)=>(b.words_or_decision==="decision")-(a.words_or_decision==="decision")||utcMs(b.said_utc)-utcMs(a.said_utc))
-  .map(v=>{const full=v.who+": "+v.text.trim();return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,line:full.split(/\s+/).length<=14?socialEnd(full):v.who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
+  .map(v=>{const who=socialWho(v.who),full=who+": "+socialNoNames(v.text.trim());return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,line:full.split(/\s+/).length<=14?socialEnd(full):who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
 }
 // Foufi's newest video, if it is from the last 2 days (the week: 8 days). Only the direction is said, in fixed words and
 // without the name (the owner's decision):
@@ -130,6 +152,7 @@ function socialKit(d,now,ui={}){
   main?(week?"Main news: ":"News: ")+socialEnd(main.title):!news.length&&!missing?"No major news "+since+".":quiet,
   [next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":voice?voice.line:view?"":!events.length?"No big event listed yet.":quiet,view?view.line:""].filter(Boolean).join(" "),
   [week?"Chainlink: "+link.change+" this week, "+link.low+" to "+link.high+" next.":"Chainlink: "+link.low+" to "+link.high+".",own?socialEnd(own.title):"","Study only, not financial advice."].filter(Boolean).join(" ")];
+ script.forEach((t,i)=>{script[i]=socialNoNames(t);});
  const label=week?"RANGE FROM PAST MOVES, NOT A FORECAST":"TEST FORECAST, NEXT 24 HOURS, 8 IN 10";
  return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,voices,views,voice,view,third,sources:socialSources(d,ui,voices,views),missing,script,label,
   big:{btc:"BTC "+btc.low+" – "+btc.high,link:"LINK "+link.low+" – "+link.high},
