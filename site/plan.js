@@ -34,8 +34,17 @@ function planCoinMarket(ui,coin,now,m){
  const own=ui.plan?.coinBars?.[coin],days=ui.plan?.market?.prices?.[coin];if(!days||!own||now-own.at>LATE_MS||!own.bars.length)return null;
  const s=CPX.stats(days,Number(own.bars.at(-1).c),now,CPX.DIPS[coin]);return s&&{s,days,bars:own.bars};
 }
-// Average price after these orders fill. base: what was paid and got before, or nothing.
-const planAvg=(list,base={paid:0,qty:0})=>(base.paid+list.reduce((a,o)=>a+o.amount,0))/(base.qty+list.reduce((a,o)=>a+o.amount/o.price,0));
+// Your average price of a coin, the same as on the DCA page (allApps of index.html): all your files, with sales, moves and rewards,
+// in the currency chosen there. after(amount $, price $) is the average once one more order fills. null: no such coin in the files.
+function planDca(ui,coin,now){
+ const files=typeof allApps==="function"?pfFiles(ui):[];if(!files.length)return null;
+ let h=allApps(files,second(now))[coin],rate=1,g="$";
+ if(ui.cur==="EUR"&&!files.some(oldFile))try{const r=rateOf(ui.px.fx,dayOf(now),"EUR");h=allApps(inEuros(files,ui.px.fx),second(now))[coin];rate=r;g="€";}catch(e){/* dollars, as on the DCA page */}
+ if(!(h?.q>0))return null;
+ const show=(v,cents)=>g+v.toLocaleString("en-US",{minimumFractionDigits:cents?2:0,maximumFractionDigits:cents?2:0});
+ return{avg:h.cost/h.q,after:(amount,price)=>afterBuy(h.q,h.cost,price/rate,amount/rate),m:v=>show(v,v<100),
+  change:v=>Math.abs(v)<.005?"no change":(v>0?"+":"−")+show(Math.abs(v),Math.abs(v)<100)};
+}
 const planRound=v=>v>=1000?Math.round(v):+v.toFixed(v>=1?2:4);
 function planOrder(d,ui,now,m){
  const p=planState(ui),coin=planPicked(p),list=planOrdersOf(p,coin),draft=p.drafts?.[coin],set=planSet(ui),usd=CPX.money,btc=coin==="BTC";
@@ -57,31 +66,27 @@ function planOrder(d,ui,now,m){
  });
  const digits=btc?7:5,reach=price=>{const drop=price/s.weekOpen-1,w=drop<0?CPX.fallWeeks(cm.days,drop,now):null;return w&&w.all?w:null;};
  const share=price=>{const w=reach(price);return w?Math.round(w.hit/w.all*100)+"%":"—";};
- // Your past buys of this coin, from the files on this device.
- const mine=planBuys(ui).filter(x=>x.coin===coin),base={paid:mine.reduce((a,x)=>a+x.paid,0),qty:mine.reduce((a,x)=>a+x.qty,0)};
- const cols=(a,b,c,cls="")=>'<div class="pt ln c3 '+cls+'"><span>'+a+'</span><b style="color:#fff">'+b+'</b><b style="color:#fff">'+c+'</b></div>';
- const compare=(o,target)=>{
-  const moved=list.map(v=>v===o?{...v,price:target}:v),keep=planAvg(list),move=planAvg(moved),gap=planRound(move)-planRound(keep);
-  return'<div style="margin-top:10px"><div class="pt c3"><span></span><span>Keep</span><span>Move</span></div>'+
-   cols("This order",usd(o.price),usd(target))+cols(coin+" you get",(o.amount/o.price).toFixed(digits),(o.amount/target).toFixed(digits))+
-   cols("Weeks reached",share(o.price),share(target))+
-   cols(list.length>1?"Average of open orders":"Average of this order",usd(keep),usd(move))+
-   (base.qty>0?cols("Your "+coin+" average",usd(planAvg(list,base)),usd(planAvg(moved,base))):"")+'</div>'+
-   '<p class="s" style="margin:6px 0 0">'+(gap?"Moving "+(gap<0?"lowers":"raises")+" the average of your open orders by "+usd(Math.abs(gap))+" per "+coin+".":"")+
-   (base.qty>0?" Your average now: "+usd(base.paid/base.qty)+". Both columns assume that all open orders fill.":" Add your Revolut or Neverless files to see your "+coin+" average.")+'</p>';
+ const dca=planDca(ui,coin,now);
+ const cols=(a,b,c)=>'<div class="pt ln c3"><span>'+a+'</span><b style="color:#fff">'+b+'</b>'+(c===undefined?"":'<b style="color:#fff">'+c+'</b>')+'</div>';
+ // What the fill of this order does to your average: kept, and moved to "target".
+ const impact=(o,target)=>{
+  const both=target!==undefined,keep=dca&&dca.after(o.amount,o.price),move=dca&&both&&dca.after(o.amount,target),last=move||keep;
+  return(dca?'<div class="pn" style="margin-top:8px"><span>Your '+coin+' average (DCA) now</span><b style="font-size:20px">'+dca.m(dca.avg)+'</b></div>':"")+
+   (both?'<div class="pt c3"><span></span><span>Keep</span><span>Move</span></div>'+cols("Limit",usd(o.price),usd(target))+cols("Weeks reached",share(o.price),share(target)):dca?'<div class="pt c3"><span></span><span>If it fills</span></div>':"")+
+   (dca?cols("Average after",dca.m(keep),both?dca.m(move):undefined)+cols("Change",dca.change(keep-dca.avg),both?dca.change(move-dca.avg):undefined)
+    :'<button class="ts" data-go="settings" style="margin:10px 0 0"><span>Add your files to see the effect on your '+coin+' average.</span><u>Add</u></button>')+
+   (last&&last>s.price?'<p class="s" style="margin:6px 0 0">Your average stays above the price now.</p>':"");
  };
- const done=(o,cls)=>'<button class="'+cls+'" '+(cls==="up2"?"":'style="justify-content:center;margin-top:9px" ')+'data-planorderdone="1" data-id="'+o.id+'">Filled</button>';
+ const done=(o,cls)=>'<button class="'+cls+'" '+(cls==="up2"?"":'style="width:100%;text-align:center;margin-top:9px" ')+'data-planorderdone="1" data-id="'+o.id+'">Filled</button>';
  const action=({o,i,x,act})=>{
   if(act==="wait"||act==="keep")return"";
   const move=act==="up"||act==="down",target=move?planRound(x.target):0;
-  const[title,why]={up:["Move up to "+usd(x.target),"Your limit is under the dip line. A higher limit fills more often."],
-   down:["Move down to "+usd(x.target),"Your limit is above the dip line, "+dip+"% under Monday's price. A lower limit fills less often."],
-   now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached your limit of "+usd(o.price)+". If the order filled, tap Filled."],
-   extra:["Cancel it or keep it as extra","You already bought this week."]}[act];
-  return'<div class="card '+(act==="check"||act==="now"?"up":"warn")+'" style="margin:10px 0 0"><div class="k">Action needed</div><div class="pb1" style="font-size:24px">'+title+'</div><div class="ex">'+esc(why)+'</div>'+
-   (move?compare(o,target)+'<button class="up2" data-planordermove="'+o.id+'" data-price="'+target+'">I moved it</button><p class="s mid" style="margin:8px 0 0">To keep '+usd(o.price)+', do nothing.</p>'
-    :act==="extra"?"":done(o,"up2"))+
-   (!i&&x.far?'<p class="s" style="margin:8px 0 0">This is far under the dip line. If you keep it on purpose for a crash, treat it as a separate order.</p>':"")+'</div>';
+  const[title,why]={up:["Move up to "+usd(x.target),usd(o.price)+" is under the dip line."],down:["Move down to "+usd(x.target),usd(o.price)+" is above the dip line."],
+   now:["Cancel it and buy now",adv.why],check:["Check Revolut X","The price reached "+usd(o.price)+". Filled? Tap below."],extra:["Cancel it or keep it as extra","You already bought this week."]}[act];
+  return'<div class="card '+(act==="check"||act==="now"?"up":"warn")+'" style="margin:10px 0 0"><div class="pb1" style="font-size:24px;margin:0">'+title+'</div><div class="p">'+esc(why)+'</div>'+
+   (move?impact(o,target)+'<button class="up2" data-planordermove="'+o.id+'" data-price="'+target+'">I moved it</button>'
+    :act==="extra"?"":impact(act==="now"?{...o,price:s.price}:o)+done(o,"up2"))+
+   (!i&&x.far?'<p class="s" style="margin:8px 0 0">Far under the dip line. Keeping it for a crash? Then treat it as a separate order.</p>':"")+'</div>';
  };
  const TAG={wait:["Wait","n"],keep:["Keep","g"],up:["Move","a"],down:["Move","a"],now:["Buy now","g"],check:["Check","g"],extra:["Extra","n"]};
  // One short row for each order. A tap opens its details, Filled, change and remove.
@@ -91,18 +96,20 @@ function planOrder(d,ui,now,m){
    '<b style="font-size:17px">'+(act==="wait"?'<span class="s">Waiting at </span>':"")+usd(o.price)+'</b><span class="s">'+pct((o.price/s.price-1)*100)+'</span><span>'+usd(o.amount)+'</span><span><i class="pill '+tone+'" style="font-style:normal">'+tag+'</i> '+(open?"⌃":"⋯")+'</span></button>'+
    (w?'<div class="s">Reached in '+share(o.price)+' of weeks</div>':"")+
    (x.close?'<p class="ex" style="margin:8px 0 0"><b class="w">Getting close:</b> the price is '+((s.price/o.price-1)*100).toFixed(1)+'% above your limit. Review it now.</p>':"")+
-   (open?planLine("You get",(o.amount/o.price).toFixed(digits)+" "+coin)+(w?planLine("Weeks with a fall this deep",w.hit+" of "+w.all+" past weeks"):"")+
+   (open?planLine("You get",(o.amount/o.price).toFixed(digits)+" "+coin)+(dca?planLine("Your "+coin+" average if it fills",dca.m(dca.avg)+" → "+dca.m(dca.after(o.amount,o.price))):"")+(w?planLine("Weeks with a fall this deep",w.hit+" of "+w.all+" past weeks"):"")+
     (act==="wait"?'<p class="s" style="margin:4px 0">A lower order. Only your highest order follows the dip line.</p>':"")+
     done(o,"card")+form(o.id,"Save the change",draft?.price??o.price,draft?.amount??o.amount)+'<button class="card del" style="margin-top:8px" data-planorderdone="0" data-id="'+o.id+'">Remove the order</button>':"")+'</div>';
  };
  const actions=steps.map(action).join("");
  const total=list.reduce((a,o)=>a+o.amount,0);
- const top='<div class="rd"><div><span>'+coin+' now</span><b>'+usd(s.price)+'</b></div><div><span>Dip line, '+dip+'% under Monday</span><b>'+usd(s.line)+'</b></div></div>'+
-  planLine(list.length>1?list.length+" orders, together":"1 order",usd(total)+" · average "+usd(planAvg(list)));
+ const top='<div class="pn"><span>'+coin+' <b style="color:#fff">'+usd(s.price)+'</b></span><span>Dip line (−'+dip+'%) <b style="color:#fff">'+usd(s.line)+'</b></span></div>';
  const add=list.length>=CPX.MAX_ORDERS?'<p class="s" style="margin:9px 0 0">'+CPX.MAX_ORDERS+' orders for one coin is the most.</p>'
   :editing==="new"?'<div class="pn"><span><strong>New order</strong></span></div>'+form("new","Save my order",draft?.price,draft?.amount??set.budget)+'<button class="card" style="width:100%;text-align:center;margin-top:8px" data-planorderedit="">Close</button>'
   :'<button class="card" style="width:100%;text-align:center;margin-top:8px" data-planorderedit="new">+ Add another order</button>';
- return card(head+top+(actions||'<p class="ex" style="margin-top:10px">Nothing to do now.'+(adv.code==="event"?" "+esc(adv.why):"")+'</p>')+'<div class="k" style="margin:14px 0 6px"><strong>Your orders</strong></div>'+steps.map(row).join("")+add+rule);
+ // The rule is read once: it stays closed until tapped.
+ const more=btc?'<details class="info" data-grp="planrule"'+(ui.open?.includes("planrule")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> Deadline: '+(set.deadline==="none"?"none":"Sunday")+'</summary>'+rule+'</details>':rule;
+ return card(head+top+(actions||'<p class="ex" style="margin-top:10px">Nothing to do now.'+(adv.code==="event"?" "+esc(adv.why):"")+'</p>')+
+  '<div class="pk" style="margin:14px 0 6px"><b>Your orders</b><span class="s">'+usd(total)+' in '+(list.length>1?list.length+" orders":"1 order")+'</span></div>'+steps.map(row).join("")+add+more);
 }
 // The chance that a day closes at or below each level within 3 months and 1 year. Same method as Monte Carlo: moves of the last
 // 365 closed days in blocks of 5, average taken out. It takes no direction. null: too few closed days without a gap.
