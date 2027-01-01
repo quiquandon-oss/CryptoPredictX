@@ -129,10 +129,10 @@ function planCost(buys,bars){
 function planLeak(ui,now){
  const buys=planBuys(ui);if(!buys.length)return card('<div class="k"><strong>Money leak check</strong></div><p class="p">Add your Revolut and Neverless files to see what your buys cost.</p><button class="ts" data-go="settings"><span>Your files stay on this device.</span><u>Settings</u></button>');
  const cost=planCost(buys,ui.plan?.bars),H=Object.fromEntries(Object.keys(PF_NAME).map(k=>[k,holdings(ui.pf?.[k],second(now))])),m=ui.plan?.market;
- const value=k=>HELD.reduce((a,c)=>{const q=H[k][c]?.q||0,days=m?.prices[c],p=days?.[Object.keys(days).sort().at(-1)]?.c;return a+(q>0&&p?q*p:0);},0),total=Object.keys(PF_NAME).reduce((a,k)=>a+value(k),0),never=value("neverless"),on=planState(ui).interest!==false;
+ const value=k=>HELD.reduce((a,c)=>{const q=H[k][c]?.q||0,days=m?.prices[c],p=days?.[Object.keys(days).sort().at(-1)]?.c;return a+(q>0&&p?q*p:0);},0),total=Object.keys(PF_NAME).reduce((a,k)=>a+value(k),0),never=value("neverless");
  return card('<div class="k"><strong>Money leak check</strong></div>'+
   (Object.keys(cost).length?Object.entries(cost).map(([k,o])=>{const p=(o.paid/o.market-1)*100;return planLine(PF_NAME[k]+", "+o.n+" buys",Math.abs(p)<.05?"at the market price":Math.abs(p).toFixed(1)+"% "+(p>0?"above":"below")+" market ("+usd(Math.abs(o.paid-o.market),2)+")",p>.5?"d":"");}).join(""):'<p class="s" style="margin:8px 0 0">Reading past prices…</p>')+
-  (total>0&&never>0?planLine("Value held in Neverless",Math.round(never/total*100)+"% of your coins",on?"w":"")+'<div class="ex" style="margin:8px 0">'+(on?"Interest on: these coins are placed with other companies. There is no insurance, and you could lose them.":"Interest off. Ask Neverless to confirm that your coins are not placed with others.")+'</div><button class="ts" data-planinterest="'+(on?"0":"1")+'"><span>Neverless interest is '+(on?"on":"off")+'</span><u>Change</u></button>':"")+
+  (total>0&&never>0?planLine("Value held in Neverless",Math.round(never/total*100)+"% of your coins"):"")+
   '<p class="s" style="margin:9px 0 0">The cost is an estimate from the average price of the 4 hours of each buy. Small differences are normal.</p>');
 }
 // Your average price, and the price of buying the same amount every week since your first buy.
@@ -158,7 +158,7 @@ function planSettings(ui){
 
 /* The browser part of the plan */
 if(globalThis.document?.addEventListener){
- const save=()=>{const p=planState(ui),{settings,done,interest,alerts,pick}=p,orders=Object.fromEntries(Object.keys(CPX.DIPS).map(c=>[c,planOrdersOf(p,c)]));localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,interest,alerts,orders,pick}));};
+ const save=()=>{const p=planState(ui),{settings,done,alerts,pick}=p,orders=Object.fromEntries(Object.keys(CPX.DIPS).map(c=>[c,planOrdersOf(p,c)]));localStorage.setItem(PLAN_KEY,JSON.stringify({settings,done,alerts,orders,pick}));};
  const open=()=>["plan","settings"].includes(route(location.hash).page);
  let loading=false,again=false;
  const loadPlan=async()=>{
@@ -229,10 +229,9 @@ if(globalThis.document?.addEventListener){
    (p.orders??={})[coin]=list.filter(x=>String(x.id)!==s.id);p.edit=null;delete p.drafts?.[coin];
    if(coin==="BTC"){p.order=undefined;if(s.planorderdone==="1")p.done=CPX.weekId(Date.now());}
   }
-  else if(s.planinterest!==undefined)p.interest=s.planinterest==="1";
   else if(s.planallow!==undefined){sendPhone(s.planallow==="0");return;}
   else return;
-  save();draw();if(s.planordersave)loadPlan();if(p.alerts&&s.planinterest===undefined)sendPhone(false);
+  save();draw();if(s.planordersave)loadPlan();if(p.alerts)sendPhone(false);
  });
  // What is typed is kept at once: the page draws again every few minutes.
  document.addEventListener("input",e=>{const k=e.target.dataset?.planorder;if(!k)return;const p=planState(ui);((p.drafts??={})[planPicked(p)]??={})[k]=e.target.value;});
