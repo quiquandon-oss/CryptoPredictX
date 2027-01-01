@@ -73,6 +73,8 @@ function esLosses(years,year){
  for(const y of Object.keys(years).filter(y=>y<year).sort())losses=esYear(losses,years[y],Number(y)).left;
  return losses;
 }
+// An earlier year that is not complete and whose losses can still count in "year".
+const esGapBefore=(years,year)=>Object.keys(years).some(y=>y<year&&year-y<=4&&years[y].unknown);
 // Losses of earlier years that are still to use when "year" starts.
 const esCarry=(years,year)=>esLosses(years,year).filter(([y])=>year-y<=4).reduce((a,l)=>a+l[1],0);
 // The order that gives the lowest tax for the money: each time, the oldest lots of the coin whose next lots have the smallest gain for each euro.
@@ -129,7 +131,7 @@ function taxBase(ui,now){
   const noQuote=HELD.filter(c=>held[c]>1e-9&&!(ui.px.live[c]?.[0]>0));
   if(noQuote.length)return{why:'No price now for '+noQuote.join(", ")+', so your total would be wrong. The app tries again by itself.</p>'};
   const live=Object.fromEntries(coins.map(c=>[c,ui.px.live[c][0]/rate]));
-  const noCarry=Object.keys(x.years).some(y=>y<year&&year-y<=4&&x.years[y].unknown),carry=noCarry?0:esCarry(x.years,year),lateLoss=Object.values(x.years).some(y=>y.rebuy);
+  const noCarry=esGapBefore(x.years,year),carry=noCarry?0:esCarry(x.years,year),lateLoss=Object.values(x.years).some(y=>y.rebuy);
   return{...x,coins,held,live,year,carry,noCarry,lateLoss,old:taxOld(files),at:ui.px.at,total:coins.reduce((a,c)=>a+held[c]*live[c],0)};
  }catch(e){return{why:esc(e.message)+'</p>'};}
 }
@@ -191,13 +193,14 @@ function taxResult(ui,now,b=taxBase(ui,now)){
 function taxSummary(b){
  const year=String(Number(b.year)-1),y=b.years[year],title='<div class="k"><strong>'+year+' summary, for your return</strong></div>';
  if(!y)return card(title+'<p class="p">Your files have no sale and no reward in '+year+'.</p>');
- if(y.unknown)return card(title+taxWarn(b.old?"Not complete: add your files again to count the sales and rewards of "+year+".":"Not complete: a value, a cost or an older purchase of "+year+" is missing in your files."));
+ if(b.old||y.unknown)return card(title+taxWarn(b.old?"Not complete: add your files again to count the sales and rewards of "+year+".":"Not complete: a value, a cost or an older purchase of "+year+" is missing in your files."));
+ if(esGapBefore(b.years,year))return card(title+taxWarn("No tax figure: a year before "+year+" is not complete in your files, so the losses that it leaves are not known."));
  const r=esYear(esLosses(b.years,year),y,Number(year)),used=r.used;
  return card(title+taxLine("Sales and swaps",String(y.sales))+taxLine("Gains minus losses",euro(y.gain),y.gain<0?"d":"u")+
   (used>.005?taxLine("Earlier losses used",euro(used)):"")+taxLine("Staking and interest",euro(y.savings))+
   taxLine("Tax on these, savings base",euro(r.tax),"w")+(r.carry>.005?taxLine("Loss to carry to "+b.year,euro(r.carry)):"")+
   (y.other>.005?taxWarn("Other rewards: "+euro(y.other)+". They go to your general base: this tax is not calculated."):"")+
-  (y.rebuy?taxWarn(REBUY):"")+
+  (Object.keys(b.years).some(k=>k<=year&&b.years[k].rebuy)?taxWarn(REBUY):"")+
   (y.est?taxWarn("Part of a cost is estimated: coins came from outside your two apps."):"")+
   '<p class="s">Bank interest, dividends and shares are not here and can raise the rate. You file and pay April to June '+b.year+'.</p>');
 }

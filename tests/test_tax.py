@@ -189,5 +189,16 @@ const card_=screen(f,{BTC:[30000,1]}).split("2026 summary, for your return")[1].
 assert(card_.includes("€20,000.00")&&card_.includes("€4,080.00")&&!card_.includes("Not complete"),card_);""")
 
 
+def test_no_summary_tax_when_an_earlier_year_is_not_complete():
+    node(r"""
+const summary=h=>h.split("2026 summary, for your return")[1].split("</section>")[0];
+const fine_=[row("2026-05-01","BTC",2,20000),row("2026-05-08","BTC",-1,null,"","sale",30000)];
+const fx=Object.assign(FX,{"2025-03-03":{USD:1}});
+// 2025 has a sale without its value; 2026 itself is complete.
+const h=summary(screen(file("neverless",row("2025-03-03","ETH",1,1000),["2025-03-03T11:00:00","ETH",-1,null,"","","","sale",null],...fine_),{BTC:[30000,1]}));
+assert(h.includes("No tax figure")&&!h.includes("Tax on these"),h);
+assert(summary(screen(file("neverless",...fine_),{BTC:[30000,1]})).includes("Tax on these"));""")
+
+
 def test_the_page_loads_the_script():
     assert '<script src="tax.js" defer></script>' in HTML
