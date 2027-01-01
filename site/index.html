@@ -1027,7 +1027,7 @@ function etf(d,ui){
 const FILMS={morning:"Morning",evening:"Evening",week:"Week",month:"Month"},FOUFI_KIND={support:"Should hold",resistance:"Hard to pass",target:"His target"},FOUFI_FRAME={hours:"next hours",days:"next days",weeks:"next weeks",months:"next months"},LEAN={bullish:["▲","Good","u"],bearish:["▼","Bad","d"],neutral:["●","Neutral",""]};
 const opinion=s=>s>=2?["UP","Very good","u"]:s===1?["UP","Good","u"]:s<=-2?["DOWN","Very bad","d"]:s===-1?["DOWN","Bad","d"]:["NEUTRAL","No clear direction",""],SIGN={UP:"▲",DOWN:"▼",NEUTRAL:"●"};
 const newestFoufi=(x,now)=>["morning","evening","week","month"].filter(k=>x?.[k]?.at<=now+SKEW_MS).sort((a,b)=>x[b].at-x[a].at)[0];
-const showsFoufi=r=>r.page==="news"&&["today","foufi"].includes(r.sub);
+const showsFoufi=r=>r.page==="social"||r.page==="news"&&["today","foufi"].includes(r.sub);
 function foufi(d,ui,now){
  const x=ui.foufi,sub=ui.film||newestFoufi(x,now)||"morning",menu=tabs(FILMS,sub,"data-film","in"),v=x?.[sub],name=FILMS[sub].toLowerCase();
  if(!v||!(v.at<=now+SKEW_MS))return menu+(x?empty("No "+(sub==="week"||sub==="month"?"video of the "+name:name+" video")+" now",sub==="month"?"He makes it only at the end of a month.":"The app shows it as soon as it is read."):x===undefined?card('<p class="p">Loading the videos…</p>'):empty("No videos now","We cannot read the videos. The app tries again by itself."));
@@ -1307,7 +1307,7 @@ async function loadFoufi(){
  draw();
 }
 async function loadMuse(){
- const r=route(location.hash);if(r.page!=="overview"&&!(r.page==="analysis"&&r.sub==="technical")&&(r.page!=="news"||["etf","stocks","ai"].includes(r.sub)))return;
+ const r=route(location.hash);if(r.page!=="overview"&&r.page!=="social"&&!(r.page==="analysis"&&r.sub==="technical")&&(r.page!=="news"||["etf","stocks","ai"].includes(r.sub)))return;
  try{const res=await fetch("private/muse",{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);const x=await res.json();if(x&&typeof x==="object"){ui.muse=x;draw();}}catch(e){/* the hourly cards stay */}
  // The Bitcoin prices around the past events, at most once in 15 minutes.
  const now=Date.now();if(r.sub!=="calendar"||!ui.muse?.results?.rows?.length||now-ui.btc?.at<HOUR/4)return;

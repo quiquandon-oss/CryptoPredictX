@@ -140,6 +140,24 @@ has(socialPage(daily(),{},days[2]),"No video is planned today");not(socialPage(d
 """)
 
 
+def test_voices_and_foufi_are_in_the_proposal():
+    node(DATA + r"""
+const said=(h,who,text,more={})=>({said_utc:ago(h),who,text,topic:"interest_rates",url:"https://example.com/v",source:"x",...more});
+const ui={socialKind:"update",...old(),muse:{voices:{posted_at:ago(1),rows:[said(3,"Powell","Rates stay high."),said(5,"ECB","One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen",{words_or_decision:"decision"}),said(60,"Old voice","Too old.")]}},
+ foufi:{evening:{at:now-3600000,score:-1,reason:"He waits for lower prices."},morning:null}};
+const d=daily();d.news.rows=[writer("grok","A story","No material news")];
+let k=socialKit(d,now,{...ui,socialPick:{event:"none"}});
+assert.deepEqual(k.voices.map(v=>v.who),["ECB","Powell"]); // the decision first, the old one is not offered
+assert.equal(k.third,"voice");assert.equal(k.script[2],"ECB spoke on interest rates. Foufi's view: bad for Bitcoin."); // a long quote is not cut
+has(socialPrompt1(k,k.script),'"IMPORTANT VOICE"');
+k=socialKit(d,now,ui);assert.equal(k.third,"event");has(k.script[2],"Coming up: Options expiry","Foufi's view");not(k.script[2],"ECB");
+k=socialKit(d,now,{...ui,socialPick:{event:"none",voice:ago(3)+" Powell",foufi:"none"}});assert.equal(k.script[2],"Powell: Rates stay high.");
+const page=socialPage(d,ui,now);has(page,"The proposed video","Grok ✓","Important voices ✓ 2","Foufi ✓","He waits for lower prices.");
+has(socialPage(d,{socialKind:"update",...old()},now),"Important voices (not read yet)","Foufi (not read yet)");
+assert(showsFoufi(route("#social")));
+""")
+
+
 def test_the_page_is_in_the_menu_and_the_script_file_calls_no_service():
     js = (SITE / "social.js").read_text()
     assert '<script src="social.js" defer></script>' in HTML

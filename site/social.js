@@ -85,6 +85,29 @@ function socialWeek(ui,coin,now,step,digits){
 }
 const socialMove=v=>Math.abs(v)<.05?"flat":(v>0?"up ":"down ")+Math.abs(v).toFixed(1)+"%";
 
+// Important voices (found by Muse) of the last 48 hours: decisions first, then the newest. A short sentence is said as
+// it is written. A long one is not cut, because a cut quote can change its meaning: only who spoke, and about what.
+function socialVoices(d,ui,now){
+ const rows=newestMuse(d,ui.muse).muse.voices?.rows;
+ return(Array.isArray(rows)?rows:[]).filter(v=>v&&utcMs(v.said_utc)<=now&&now-utcMs(v.said_utc)<=2*86400000&&typeof v.who==="string"&&typeof v.text==="string"&&Object.hasOwn(TOPIC,v.topic)&&safeUrl(v.url))
+  .sort((a,b)=>(b.words_or_decision==="decision")-(a.words_or_decision==="decision")||utcMs(b.said_utc)-utcMs(a.said_utc))
+  .map(v=>{const full=v.who+": "+v.text.trim();return{key:v.said_utc+" "+v.who,who:v.who,text:v.text,url:v.url,line:full.split(/\s+/).length<=14?socialEnd(full):v.who+" spoke on "+TOPIC[v.topic].toLowerCase()+"."};});
+}
+// Foufi's newest video, if it is from the last 2 days (the week: 8 days). Only the direction is said, in fixed words:
+// it is the opinion of one person, summed up by an AI.
+function socialFoufi(ui,now,week){
+ const x=ui.foufi,of=(week?["week","morning","evening"]:["morning","evening"]).map(k=>x?.[k]).filter(v=>v&&v.at<=now+SKEW_MS&&now-v.at<=(week?8:2)*86400000&&finite(v.score)).sort((a,b)=>b.at-a.at);
+ const v=week&&x?.week&&of.includes(x.week)?x.week:of[0];
+ return v?[{key:String(v.at),at:v.at,reason:v.reason,line:v.score>0?"Foufi's view: good for Bitcoin.":v.score<0?"Foufi's view: bad for Bitcoin.":"Foufi sees no clear direction."}]:[];
+}
+// What was read to make this proposal, so that a missing source is seen.
+function socialSources(d,ui,voices,foufi){
+ const rows=d?.news?.rows??[],names={chatgpt:"ChatGPT",grok:"Grok",gemini:"Gemini"};
+ return[...rows.map(r=>(names[r.source]??r.source)+(r.status==="ok"?" ✓":" (old or missing today)")),
+  "Important voices "+(voices.length?"✓ "+voices.length:ui.muse?"(none in 48 hours)":"(not read yet)"),
+  "Foufi "+(foufi.length?"✓":ui.foufi===undefined?"(not read yet)":"(no recent video)")].join(" · ");
+}
+
 // The choice of the owner if it is still there, else the first one. "none" leaves it out.
 const socialPicked=(list,key)=>key==="none"?null:list.find(x=>x.key===key)??list[0]??null;
 
@@ -94,17 +117,20 @@ function socialKit(d,now,ui={}){
  if(!btc||!link)return null;
  const{list,span,missing}=socialWindow(d,ui.past?.list??[],kind,now);
  const stories=socialStories(list,now,span),news=stories.filter(s=>!s.coin),linkNews=stories.filter(s=>s.coin),events=socialEvents(list,ui,now,(week?7:2)*86400000);
- const picked=ui.socialPick??{},main=socialPicked(news,picked.news),own=socialPicked(linkNews,picked.link),next=socialPicked(events,picked.event);
+ const voices=socialVoices(d,ui,now),views=socialFoufi(ui,now,week);
+ const picked=ui.socialPick??{},view=socialPicked(views,picked.foufi),main=socialPicked(news,picked.news),own=socialPicked(linkNews,picked.link),next=socialPicked(events,picked.event);
+ // The third scene has one subject: the coming event, or an important voice when there is no event.
+ const voice=socialPicked(voices,picked.voice),third=next?"event":voice?"voice":"";
  const since=week?"this week":"in the last 48 hours";
  // "None" is said only when there is none. A choice that is left out, or news that are not complete, claim nothing.
  const quiet="Forecasts are a study, not a promise.";
  const script=[
   week?"Bitcoin this week: "+btc.change+". Next 7 days: "+btc.low+" to "+btc.high+".":"Bitcoin, next 24 hours: "+btc.low+" to "+btc.high+".",
   main?(week?"Main news: ":"News: ")+socialEnd(main.title):!news.length&&!missing?"No major news "+since+".":quiet,
-  next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":!events.length?"No big event listed yet.":quiet,
+  [next?(week?"Next week: ":"Coming up: ")+next.name.replace(/[\s.;:,]+$/,"")+", "+socialWeekday(next.t)+".":voice?voice.line:view?"":!events.length?"No big event listed yet.":quiet,view?view.line:""].filter(Boolean).join(" "),
   [week?"Chainlink: "+link.change+" this week, "+link.low+" to "+link.high+" next.":"Chainlink: "+link.low+" to "+link.high+".",own?socialEnd(own.title):"","Study only, not financial advice."].filter(Boolean).join(" ")];
  const label=week?"RANGE FROM PAST MOVES, NOT A FORECAST":"TEST FORECAST, NEXT 24 HOURS, 8 IN 10";
- return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,missing,script,label,
+ return{kind,at:week?now:btc.at,news,linkNews,events,main,own,next,voices,views,voice,view,third,sources:socialSources(d,ui,voices,views),missing,script,label,
   big:{btc:"BTC "+btc.low+" – "+btc.high,link:"LINK "+link.low+" – "+link.high},
   post:"CryptoPredict X: "+(week?"the week in Bitcoin and Chainlink":"Bitcoin and Chainlink, what comes next")+", "+date(now)+". "+SOCIAL_STUDY+" #CryptoPredictX #bitcoin #btc #chainlink #crypto"};
 }
@@ -132,9 +158,9 @@ function socialScene(kit,texts,i){
  const screen=[
   'Big in the middle: "'+kit.big.btc+'". Small under it: "'+kit.label+'"',
   'Label: "MAIN NEWS"',
-  'Label: "COMING UP"',
+  'Label: "'+(kit.third==="voice"?"IMPORTANT VOICE":kit.third==="event"?"COMING UP":"WHAT TO WATCH")+'"',
   'Big in the middle: "'+kit.big.link+'". Small under it: "'+kit.label+'". End card: "'+SOCIAL_STUDY+'"'][i];
- return"Scene "+(i+1)+", "+SOCIAL_PARTS[i][0]+" to "+SOCIAL_PARTS[i][1]+" seconds\nPicture: "+SOCIAL_PICTURES[i]+"\nOn screen: "+screen+"\nVOICE: \""+String(texts[i]).trim()+"\"";
+ return"Scene "+(i+1)+", "+SOCIAL_PARTS[i][0]+" to "+SOCIAL_PARTS[i][1]+" seconds\nPicture: "+(i===2&&kit.third!=="event"?"Soft beams of light cross a calm studio with a microphone made of light.":SOCIAL_PICTURES[i])+"\nOn screen: "+screen+"\nVOICE: \""+String(texts[i]).trim()+"\"";
 }
 const SOCIAL_RULES="RULES\nWrite and say every number and word exactly as given. Add no other number, text, price, forecast or advice.";
 // Flow makes at most 15 seconds at once: a 14-second clip, then an extension of 6 seconds.
@@ -180,8 +206,12 @@ function socialPage(d,ui,now){
  const texts=socialTexts(kit,ui),said=texts.map(t=>t.text),words=socialCount(said);
  if(kit.missing)return head+card('<h2>News not complete</h2><p class="p">'+kit.missing+' day'+(kit.missing>1?"s":"")+' of news could not be read. A video must not go out with a part of the news. The app tries again by itself.</p>',"warn")+brand;
  return head+
+  card('<div class="k"><strong>The proposed video</strong></div><p class="s">'+esc(kit.sources)+'</p>'+
+   said.map((t,i)=>'<div class="vo"><b>'+SOCIAL_PARTS[i][0]+'–'+SOCIAL_PARTS[i][1]+' s</b><p class="p">'+esc(t)+'</p></div>').join("")+'<p class="s">Change a choice below and the video changes.</p>')+
   card('<div class="k"><strong>1. Check the choices</strong></div><p class="s">Already chosen for you. Open "check" before you post.</p>'+
-   socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
+   socialChoice("news","Main news",kit.news,kit.main,socialStoryLine)+socialChoice("event","Coming event",kit.events,kit.next,socialEventLine)+socialChoice("voice","Important voice (said when no event is chosen)",kit.voices,kit.voice,v=>esc(v.who)+": "+esc(v.text)+' <a class="s" style="color:var(--cyan)" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer">check ↗</a>')+
+   socialChoice("foufi","Foufi",kit.views,kit.view,f=>esc(f.line)+(f.reason?' <span class="s">'+esc(f.reason)+'</span>':""))+
+   socialChoice("link","Chainlink news",kit.linkNews,kit.own,socialStoryLine))+
   card('<div class="k"><strong>2. Make it in Flow</strong></div><p class="p">Open Flow and set <b>9:16</b> and <b>720p</b>. In your CryptoPredict X project, add the image <b>cpx-intro</b> before each paste.</p>'+socialOpen(SOCIAL_FLOW,"Open Flow ↗")+
    socialCopy("A. Paste, length 14 s, generate","prompt1",socialPrompt1(kit,said))+
    socialCopy("B. Press Extend, length 6 s, paste","prompt2",socialPrompt2(kit,said))+
@@ -210,7 +240,7 @@ if(globalThis.document?.addEventListener){
   const n=document.getElementById("socialn");if(n)n.textContent=socialCount(said)+" words. About "+SOCIAL_WORDS+" fit in "+SOCIAL_SECONDS+" seconds.";
  });
  document.addEventListener("change",e=>{
-  const what=e.target?.dataset?.social;if(!["news","event","link"].includes(what))return;
+  const what=e.target?.dataset?.social;if(!["news","event","link","voice","foufi"].includes(what))return;
   ui.socialPick??={};ui.socialPick[what]=e.target.value;draw();
  });
  document.addEventListener("click",e=>{
