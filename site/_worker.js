@@ -92,7 +92,7 @@ async function foufi(db,now){
 }
 // Hugo's videos (@hugobossai), news > Hugo. V1 keeps one Gemini reading per long video (table hugo_digest). This only reads the newest one
 // with an opinion on Bitcoin. Same rules as for Foufi: one person's opinion, behind the login, never in the public repository or a forecast.
-const HUGO="SELECT f.video_id,f.published_ts,f.title,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM hugo_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC LIMIT 20";
+const HUGO="SELECT f.video_id,f.published_ts,f.title,f.summary_json,(SELECT b.mark_px FROM hl_oi_snapshots b WHERE b.coin='BTC' AND b.ts<=f.published_ts AND b.ts>f.published_ts-7200000 ORDER BY b.ts DESC LIMIT 1) AS price FROM hugo_digest f WHERE f.transcript_status='ok' AND f.published_ts>?1 ORDER BY f.published_ts DESC";
 async function hugo(db,now){
  const{results}=await db.prepare(HUGO).bind(now-45*864e5).all();
  for(const r of results)try{if(!/^[\w-]{11}$/.test(r.video_id)||!(r.published_ts<=now))continue;const v=video(r);if(v.score===null)continue;

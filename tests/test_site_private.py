@@ -83,11 +83,13 @@ def test_the_owner_reads_the_newest_hugo_summary_and_nothing_wrong_is_shown():
     node(r"""
 const t=await pass(),N=Date.now(),H=36e5;
 const row=(id,ago,o={},s={})=>({video_id:id.padEnd(11,"_"),published_ts:N-ago*H,title:"Titre",price:49000,summary_json:JSON.stringify({market_summary:"Green.",coins:{BTC:{score:-1,note:"Down."}},evidence:{quotes:[{t:"01:02",fr:"mots exacts"},{t:"x",fr:"sans heure"}],price_levels:[{coin:"BTC",level:47000,kind:"support",t:"09:18"}]},...s}),...o});
-let sql;const db=rows=>({prepare:q=>{sql=q;return{bind:()=>({all:async()=>{if(rows)return{results:rows};throw new Error("no such table");}})};}}),e=rows=>({...env,FOUFI:db(rows)}),get=async rows=>(await ask(t,"/private/hugo",e(rows))).json();
+let sql;const db=rows=>({prepare:q=>{sql=q;return{bind:()=>({all:async()=>{if(rows)return{results:rows.slice(0,Number(/LIMIT (\d+)$/.exec(q)?.[1]??rows.length))};throw new Error("no such table");}})};}}),e=rows=>({...env,FOUFI:db(rows)}),get=async rows=>(await ask(t,"/private/hugo",e(rows))).json();
 assert.equal((await ask(null,"/private/hugo",e([]))).status,403);assert.equal(sql,undefined);
 const b=await get([row("new",1,{summary_json:"{broken"}),row("noview",2,{},{coins:{}}),row("good",3),row("old",30)]);
 assert.equal(b.video.id,"good_______");assert.deepEqual([b.video.score,b.video.title,b.video.quotes,b.video.levels],[-1,"Titre",[{text:"mots exacts",t:62}],[{price:47000,kind:"support",t:558}]]);assert(!("price" in b.video));
 assert(/^SELECT /.test(sql)&&sql.includes("FROM hugo_digest")&&!/insert|update|delete|drop/i.test(sql));
+// The newest video with a Bitcoin opinion counts, however many newer ones have none.
+assert.equal((await get([...Array.from({length:20},(_,i)=>i%2?row("n"+i,i+1,{},{coins:{}}):row("b"+i,i+1,{summary_json:"{broken"})),row("late",30)])).video.id,"late_______");
 assert.deepEqual(await get([]),{video:null});assert.deepEqual(await get([row("<script>",1,{video_id:"<script>"})]),{video:null});
 assert.equal((await ask(t,"/private/hugo",e(null))).status,502);assert.equal((await ask(t,"/private/hugo",e([]),"POST")).status,405);assert.equal((await ask(t,"/private/hugo")).status,404);
 """)
