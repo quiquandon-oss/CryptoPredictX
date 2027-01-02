@@ -366,6 +366,9 @@ const h=planLevels({s:CPX.stats(days,100,now),days,at:now},now);
 not(planLevels({s:CPX.stats(days,100,now),days,at:now-CPX.DAY},now),"Chance of a daily close");
 has(h,"Chance of a daily close that low","within 1 year");not(h,"NaN","undefined");
 const g=planGraph(make(),now);has(g,"Middle of the range",'style="fill:#fff;font-size:11px');not(g,"NaN","undefined");
+not(g,"Your buy limit");
+const mid=Number(make().page.prices.at(-1)[1]),low=planGraph(make(),now,[{price:mid*.9},{price:mid*.1}]);
+has(low,"Your buy limit",'stroke-dasharray="7 4"',"Limit "+CPX.money(mid*.9));not(low,"Limit "+CPX.money(mid*.1),"NaN"); // a far second order does not stretch the graph
 """)
 
 
