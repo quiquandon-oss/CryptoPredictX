@@ -86,6 +86,12 @@ const top=zoom=>show(T,make(),{tech:tech(rise),zooms:zooms(rise),zoom}).split('<
 const young=show(T,make(),{tech:tech(rise),zooms:zooms(rise,"BTC",40),zoom:"all",view:"bb"});has(young,"Since ");not(zoomPart(young),"NaN","undefined","Infinity");
 assert.equal(curves(bars(rise,40),40).top[18],null);assert(finite(curves(bars(rise,40),40).top[19]));assert.equal(curves(bars(rise,40),40).mom[9],null);
 const h=o=>show(T,make(),{tech:tech(rise),...o});
+// A very young coin: "All" draws from its second daily price and gives the first date. The other ranges need 35.
+for(const n of[2,3,19,20,34])for(const view of Object.keys(VIEW)){
+ const z=zooms(rise,"BTC",n),s=h({zooms:z,zoom:"all",view}),first=fmt(z.BTCall.bars[0][0],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+ has(s,"Since "+first,"<svg");not(zoomPart(s),"NaN","undefined","Infinity","null","No prices");assert.equal((zoomPart(s).match(/y="197"/g)||[]).length,n>3?4:2);
+ has(h({zooms:z,zoom:"3m",view}),"No prices for this range now");}
+has(h({zooms:zooms(rise,"BTC",1),zoom:"all"}),"No prices for this range now");
 has(h({zooms:{}}),"Loading prices","<strong>The last 3 months</strong>");has(h({zooms:{BTC3m:null}}),"No prices for this range now");has(h({zooms:zooms(rise),zoom:"constructor"}),"<strong>The last 3 months</strong>","<svg");
 const holed=zooms(rise);holed.BTC1y.bars.splice(100,1);has(h({zooms:holed,zoom:"1y"}),"No prices for this range now");
 """)
