@@ -69,9 +69,9 @@ export async function run(env,store,now=Date.now(),push=send){
   for(const coin of Object.keys(DIPS)){
    const list=coin==="BTC"?[]:ordersOf(set,coin);if(!list.length)continue;
    const c=await(others[coin]??=coinMarket(coin,now).catch(()=>null));
-   if(c)coins.push({coin,price:c.price,line:c.line,lows:await lowsOf(list,coin,c)});
+   if(c)coins.push({coin,price:c.price,line:c.line,days:c.days,lows:await lowsOf(list,coin,c)});
   }
-  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom,coins,lows});
+  const old=state[id]||{},r=alerts({state:old,set,s,now,done:p.done,adv,hour:m.hour,bottom,coins,lows,days:m.days});
   // A message stays in the queue until its delivery succeeds. At night nothing goes out.
   const queue=[...waiting(old.queue,set,now,p.done,r.out),...r.out],failed=[];
   const keep=list=>{state[id]={...r.state};if(list.length)state[id].queue=list;else delete state[id].queue;};

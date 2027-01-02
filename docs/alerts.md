@@ -32,6 +32,17 @@ It shows one step: keep, move up, move down, cancel and buy now, or check Revolu
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
 after 16 days 1-hour candles). The candle that holds the entry time counts, so a fall up to 5 minutes before (after 16 days: up to
 an hour before) can show as reached. An earlier fall is not seen.
+**The next 48 and 24 hours (owner request, 2 Jan 2027).** Each open order shows the chance that the Hyperliquid price falls to it within 48 hours (a price touch, not a
+fill on Revolut X: that venue has its own price, spread and order book, which are not modelled),
+and the tab shows a likely low and high of the next 24 hours. Method: how low and high the next days went after each past day,
+measured in the usual daily move of that time (weight 0.94 per day back), then sized to the move of today. A plain 30-day average
+was tried first: it scored worse on all four coins and kept the crash of 3 December 2026 at full weight. No direction, no news, not the forecast model.
+Test (`node research/order_chance.mjs`, Hyperliquid, about 980 days of 2021 to 2023, later days are sealed), falls of 1%, 2%, 5%, 10%:
+BTC said 79, 58, 23, 7% and got 76, 56, 22, 5%. ETH, LINK and SOL were within 2 points. The 24-hour low and high each held 90 to 92% of days.
+HYPE has no days before 2024, so it is not tested. Deeper falls than 10% are not tested.
+Every open Bitcoin order is watched, also after the weekly buy is marked as done (before, it was not). A "close" message says the 48-hour chance.
+The alert program must be deployed again for both.
+
 **Other coins (owner request, 31 Dec 2026).** ETH, LINK, HYPE and SOL can have a limit order too. No weekly amount and no forced buy.
 Each dip line is the depth that a week reached about as often as Bitcoin's 5% (46% of weeks): ETH 6%, LINK 8.5%, HYPE 9%, SOL 9% under
 Monday's price. Hyperliquid daily prices, 316 weeks since late 2020 (HYPE: 107). A limit at that line, the unused money added to the next

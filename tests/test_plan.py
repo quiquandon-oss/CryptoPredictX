@@ -580,3 +580,65 @@ assert.equal(planDca({pf},"ETH",now),null);
 const two=planOrder(null,{pf,open:[],cur:"USD",plan:{orders:{BTC:[{id:1,price:80,amount:80,at:now},{id:2,price:90,amount:90,at:now}]}}},now,m);
 has(two,"if all 2 orders fill","$78.33","for $170");
 """)
+
+
+def test_an_open_order_is_watched_after_the_weekly_buy():
+    node(r"""
+const set=C.settings({order:96,orderAt:MON}),done=C.weekId(MON);
+const run=(price,state={})=>C.alerts({state,set,s:S(price),now:MON,done,adv:adv({s:S(price),done}),hour:null,bottom:null,low:price,days:flat(100,MON)});
+const near=run(97);
+assert.deepEqual(near.out.map(m=>m.title),["Bitcoin is getting close to your limit"]);
+assert.equal(run(97,near.state).out.length,0); // told once
+// A failed delivery is sent again, although the week is done.
+assert.equal(C.waiting(near.out,set,MON,done).length,1);
+assert.deepEqual(run(95).out.map(m=>m.title),["The price reached your limit"]);
+""")
+
+
+def test_the_chance_and_the_range_of_the_next_days():
+    node(r"""
+// Every past day moved up and down by 1%, with a low 2% and a high 2% away from the close.
+const days=Object.fromEntries(Array.from({length:300},(_,i)=>{const c=i%2?101:100;return[C.dayKey(MON-(300-i)*DAY),{h:c*1.02,l:c*.98,c}];}));
+assert.equal(C.chance48(days,100,100,MON),1);
+assert.equal(C.chance48(days,100,99.5,MON),1);
+assert.equal(C.chance48(days,100,90,MON),0);
+const r=C.range24(days,100,MON);assert.ok(r.low>95&&r.low<100&&r.high>100&&r.high<105);
+// Too few past days: nothing is said.
+assert.equal(C.chance48(flat(100,MON,100),100,90,MON),null);assert.equal(C.range24(flat(100,MON),100,MON),null);
+""")
+
+
+def test_a_close_alert_goes_from_the_program_to_the_phone():
+    # The whole path: the program, the real encryption and signature, the request to the push service (caught here), the
+    # phone's own decryption (RFC 8291) and sw.js. Not covered: the push service itself and a real phone.
+    node(r"""
+import fs from "node:fs";
+const S2=crypto.subtle,text=new TextEncoder(),join=(...a)=>new Uint8Array(Buffer.concat(a.map(x=>Buffer.from(x))));
+const hkdf=async(salt,ikm,info,n)=>new Uint8Array(await S2.deriveBits({name:"HKDF",hash:"SHA-256",salt,info},await S2.importKey("raw",ikm,"HKDF",false,["deriveBits"]),n*8));
+const EC={name:"ECDH",namedCurve:"P-256"},phone=await S2.generateKey(EC,false,["deriveBits"]),pub=new Uint8Array(await S2.exportKey("raw",phone.publicKey)),auth=crypto.getRandomValues(new Uint8Array(16));
+const sub={endpoint:"https://fcm.googleapis.com/fcm/send/test",keys:{p256dh:push.b64(pub),auth:push.b64(auth)}};
+// Bitcoin at 97, an order at 96 (1% under), this week already bought.
+const posts=[];
+globalThis.fetch=async(url,init)=>{
+ if(url===sub.endpoint){posts.push(init);return{status:201,ok:true};}
+ if(!String(url).includes("hyperliquid"))return{ok:false,status:404};
+ const q=JSON.parse(init.body).req,step=q.interval==="1d"?DAY:300000,n=q.interval==="1d"?300:300;
+ return{ok:true,json:async()=>Array.from({length:n},(_,i)=>{const t=MON-(n-1-i)*step,c=i===n-1?97:i%2?101:100;return{t,h:c,l:c,c};})};
+};
+const data={phones:JSON.stringify([{subscription:sub,settings:{order:96,orderAt:MON,zone:false,big:false},done:C.weekId(MON)}])};
+const env={ALERTS:{get:async k=>k in data?JSON.parse(data[k]):null,put:async(k,v)=>{data[k]=v;}}};
+assert.equal((await worker.run(env,mem(),MON)).sent,1);
+assert.match(posts[0].headers.authorization,/^vapid t=.+, k=.+/);assert.equal(posts[0].headers["content-encoding"],"aes128gcm");
+const body=posts[0].body,salt=body.slice(0,16),len=body[20],sender=body.slice(21,21+len),sealed=body.slice(21+len);
+const shared=new Uint8Array(await S2.deriveBits({name:"ECDH",public:await S2.importKey("raw",sender,EC,false,[])},phone.privateKey,256));
+const ikm=await hkdf(auth,shared,join(text.encode("WebPush: info\0"),pub,sender),32);
+const key=await S2.importKey("raw",await hkdf(salt,ikm,text.encode("Content-Encoding: aes128gcm\0"),16),"AES-GCM",false,["decrypt"]);
+const plain=new Uint8Array(await S2.decrypt({name:"AES-GCM",iv:await hkdf(salt,ikm,text.encode("Content-Encoding: nonce\0"),12)},key,sealed));
+const message=JSON.parse(new TextDecoder().decode(plain.slice(0,-1)));
+// The phone shows it.
+const on={},shown=[];
+new Function("self","clients",fs.readFileSync("%(root)s/site/sw.js","utf8"))({addEventListener:(n,f)=>{on[n]=f;},registration:{showNotification:async(t,o)=>shown.push([t,o.body])}},{});
+on.push({data:{json:()=>message},waitUntil:p=>p});
+assert.equal(shown[0][0],"Bitcoin is getting close to your limit");
+assert.match(shown[0][1],/your limit \$96\. Chance that the Hyperliquid price reaches it within 48 hours: (\d+%|under 1%|over 99%)\./);
+""".replace("%(root)s", ROOT.as_posix()))

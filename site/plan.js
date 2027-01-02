@@ -60,7 +60,7 @@ function planOrder(d,ui,now,m){
   :'<p class="s" style="margin:9px 0 0">No forced buy: the order waits. The dip line of '+CPX.NAMES[coin]+' is '+dip+'% under Monday\'s price. In past prices, waiting for it got '+PLAN_PAST[coin]+' buying every Monday.</p>';
  const field=(name,label,v)=>'<label class="pn"><span>'+label+'</span><input data-planorder="'+name+'" inputmode="decimal" autocomplete="off" value="'+esc(v??"")+'" style="width:45%;background:var(--in);color:#fff;border:1px solid var(--line);border-radius:9px;padding:8px;text-align:right;font:inherit"></label>';
  const form=(id,label,price,amount)=>field("price","Limit price ($)",price)+field("amount","Amount ($)",amount)+'<button class="up2" data-planordersave="'+id+'">'+label+'</button>'+(p.orderError?'<p class="ex" style="margin-top:9px">Type a price and an amount above zero.</p>':"");
- if(!list.length)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+(btc?week.top:"")+planLine("Price now",usd(s.price))+planLine("Dip line, "+dip+"% under Monday",usd(s.line))+form("new","Save my order",draft?.price,draft?.amount??set.budget)+(btc?week.bottom+week.button:"")+rule);
+ if(!list.length)return card(head+'<p class="s" style="margin:8px 0">Type the order you placed. The app cannot see Revolut X: you change the order there yourself.</p>'+(btc?week.top:"")+planLine("Price now",usd(s.price))+planLine("Dip line, "+dip+"% under Monday",usd(s.line))+planNext(ui,cm.days,s.price,now)+form("new","Save my order",draft?.price,draft?.amount??set.budget)+(btc?week.bottom+week.button:"")+rule);
  const editing=p.edit?.coin===coin?p.edit.id:null,line="the dip line, "+dip+"% under Monday's price.";
  // The highest order follows the dip line and the weekly routine. A lower one only waits for its price.
  const steps=list.map((o,i)=>{
@@ -97,9 +97,9 @@ function planOrder(d,ui,now,m){
  const filled=n=>{const l=list.slice(0,n),amount=l.reduce((a,o)=>a+o.amount,0);return{amount,price:amount/l.reduce((a,o)=>a+o.amount/o.price,0)};};
  const after=n=>{const f=filled(n);return dca.after(f.amount,f.price);};
  const row=({o,i,x,act})=>{
-  const open=editing===o.id,w=reach(o.price),[tag,tone]=TAG[act],v=dca&&after(i+1);
+  const open=editing===o.id,w=reach(o.price),[tag,tone]=TAG[act],v=dca&&after(i+1),soon=act==="check"?null:CPX.chance48(cm.days,s.price,o.price,now);
   return'<div style="border-top:1px solid var(--line);padding:9px 0"><button style="'+GRID+'" data-planorderedit="'+(open?"":o.id)+'" aria-expanded="'+open+'">'+
-   '<span><b style="font-size:17px">'+usd(o.price)+'</b> '+(act==="wait"||act==="keep"?"":'<i class="pill '+tone+'" style="font-style:normal">'+tag+'</i>')+'<small class="s" style="display:block">'+pct((o.price/s.price-1)*100)+(w?" · "+share(o.price)+" of weeks":"")+'</small></span>'+
+   '<span><b style="font-size:17px">'+usd(o.price)+'</b> '+(act==="wait"||act==="keep"?"":'<i class="pill '+tone+'" style="font-style:normal">'+tag+'</i>')+'<small class="s" style="display:block">'+pct((o.price/s.price-1)*100)+(soon===null?"":" · "+planOdds(soon)+" reach it in 48 h")+(w?" · "+share(o.price)+" of weeks":"")+'</small></span>'+
    '<span>'+usd(o.amount)+'</span>'+
    '<span style="text-align:right">'+(dca?'<b style="font-size:17px">'+dca.m(v)+'</b><small class="'+(v<dca.avg?"u":"w")+'" style="display:block">'+dca.change(v-dca.avg)+'</small>':'<span class="s">—</span>')+'</span><span class="s">'+(open?"⌃":"⋯")+'</span></button>'+
    (act==="check"||act==="now"?"":'<div style="text-align:right;margin-top:6px"><button class="pill n" style="border:1px solid #2b4169;padding:6px 13px;font-size:12.5px" data-planorderdone="1" data-id="'+o.id+'">Filled, I bought</button></div>')+
@@ -123,7 +123,7 @@ function planOrder(d,ui,now,m){
   :'<button class="card" style="width:100%;text-align:center;margin-top:8px" data-planorderedit="new">+ Add another order</button>';
  // The rule is read once: it stays closed until tapped.
  const more=btc?'<details class="info" data-grp="planrule"'+(ui.open?.includes("planrule")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> Deadline: '+(set.deadline==="none"?"none":"Sunday")+'</summary>'+rule+'</details>':rule;
- return card(head+hero+(btc?week.top:other)+prices+actions+
+ return card(head+hero+(btc?week.top:other)+prices+planNext(ui,cm.days,s.price,now,steps.find(x=>x.act!=="check")?.o)+actions+
   '<div class="s" style="'+GRID+';margin:10px 0 5px"><span>Buy at</span><span>Amount</span><span style="text-align:right">Average after</span><span></span></div>'+steps.map(row).join("")+add+(btc?week.bottom:"")+more+
   '<p class="s" style="margin:6px 0 0">'+(btc?"The news layer is a test and is not proven. ":"")+'Information only, not advice.</p>');
 }
@@ -145,7 +145,17 @@ function planChances(days,price,levels,now){
  }
  return c.lows&&levels.map(l=>{const at=Math.log(l/price);return c.lows.map(v=>v.reduce((a,x)=>a+(x<=at),0)/v.length);});
 }
-const planOdds=p=>p<.01?"under 1%":p>.99?"over 99%":Math.round(p*100)+"%";
+const planOdds=p=>CPX.chanceText(p);
+// The next two days of one coin: the chance that the price reaches the nearest order, and the likely low and high. Past moves, not a
+// forecast. Prices are Hyperliquid's: it says nothing about whether the order fills on Revolut X.
+function planNext(ui,days,price,now,order){
+ const r=CPX.range24(days,price,now);if(!r)return"";
+ const usd=CPX.money,p=order?CPX.chance48(days,price,order.price,now):null;
+ return'<div class="ex" style="margin:10px 0 0">'+
+  (p===null?"":'<div class="pn"><span>Price reaches '+usd(order.price)+' in 48 hours</span><b style="font-size:24px">'+planOdds(p)+'</b></div>')+
+  '<div class="pn"><span>Next 24 hours, low to high</span><b style="font-size:17px">'+usd(r.low)+' – '+usd(r.high)+'</b></div>'+
+  '<details class="info" data-grp="plannext"'+(ui.open?.includes("plannext")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> How this is worked out</summary><p class="s">From past days, sized to how much the price moved lately (recent days count most). 9 of 10 times the price did not go under the low, and 9 of 10 times not over the high. Tested on 2021 to 2023: Bitcoin falls of 1% to 10% came about as often as said. It does not know about news and takes no direction. Prices are Hyperliquid prices. Revolut X has its own price and order book, so a price reached here does not mean that your order fills there.</p></details></div>';
+}
 function planLevels(m,now){
  const s=m.s,levels=CPX.levels(s);
  // Prices read before midnight UTC hold an unfinished last day: no chance until they are read again.

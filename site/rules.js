@@ -92,6 +92,37 @@ function fallWeeks(days,drop,now){
  }
  return{hit,all};
 }
+// What came after each past day: how low the next `ahead` days went and how high, measured in the usual daily move of that time
+// (recent days count most: each day before counts 6% less, the usual RiskMetrics weight). So a calm week and a wild week are
+// compared fairly, and an old crash fades. Closed days only.
+const SWING=30,KEEP=.94,CASES=200,past=new WeakMap();
+function swings(days,now,ahead){
+ const today=dayKey(now),key=today+":"+ahead;let c=past.get(days);if(!c)past.set(days,c={});
+ if(c[key]!==undefined)return c[key];
+ const d=Object.keys(days).filter(k=>k<today).sort(),r=d.map((k,i)=>i?Math.log(days[k].c/days[d[i-1]].c):0),low=[],high=[];let usual=null,sum=0,weight=0;
+ for(let i=1;i<d.length;i++){
+  sum=KEEP*sum+r[i]**2;weight=KEEP*weight+1;usual=Math.sqrt(sum/weight);
+  if(i<SWING||i+ahead>=d.length||!(usual>0))continue;
+  const next=d.slice(i+1,i+ahead+1).map(k=>days[k]),at=days[d[i]].c;
+  low.push(Math.log(Math.min(...next.map(v=>v.l))/at)/usual);high.push(Math.log(Math.max(...next.map(v=>v.h))/at)/usual);
+ }
+ low.sort((a,b)=>a-b);high.sort((a,b)=>a-b);
+ return c[key]=low.length>=CASES&&usual>0?{low,high,usual}:null;
+}
+// The share of past cases in which the price fell to the limit within 48 hours. null: too few past days.
+function chance48(days,price,limit,now){
+ if(price<=limit)return 1;
+ const s=swings(days,now,2);if(!s||!num(limit)||!num(price))return null;
+ const need=Math.log(limit/price)/s.usual;
+ return s.low.filter(v=>v<=need).length/s.low.length;
+}
+// The next 24 hours: 9 of 10 past days did not go under "low", and 9 of 10 did not go over "high".
+function range24(days,price,now){
+ const s=swings(days,now,1);if(!s||!num(price))return null;
+ const at=(a,q)=>a[Math.round(q*(a.length-1))];
+ return{low:price*Math.exp(at(s.low,.1)*s.usual),high:price*Math.exp(at(s.high,.9)*s.usual)};
+}
+const chanceText=p=>p<.01?"under 1%":p>.99?"over 99%":Math.round(p*100)+"%";
 const DEFAULTS={more:{},orders:{},coins:true,order:0,orderAt:0,deadline:"sunday",budget:15,move:3,quiet:false,week:true,zone:true,level:true,trend:true,big:true,bottom:true,tz:"UTC"};
 // Only known settings, each of its own kind.
 function settings(x){
@@ -125,11 +156,14 @@ const usd=money;
 const quiet=(set,now)=>{const h=localHour(now,set.tz);return set.quiet&&(h>=23||h<7);};
 // The messages due now for one phone. state: what was already sent. It returns the messages and the new state.
 // hour: {price: now, before: one hour ago} or null. bottom: points of the bottom signal, or null.
-function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[]}){
+function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[],days}){
  const st={...state},out=[],week=weekId(now),h=localHour(now,set.tz),day=weekday(now);
  // kind: the setting of this message. until: after this time it is too old to send again.
  // tag: the name of this one alert. The phone shows a repeat of the same tag in the same place, not as a new one.
  const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR,tag:kind+":"+now+":"+out.length});
+ // A message about an open order stays due after the weekly buy is marked as done.
+ const sendOrder=(kind,title,body)=>{send(kind,title,body);out.at(-1).order=true;};
+ const odds=(d,price,limit)=>{const p=d?chance48(d,price,limit,now):null;return p===null?"":" Chance that the Hyperliquid price reaches it within 48 hours: "+chanceText(p)+".";};
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
  // The highest order of Bitcoin is the one that follows the weekly routine; lower ones only wait.
  const buy="$"+set.budget,list=ordersOf(set,"BTC"),order=list[0]?.price||0,open=set.deadline!=="none",near=order&&Math.abs(order/s.line-1)<=NEAR;
@@ -142,9 +176,12 @@ function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[]}){
   if(open&&day===6&&h>=9&&st.missed!==week&&out.length===before){st.missed=week;
    if(st.buy===week)send("week","This week's buy is missing","Buy "+buy+" today, then tap Done in the app.");
    else send("week","Last day: "+buy+" of Bitcoin","Keep your limit order today. If it is not filled by Sunday 18:00 UTC, buy at the market price.");}
+ }
+ // Every open Bitcoin order is watched, also when the weekly buy is done: an extra order can still fill.
+ if(set.week){
   const low1=o=>lows?.[orderKey(o)]??low,hit=watch(list,s.price,low1,st.hit,reached),near1=watch(list,s.price,low1,st.near,isClose);
-  if(hit.fresh.length){st.hit=hit.keys;send("week","The price reached your limit",prices(hit.fresh)+": check Revolut X. If it filled, tap Filled in the app.");}
-  if(near1.fresh.length){st.near=near1.keys;send("week","Bitcoin is getting close to your limit","Price "+usd(s.price)+", your limit "+prices(near1.fresh)+". Review it on Revolut X.");}
+  if(hit.fresh.length){st.hit=hit.keys;sendOrder("week","The price reached your limit",prices(hit.fresh)+": check Revolut X. If it filled, tap Filled in the app.");}
+  if(near1.fresh.length){st.near=near1.keys;sendOrder("week","Bitcoin is getting close to your limit","Price "+usd(s.price)+", your limit "+prices(near1.fresh)+"."+odds(days,s.price,near1.fresh[0].price)+" Review it on Revolut X.");}
  }
  // The limit orders of the other coins: reached, getting close, or on Monday a line that moved. coins: {coin, price, line, low}.
  if(set.coins){
@@ -153,7 +190,7 @@ function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[]}){
    const mine=ordersOf(set,c.coin),o=mine[0];if(!o)continue;
    const x={...st.coins[c.coin]},name=NAMES[c.coin],lowOf=v=>c.lows?.[orderKey(v)]??c.low,hit=watch(mine,c.price,lowOf,x.hit,reached),near=watch(mine,c.price,lowOf,x.near,isClose);
    if(hit.fresh.length){x.hit=hit.keys;send("coins",name+": the price reached your limit",prices(hit.fresh)+": check Revolut X. If it filled, tap Filled in the app.");}
-   if(near.fresh.length){x.near=near.keys;send("coins",name+" is getting close to your limit","Price "+usd(c.price)+", your limit "+prices(near.fresh)+". Review it on Revolut X.");}
+   if(near.fresh.length){x.near=near.keys;send("coins",name+" is getting close to your limit","Price "+usd(c.price)+", your limit "+prices(near.fresh)+"."+odds(c.days,c.price,near.fresh[0].price)+" Review it on Revolut X.");}
    else if(!hit.fresh.length&&!reached(c.price,lowOf(o),o.price)&&day===0&&h>=9&&x.week!==week){x.week=week;if(Math.abs(o.price/c.line-1)>NEAR)send("coins",name+": move your limit","From "+usd(o.price)+" to "+usd(c.line)+" on Revolut X ("+(DIPS[c.coin]*100).toFixed(1)+"% under Monday's price). No forced buy for this coin.");}
    st.coins[c.coin]=x;
   }
@@ -178,7 +215,7 @@ function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[]}){
  return{out,state:st};
 }
 // A message that did not arrive is sent again, unless it is too old, switched off, or about a buy that is made.
-function waiting(queue,set,now,done,next=[]){const newer=next.some(m=>m.kind==="week");return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&(newer||m.week!==weekId(now)||done===m.week)));}
+function waiting(queue,set,now,done,next=[]){const newer=next.some(m=>m.kind==="week"&&!m.order);return(Array.isArray(queue)?queue:[]).filter(m=>now<m.until&&set[m.kind]&&!(m.kind==="week"&&!m.order&&(newer||m.week!==weekId(now)||done===m.week)));}
 // The 26-week trial of the news rule: the first buy of the week with it (price) and without it (base). Only the news rule differs.
 // A dip buy is a limit order, so it counts at the dip line. The trial always uses the Sunday deadline, whatever a phone chose.
 function trialWeek(row,s,now,bad,change24){
@@ -186,5 +223,5 @@ function trialWeek(row,s,now,bad,change24){
  for(const[key,a]of[["price",buy(bad)],["base",buy(false)]])if(out[key]===null&&a.act==="buy"){out[key]=a.code==="dip"?s.line:s.price;if(key==="price")out.why=a.code;}
  return out;
 }
-globalThis.CPX={HOUR,DAY,DIP,DIPS,NAMES,ALTS,MAX_ORDERS,ordersOf,orderKey,money,isClose,orderStep,lowSince,entryDay,fallWeeks,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
+globalThis.CPX={HOUR,DAY,DIP,DIPS,NAMES,ALTS,MAX_ORDERS,ordersOf,orderKey,money,isClose,orderStep,lowSince,entryDay,fallWeeks,chance48,range24,chanceText,weekId,weekday,dayKey,stats,zone,ZONE,levels,change24,badNews,bigEvent,advice,settings,DEFAULTS,alerts,quiet,waiting,trialWeek};
 })();
