@@ -580,3 +580,29 @@ assert.equal(planDca({pf},"ETH",now),null);
 const two=planOrder(null,{pf,open:[],cur:"USD",plan:{orders:{BTC:[{id:1,price:80,amount:80,at:now},{id:2,price:90,amount:90,at:now}]}}},now,m);
 has(two,"if all 2 orders fill","$78.33","for $170");
 """)
+
+
+def test_an_open_order_is_watched_after_the_weekly_buy():
+    node(r"""
+const set=C.settings({order:96,orderAt:MON}),done=C.weekId(MON);
+const run=(price,state={})=>C.alerts({state,set,s:S(price),now:MON,done,adv:adv({s:S(price),done}),hour:null,bottom:null,low:price,days:flat(100,MON)});
+const near=run(97);
+assert.deepEqual(near.out.map(m=>m.title),["Bitcoin is getting close to your limit"]);
+assert.equal(run(97,near.state).out.length,0); // told once
+// A failed delivery is sent again, although the week is done.
+assert.equal(C.waiting(near.out,set,MON,done).length,1);
+assert.deepEqual(run(95).out.map(m=>m.title),["The price reached your limit"]);
+""")
+
+
+def test_the_chance_and_the_range_of_the_next_days():
+    node(r"""
+// Every past day moved up and down by 1%, with a low 2% and a high 2% away from the close.
+const days=Object.fromEntries(Array.from({length:300},(_,i)=>{const c=i%2?101:100;return[C.dayKey(MON-(300-i)*DAY),{h:c*1.02,l:c*.98,c}];}));
+assert.equal(C.chance48(days,100,100,MON),1);
+assert.equal(C.chance48(days,100,99.5,MON),1);
+assert.equal(C.chance48(days,100,90,MON),0);
+const r=C.range24(days,100,MON);assert.ok(r.low>95&&r.low<100&&r.high>100&&r.high<105);
+// Too few past days: nothing is said.
+assert.equal(C.chance48(flat(100,MON,100),100,90,MON),null);assert.equal(C.range24(flat(100,MON),100,MON),null);
+""")
