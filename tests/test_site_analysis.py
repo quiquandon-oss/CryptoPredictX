@@ -44,7 +44,7 @@ const open=[...ok,[Math.floor(now/DAY)*DAY,1,9e9,.1,5,1]];assert.deepStrictEqual
 
 def test_the_technical_page_describes_and_never_promises():
     node(BARS + r"""
-let h=show(T,make(),{tech:tech(rise),tf:"1d"});has(h,">Up</div>","It does not predict.","55% of cases","The last 60 days","RSI","MACD","Ichimoku","Bollinger","All coins now","Bitcoin, last close");not(h,"NaN","undefined","null");
+let h=show(T,make(),{tech:tech(rise),tf:"1d"});has(h,">Up</div>","It does not predict.","55% of cases","The last 3 months","RSI","MACD","Ichimoku","Bollinger","All coins now","Bitcoin, last close");not(h,"NaN","undefined","null");
 h=show(T,make(),{tech:tech(i=>1e4/rise(i)),tf:"4h",coin:"SOL",live:{SOL:[[now-60000,20]]}});has(h,">Down</div>","Solana now","periods of 4 hours","$20.00");not(h,"NaN","undefined");
 h=show(T,make(),{tech:tech(i=>100),tf:"1h"});has(h,">Mixed</div>");not(h,"NaN","undefined","Infinity"); // no move at all
 has(show(T,make(),{tech:{}}),"Loading prices");has(show(T,make(),{tech:{BTC1d:null}}),"No Bitcoin prices now");has(show(T,make(),{}),"Loading prices");
@@ -71,6 +71,27 @@ const wild=at(i=>100*(1+(i>488?.05:.002)*Math.sin(i*2))),still=at(i=>100*(1+(i>4
 for(const coin of["BTC","HYPE"])for(const tf of Object.keys(TF))for(const view of Object.keys(VIEW))for(const f of[rise,i=>1e4/rise(i),()=>100,i=>.01*(1+.1*Math.sin(i))]){
  const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","The last 120",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
 has(show(T,make(),{tech:tech(rise),view:"constructor"}),VIEW.trend[1]);""")
+
+
+def test_the_graph_has_six_periods():
+    node(BARS + r"""
+const[zb,big]=[(c,k)=>{const[,,,s,n]=ZOOM[k];return{at:now,bars:bars(rise,n?n+200:300,s)};},tech(rise)];
+const hist=Object.fromEntries(Object.keys(ZOOM).map(k=>["BTC"+k,zb("BTC",k)]));
+for(const[k,[label,title,,,n]]of Object.entries(ZOOM)){const h=show(T,make(),{tech:big,hist,zoom:k});has(h,'data-zoom="'+k+'"',">"+label+"<",title);not(h,"NaN","undefined","null","Loading prices","No prices for this period");
+ assert.equal(h.split('aria-label="'+title+'"')[1].split("</svg>")[0].split("<rect x=").length-2,n||300);} // one candle each, plus the clip frame
+has(show(T,make(),{tech:big}),"The last 3 months");has(show(T,make(),{tech:big,zoom:"constructor"}),"The last 3 months");
+has(show(T,make(),{tech:big,zoom:"1y",hist:{}}),"Loading prices",">8 signs:".slice(1));
+const hole=zb("BTC","1w");hole.bars.splice(9,1);for(const x of[null,hole])has(show(T,make(),{tech:big,zoom:"1w",hist:{BTC1w:x}}),"No prices for this period");
+// A young coin: the graph shows what there is, and an average starts only with enough candles.
+const h=show(T,make(),{tech:big,zoom:"all",hist:{BTCall:{at:now,bars:bars(rise,30,7*DAY)}}});has(h,"All prices",'stroke="#22d9f5" stroke-width="2"');not(h,'stroke="#ffbf5a" stroke-width="2"',"NaN");
+""")
+
+
+def test_the_prices_of_a_period_are_read_only_when_it_is_chosen():
+    run(r"""answer=good;live=[{t:now-36e5,o:"1",h:"1",l:"1",c:"1",v:"1"}];START
+const more=async()=>{for(let i=0;i<12;i++)await settle();},n=iv=>asked.filter(q=>q.req?.interval===iv).length,tap=async zoom=>{listeners.click({target:{closest:()=>({dataset:{zoom}})}});await more();};
+box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n("3d")+n("1w")+n("2h")+n("8h"),0);
+await tap("1y");assert.equal(n("3d"),1);await tap("all");assert.equal(n("1w"),1);await tap("1y");assert.equal(n("3d"),1);await tap("3m");assert.equal(n("3d")+n("1w"),2);""")
 
 
 def test_prices_to_watch_are_on_the_right_side_and_close_ones_are_one():
