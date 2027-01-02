@@ -171,6 +171,25 @@ assert(portfolio({page:{}},{...ui,hours:null},now).includes("cannot get the hour
 assert(portfolio({page:{}},{...ui,hours:{at:now-3*HOUR,prices}},now).includes("cannot get the hourly prices"));""")
 
 
+def test_the_hourly_prices_are_read_only_when_seen_and_not_again_for_10_minutes():
+    read = SCRIPT[SCRIPT.index("let hoursTried=0;"):SCRIPT.index("// The official euro and rupiah rates")]
+    assert 'if(g==="pf")loadHours();' in SCRIPT              # opening the card reads them
+    node(r"""
+let clock_=Date.parse("2026-05-12T15:40:00Z"),asked=0,broken=true,location={hash:""};Date.now=()=>clock_;
+const HL_URL="",draw=()=>{},getJson=async()=>{asked++;if(broken)throw new Error("busy");return[];};
+const ui={range:"1",open:[],pf:{revolut:rev('LINK,Buy,2,€8.40,€16.80,€0.00,'+D)}};
+""" + read + r"""
+(async()=>{
+ await loadHours();assert.equal(asked,0);                          // the card is closed
+ ui.open=["pf"];location.hash="#news";await loadHours();assert.equal(asked,0); // another page
+ location.hash="";ui.range="30";await loadHours();assert.equal(asked,0);       // a long view
+ ui.range="7";await loadHours();assert.equal(asked,HELD.length);assert.strictEqual(ui.hours,null);
+ broken=false;clock_+=10*60000-1;await loadHours();assert.equal(asked,HELD.length); // a fault also waits
+ clock_+=1;await loadHours();assert.equal(asked,2*HELD.length);assert.equal(ui.hours.at,clock_);
+ await loadHours();assert.equal(asked,2*HELD.length);
+})();""")
+
+
 def test_the_portfolio_never_leaves_the_browser():
     browser = SCRIPT.split("/* The browser part */")[1]
     calls = re.findall(r"getJson\((.*?)\)", browser)

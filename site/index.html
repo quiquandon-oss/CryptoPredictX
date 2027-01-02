@@ -1433,11 +1433,11 @@ async function dailyPrices(from,now){
  const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
  history={from,at:now,prices};return prices;
 }
-// The hourly prices for the 24h and 1 week views: read only when one of them is open, at most once in 10 minutes.
+// The hourly prices for the 24h and 1 week views: read only when one of them is on the screen, and tried at most once in 10 minutes, also after a fault.
 let hoursTried=0;
 async function loadHours(){
  const now=Date.now();
- if(!["1","7"].includes(ui.range)||!pfFiles(ui).length||now-hoursTried<60000||ui.hours&&now-ui.hours.at<10*60000)return;
+ if(route(location.hash).page!=="overview"||!ui.open.includes("pf")||!["1","7"].includes(ui.range)||!pfFiles(ui).length||now-hoursTried<10*60000)return;
  hoursTried=now;
  try{
   const all=await Promise.all(HELD.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-8*DAY,endTime:now}})));
@@ -1544,7 +1544,7 @@ document.addEventListener("click",e=>{
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
-document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
+document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g){ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);if(g==="pf")loadHours();}},true);
 window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadLevels();loadTech();loadMc();loadStocks();loadRotation();loadSocial();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
