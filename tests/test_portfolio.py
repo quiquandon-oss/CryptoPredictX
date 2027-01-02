@@ -156,6 +156,43 @@ assert(portfolio(d,ui,now+3*HOUR).includes("cannot get the prices"));assert(port
 assert(portfolio(d,{...ui,pf:{}},now).includes("+ Add"));""")
 
 
+def test_the_short_views_use_hourly_prices():
+    node(r"""
+const now=Date.parse("2026-05-12T15:40:00Z"),f=rev('LINK,Buy,2,€8.40,€16.80,€0.00,'+D),end=Date.parse("2026-05-12T15:00:00Z");
+const prices={LINK:Object.fromEntries(Array.from({length:200},(_,i)=>[end-i*HOUR,14+i%3]))},live={LINK:[15,10]};
+const one=recent([f],prices,live,now,1),week=recent([f],prices,live,now,7);
+assert.equal(one.length,26);assert.equal(week.length,170);assert.equal(one[0][0],end-DAY);assert.equal(one.at(-1)[0],now);near(one.at(-1)[1],30);near(one.at(-1)[2],20.16);
+assert.equal(recent([f],{},live,now,1).length,1); // no hourly price: no point is made up
+{const gap={LINK:{...prices.LINK}};delete gap.LINK[end-5*HOUR];const x=recent([f],gap,live,now,1); // a missing hour in the middle
+assert.equal(x.length,25);assert(!x.some(p=>p[0]===end-5*HOUR));
+const two=rev('LINK,Buy,2,€8.40,€16.80,€0.00,'+D+'\nHYPE,Buy,1,$40.00,$40.00,$0.00,'+D);assert.equal(recent([two],prices,{...live,HYPE:[50,40]},now,1).length,1);} // one coin without prices: only now
+const ui={h:"24h",range:"1",open:[],pf:{revolut:f},px:{at:now,live,candles:{}},hours:{at:now,prices}},h=portfolio({page:{}},ui,now);
+for(const x of['data-range="1" aria-pressed="true"',"24h","1 week",">Now<","$30"])assert(h.includes(x),x);
+assert(!/NaN|undefined/.test(h));assert(!h.includes("stroke-dasharray")); // what was paid is outside this graph
+assert(portfolio({page:{}},{...ui,hours:undefined},now).includes("Loading prices"));
+assert(portfolio({page:{}},{...ui,hours:null},now).includes("cannot get the hourly prices"));
+assert(portfolio({page:{}},{...ui,hours:{at:now-3*HOUR,prices}},now).includes("cannot get the hourly prices"));""")
+
+
+def test_the_hourly_prices_are_read_only_when_seen_and_not_again_for_10_minutes():
+    read = SCRIPT[SCRIPT.index("let hoursTried=0;"):SCRIPT.index("// The official euro and rupiah rates")]
+    assert 'if(g==="pf")loadHours();' in SCRIPT              # opening the card reads them
+    node(r"""
+let clock_=Date.parse("2026-05-12T15:40:00Z"),asked=0,broken=true,location={hash:""};Date.now=()=>clock_;
+const HL_URL="",draw=()=>{},getJson=async()=>{asked++;if(broken)throw new Error("busy");return[];};
+const ui={range:"1",open:[],pf:{revolut:rev('LINK,Buy,2,€8.40,€16.80,€0.00,'+D)}};
+""" + read + r"""
+(async()=>{
+ await loadHours();assert.equal(asked,0);                          // the card is closed
+ ui.open=["pf"];location.hash="#news";await loadHours();assert.equal(asked,0); // another page
+ location.hash="";ui.range="30";await loadHours();assert.equal(asked,0);       // a long view
+ ui.range="7";await loadHours();assert.equal(asked,HELD.length);assert.strictEqual(ui.hours,null);
+ broken=false;clock_+=10*60000-1;await loadHours();assert.equal(asked,HELD.length); // a fault also waits
+ clock_+=1;await loadHours();assert.equal(asked,2*HELD.length);assert.equal(ui.hours.at,clock_);
+ await loadHours();assert.equal(asked,2*HELD.length);
+})();""")
+
+
 def test_the_portfolio_never_leaves_the_browser():
     browser = SCRIPT.split("/* The browser part */")[1]
     calls = re.findall(r"getJson\((.*?)\)", browser)
@@ -170,12 +207,14 @@ def test_the_portfolio_never_leaves_the_browser():
     assert daily in calls                                   # the Monte Carlo screen: the daily prices of the coin on the screen
     hourly = 'HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-4*DAY,endTime:now}}'
     assert hourly in calls                                  # its view of the last 3 days: the hourly prices of the same coin
+    held = 'HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-8*DAY,endTime:now}}'
+    assert held in calls                                    # the 24h and 1 week views of the portfolio: all five coins, the same for everybody
     rotation = 'HL_URL,{type:"candleSnapshot",req:{coin:k==="BTC"?k:"xyz:"+k,interval:"1d",startTime:now-100*DAY,endTime:now}}'
     assert rotation in calls                                # AI impact: Bitcoin and six fixed companies, the same for everybody
     # the Social video: the public ledger as it was, and the daily prices of Bitcoin and Chainlink; fixed text, no data of the owner
     social = ['HISTORY_URL+new Date(now-back*DAY).toISOString(),null,0', 'FILE_URL+sha+"/summary.json",null,0', daily]
     assert social[0].split(").")[0] in " ".join(calls) and social[1] in calls and calls.count(daily) == 2
-    assert len(calls) == 15 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    assert len(calls) == 16 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser

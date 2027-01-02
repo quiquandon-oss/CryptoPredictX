@@ -80,7 +80,7 @@ nav .on{background:linear-gradient(100deg,#0c8fb0,#7a35dd);color:#fff;font-weigh
 .cr{position:relative;height:12px;border-radius:7px;margin:12px 0 6px;background:linear-gradient(90deg,#1f6b52,#3a4a6d 45%,#7a5a1f 70%,#ff5470)}.cr i{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:#fff}.dt.no{background:#6b7fa6}
 .pk{display:flex;justify-content:space-between;align-items:center}.pf0{display:flex;justify-content:space-between;width:100%;color:#fff}.pf0 span{color:var(--cyan);font-weight:700}.del{width:100%;text-align:center;color:var(--down);font-size:14px}
 .pf summary{list-style:none;cursor:pointer}.pf summary::-webkit-details-marker{display:none}.pf .more{color:var(--dim);font-size:13px}.pf .more::after{content:" ⌄"}.pf[open] .more::after{content:" ⌃"}.pfh{display:grid;grid-template-columns:1fr 1.35fr;margin-top:7px}.pfh div+div{border-left:1px solid var(--line);padding-left:14px}.pfh span,.pfh em{display:block;font-size:12.5px;color:var(--dim);font-style:normal}.pfh b{font-size:25px;line-height:1.25}.pfh em.u{color:var(--up)}.pfh em.d{color:var(--down)}
-.tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 2px}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
+.tabs.pr{margin:12px 0 6px}.tabs.pr button{padding:7px 0;font-size:12.5px;white-space:nowrap}.pg2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--dim);background:var(--in);border-radius:10px;padding:7px 11px;margin-bottom:9px}.pg2 b{font-size:14.5px;color:#fff}.pg2 b.u{color:var(--up)}.pg2 b.d{color:var(--down)}
 .pt{display:grid;grid-template-columns:1.2fr .7fr 1fr 1fr;align-items:center;font-size:12px;color:var(--dim);padding-bottom:3px}.pt.c3{grid-template-columns:1fr 1fr 1fr}.pt>*+*{text-align:right}.pt.ln{border-top:1px solid var(--line);padding:5px 0;font-size:14px}.pt.ln span:first-child{color:#fff;font-weight:700}.pt i{width:19px;height:19px;border-radius:50%;display:inline-grid;place-items:center;font:700 11px sans-serif;color:#fff;margin-right:7px}
 .tabs.cu{margin:0;width:104px}.tabs.cu button{padding:5px 2px}button.pt{width:100%}.pt.sel{background:#0f2a45;box-shadow:-5px 0 0 #0f2a45,-8px 0 0 var(--cyan)}.pt b.w{color:var(--amber)}.buy{margin-bottom:10px}.buy .tabs{margin:8px 0}.buy .tabs button{padding:7px 2px}.av2{font-size:21px;font-weight:750}.av2 span{color:var(--dim)}.fx2{display:grid;grid-template-columns:1fr 1fr;margin:6px 0}.fx2 span{display:block;font-size:12.5px;color:var(--dim)}.fx2 b{font-size:19px}
 .dn{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:12px 0 9px}.dn i{aspect-ratio:1;border-radius:50%;border:2px solid var(--c);background:var(--c)}.dn .o{background:none;border-color:var(--o)}
@@ -706,7 +706,7 @@ function crowdCard(x,now){
 }
 
 /* My portfolio. The files are read in this browser and stay in it: no amount leaves the device. */
-const HELD=["BTC","ETH","LINK","HYPE","SOL"],CASH=["EUR","EURC","USD","USDC","USDT","IDR"],PF_FROM="2026-04-10",PF_RANGE={"30":"1 month","91":"3 months","all":"Since April"};
+const HELD=["BTC","ETH","LINK","HYPE","SOL"],CASH=["EUR","EURC","USD","USDC","USDT","IDR"],PF_FROM="2026-04-10",PF_RANGE={"1":"24h","7":"1 week","30":"1 month","91":"3 months","all":"All"};
 const PF_NAME={revolut:"Revolut",neverless:"Neverless"},PF_ICON=COIN;
 const dayOf=t=>new Date(t).toISOString().slice(0,10),stop=m=>{throw new Error(m);};
 // Some exports have broken letters ("â‚¬" in place of "€"): this repairs them.
@@ -887,17 +887,33 @@ function evolution(files,candles,live,now){
  }
  return out;
 }
+// The last hours (24h and 1 week): one point for each full hour, and one for now. "hours" holds the price of each coin at that hour.
+// An hour without the price of a coin that was held has no point: an older price is never used in its place.
+function recent(files,hours,live,now,days){
+ const count=counter(files),out=[],end=Math.floor(now/HOUR)*HOUR,times=[];
+ for(let t=end-days*DAY;t<=end;t+=HOUR)times.push(t);
+ if(now>end)times.push(now);
+ for(const t of times){
+  let v=0,paid=0,ok=true;
+  for(const H of count.until(second(t)))for(const[c,h]of Object.entries(H)){const x=t===now?live[c]?.[0]:hours[c]?.[t];if(h.q>0&&!(x>0))ok=false;v+=h.q*(x||0);paid+=h.cost;}
+  if(ok)out.push([t,v,paid]);
+ }
+ return out;
+}
 const dollars=(v,sign)=>(sign?(Math.round(v)>0?"+":Math.round(v)<0?"−":""):v<0?"−":"")+"$"+Math.round(Math.abs(v)).toLocaleString("en-US"),tint=v=>Math.round(v)>0?"u":Math.round(v)<0?"d":"";
+// A short view fits the value only, so small moves can be seen. "What you paid" is drawn there only when it is inside the graph.
 function evoChart(all,range){
- const S=range==="all"?all:all.slice(-Number(range)-1);if(S.length<2)return"";
- const W=360,H=180,l=2,r=54,top=10,b=20,ys=S.flatMap(x=>[x[1],x[2]]),max=Math.max(...ys),min=range==="all"?0:Math.min(...ys),pad=(max-min)*.07||1,hi=max+pad,lo=Math.max(0,min-pad),a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b),L=i=>S.map(x=>X(x[0]).toFixed(1)+","+Y(x[i]).toFixed(1)).join(" ");
+ const short=range==="1"||range==="7",S=range==="all"||short?all:all.slice(-Number(range)-1);if(S.length<2)return"";
+ const W=360,H=180,l=2,r=54,top=10,b=20,ys=S.flatMap(x=>short?[x[1]]:[x[1],x[2]]),max=Math.max(...ys),min=range==="all"?0:Math.min(...ys),pad=(max-min)*.07||1,hi=max+pad,lo=Math.max(0,min-pad),a=S[0][0],z=S.at(-1)[0],X=t=>l+(t-a)/(z-a)*(W-l-r),Y=v=>top+(hi-v)/(hi-lo)*(H-top-b),L=i=>S.map(x=>X(x[0]).toFixed(1)+","+Y(x[i]).toFixed(1)).join(" ");
  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Value of my portfolio and what I paid"><defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d9f5" stop-opacity=".35"/><stop offset="1" stop-color="#22d9f5" stop-opacity="0"/></linearGradient></defs>';
  const st=niceStep(hi-lo);for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)if(v>0)s+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#1b2a45"/>';let ax="";for(let v=Math.ceil(lo/st)*st;v<hi;v+=st)if(v>0)ax+='<text x="'+(l+2)+'" y="'+(Y(v)-4).toFixed(1)+'" class="ax" stroke="#081426" stroke-width="4" paint-order="stroke">'+dollars(v)+'</text>';
- s+='<polygon points="'+l+','+(H-b)+' '+L(1)+' '+(W-r)+','+(H-b)+'" fill="url(#pg)"/><polyline points="'+L(2)+'" fill="none" stroke="#a9b9d8" stroke-width="1.6" stroke-dasharray="5 4"/><polyline points="'+L(1)+'" fill="none" stroke="#22d9f5" stroke-width="2.4" stroke-linejoin="round"/><circle cx="'+(W-r)+'" cy="'+Y(S.at(-1)[1]).toFixed(1)+'" r="4.5" fill="#22d9f5"/>'+ax;
- const v=S.at(-1)[1],p=S.at(-1)[2];let yv=Y(v),yp=Y(p);if(Math.abs(yv-yp)<18){const m=Math.min(Math.max((yv+yp)/2,top+9),H-b-9);[yv,yp]=v>=p?[m-9,m+9]:[m+9,m-9];}
- s+='<rect x="'+(W-r+7)+'" y="'+(yv-9).toFixed(1)+'" width="47" height="18" rx="5" fill="#22d9f5"/><text x="'+(W-r+30.5)+'" y="'+(yv+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+dollars(v)+'</text><text x="'+(W-r+30.5)+'" y="'+(yp+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#a9b9d8">'+dollars(p)+'</text>';
- for(const[i,k]of[[0,"start"],[.5,"middle"],[1,"end"]])s+='<text x="'+X(a+(z-a)*i).toFixed(1)+'" y="'+(H-5)+'" text-anchor="'+k+'" class="ax">'+(i===1?"Today":date(a+(z-a)*i))+'</text>';
- return s+'</svg><div class="lg c"><span><i style="background:#22d9f5"></i>Value</span><span><i style="background:#a9b9d8"></i>What you paid</span></div>';
+ const line=S.every(x=>x[2]>=lo&&x[2]<=hi);
+ s+='<polygon points="'+l+','+(H-b)+' '+L(1)+' '+(W-r)+','+(H-b)+'" fill="url(#pg)"/>'+(line?'<polyline points="'+L(2)+'" fill="none" stroke="#a9b9d8" stroke-width="1.6" stroke-dasharray="5 4"/>':"")+'<polyline points="'+L(1)+'" fill="none" stroke="#22d9f5" stroke-width="2.4" stroke-linejoin="round"/><circle cx="'+(W-r)+'" cy="'+Y(S.at(-1)[1]).toFixed(1)+'" r="4.5" fill="#22d9f5"/>'+ax;
+ const v=S.at(-1)[1],p=S.at(-1)[2];let yv=Y(v),yp=Y(p);if(line&&Math.abs(yv-yp)<18){const m=Math.min(Math.max((yv+yp)/2,top+9),H-b-9);[yv,yp]=v>=p?[m-9,m+9]:[m+9,m-9];}
+ s+='<rect x="'+(W-r+7)+'" y="'+(yv-9).toFixed(1)+'" width="47" height="18" rx="5" fill="#22d9f5"/><text x="'+(W-r+30.5)+'" y="'+(yv+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#04101f">'+dollars(v)+'</text>';
+ if(line)s+='<text x="'+(W-r+30.5)+'" y="'+(yp+4).toFixed(1)+'" text-anchor="middle" class="tg" fill="#a9b9d8">'+dollars(p)+'</text>';
+ for(const[i,k]of[[0,"start"],[.5,"middle"],[1,"end"]])s+='<text x="'+X(a+(z-a)*i).toFixed(1)+'" y="'+(H-5)+'" text-anchor="'+k+'" class="ax">'+(i===1?(short?"Now":"Today"):(range==="1"?clock:date)(a+(z-a)*i))+'</text>';
+ return s+'</svg><div class="lg c"><span><i style="background:#22d9f5"></i>Value</span>'+(line?'<span><i style="background:#a9b9d8"></i>What you paid</span>':"")+'</div>';
 }
 /* My average price (DCA). It uses the same rows and the same rule as the portfolio. */
 const BUY={"50":"€50","100":"€100","250":"€250","500":"€500"};
@@ -957,6 +973,11 @@ function dcaPage(ui,now){
  const mine=allApps(files,second(now));
  return card(head+(!HELD.some(c=>mine[c]?.q>0)?"There are no coins in your files now.":ui.pxError||ui.px?"We cannot get the prices now. The app tries again.":"Loading prices…")+'</p>');
 }
+function pfGraph(files,ui,live,now){
+ if(ui.range!=="1"&&ui.range!=="7")return evoChart(evolution(files,ui.px.candles||{},live,now),ui.range);
+ const h=ui.hours,ok=h&&now-h.at<=LATE_MS;
+ return(ok&&evoChart(recent(files,h.prices,live,now,Number(ui.range)),ui.range))||'<p class="s">'+(h!==undefined?"We cannot get the hourly prices now. The app tries again.":"Loading prices…")+'</p>';
+}
 function portfolio(d,ui,now){
  const files=pfFiles(ui),head=x=>'<div class="k pk"><strong>My portfolio</strong><span class="s">'+x+'</span></div>';
  if(!files.length)return'<button class="card pf0" data-go="settings"><strong>My portfolio</strong><span>+ Add</span></button>';
@@ -966,7 +987,7 @@ function portfolio(d,ui,now){
  const R=mine.map(c=>{const[p,prev]=live[c],q=H[c].q,f=asset(d,c)?.forecasts?.latest,m=f?.models?.chronos?.[ui.h],ok=good(m)&&finite(f.price)&&f.price>0&&fresh(f.origin_utc,now)&&utcMs(f.origin_utc)+parseInt(ui.h)*HOUR>now;return{c,v:q*p,cost:H[c].cost,day:prev>0?q*(p-prev):0,f:ok?[0,4,8].map(i=>q*p*(m.prices[i]/f.price-1)):null};}).sort((a,b)=>b.v-a.v);
  const sum=g=>R.reduce((s,x)=>s+g(x),0),v=sum(x=>x.v),day=sum(x=>x.day),paid=sum(x=>x.cost),gain=v-paid,any=R.some(x=>x.f),[lo,mid,hi]=[0,1,2].map(i=>sum(x=>x.f?x.f[i]:0));
  return'<details class="card pf" data-grp="pf"'+(ui.open.includes("pf")?" open":"")+'><summary><div class="k pk"><strong>My portfolio</strong><span class="more">Details</span></div><div class="pfh"><div><span>Now</span><b>'+dollars(v)+'</b><em class="'+tint(day)+'">'+dollars(day,1)+' in 24h</em></div><div><span>Forecast effect, '+HZ[ui.h]+'</span>'+(any?'<b class="'+tint(mid)+'">'+dollars(mid,1)+'</b><em>'+dollars(v+lo)+' to '+dollars(v+hi)+'</em>':'<b>—</b><em>No forecast now</em>')+'</div></div></summary>'+
-  tabs(PF_RANGE,ui.range,"data-range","in pr")+evoChart(evolution(files,ui.px.candles||{},live,now),ui.range)+
+  tabs(PF_RANGE,ui.range,"data-range","in pr")+pfGraph(files,ui,live,now)+
   '<div class="pg2"><span>You paid <b>'+dollars(paid)+'</b></span><span>Gain or loss <b class="'+tint(gain)+'">'+dollars(gain,1)+(paid>0?" ("+pct(gain/paid*100)+")":"")+'</b></span></div>'+
   '<div class="pt"><span>Coin</span><span>Share</span><span>Now</span><span>Next '+HZ[ui.h].replace(" hours","h").replace(" hour","h")+'</span></div>'+R.map(x=>{const i=PF_ICON[x.c];return'<div class="pt ln"><span><i style="background:'+i[1]+'">'+i[2]+'</i>'+x.c+'</span><span>'+Math.round(x.v/v*100)+'%</span><b>'+dollars(x.v)+'</b><b class="'+(x.f?tint(x.f[1]):"")+'">'+(x.f?dollars(x.f[1],1):"—")+'</b></div>';}).join("")+'</details>';
 }
@@ -1412,6 +1433,19 @@ async function dailyPrices(from,now){
  const prices=Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[dayOf(x.t),{h:Number(x.h),l:Number(x.l),c:Number(x.c)}]))]));
  history={from,at:now,prices};return prices;
 }
+// The hourly prices for the 24h and 1 week views: read only when one of them is on the screen, and tried at most once in 10 minutes, also after a fault.
+let hoursTried=0;
+async function loadHours(){
+ const now=Date.now();
+ if(route(location.hash).page!=="overview"||!ui.open.includes("pf")||!["1","7"].includes(ui.range)||!pfFiles(ui).length||now-hoursTried<10*60000)return;
+ hoursTried=now;
+ try{
+  const all=await Promise.all(HELD.map(coin=>getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:"1h",startTime:now-8*DAY,endTime:now}})));
+  // A bar counts at its end.
+  ui.hours={at:now,prices:Object.fromEntries(HELD.map((c,i)=>[c,Object.fromEntries(all[i].map(x=>[x.t+HOUR,Number(x.c)]))]))};
+ }catch(e){ui.hours??=null;}
+ draw();
+}
 // The official euro and rupiah rates, used for one hour by the import and by the average price.
 let official=null;
 async function dailyRates(from,now){
@@ -1426,7 +1460,7 @@ async function loadPrices(){
   const live={};for(const c of HELD){const x=ctx[meta.universe.findIndex(u=>u.name===c)],p=Number(x?.markPx);if(p>0)live[c]=[p,Number(x.prevDayPx)];}
   ui.px={at:now,live,candles,fx:official?.rates};ui.pxError=false;
  }catch(e){ui.pxError=true;}
- draw();
+ draw();loadHours();
  // The prices are on the page first. Without the euro rates, the average price is in dollars.
  try{const fx=await dailyRates(Math.min(...pfFiles(ui).map(f=>Date.parse(f.from)-8*DAY)),Date.now());if(ui.px&&ui.px.fx!==fx){ui.px.fx=fx;draw();}}catch(e){/* the last good rates stay */}
 }
@@ -1505,12 +1539,12 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.film){ui.film=s.film;ui.fcoin="";draw();}else if(s.fcoin){ui.fcoin=s.fcoin;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.mc){ui.mcView=s.mc;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.mc){ui.mcView=s.mc;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();loadHours();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
-document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g)ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);},true);
+document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g){ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);if(g==="pf")loadHours();}},true);
 window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadLevels();loadTech();loadMc();loadStocks();loadRotation();loadSocial();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
