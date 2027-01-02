@@ -214,7 +214,9 @@ def test_the_portfolio_never_leaves_the_browser():
     # the Social video: the public ledger as it was, and the daily prices of Bitcoin and Chainlink; fixed text, no data of the owner
     social = ['HISTORY_URL+new Date(now-back*DAY).toISOString(),null,0', 'FILE_URL+sha+"/summary.json",null,0', daily]
     assert social[0].split(").")[0] in " ".join(calls) and social[1] in calls and calls.count(daily) == 2
-    assert len(calls) == 16 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
+    chart = 'HL_URL,{type:"candleSnapshot",req:{coin,interval,startTime:from,endTime:now}}'
+    assert chart in calls                                   # the range of the technical chart: coin and range, no data of the owner
+    assert len(calls) == 17 and not any("pf" in c or "file" in c or "rows" in c for c in calls)
     assert not re.search(r"sendBeacon|XMLHttpRequest|WebSocket|new Image|innerHTML\s*=\s*f\b", SCRIPT)
     assert browser.count("localStorage.setItem") == 1
     assert json.dumps("cpx_portfolio_v3") in browser

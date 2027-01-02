@@ -69,8 +69,26 @@ const c=bars(rise).map(b=>b[4]),w=c.slice(-20),m=w.reduce((a,b)=>a+b)/20,sd=Math
 near1(up.top[119],m+2*sd);near1(up.low[119],m-2*sd);near1(up.pos[119],(c.at(-1)-m+2*sd)/(4*sd));near1(up.mom[119],c.at(-1)-c.at(-11));near1(up.hist[119],up.macd[119]-up.slow[119]);near1(up.macd[119],up.e12[119]-up.e26[119]);
 const wild=at(i=>100*(1+(i>488?.05:.002)*Math.sin(i*2))),still=at(i=>100*(1+(i>470?.0005:.03)*Math.sin(i*2)));assert.equal(wild.calm,"High");assert.equal(still.calm,"Low");
 for(const coin of["BTC","HYPE"])for(const tf of Object.keys(TF))for(const view of Object.keys(VIEW))for(const f of[rise,i=>1e4/rise(i),()=>100,i=>.01*(1+.1*Math.sin(i))]){
- const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","The last 120",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
+ const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","The last 3 months",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
 has(show(T,make(),{tech:tech(rise),view:"constructor"}),VIEW.trend[1]);""")
+
+
+def test_the_chart_has_its_own_range():
+    node(BARS + r"""
+const zooms=(f,coin="BTC",n)=>Object.fromEntries(Object.entries(ZOOM).map(([k,[,,step,range]])=>[coin+k,{at:now,bars:bars(f,n||(range===Infinity?900:range/step+ZOOM_BEFORE),step)}]));
+const zoomPart=h=>h.slice(h.indexOf('data-zoom'),h.indexOf("One point is"));
+for(const[zoom,[label,,,,title,point]]of Object.entries(ZOOM))for(const view of Object.keys(VIEW)){
+ const h=show(T,make(),{tech:tech(rise),zooms:zooms(rise),zoom,view});
+ has(h,"<strong>"+title+"</strong>",'data-zoom="'+zoom+'"',">"+label+"</button>","One point is "+point,title.toLowerCase());not(zoomPart(h),"NaN","undefined","Infinity","null");}
+// The range changes the chart only: the readings and the signs stay.
+const top=zoom=>show(T,make(),{tech:tech(rise),zooms:zooms(rise),zoom}).split('<div class="k"><strong>'+ZOOM[zoom][4])[0];assert.equal(top("1d"),top("all"));
+// A short history: "All" starts with its first price; lines that need more bars start later.
+const young=show(T,make(),{tech:tech(rise),zooms:zooms(rise,"BTC",40),zoom:"all",view:"bb"});has(young,"Since ");not(zoomPart(young),"NaN","undefined","Infinity");
+assert.equal(curves(bars(rise,40),40).top[18],null);assert(finite(curves(bars(rise,40),40).top[19]));assert.equal(curves(bars(rise,40),40).mom[9],null);
+const h=o=>show(T,make(),{tech:tech(rise),...o});
+has(h({zooms:{}}),"Loading prices","<strong>The last 3 months</strong>");has(h({zooms:{BTC3m:null}}),"No prices for this range now");has(h({zooms:zooms(rise),zoom:"constructor"}),"<strong>The last 3 months</strong>","<svg");
+const holed=zooms(rise);holed.BTC1y.bars.splice(100,1);has(h({zooms:holed,zoom:"1y"}),"No prices for this range now");
+""")
 
 
 def test_prices_to_watch_are_on_the_right_side_and_close_ones_are_one():
@@ -101,8 +119,8 @@ has(show(P,make(),{}),"Loading prices");has(page(undefined,{stocks:{}}),"Loading
 def test_prices_are_read_only_on_their_page_and_only_when_a_bar_has_ended():
     run(r"""answer=good;live=[{t:now-36e5,o:"1",h:"1",l:"1",c:"1",v:"1"}];START
 const n=()=>asked.filter(q=>["1h","4h","1d"].includes(q.req?.interval)).length,st=()=>asked.filter(q=>q.req?.coin.includes(":")).length,more=async()=>{for(let i=0;i<12;i++)await settle();};
-await more();assert.equal(n(),0);box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n(),15);
-timers[60000]();await more();assert.equal(n(),15);now+=36e5;timers[60000]();await more();assert(n()>=20&&n()<=25);assert.equal(st(),0);
+await more();assert.equal(n(),0);box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n(),16);
+timers[60000]();await more();assert.equal(n(),16);now+=36e5;timers[60000]();await more();assert(n()>=21&&n()<=26);assert.equal(st(),0);
 const k=n();box.location.hash="#news/stocks";listeners.hashchange();await more();assert.equal(st(),10);assert(asked.some(q=>q.req?.coin==="io:ANTH"));
 box.location.hash="#overview";listeners.hashchange();await more();assert.equal(st(),10);""")
 
