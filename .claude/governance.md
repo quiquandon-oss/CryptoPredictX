@@ -13,7 +13,10 @@ If the two disagree, follow the stricter rule and tell the owner. Change both to
 | Assistant | `assistant` helper | Reading, checks, logs, status tables |
 | Reviewer | ChatGPT | Checks that medium- and high-risk work functions |
 | Large builds | Antigravity | Only when the owner starts it |
+| Second builder lane | Mistral | Code, tests and documents from an approved task sheet or specification, only on explicit assignment (Linear label `build:mistral` or an owner-approved handoff) |
 | Decisions | Owner | Yes or no |
+
+Mistral is not a local helper. It works in its own session with its own GitHub, Linear and Notion connections. On tasks labelled `build:mistral`, it commits, pushes and posts its own evidence: exact branch, commit SHA, changed files, test commands and results, PR link and limitations. The lead reviews its work before merge, as for any builder. It never approves its own work and never merges: low- and medium-risk merges stay with the lead under section 4, high-risk merges need the owner yes for each PR. No schedule and no new cost without the owner.
 
 ## 2. Decide who does each task
 
@@ -24,18 +27,18 @@ Ask these questions in order. Stop at the first yes.
 2. Can it lose data, touch security, cost money or change the core method? The lead does it.
 3. Is a task sheet longer than the work itself? The lead does it directly.
 4. Is it only reading, checking or reporting? `assistant` does it.
-5. Is it a build with a clear test? `builder` does it. If it is large and can wait for the owner, propose Antigravity.
+5. Is it a build with a clear test? `builder` does it. If it is large and can wait for the owner, propose Antigravity or Mistral (Linear label `build:mistral`).
 6. If no answer is yes, the lead makes the task clearer or smaller, then asks again.
 
 ## 3. Hand over with a task sheet
 
 Use `.claude/task-sheet.md`. A helper knows nothing about earlier discussions, so the sheet must be complete.
 Two helpers never change the same file at the same time.
-Helpers have no command tool and no connected service. The lead saves logs or data as files for `assistant`, and runs the tests for `builder`.
+These rules of this section are for the local `builder` and `assistant` helpers only. Helpers have no command tool and no connected service. The lead saves logs or data as files for `assistant`, and runs the tests for `builder`.
 `builder` works in its own copy of the main branch. Claude Code refuses its edits in the project folder.
 The lead compares the copy with the sheet, takes only the files on the sheet, and reads the code before it runs the test. Then the lead deletes the copy.
 If the work needs changes that are not on the main branch yet, the lead does it or merges them first.
-Only the lead commits, pushes and posts.
+For the local helpers, only the lead commits, pushes and posts. Mistral is the exception described in section 1: on `build:mistral` tasks it commits, pushes and posts its own evidence, and it never merges or approves its own work.
 After two failed attempts, the lead takes the task back.
 
 ## 4. Risk levels and merges
@@ -82,6 +85,10 @@ After two review rounds without a PASS, stop and give the owner one yes/no quest
 ## 6. Measure
 
 Each PR text ends with one line:
-`Work: <lead | builder | assistant> · accepted first time: <yes | no> · review rounds: <number>`
+`Work: <lead | builder | assistant | mistral> · accepted first time: <yes | no> · review rounds: <number>`
 
 Weekly targets: more than half of the tasks by a helper; at least 80% accepted the first time; two review rounds at most.
+
+## Change record
+
+- 2027-01-02: Mistral added as second builder lane (owner approval, Linear QUI-136). The Notion governance standard was updated the same day. This file and the Notion page change together, as required above.
