@@ -44,7 +44,7 @@ const open=[...ok,[Math.floor(now/DAY)*DAY,1,9e9,.1,5,1]];assert.deepStrictEqual
 
 def test_the_technical_page_describes_and_never_promises():
     node(BARS + r"""
-let h=show(T,make(),{tech:tech(rise),tf:"1d"});has(h,">Up</div>","It does not predict.","55% of cases","The last 60 days","RSI","MACD","Ichimoku","Bollinger","All coins now","Bitcoin, last close");not(h,"NaN","undefined","null");
+let h=show(T,make(),{tech:tech(rise),tf:"1d"});has(h,">Up</div>","It does not predict.","55% of cases","The last 3 months","RSI","MACD","Ichimoku","Bollinger","All coins now","Bitcoin, last close");not(h,"NaN","undefined","null");
 h=show(T,make(),{tech:tech(i=>1e4/rise(i)),tf:"4h",coin:"SOL",live:{SOL:[[now-60000,20]]}});has(h,">Down</div>","Solana now","periods of 4 hours","$20.00");not(h,"NaN","undefined");
 h=show(T,make(),{tech:tech(i=>100),tf:"1h"});has(h,">Mixed</div>");not(h,"NaN","undefined","Infinity"); // no move at all
 has(show(T,make(),{tech:{}}),"Loading prices");has(show(T,make(),{tech:{BTC1d:null}}),"No Bitcoin prices now");has(show(T,make(),{}),"Loading prices");
@@ -69,31 +69,44 @@ const c=bars(rise).map(b=>b[4]),w=c.slice(-20),m=w.reduce((a,b)=>a+b)/20,sd=Math
 near1(up.top[119],m+2*sd);near1(up.low[119],m-2*sd);near1(up.pos[119],(c.at(-1)-m+2*sd)/(4*sd));near1(up.mom[119],c.at(-1)-c.at(-11));near1(up.hist[119],up.macd[119]-up.slow[119]);near1(up.macd[119],up.e12[119]-up.e26[119]);
 const wild=at(i=>100*(1+(i>488?.05:.002)*Math.sin(i*2))),still=at(i=>100*(1+(i>470?.0005:.03)*Math.sin(i*2)));assert.equal(wild.calm,"High");assert.equal(still.calm,"Low");
 for(const coin of["BTC","HYPE"])for(const tf of Object.keys(TF))for(const view of Object.keys(VIEW))for(const f of[rise,i=>1e4/rise(i),()=>100,i=>.01*(1+.1*Math.sin(i))]){
- const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","The last 3 months",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
+ const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","Four views: the last 3 months",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
 has(show(T,make(),{tech:tech(rise),view:"constructor"}),VIEW.trend[1]);""")
 
 
-def test_the_chart_has_its_own_range():
+def test_the_graph_has_six_periods():
     node(BARS + r"""
-const zooms=(f,coin="BTC",n)=>Object.fromEntries(Object.entries(ZOOM).map(([k,[,,step,range]])=>[coin+k,{at:now,bars:bars(f,n||(range===Infinity?900:range/step+ZOOM_BEFORE),step)}]));
-const zoomPart=h=>h.slice(h.indexOf('data-zoom'),h.indexOf("One point is"));
-for(const[zoom,[label,,,,title,point]]of Object.entries(ZOOM))for(const view of Object.keys(VIEW)){
- const h=show(T,make(),{tech:tech(rise),zooms:zooms(rise),zoom,view});
- has(h,"<strong>"+title+"</strong>",'data-zoom="'+zoom+'"',">"+label+"</button>","One point is "+point,title.toLowerCase());not(zoomPart(h),"NaN","undefined","Infinity","null");}
-// The range changes the chart only: the readings and the signs stay.
-const top=zoom=>show(T,make(),{tech:tech(rise),zooms:zooms(rise),zoom}).split('<div class="k"><strong>'+ZOOM[zoom][4])[0];assert.equal(top("1d"),top("all"));
-// A short history: "All" starts with its first price; lines that need more bars start later.
-const young=show(T,make(),{tech:tech(rise),zooms:zooms(rise,"BTC",40),zoom:"all",view:"bb"});has(young,"Since ");not(zoomPart(young),"NaN","undefined","Infinity");
-assert.equal(curves(bars(rise,40),40).top[18],null);assert(finite(curves(bars(rise,40),40).top[19]));assert.equal(curves(bars(rise,40),40).mom[9],null);
-const h=o=>show(T,make(),{tech:tech(rise),...o});
-// A very young coin: "All" draws from its second daily price and gives the first date. The other ranges need 35.
+const[zb,big]=[(c,k)=>{const[,,,s,n]=ZOOM[k];return{at:now,bars:bars(rise,n?n+200:300,s)};},tech(rise)];
+const hist=Object.fromEntries(Object.keys(ZOOM).map(k=>["BTC"+k,zb("BTC",k)]));
+for(const[k,[label,title,,,n]]of Object.entries(ZOOM)){const h=show(T,make(),{tech:big,hist,zoom:k});has(h,'data-zoom="'+k+'"',">"+label+"<",title);not(h,"NaN","undefined","null","Loading prices","No prices for this period");
+ assert.equal(h.split('aria-label="'+title+'"')[1].split("</svg>")[0].split("<rect x=").length-2,n||300);} // one candle each, plus the clip frame
+has(show(T,make(),{tech:big}),"The last 3 months");has(show(T,make(),{tech:big,zoom:"constructor"}),"The last 3 months");
+has(show(T,make(),{tech:big,zoom:"1y",hist:{}}),"Loading prices",">8 signs:".slice(1));
+const hole=zb("BTC","1w");hole.bars.splice(9,1);for(const x of[null,hole])has(show(T,make(),{tech:big,zoom:"1w",hist:{BTC1w:x}}),"No prices for this period");
+// A young coin: the graph shows what there is, and an average starts only with enough candles.
+const h=show(T,make(),{tech:big,zoom:"all",hist:{BTCall:{at:now,bars:bars(rise,30,7*DAY)}}});has(h,"All prices",'stroke="#22d9f5" stroke-width="2"');not(h,'stroke="#ffbf5a" stroke-width="2"',"NaN");
+""")
+
+
+def test_the_prices_of_a_period_are_read_only_when_it_is_chosen():
+    run(r"""answer=good;live=[{t:now-36e5,o:"1",h:"1",l:"1",c:"1",v:"1"}];START
+const more=async()=>{for(let i=0;i<12;i++)await settle();},n=iv=>asked.filter(q=>q.req?.interval===iv).length,tap=async zoom=>{listeners.click({target:{closest:()=>({dataset:{zoom}})}});await more();};
+box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n("3d")+n("1w")+n("2h")+n("8h"),0);
+await tap("1y");assert.equal(n("3d"),1);await tap("all");assert.equal(n("1w"),1);await tap("1y");assert.equal(n("3d"),1);await tap("3m");assert.equal(n("3d")+n("1w"),2);""")
+
+
+def test_the_four_views_follow_the_period_of_the_price_graph():
+    node(BARS + r"""
+const prices=(zoom,n)=>{const[,,iv,step,count]=ZOOM[zoom],x={at:now,bars:bars(rise,n||(count||300)+ZOOM_WARM,step)};return zoomShared(zoom)&&!n?{tech:{...tech(rise),["BTC"+iv]:x},zoom}:zoomShared(zoom)?{tech:{...tech(rise),["BTC"+iv]:x},zoom}:{tech:tech(rise),hist:{["BTC"+zoom]:x},zoom};};
+const fourViews=h=>{const a=h.indexOf("Four views:");return h.slice(a,h.indexOf("One point is",a)+400);};
+for(const[zoom,[,title,,,,word]]of Object.entries(ZOOM))for(const view of Object.keys(VIEW)){
+ const h=show(T,make(),{...prices(zoom),view});has(h,"Four views: "+title.toLowerCase(),'data-zoom="'+zoom+'"',"One point is "+(/^\d/.test(word)?word:"1 "+word),VIEW[view][1]);not(fourViews(h),"NaN","undefined","Infinity","null","Loading","No prices");}
+// A very young coin: "All" draws from its second price and gives the first date.
 for(const n of[2,3,19,20,34])for(const view of Object.keys(VIEW)){
- const z=zooms(rise,"BTC",n),s=h({zooms:z,zoom:"all",view}),first=fmt(z.BTCall.bars[0][0],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
- has(s,"Since "+first,"<svg");not(zoomPart(s),"NaN","undefined","Infinity","null","No prices");assert.equal((zoomPart(s).match(/y="197"/g)||[]).length,n>3?4:2);
- has(h({zooms:z,zoom:"3m",view}),"No prices for this range now");}
-has(h({zooms:zooms(rise,"BTC",1),zoom:"all"}),"No prices for this range now");
-has(h({zooms:{}}),"Loading prices","<strong>The last 3 months</strong>");has(h({zooms:{BTC3m:null}}),"No prices for this range now");has(h({zooms:zooms(rise),zoom:"constructor"}),"<strong>The last 3 months</strong>","<svg");
-const holed=zooms(rise);holed.BTC1y.bars.splice(100,1);has(h({zooms:holed,zoom:"1y"}),"No prices for this range now");
+ const o=prices("all",n),h=show(T,make(),{...o,view}),first=fmt(o.hist.BTCall.bars[0][0],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+ has(h,"Since "+first);not(fourViews(h),"NaN","undefined","Infinity","null","No prices");assert.equal((fourViews(h).match(/y="197"/g)||[]).length,n>3?4:2);}
+assert.equal(curves(bars(rise,40),40).top[18],null);assert(finite(curves(bars(rise,40),40).top[19]));assert.equal(curves(bars(rise,40),40).mom[9],null);
+has(fourViews(show(T,make(),{...prices("all",1),zoom:"all"})),"No prices for this period now");
+has(fourViews(show(T,make(),{tech:tech(rise),hist:{},zoom:"1y"})),"Loading prices");
 """)
 
 
@@ -119,14 +132,19 @@ has(page(S({BTC:rows(.5)})),"Bitcoin did better");has(page(S({BTC:rows(.08)})),"
 h=page(S({ANTH:[],TSLA:rows(.08).slice(90),AAPL:rows(.08).slice(0,100)}));has(h,"7 stocks","No price now: Apple, Tesla, Anthropic");not(h,"Anthropic is not in","NaN");
 for(const s of[S({TSLA:[],AAPL:[],META:[]}),S({BTC:[]}),{...S(),at:now-3*HOUR},null])has(page(s),"No stock prices now");
 has(show(P,make(),{}),"Loading prices");has(page(undefined,{stocks:{}}),"Loading prices");
+// 1 year and All: Anthropic starts on its own first day; a stock that is too young is left out of the average.
+const D=(f,n)=>rows(f,DAY,n),L=(o={})=>({at:now,series:{BTC:D(-.1,800),ANTH:D(.9,100),...Object.fromEntries(Object.keys(STOCKS).map(k=>[k,D(.08,400)])),AVGO:D(.08,200),...o}});
+for(const[span,len]of[["year",366],["all",400]]){const x=compare(L().series,span);assert.equal(x.T.length,len);assert.equal(x.have.length,8);assert.equal(x.each.AVGO,null);assert.equal(x.anth[0],null);assert.equal(x.anth[len-100],0);
+ const h=show(P,make(),{span,stocks:{[span]:L()}});has(h,"8 stocks","No price for the whole time: Broadcom","The white and orange lines start at 0%","Anthropic starts at 0% on",">1Y<",">All<");not(h,"NaN","undefined","null");}
+assert.equal(compare(L({TSLA:[],AAPL:[],META:[]}).series,"all"),null);
 """)
 
 
 def test_prices_are_read_only_on_their_page_and_only_when_a_bar_has_ended():
     run(r"""answer=good;live=[{t:now-36e5,o:"1",h:"1",l:"1",c:"1",v:"1"}];START
 const n=()=>asked.filter(q=>["1h","4h","1d"].includes(q.req?.interval)).length,st=()=>asked.filter(q=>q.req?.coin.includes(":")).length,more=async()=>{for(let i=0;i<12;i++)await settle();};
-await more();assert.equal(n(),0);box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n(),16);
-timers[60000]();await more();assert.equal(n(),16);now+=36e5;timers[60000]();await more();assert(n()>=21&&n()<=26);assert.equal(st(),0);
+await more();assert.equal(n(),0);box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n(),15);
+timers[60000]();await more();assert.equal(n(),15);now+=36e5;timers[60000]();await more();assert(n()>=20&&n()<=25);assert.equal(st(),0);
 const k=n();box.location.hash="#news/stocks";listeners.hashchange();await more();assert.equal(st(),10);assert(asked.some(q=>q.req?.coin==="io:ANTH"));
 box.location.hash="#overview";listeners.hashchange();await more();assert.equal(st(),10);""")
 

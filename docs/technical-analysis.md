@@ -41,18 +41,11 @@ The rules are those of V2 (`technical/snapshot.js`), but the browser calculates 
 
 Checked on 26 December 2026 with real prices of 5 coins, 3 times and 4 dates: all 180 words are the same as from V2's own code.
 
-## The range of the graph
+## The periods of the two graphs
 
-The graph with the four views has its own range: 1 day, 1 week, 1 month, 3 months, 1 year or all. It starts at 3 months. The readings and the 8 signs do not change with it.
-
-| Range | One point |
-|---|---|
-| 1 day | 15 minutes |
-| 1 week | 1 hour |
-| 1 month | 4 hours |
-| 3 months, 1 year, all | 1 day |
-
-The lines count points, so they differ from one range to another. "All" starts with the first price that Hyperliquid has for the coin.
+The candle graph and the graph with the four views have the same six buttons: 1D, 1W, 1M, 3M, 1Y and All. One choice changes both. They use the same candles:
+15 minutes, 2 hours, 8 hours, 1 day, 3 days and 1 week. The readings and the 8 signs do not change with it.
+The lines count points, so they differ from one period to another. "All" starts with the first price that Hyperliquid has for the coin.
 
 ## Do they tell the direction? No.
 

@@ -454,13 +454,9 @@ function overview(d,sub,ui,now){
 const TF={"1h":["1 hour",HOUR,"hours"],"4h":["4 hours",4*HOUR,"periods of 4 hours"],"1d":["1 day",DAY,"days"]},TECH_BARS=500,TECH_WORD=s=>s>=4?["▲","Up","u","UP"]:s<=-4?["▼","Down","d","DOWN"]:["●","Mixed","","NEUTRAL"];
 const sma=(a,n,i=a.length-1)=>a.slice(i-n+1,i+1).reduce((s,x)=>s+x,0)/n,ema=(a,k)=>{let e=a[0];return a.map(x=>e+=k*(x-e));};
 // Bars are [time, open, high, low, close, volume]. A list with a hole, a wrong price or an old end gives no answer.
-function goodBars(all,step,now,min){
- const B=(all||[]).filter(b=>b[0]+step<=now);
- return B.length<min||now-B.at(-1)[0]>3*step||B.some((b,i)=>!b.every(x=>finite(x))||!(b[3]>0)||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])||b[5]<0||(i&&b[0]-B[i-1][0]!==step))?null:B;
-}
 function technical(all,step,now){
- const B=goodBars(all,step,now,250);if(!B)return null;
- const n=B.length;
+ const B=(all||[]).filter(b=>b[0]+step<=now),n=B.length;
+ if(n<250||now-B.at(-1)[0]>3*step||B.some((b,i)=>!b.every(x=>finite(x))||!(b[3]>0)||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])||b[5]<0||(i&&b[0]-B[i-1][0]!==step)))return null;
  const h=B.map(b=>b[2]),l=B.map(b=>b[3]),c=B.map(b=>b[4]),z=n-1,p=c[z],diff=c.map((x,i)=>i?x-c[i-1]:0),W=1/14;
  const a20=sma(c,20),a50=sma(c,50),a200=sma(c,200),e26=ema(c,2/27),macd=ema(c,2/13).map((x,i)=>x-e26[i]),speed=macd[z]-ema(macd,.2)[z];
  const gain=ema(diff.map(x=>Math.max(x,0)),W)[z],drop=ema(diff.map(x=>Math.max(-x,0)),W)[z],rsi=gain+drop?100*gain/(gain+drop):50;
@@ -479,14 +475,31 @@ function turns(B,gap){
  return g.map(x=>x.reduce((s,v)=>s+v,0)/x.length);
 }
 const watched=(lines,p)=>({above:lines.filter(x=>x>p*1.002).slice(0,2),below:lines.filter(x=>x<p*.998).slice(-2).reverse()});
-function candleGraph(x,tf,watch){
- const n=60,B=x.bars.slice(-n),all=x.bars.map(b=>b[4]),max=Math.max(...B.map(b=>b[2])),min=Math.min(...B.map(b=>b[3])),w=304/n,X=i=>2+i*w+w/2,Y=p=>8+(max-p)/((max-min)||1)*160,f=v=>v.toFixed(1),used=[];
- const line=(k,col)=>'<path clip-path="url(#ta)" d="M'+B.map((_,i)=>f(X(i))+" "+f(Y(sma(all,k,all.length-n+i)))).join(" L")+'" fill="none" stroke="'+col+'" stroke-width="2"/>';
+// The periods of the price graph: button, title, candle size at the price service, its length, candles shown (0: all of them) and the word for one candle.
+const ZOOM={"1d":["1D","The last day","15m",HOUR/4,96,"15 minutes"],"1w":["1W","The last week","2h",2*HOUR,84,"2 hours"],"1m":["1M","The last month","8h",8*HOUR,90,"8 hours"],"3m":["3M","The last 3 months","1d",DAY,90,"day"],
+ "1y":["1Y","The last year","3d",3*DAY,122,"3 days"],all:["All","All prices","1w",7*DAY,0,"week"]},ZOOM_WARM=200,zoomOf=k=>Object.hasOwn(ZOOM,k)?k:"3m";
+// A period that the prices of the signs already cover is not read a second time.
+const zoomShared=k=>{const[,,iv,,n]=ZOOM[k];return Object.hasOwn(TF,iv)&&n>0&&n+ZOOM_WARM<=TECH_BARS;};
+// The finished candles, with the same checks as the signs: a hole, a wrong price or an old end gives no graph.
+function zoomBars(all,step,now){
+ const B=(all||[]).filter(b=>b[0]+step<=now);
+ return B.length<2||now-B.at(-1)[0]>3*step||B.some((b,i)=>!b.every(x=>finite(x))||!(b[3]>0)||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])||(i&&b[0]-B[i-1][0]!==step))?null:B;
+}
+function candleGraph(bars,zoom,watch){
+ const[,title,,step,count]=ZOOM[zoom],B=count?bars.slice(-count):bars,n=B.length,skip=bars.length-n,all=bars.map(b=>b[4]),max=Math.max(...B.map(b=>b[2])),min=Math.min(...B.map(b=>b[3])),w=304/n,X=i=>2+i*w+w/2,Y=p=>8+(max-p)/((max-min)||1)*160,f=v=>v.toFixed(1),used=[];
+ // An average starts only where there are enough candles before it.
+ const line=(k,col)=>{const p=B.map((_,i)=>skip+i>=k-1?f(X(i))+" "+f(Y(sma(all,k,skip+i))):"").filter(Boolean);return p.length>1?'<path clip-path="url(#ta)" d="M'+p.join(" L")+'" fill="none" stroke="'+col+'" stroke-width="2"/>':"";};
  const label=(p,col)=>{if(p>max||p<min)return"";let y=Y(p)+4;while(used.some(u=>Math.abs(u-y)<11))y++;used.push(y);return'<line x1="2" x2="306" y1="'+f(Y(p))+'" y2="'+f(Y(p))+'" stroke="'+col+'" stroke-dasharray="4 4" opacity=".8"/><text x="309" y="'+f(y)+'" class="tg" fill="'+col+'">'+coinUsd(p)+'</text>';};
- const when=i=>{const t=B[i][0];return tf==="1h"?fmt(t,{weekday:"short"})+" "+clock(t):fmt(t,{day:"numeric",month:"short",...(tf==="1d"?{timeZone:"UTC"}:{})});};
- return'<svg viewBox="0 0 360 196" width="100%" role="img" aria-label="The last 60 bars"><clipPath id="ta"><rect x="0" y="6" width="308" height="164"/></clipPath>'+B.map((b,i)=>{const col=b[4]>=b[1]?"#2ee68a":"#ff5470";return'<path d="M'+f(X(i))+" "+f(Y(b[2]))+"V"+f(Y(b[3]))+'" stroke="'+col+'"/><rect x="'+f(X(i)-w*.33)+'" y="'+f(Y(Math.max(b[1],b[4])))+'" width="'+f(w*.66)+'" height="'+f(Math.max(1,Math.abs(Y(b[1])-Y(b[4]))))+'" fill="'+col+'"/>';}).join("")+
+ const when=i=>{const t=B[i][0];return step<HOUR?clock(t):fmt(t,{...(step<3*DAY&&zoom!=="3m"?{day:"numeric",month:"short"}:zoom==="3m"?{day:"numeric",month:"short",timeZone:"UTC"}:{month:"short",year:"numeric",timeZone:"UTC"})});};
+ return'<svg viewBox="0 0 360 196" width="100%" role="img" aria-label="'+title+'"><clipPath id="ta"><rect x="0" y="6" width="308" height="164"/></clipPath>'+B.map((b,i)=>{const col=b[4]>=b[1]?"#2ee68a":"#ff5470";return'<path d="M'+f(X(i))+" "+f(Y(b[2]))+"V"+f(Y(b[3]))+'" stroke="'+col+'" stroke-width="'+f(Math.min(1,w*.6))+'"/><rect x="'+f(X(i)-w*.33)+'" y="'+f(Y(Math.max(b[1],b[4])))+'" width="'+f(w*.66)+'" height="'+f(Math.max(1,Math.abs(Y(b[1])-Y(b[4]))))+'" fill="'+col+'"/>';}).join("")+
   line(20,"#22d9f5")+line(50,"#ffbf5a")+line(200,"#b18cff")+[...watch.above].reverse().map(p=>label(p,"#ff5470")).join("")+watch.below.map(p=>label(p,"#2ee68a")).join("")+
-  [[0,"start",2],[30,"middle",X(30)],[n-1,"end",306]].map(([i,a,x])=>'<text x="'+f(x)+'" y="190" class="ax" text-anchor="'+a+'">'+when(i)+'</text>').join("")+'</svg>';
+  [[0,"start",2],[Math.floor(n/2),"middle",X(Math.floor(n/2))],[n-1,"end",306]].map(([i,a,x])=>'<text x="'+f(x)+'" y="190" class="ax" text-anchor="'+a+'">'+when(i)+'</text>').join("")+'</svg>';
+}
+function graphCard(ui,coin,watch,now){
+ const zoom=zoomOf(ui.zoom),[,title,iv,step,,word]=ZOOM[zoom],x=zoomShared(zoom)?ui.tech?.[coin+iv]:ui.hist?.[coin+zoom],B=x&&zoomBars(x.bars,step,now);
+ return card('<div class="k"><strong>'+title+'</strong></div>'+tabs(Object.fromEntries(Object.entries(ZOOM).map(([k,v])=>[k,v[0]])),zoom,"data-zoom","in")+
+  (!B?'<p class="p">'+(x===undefined?"Loading prices…":"No prices for this period now. The app tries again by itself.")+'</p>':
+  candleGraph(B,zoom,watch)+'<div class="lg c" style="gap:14px"><span><i style="background:#22d9f5"></i>Short average</span><span><i style="background:#ffbf5a"></i>Middle</span><span><i style="background:#b18cff"></i>Long</span></div><div class="ex">Red dashes: hard to pass. Green dashes: should hold. One candle is '+(/^\d/.test(word)?word:"1 "+word)+'. The averages use the last 20, 50 and 200 candles.</div>'));
 }
 /* The readings and the four graphs of CryptoPulse V2 (owner request of 26 Dec 2026), for each coin and time. Same rules as V2, our own calculation from
    the same finished bars: EMA 12 and 26, MACD 12/26/9, Bollinger 20/2, ATR 14, RSI 14, momentum 10. Information only. */
@@ -520,22 +533,21 @@ function pulseGraph(s,view,zoom){
  const body=view==="trend"?fill(s.top,s.low,"rgba(167,139,250,.12)")+draw(s.top,"#a78bfa",1)+draw(s.low,"#a78bfa",1)+draw(s.e26,"#f59e0b",2)+draw(s.e12,"#60a5fa",2)+draw(s.close,"#e6e8ec",2):
   view==="macd"?s.hist.map((v,i)=>'<rect x="'+f(X(i)-108/N)+'" y="'+f(Math.min(Y(v),Y(0)))+'" width="'+f(216/N)+'" height="'+f(Math.abs(Y(v)-Y(0)))+'" fill="'+(v>=0?"#2ee68a":"#ff5470")+'" opacity=".65"/>').join("")+flat(0)+draw(s.macd,"#60a5fa")+draw(s.slow,"#f59e0b"):
   view==="momentum"?fill(s.mom,s.mom.map(()=>0),"rgba(45,212,191,.14)")+flat(0)+draw(s.mom,"#2dd4bf"):flat(1,1)+flat(0,1)+draw(s.pos,"#a78bfa");
- return'<svg viewBox="0 0 360 203" width="100%" role="img" aria-label="'+VIEW[view][0]+', '+ZOOM[zoom][4].toLowerCase()+'">'+grid+dates+body+'</svg>';
+ return'<svg viewBox="0 0 360 203" width="100%" role="img" aria-label="'+VIEW[view][0]+', '+ZOOM[zoom][1].toLowerCase()+'">'+grid+dates+body+'</svg>';
 }
 // Two digits that count for amounts under $1: $0.0046, not $0.00.
 const tinyUsd=v=>{const a=Math.abs(v);return a>0&&a<1?"$"+v.toFixed(Math.min(10,Math.max(2,1-Math.floor(Math.log10(a))))):coinUsd(v);};
-// The chart: its own range, apart from the 1 hour, 4 hour and 1 day pictures. Label, bar, its length, range, title, point.
-const ZOOM={"1d":["1D","15m",HOUR/4,DAY,"The last day","15 minutes"],"1w":["1W","1h",HOUR,7*DAY,"The last week","1 hour"],"1m":["1M","4h",4*HOUR,30*DAY,"The last month","4 hours"],"3m":["3M","1d",DAY,91*DAY,"The last 3 months","1 day"],"1y":["1Y","1d",DAY,365*DAY,"The last year","1 day"],all:["All","1d",DAY,Infinity,"All prices","1 day"]},ZOOM_BEFORE=300,zoomOf=ui=>Object.hasOwn(ZOOM,ui.zoom)?ui.zoom:"3m";
-function zoomCard(ui,coin,view,now){
- const zoom=zoomOf(ui),[,,step,range,title,point]=ZOOM[zoom],kept=ui.zooms?.[coin+zoom],B=kept&&goodBars(kept.bars,step,now,zoom==="all"?2:35); // "All" shows a young coin from its second price
- const graph=B?pulseGraph(curves(B,Math.min(B.length,range/step)),view,zoom):'<p class="p">'+(kept===undefined?"Loading prices…":"No prices for this range now. The app tries again by itself.")+'</p>';
+// The four views use the period of the price graph, with the same candles and the same prices.
+function viewCard(ui,coin,view,now){
+ const zoom=zoomOf(ui.zoom),[,title,iv,step,count,word]=ZOOM[zoom],x=zoomShared(zoom)?ui.tech?.[coin+iv]:ui.hist?.[coin+zoom],B=x&&zoomBars(x.bars,step,now);
+ const graph=B?pulseGraph(curves(B,count?Math.min(B.length,count):B.length),view,zoom):'<p class="p">'+(x===undefined?"Loading prices…":"No prices for this period now. The app tries again by itself.")+'</p>';
  const since=B&&zoom==="all"?" Since "+fmt(B[0][0],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"})+", the first price of Hyperliquid here.":"";
- return card('<div class="k"><strong>'+title+'</strong></div>'+tabs(Object.fromEntries(Object.entries(VIEW).map(([k,v])=>[k,v[0]])),view,"data-view","in vw")+tabs(Object.fromEntries(Object.entries(ZOOM).map(([k,v])=>[k,v[0]])),zoom,"data-zoom","in vw")+graph+'<div class="ex">'+VIEW[view][1]+'</div><div class="s" style="margin-top:7px">One point is '+point+'. The lines count points, so they differ from one range to another.'+since+'</div>');
+ return card('<div class="k"><strong>Four views: '+title.toLowerCase()+'</strong></div>'+tabs(Object.fromEntries(Object.entries(VIEW).map(([k,v])=>[k,v[0]])),view,"data-view","in vw")+tabs(Object.fromEntries(Object.entries(ZOOM).map(([k,v])=>[k,v[0]])),zoom,"data-zoom","in vw")+graph+'<div class="ex">'+VIEW[view][1]+'</div><div class="s" style="margin-top:7px">One point is '+(/^\d/.test(word)?word:"1 "+word)+'. The lines count points, so they differ from one period to another. The period is the same for the price graph above.'+since+'</div>');
 }
 function pulseCard(x,ui,coin,now,unit){
  const s=pulse(x),view=Object.hasOwn(VIEW,ui.view)?ui.view:"trend",B=s.pos[119],m=s.mom[119],signed=v=>(v<0?"−":"+")+tinyUsd(Math.abs(v)),box=(k,v,sub,c)=>'<div><span>'+k+'</span><b class="'+(c||"")+'">'+v+'</b><small>'+sub+'</small></div>';
  return card('<div class="k"><strong>Readings</strong></div><div class="rd">'+box("Trend (EMA)",s.trend[0],"averages 12 and 26",s.trend[1])+box("Speed (MACD)",s.speed[0],"histogram "+signed(s.hist[119]),s.speed[1])+box("RSI 14",x.rsi.toFixed(1),x.rsi>=70?"very high":x.rsi<=30?"very low":"normal")+box("Bollinger %B",B===null?"—":B.toFixed(2).replace("-","−"),tinyUsd(x.low)+" to "+tinyUsd(x.top))+box("Momentum 10",signed(m),pct((m/(x.price-m))*100)+" in 10 bars",m>0?"u":m<0?"d":"")+box("Usual move (ATR)",tinyUsd(x.atr),(100*x.atr/x.price).toFixed(1)+"% of the price")+'</div><div class="ex">Size of moves now: <b>'+s.calm+'</b>, against the last 120 '+unit+'. All these numbers come from the same prices. So when they agree, it is one sign, not six.</div>')+
-  zoomCard(ui,coin,view,now);
+  viewCard(ui,coin,view,now);
 }
 
 /* Chances for the next 7 days (owner decision 230): Bitcoin only. "up", "down" and "range" come only from its days of 2018 to
@@ -587,7 +599,7 @@ function technicalPage(ui,now){
  const row=(k,a,b)=>'<div class="li tc"><span class="bd '+(k>0?"g":k<0?"r":"n")+'">'+(k>0?"▲":k<0?"▼":"●")+'</span><span>'+a+'<small>'+b+'</small></span></div>',sec=(h,...r)=>card('<div class="k"><strong>'+h+'</strong></div>'+r.join("")),lv=(n,p,c)=>'<div class="lv '+(c||"")+'"><span>'+n+'</span><b>'+coinUsd(p)+'</b>'+(c?"":'<em>'+pct((p/price-1)*100)+'</em>')+'</div>';
  return chips+readingCard(ui,coin,Object.fromEntries(Object.keys(TF).map(k=>[k,k===tf?x:get(coin,k)])),price,now)+card(times+'<div class="k">'+name+' now, picture of '+word+'</div><div class="vr"><div class="ar '+w[3]+'">'+icon(ARROW[w[3]==="NEUTRAL"?"UNCLEAR":w[3]])+'</div><div><div class="big '+w[2]+'" style="font-size:31px">'+w[1]+'</div><div class="by">8 signs: '+up+' up, '+down+' down, '+flat+' neutral</div></div></div><div class="pb">'+[[down,"#ff536a"],[flat,"#7f8fb0"],[up,"#2ee68a"]].filter(y=>y[0]).map(y=>'<i style="width:'+y[0]*12.5+'%;background:'+y[1]+'"></i>').join("")+'</div><div class="pl"><span class="d">▼ Down '+down+'</span><span>● Neutral '+flat+'</span><span class="u">▲ Up '+up+'</span></div>',w[1]==="Up"?"up":w[1]==="Down"?"down":"")+
   '<div class="note"><b>This describes the market now. It does not predict.</b> We tested the 8 signs on Bitcoin days from 2018 to 2023. One week after “Up”, the price was higher in 55% of cases; after “Down”, in 53%. Normal is 52%.</div>'+
-  card('<div class="k"><strong>The last 60 '+unit+'</strong></div>'+candleGraph(x,tf,watch)+'<div class="lg c" style="gap:14px"><span><i style="background:#22d9f5"></i>Short average</span><span><i style="background:#ffbf5a"></i>Middle</span><span><i style="background:#b18cff"></i>Long</span></div><div class="ex">Red dashes: hard to pass. Green dashes: should hold. The averages use the last 20, 50 and 200 '+unit+'.</div>')+
+  graphCard(ui,coin,watch,now)+
   (tf!=="1d"?"":coin==="BTC"?chanceCards(x,price,watch):'<div class="s mid">Chances for the next 7 days: only for Bitcoin. We did not test them on '+name+'.</div>')+
   pulseCard(x,ui,coin,now,unit)+
   sec("Trend",row(v.long,"Price and long average",off(x.a200)),row(v.cross,"Middle and long average","The middle one is "+(v.cross>0?"above":v.cross<0?"below":"equal to")+" the long one"),row(v.short,"Price and short average",off(x.a20)),row(v.cloud,"Ichimoku cloud","Price is "+(v.cloud>0?"above":v.cloud<0?"below":"inside")+" the cloud ("+coinUsd(x.lo)+" to "+coinUsd(x.hi)+")"),row(v.strength,"Trend strength (ADX)",Math.round(x.adx)+" of 100: "+(x.adx>=25?"a clear trend ":x.adx>=20?"a weak trend ":"no trend")+(x.adx>=20?(v.strength>0?"up":v.strength<0?"down":""):"")))+
@@ -620,23 +632,23 @@ function bottomPage(d,now){
 }
 
 /* Big tech stocks and Bitcoin (owner decision 224). Trading prices of Hyperliquid, not of the stock exchange. Information only. */
-const STOCKS={NVDA:"Nvidia",AVGO:"Broadcom",AAPL:"Apple",MSFT:"Microsoft",GOOGL:"Alphabet",AMZN:"Amazon",META:"Meta",TSLA:"Tesla",SPCX:"SpaceX"},SPAN={day:["1 day","15m",HOUR/4,96],week:["1 week","1h",HOUR,168],month:["1 month","4h",4*HOUR,180],quarter:["3 months","1d",DAY,90]};
-// Each line starts at 0%. Times without a trade keep the last price. A company without a price at the start, or without a new one, is left out and named.
+const STOCKS={NVDA:"Nvidia",AVGO:"Broadcom",AAPL:"Apple",MSFT:"Microsoft",GOOGL:"Alphabet",AMZN:"Amazon",META:"Meta",TSLA:"Tesla",SPCX:"SpaceX"},SPAN={day:["1 day","15m",HOUR/4,96],week:["1 week","1h",HOUR,168],month:["1 month","4h",4*HOUR,180],quarter:["3 months","1d",DAY,90],year:["1 year","1d",DAY,365],all:["All","1d",DAY,5000]},LONG=["year","all"];
+// Each line starts at 0%. On the long spans, Anthropic starts at 0% on its own first day. All: from the first day with 7 stocks. Times without a trade keep the last price. A company without a price at the start, or without a new one, is left out and named.
 function compare(series,span){
- const[,,step,n]=SPAN[span],btc=series?.BTC||[],T=btc.slice(-n-1).map(b=>b[0]);if(T.length<n*.9)return null;
- const line=k=>{const s=series[k]||[];let j=0,p=null;const out=T.map(t=>{while(j<s.length&&s[j][0]<=t)p=s[j++][1];return p;}),a=out[0];return a>0&&T.at(-1)-s.at(-1)[0]<=Math.max(4*step,DAY)&&out.every(x=>x>0)?out.map(x=>(x/a-1)*100):null;};
- const each=Object.fromEntries([...Object.keys(STOCKS),"ANTH"].map(k=>[k,line(k)])),have=Object.keys(STOCKS).filter(k=>each[k]);
+ const[,,step,n]=SPAN[span],btc=series?.BTC||[],from=span==="all"?Object.keys(STOCKS).map(k=>series?.[k]?.[0]?.[0]).filter(finite).sort((a,b)=>a-b)[6]:0,T=btc.slice(-n-1).map(b=>b[0]).filter(t=>t>=from);if(from===undefined||T.length<(span==="all"?2:n*.9))return null;
+ const line=(k,late)=>{const s=series[k]||[];let j=0,p=null;const out=T.map(t=>{while(j<s.length&&s[j][0]<=t)p=s[j++][1];return p;}),i=late?out.findIndex(x=>x>0):0,a=out[i];return a>0&&T.at(-1)-s.at(-1)[0]<=Math.max(4*step,DAY)&&out.slice(i).every(x=>x>0)?out.map(x=>x>0?(x/a-1)*100:null):null;};
+ const each=Object.fromEntries([...Object.keys(STOCKS),"ANTH"].map(k=>[k,line(k,k==="ANTH"&&LONG.includes(span))])),have=Object.keys(STOCKS).filter(k=>each[k]);
  return have.length<7?null:{T,btc:line("BTC"),anth:each.ANTH,each,have,mean:T.map((_,i)=>have.reduce((s,k)=>s+each[k][i],0)/have.length)};
 }
 function stocksPage(ui,now){
- const span=Object.hasOwn(SPAN,ui.span)?ui.span:"month",kept=ui.stocks?.[span],old=kept&&now-kept.at>LATE_MS,x=kept&&!old?compare(kept.series,span):null,times=tabs(Object.fromEntries(Object.entries(SPAN).map(([k,v])=>[k,v[0]])),span,"data-span","in"),title='<div class="k" style="margin-bottom:9px"><strong>Big tech stocks and Bitcoin</strong></div>';
+ const span=Object.hasOwn(SPAN,ui.span)?ui.span:"month",kept=ui.stocks?.[span],old=kept&&now-kept.at>LATE_MS,x=kept&&!old?compare(kept.series,span):null,times=tabs(Object.fromEntries(Object.keys(SPAN).map((k,i)=>[k,["1D","1W","1M","3M","1Y","All"][i]])),span,"data-span","in"),title='<div class="k" style="margin-bottom:9px"><strong>Big tech stocks and Bitcoin</strong></div>';
  if(!x||!x.btc)return card(title+times+'<p class="p">'+(kept===undefined?"Loading prices…":"No stock prices now. The app tries again by itself.")+'</p>');
- const end=a=>a.at(-1),n=x.have.length,L=[[n+" stocks","#e5e7eb",x.mean],["Bitcoin","#f7931a",x.btc],...(x.anth?[["Anthropic","#b18cff",x.anth]]:[])].sort((a,b)=>end(b[2])-end(a[2])),all=L.flatMap(l=>l[2]),max=Math.max(...all),min=Math.min(...all),m=x.T.length-1,X=i=>3+i*303/m,Y=v=>12+(max-v)/((max-min)||1)*150,f=v=>v.toFixed(1),gap=end(x.mean)-end(x.btc);let last=-99;
- const when=t=>span==="day"?clock(t):fmt(t,{day:"numeric",month:"short"}),marks=L.map(l=>last=Math.max(Y(end(l[2]))+4,last+13)),push=Math.max(0,last-172);
- const svg='<svg viewBox="0 0 360 194" width="100%" role="img" aria-label="Stocks and Bitcoin in %"><line x1="3" x2="306" y1="'+f(Y(0))+'" y2="'+f(Y(0))+'" stroke="#4a5f8a" stroke-dasharray="3 4"/>'+L.map(l=>'<path d="M'+l[2].map((v,i)=>f(X(i))+" "+f(Y(v))).join(" L")+'" fill="none" stroke="'+l[1]+'" stroke-width="2.3" stroke-linejoin="round"/>').join("")+L.map((l,i)=>'<text x="310" y="'+f(marks[i]-push)+'" class="tg" fill="'+l[1]+'">'+pct(end(l[2]))+'</text>').join("")+[0,.5,1].map((q,i)=>'<text x="'+f(X(q*m))+'" y="188" class="ax" text-anchor="'+["start","middle","end"][i]+'">'+when(x.T[Math.round(q*m)])+'</text>').join("")+'</svg>';
- const rows=[...x.have,...(x.anth?["ANTH"]:[])].map(k=>[k==="ANTH"?"Anthropic":STOCKS[k],end(x.each[k]),k]).sort((a,b)=>b[1]-a[1]),out=[...Object.keys(STOCKS).filter(k=>!x.each[k]).map(k=>STOCKS[k]),...(x.anth?[]:["Anthropic"])];
- return card(title+times+'<div class="wd" style="margin:2px 0 8px">'+(gap>1?"The stocks did better than Bitcoin.":gap<-1?"Bitcoin did better than the stocks.":"The stocks and Bitcoin moved almost the same.")+'</div>'+svg+'<div class="lg c" style="gap:16px">'+L.map(l=>'<span><i style="background:'+l[1]+'"></i>'+l[0]+'</span>').join("")+'</div><div class="ex">All lines start at 0% on '+date(x.T[0])+(span==="day"?" at "+clock(x.T[0]):"")+'. The white line is the average of the '+n+' stocks.'+(x.anth?" Anthropic is not in this average.":"")+(out.length?" No price now: "+out.join(", ")+".":"")+'</div>')+
-  card('<div class="k" style="margin-bottom:6px"><strong>Each company, '+SPAN[span][0]+'</strong></div><div class="st">'+rows.map(([a,v,k])=>'<div><span'+(k==="ANTH"?' style="color:var(--violet)"':"")+'>'+a+'</span><b class="'+(v>=.05?"u":v<=-.05?"d":"")+'">'+pct(v)+'</b></div>').join("")+'</div>')+
+ const end=a=>a.at(-1),n=x.have.length,L=[[n+" stocks","#e5e7eb",x.mean],["Bitcoin","#f7931a",x.btc],...(x.anth?[["Anthropic","#b18cff",x.anth]]:[])].sort((a,b)=>end(b[2])-end(a[2])),all=L.flatMap(l=>l[2]).filter(finite),max=Math.max(...all),min=Math.min(...all),m=x.T.length-1,X=i=>3+i*303/m,Y=v=>12+(max-v)/((max-min)||1)*150,f=v=>v.toFixed(1),gap=end(x.mean)-end(x.btc);let last=-99;
+ const long=LONG.includes(span),full=t=>fmt(t,{day:"numeric",month:"short",year:"numeric"}),late=long&&x.anth?x.anth.findIndex(finite):0,when=t=>span==="day"?clock(t):long?fmt(t,{month:"short",year:"numeric"}):date(t),marks=L.map(l=>last=Math.max(Y(end(l[2]))+4,last+13)),push=Math.max(0,last-172);
+ const svg='<svg viewBox="0 0 360 194" width="100%" role="img" aria-label="Stocks and Bitcoin in %"><line x1="3" x2="306" y1="'+f(Y(0))+'" y2="'+f(Y(0))+'" stroke="#4a5f8a" stroke-dasharray="3 4"/>'+L.map(l=>'<path d="M'+l[2].flatMap((v,i)=>finite(v)?[f(X(i))+" "+f(Y(v))]:[]).join(" L")+'" fill="none" stroke="'+l[1]+'" stroke-width="2.3" stroke-linejoin="round"/>').join("")+L.map((l,i)=>'<text x="310" y="'+f(marks[i]-push)+'" class="tg" fill="'+l[1]+'">'+pct(end(l[2]))+'</text>').join("")+[0,.5,1].map((q,i)=>'<text x="'+f(X(q*m))+'" y="188" class="ax" text-anchor="'+["start","middle","end"][i]+'">'+when(x.T[Math.round(q*m)])+'</text>').join("")+'</svg>';
+ const rows=[...x.have,...(x.anth?["ANTH"]:[])].map(k=>[k==="ANTH"?"Anthropic"+(late>0?' <small class="s">from '+date(x.T[late])+"</small>":""):STOCKS[k],end(x.each[k]),k]).sort((a,b)=>b[1]-a[1]),out=[...Object.keys(STOCKS).filter(k=>!x.each[k]).map(k=>STOCKS[k]),...(x.anth?[]:["Anthropic"])];
+ return card(title+times+'<div class="wd" style="margin:2px 0 8px">'+(gap>1?"The stocks did better than Bitcoin.":gap<-1?"Bitcoin did better than the stocks.":"The stocks and Bitcoin moved almost the same.")+'</div>'+svg+'<div class="lg c" style="gap:16px">'+L.map(l=>'<span><i style="background:'+l[1]+'"></i>'+l[0]+'</span>').join("")+'</div><div class="ex">'+(late>0?"The white and orange lines":"All lines")+' start at 0% on '+(long?full(x.T[0]):date(x.T[0]))+(span==="day"?" at "+clock(x.T[0]):"")+'. The white line is the average of the '+n+' stocks.'+(late>0?" Anthropic starts at 0% on "+full(x.T[late])+", its first price here.":"")+(x.anth?" Anthropic is not in this average.":"")+(out.length?(long?" No price for the whole time: ":" No price now: ")+out.join(", ")+".":"")+'</div>')+
+  card('<div class="k" style="margin-bottom:6px"><strong>Each company, '+(span==="all"?"since "+full(x.T[0]):SPAN[span][0])+'</strong></div><div class="st">'+rows.map(([a,v,k])=>'<div><span'+(k==="ANTH"?' style="color:var(--violet)"':"")+'>'+a+'</span><b class="'+(v>=.05?"u":v<=-.05?"d":"")+'">'+pct(v)+'</b></div>').join("")+'</div>')+
   '<div class="note">This graph is information only. It does <b>not</b> change the forecast.</div><div class="s mid">Trading prices of Hyperliquid, day and night. They can differ from the prices of the stock exchange.</div>';
 }
 
@@ -1316,7 +1328,7 @@ function backupEnd(runs){
 }
 
 /* The browser part */
-let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0,hugoAsk=0;const ui={live:{},zoom:"3m",zooms:{},pf:{},mc:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",span:"month",tech:{},stocks:{},rot:undefined,open:["pf","move"]};
+let shown="",data=null,loaded=false,backupRead=0,before="overview",foufiAsk=0,hugoAsk=0;const ui={live:{},pf:{},mc:{},px:null,pxError:false,range:"all",cur:"USD",dca:"",buy:"250",fall:"10",msg:[],busy:false,del:false,backup:undefined,h:"24h",coin:"BTC",period:"weeks",tf:"1d",zoom:"3m",span:"month",tech:{},hist:{},stocks:{},rot:undefined,open:["pf","move"]};
 const el=id=>document.getElementById(id);
 // The Foufi summaries are private: the page keeps them only on the pages that show them, and at most 10 minutes after the last answer of the server.
 function draw(){
@@ -1496,16 +1508,7 @@ async function loadLevels(){
 // The bars of the technical page: first the coin on the screen, then the others. The Foufi page needs only the Bitcoin bars of 4 hours. A list is read again only when a new bar has ended.
 const reads=new Set();
 async function once(key,job){if(reads.has(key))return;reads.add(key);try{await job();}catch(e){/* the next timer tries again */}finally{reads.delete(key);}draw();}
-// The bars of the chart: one list for the coin and the range on screen.
-async function loadZoom(){
- const r=route(location.hash),coin=ui.coin,zoom=zoomOf(ui),[,interval,step,range]=ZOOM[zoom],k=coin+zoom,x=ui.zooms[k];
- if(r.page!=="analysis"||r.sub!=="technical"||x&&Math.floor((Date.now()-20000)/step)===Math.floor((x.at-20000)/step))return;
- await once("zoom"+k,async()=>{
-  const now=Date.now(),from=Math.max(0,now-range-ZOOM_BEFORE*step);try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval,startTime:from,endTime:now}});ui.zooms[k]={at:now,bars:x.map(b=>[b.t,...[b.o,b.h,b.l,b.c,b.v].map(Number)])};}catch(e){ui.zooms[k]??=null;}
- });
-}
 async function loadTech(){
- loadZoom();
  const at=()=>{const r=route(location.hash);return r.page+"/"+r.sub;},film=at()==="news/foufi",on=()=>at()===(film?"news/foufi":"analysis/technical"),due=(k,step)=>{const x=ui.tech[k];return!x||Math.floor((Date.now()-20000)/step)!==Math.floor((x.at-20000)/step);};
  for(const coin of film?["BTC"]:[ui.coin,...COINS.filter(c=>c!==ui.coin)]){
   if(!on())return;
@@ -1513,6 +1516,12 @@ async function loadTech(){
    const now=Date.now();try{const x=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:tf,startTime:now-TECH_BARS*v[1],endTime:now}});ui.tech[coin+tf]={at:now,bars:x.map(b=>[b.t,...[b.o,b.h,b.l,b.c,b.v].map(Number)])};}catch(e){ui.tech[coin+tf]??=null;}
   })));
  }
+}
+// The longer or finer prices of the graph, for the coin and the period on the screen only.
+async function loadZoom(){
+ const r=route(location.hash),coin=ui.coin,zoom=zoomOf(ui.zoom),[,,iv,step,n]=ZOOM[zoom],k=coin+zoom,x=ui.hist[k];
+ if(r.page!=="analysis"||r.sub!=="technical"||zoomShared(zoom)||(x&&Math.floor((Date.now()-20000)/step)===Math.floor((x.at-20000)/step)))return;
+ await once("hist"+k,async()=>{const now=Date.now(),from=n?now-(n+ZOOM_WARM)*step:0;try{const got=await getJson(HL_URL,{type:"candleSnapshot",req:{coin,interval:iv,startTime:from,endTime:now}});ui.hist[k]={at:now,bars:got.map(b=>[b.t,...[b.o,b.h,b.l,b.c,b.v].map(Number)])};}catch(e){ui.hist[k]??=null;}});
 }
 async function loadStocks(){
  const r=route(location.hash),span=ui.span,[,interval,step,n]=SPAN[span];if(r.page!=="news"||r.sub!=="stocks"||(ui.stocks[span]?.full&&Date.now()-ui.stocks[span].at<5*60000))return;
@@ -1558,7 +1567,7 @@ async function addFiles(files){
 }
 // One download of the page data at a time: a slow old answer can never replace a newer one. It stops after 30 seconds, if the browser can do that.
 let reading=null;
-const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadTech();loadMc();loadStocks();loadRotation();loadSocial();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
+const load=()=>{loadBackup();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadTech();loadZoom();loadMc();loadStocks();loadRotation();loadSocial();loadPrices().then(loadLevels);loadData();},loadData=()=>reading??=readData().finally(()=>{reading=null;});
 async function readData(){
  try{const res=await fetch(DATA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(30000)});if(!res.ok)throw new Error("HTTP "+res.status);data=await res.json();}catch(e){/* the last good data stays; its age is checked on every page */}
  loaded=true;draw();
@@ -1568,17 +1577,17 @@ document.addEventListener("click",e=>{
  if(s.go!==undefined){location.hash=s.go;scrollTo(0,0);}
  else if(s.film){ui.film=s.film;ui.fcoin="";draw();}else if(s.fcoin){ui.fcoin=s.fcoin;draw();}
  else if(s.sub)location.hash=route(location.hash).page+"/"+s.sub;
- else if(s.h){ui.h=s.h;draw();}else if(s.mc){ui.mcView=s.mc;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.view){ui.view=s.view;draw();}else if(s.zoom){ui.zoom=s.zoom;draw();loadZoom();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();loadHours();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
+ else if(s.h){ui.h=s.h;draw();}else if(s.mc){ui.mcView=s.mc;draw();}else if(s.coin){ui.coin=s.coin;draw();loadLive();loadTech();loadZoom();loadMc();}else if(s.tf){ui.tf=s.tf;draw();}else if(s.zoom){ui.zoom=s.zoom;draw();loadZoom();}else if(s.view){ui.view=s.view;draw();}else if(s.span){ui.span=s.span;draw();loadStocks();}else if(s.period){ui.period=s.period;draw();}else if(s.range){ui.range=s.range;draw();loadHours();}else if(s.cur){ui.cur=s.cur;draw();}else if(s.dca){ui.dca=s.dca;draw();}else if(s.buy){ui.buy=s.buy;draw();}else if(s.fall){ui.fall=s.fall;draw();}
  else if(s.pick)el("pf").click();
  else if(s.pfdel){if(ui.del){ui.pf={};ui.msg=[];keep();}ui.del=!ui.del;draw();}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pf"&&e.target.files.length){const files=[...e.target.files];e.target.value="";addFiles(files);}});
 document.addEventListener("toggle",e=>{const g=e.target.dataset?.grp;if(g){ui.open=e.target.open?[...new Set([...ui.open,g])]:ui.open.filter(x=>x!==g);if(g==="pf")loadHours();}},true);
-window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadLevels();loadTech();loadMc();loadStocks();loadRotation();loadSocial();});
+window.addEventListener("hashchange",()=>{ui.etf=null;ui.film=null;draw();loadLive();loadEtf();loadMuse();loadFoufi();loadHugo();loadLevels();loadTech();loadZoom();loadMc();loadStocks();loadRotation();loadSocial();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){draw();load();}});
 setInterval(()=>{if(document.visibilityState==="visible")load();},5*60000);
 // An open page checks the age of its forecast every minute, without a new download.
-setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();loadTech();loadMc();loadStocks();
+setInterval(()=>{draw();if(document.visibilityState!=="visible")return;loadLive();loadTech();loadZoom();loadMc();loadStocks();
  const ended=Date.now()-utcMs(data?.page?.forecasts?.latest?.origin_utc)-HOUR;if(ended>=12*60000&&ended<30*60000)loadData();},60000); // the new forecast is due: look for it each minute
 load();
 </script>
