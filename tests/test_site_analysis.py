@@ -95,6 +95,11 @@ has(page(S({BTC:rows(.5)})),"Bitcoin did better");has(page(S({BTC:rows(.08)})),"
 h=page(S({ANTH:[],TSLA:rows(.08).slice(90),AAPL:rows(.08).slice(0,100)}));has(h,"7 stocks","No price now: Apple, Tesla, Anthropic");not(h,"Anthropic is not in","NaN");
 for(const s of[S({TSLA:[],AAPL:[],META:[]}),S({BTC:[]}),{...S(),at:now-3*HOUR},null])has(page(s),"No stock prices now");
 has(show(P,make(),{}),"Loading prices");has(page(undefined,{stocks:{}}),"Loading prices");
+// 1 year and All: Anthropic starts on its own first day; a stock that is too young is left out of the average.
+const D=(f,n)=>rows(f,DAY,n),L=(o={})=>({at:now,series:{BTC:D(-.1,800),ANTH:D(.9,100),...Object.fromEntries(Object.keys(STOCKS).map(k=>[k,D(.08,400)])),AVGO:D(.08,200),...o}});
+for(const[span,len]of[["year",366],["all",400]]){const x=compare(L().series,span);assert.equal(x.T.length,len);assert.equal(x.have.length,8);assert.equal(x.each.AVGO,null);assert.equal(x.anth[0],null);assert.equal(x.anth[len-100],0);
+ const h=show(P,make(),{span,stocks:{[span]:L()}});has(h,"8 stocks","No price for the whole time: Broadcom","The white and orange lines start at 0%","Anthropic starts at 0% on",">1Y<",">All<");not(h,"NaN","undefined","null");}
+assert.equal(compare(L({TSLA:[],AAPL:[],META:[]}).series,"all"),null);
 """)
 
 
