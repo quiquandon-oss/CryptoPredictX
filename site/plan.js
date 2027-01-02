@@ -160,16 +160,20 @@ function planCoins(ui,now){
   return planLine(COIN[c][0],s?Math.round((1-s.price/s.top)*100)+"% below its top":"too little history");}).join(""));
 }
 // The real price of the last day, the newest range, and dotted: the forecast of the start of the day, which stays as it was.
-function planGraph(d,now){
+// Dashed amber: your open Bitcoin buy limits. The highest one is always on the graph; a lower one only when it is inside the drawn prices.
+function planGraph(d,now,orders=[]){
  const f=d?.page?.forecasts?.latest,old=d?.page?.forecasts?.today,has=p=>p&&good(p.models?.chronos?.["24h"]);
  if(!has(f)||!fresh(f.origin_utc,now))return"";
  const lines=p=>[0,4,8].map(i=>rangeLine(p,"24h","chronos",i)),L=lines(f),ghost=has(old)&&old.origin_utc!==f.origin_utc?lines(old):[],act=(d.page.prices||[]).filter(([t])=>t<=now);
- const all=[...act,...L.flat(),...ghost.flat()],t0=Math.min(...all.map(x=>x[0])),t1=Math.max(...all.map(x=>x[0])),lo=Math.min(...all.map(x=>x[1])),hi=Math.max(...all.map(x=>x[1]));
+ const all=[...act,...L.flat(),...ghost.flat()],t0=Math.min(...all.map(x=>x[0])),t1=Math.max(...all.map(x=>x[0])),prices=[...all.map(x=>x[1]),...orders.slice(0,1).map(o=>o.price)],lo=Math.min(...prices),hi=Math.max(...prices),mine=orders.map(o=>o.price).filter(v=>v>=lo&&v<=hi);
+ // Each label is above its line, and left out when it would touch the last label shown.
+ let shown=-99;
+ const limit=v=>{const y=Y(v),at=y-4,text=at-shown>=13;if(text)shown=at;return'<line x1="6" y1="'+y.toFixed(1)+'" x2="312" y2="'+y.toFixed(1)+'" stroke="#ffc05c" stroke-width="1.5" stroke-dasharray="7 4"/>'+(text?'<text x="6" y="'+at.toFixed(1)+'" style="fill:#ffc05c;font-size:11px;font-weight:700">Limit '+usd(v)+'</text>':"");};
  const X=t=>6+(t-t0)/(t1-t0)*306,Y=v=>10+(hi-v)/(hi-lo||1)*180,P=a=>a.map(([t,v])=>X(t).toFixed(1)+","+Y(v).toFixed(1)).join(" "),path=(a,c,w,dash="")=>'<polyline points="'+P(a)+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':"")+'/>';
  const tag=(v,c)=>'<text x="368" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" style="fill:'+c+';font-size:11px;font-weight:700">'+usd(v)+'</text>';
- return card('<div class="k"><strong>Range of the next 24 hours</strong></div><div class="s" style="margin:3px 0 6px">Forecast made '+dayWord(utcMs(f.origin_utc),now)+" at "+clock(utcMs(f.origin_utc))+'</div><svg viewBox="0 0 372 214" width="100%" role="img" aria-label="Bitcoin price and forecast range"><polygon points="'+P(L[2])+" "+P([...L[0]].reverse())+'" fill="#8f7bff" opacity=".25"/>'+
-  path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[1].at(-1)[1],"#fff")+tag(L[0].at(-1)[1],"#b9a5ff")+
-  '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span><span><i style="background:#fff"></i>Middle of the range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+'</div><p class="s" style="margin:6px 0 0">White dashed line: the middle price of Model 1. The model gives the same chance to end above it or below it. It is not a target.</p>');
+ return card('<div class="k"><strong>Range of the next 24 hours</strong></div><div class="s" style="margin:3px 0 6px">Forecast made '+dayWord(utcMs(f.origin_utc),now)+" at "+clock(utcMs(f.origin_utc))+'</div><svg viewBox="'+(mine.length?"0 -8 372 222":"0 0 372 214")+'" width="100%" role="img" aria-label="Bitcoin price and forecast range"><polygon points="'+P(L[2])+" "+P([...L[0]].reverse())+'" fill="#8f7bff" opacity=".25"/>'+
+  path(L[0],"#b9a5ff",1.3)+path(L[2],"#b9a5ff",1.3)+path(L[1],"#fff",2,"6 4")+ghost.map(a=>path(a,"#8190b0",1.3,"2 4")).join("")+mine.map(limit).join("")+path(act,"#22d9f5",2.4)+tag(L[2].at(-1)[1],"#b9a5ff")+tag(L[1].at(-1)[1],"#fff")+tag(L[0].at(-1)[1],"#b9a5ff")+
+  '<text x="6" y="210" class="ax">'+esc(cap(dayWord(t0,now)))+" "+clock(t0)+'</text><text x="312" y="210" text-anchor="end" class="ax">'+esc(dayWord(t1,now))+" "+clock(t1)+'</text></svg><div class="lg"><span><i style="background:#22d9f5"></i>Real price</span><span><i style="background:#8f7bff"></i>Newest range</span><span><i style="background:#fff"></i>Middle of the range</span>'+(ghost.length?'<span><i style="background:#8190b0"></i>Forecast of the start of the day</span>':"")+(mine.length?'<span><i style="background:#ffc05c"></i>Your buy limit</span>':"")+'</div><p class="s" style="margin:6px 0 0">White dashed line: the middle price of Model 1. The model gives the same chance to end above it or below it. It is not a target.</p>');
 }
 // Weeks of the news trial with both buys: how much more (or less) Bitcoin the routine got with the news rule than without it.
 function planTrial(ui){
@@ -206,7 +210,7 @@ function planScore(ui,m,now){
 function planPage(d,ui,now){
  const m=planMarket(ui,now),move=typeof moveCard==="function"&&d?moveCard(d,d.page?.prices||[],ui,now):"";
  if(!m)return card('<div class="k"><strong>Buy plan</strong></div><p class="p">'+(ui.plan?.failed?"The prices cannot be read now. The app tries again by itself.":"Reading the prices…")+'</p>')+planGraph(d,now)+planLeak(ui,now)+'<div class="note">This app is information only. It is not financial advice.</div>';
- return planOrder(d,ui,now,m)+move+planGraph(d,now)+planLevels(m,now)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
+ return planOrder(d,ui,now,m)+move+planGraph(d,now,planOrdersOf(planState(ui),"BTC"))+planLevels(m,now)+planScore(ui,m,now)+planLeak(ui,now)+planTrial(ui)+planCoins(ui,now);
 }
 function planSettings(ui){
  const set=planSet(ui),s=planState(ui),toggle=k=>'<button class="pn pw" data-plantoggle="'+k+'" aria-pressed="'+set[k]+'"><span>'+PLAN_NAMES[k]+'</span><i class="'+(set[k]?"on":"")+'"></i></button>';

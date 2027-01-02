@@ -366,6 +366,19 @@ const h=planLevels({s:CPX.stats(days,100,now),days,at:now},now);
 not(planLevels({s:CPX.stats(days,100,now),days,at:now-CPX.DAY},now),"Chance of a daily close");
 has(h,"Chance of a daily close that low","within 1 year");not(h,"NaN","undefined");
 const g=planGraph(make(),now);has(g,"Middle of the range",'style="fill:#fff;font-size:11px');not(g,"NaN","undefined");
+not(g,"Your buy limit");
+const mid=Number(make().page.prices.at(-1)[1]),low=planGraph(make(),now,[{price:mid*.9},{price:mid*.1}]);
+has(low,"Your buy limit",'stroke-dasharray="7 4"',"Limit "+CPX.money(mid*.9));not(low,"Limit "+CPX.money(mid*.1),"NaN"); // a far second order does not stretch the graph
+const labels=h=>[...h.matchAll(/<text x="6" y="([\d.]+)" style="fill:#ffc05c[^>]*>(Limit [^<]+)</g)].map(x=>[Number(x[1]),x[2]]);
+const top=labels(planGraph(make(),now,[{price:mid*1.5}]));assert.deepStrictEqual(top.map(x=>x[1]),["Limit "+CPX.money(mid*1.5)]);
+// Above all prices: its line is at the top, and the 11px label needs the extra room above it.
+const box=h=>Number(h.match(/viewBox="0 (-?\d+) /)[1]);
+assert(top[0][0]-11>=box(planGraph(make(),now,[{price:mid*1.5}])));assert.equal(box(planGraph(make(),now)),0);
+// Lines 0, 8 and 16 units under the top one: the second label is hidden, the third is compared with the last one shown.
+const ys=h=>[...h.matchAll(/<line x1="6" y1="([\d.]+)"/g)].map(x=>Number(x[1]));
+const unit=mid*.5/(ys(planGraph(make(),now,[{price:mid*1.5},{price:mid}]))[1]-10); // dollars for one unit of the graph
+const close=planGraph(make(),now,[0,8,16].map(n=>({price:mid*1.5-n*unit}))),seen=labels(close);
+assert.equal((close.match(/stroke-dasharray="7 4"/g)||[]).length,3);assert.equal(seen.length,2);assert(seen[1][0]-seen[0][0]>=13);
 """)
 
 
