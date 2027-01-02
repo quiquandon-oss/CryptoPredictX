@@ -69,7 +69,7 @@ const c=bars(rise).map(b=>b[4]),w=c.slice(-20),m=w.reduce((a,b)=>a+b)/20,sd=Math
 near1(up.top[119],m+2*sd);near1(up.low[119],m-2*sd);near1(up.pos[119],(c.at(-1)-m+2*sd)/(4*sd));near1(up.mom[119],c.at(-1)-c.at(-11));near1(up.hist[119],up.macd[119]-up.slow[119]);near1(up.macd[119],up.e12[119]-up.e26[119]);
 const wild=at(i=>100*(1+(i>488?.05:.002)*Math.sin(i*2))),still=at(i=>100*(1+(i>470?.0005:.03)*Math.sin(i*2)));assert.equal(wild.calm,"High");assert.equal(still.calm,"Low");
 for(const coin of["BTC","HYPE"])for(const tf of Object.keys(TF))for(const view of Object.keys(VIEW))for(const f of[rise,i=>1e4/rise(i),()=>100,i=>.01*(1+.1*Math.sin(i))]){
- const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","The last 120",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
+ const h=show(T,make(),{tech:tech(f),tf,coin,view});has(h,"Readings","RSI 14","Bollinger %B","Four views: the last 3 months",VIEW[view][1],'data-view="'+view+'"');not(h,"NaN","undefined","Infinity");}
 has(show(T,make(),{tech:tech(rise),view:"constructor"}),VIEW.trend[1]);""")
 
 
@@ -92,6 +92,22 @@ def test_the_prices_of_a_period_are_read_only_when_it_is_chosen():
 const more=async()=>{for(let i=0;i<12;i++)await settle();},n=iv=>asked.filter(q=>q.req?.interval===iv).length,tap=async zoom=>{listeners.click({target:{closest:()=>({dataset:{zoom}})}});await more();};
 box.location.hash="#analysis/technical";listeners.hashchange();await more();assert.equal(n("3d")+n("1w")+n("2h")+n("8h"),0);
 await tap("1y");assert.equal(n("3d"),1);await tap("all");assert.equal(n("1w"),1);await tap("1y");assert.equal(n("3d"),1);await tap("3m");assert.equal(n("3d")+n("1w"),2);""")
+
+
+def test_the_four_views_follow_the_period_of_the_price_graph():
+    node(BARS + r"""
+const prices=(zoom,n)=>{const[,,iv,step,count]=ZOOM[zoom],x={at:now,bars:bars(rise,n||(count||300)+ZOOM_WARM,step)};return zoomShared(zoom)&&!n?{tech:{...tech(rise),["BTC"+iv]:x},zoom}:zoomShared(zoom)?{tech:{...tech(rise),["BTC"+iv]:x},zoom}:{tech:tech(rise),hist:{["BTC"+zoom]:x},zoom};};
+const fourViews=h=>{const a=h.indexOf("Four views:");return h.slice(a,h.indexOf("One point is",a)+400);};
+for(const[zoom,[,title,,,,word]]of Object.entries(ZOOM))for(const view of Object.keys(VIEW)){
+ const h=show(T,make(),{...prices(zoom),view});has(h,"Four views: "+title.toLowerCase(),'data-zoom="'+zoom+'"',"One point is "+(/^\d/.test(word)?word:"1 "+word),VIEW[view][1]);not(fourViews(h),"NaN","undefined","Infinity","null","Loading","No prices");}
+// A very young coin: "All" draws from its second price and gives the first date.
+for(const n of[2,3,19,20,34])for(const view of Object.keys(VIEW)){
+ const o=prices("all",n),h=show(T,make(),{...o,view}),first=fmt(o.hist.BTCall.bars[0][0],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+ has(h,"Since "+first);not(fourViews(h),"NaN","undefined","Infinity","null","No prices");assert.equal((fourViews(h).match(/y="197"/g)||[]).length,n>3?4:2);}
+assert.equal(curves(bars(rise,40),40).top[18],null);assert(finite(curves(bars(rise,40),40).top[19]));assert.equal(curves(bars(rise,40),40).mom[9],null);
+has(fourViews(show(T,make(),{...prices("all",1),zoom:"all"})),"No prices for this period now");
+has(fourViews(show(T,make(),{tech:tech(rise),hist:{},zoom:"1y"})),"Loading prices");
+""")
 
 
 def test_prices_to_watch_are_on_the_right_side_and_close_ones_are_one():

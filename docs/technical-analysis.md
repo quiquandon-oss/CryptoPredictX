@@ -41,6 +41,12 @@ The rules are those of V2 (`technical/snapshot.js`), but the browser calculates 
 
 Checked on 26 December 2026 with real prices of 5 coins, 3 times and 4 dates: all 180 words are the same as from V2's own code.
 
+## The periods of the two graphs
+
+The candle graph and the graph with the four views have the same six buttons: 1D, 1W, 1M, 3M, 1Y and All. One choice changes both. They use the same candles:
+15 minutes, 2 hours, 8 hours, 1 day, 3 days and 1 week. The readings and the 8 signs do not change with it.
+The lines count points, so they differ from one period to another. "All" starts with the first price that Hyperliquid has for the coin.
+
 ## Do they tell the direction? No.
 
 `research/technical_signs.py`, Bitcoin days of 2018 to 2023 (Bitstamp). The signs and the limit were fixed before the first run.
