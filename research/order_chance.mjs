@@ -1,4 +1,4 @@
-// How often were the 48-hour order chance and the 24-hour low and high of the Buy plan right? (owner request, 2 Jan 2027)
+// How often were the 48-hour chance to reach a price and the 24-hour low and high of the Buy plan right? (owner request, 2 Jan 2027)
 //   node research/order_chance.mjs
 // The same functions as the app (site/rules.js), on Hyperliquid daily prices. Each day uses only the days before it.
 // Only days before 2024 are read: later prices belong to the sealed test.

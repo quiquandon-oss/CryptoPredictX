@@ -99,7 +99,7 @@ function planOrder(d,ui,now,m){
  const row=({o,i,x,act})=>{
   const open=editing===o.id,w=reach(o.price),[tag,tone]=TAG[act],v=dca&&after(i+1),soon=act==="check"?null:CPX.chance48(cm.days,s.price,o.price,now);
   return'<div style="border-top:1px solid var(--line);padding:9px 0"><button style="'+GRID+'" data-planorderedit="'+(open?"":o.id)+'" aria-expanded="'+open+'">'+
-   '<span><b style="font-size:17px">'+usd(o.price)+'</b> '+(act==="wait"||act==="keep"?"":'<i class="pill '+tone+'" style="font-style:normal">'+tag+'</i>')+'<small class="s" style="display:block">'+pct((o.price/s.price-1)*100)+(soon===null?"":" · "+planOdds(soon)+" in 48 h")+(w?" · "+share(o.price)+" of weeks":"")+'</small></span>'+
+   '<span><b style="font-size:17px">'+usd(o.price)+'</b> '+(act==="wait"||act==="keep"?"":'<i class="pill '+tone+'" style="font-style:normal">'+tag+'</i>')+'<small class="s" style="display:block">'+pct((o.price/s.price-1)*100)+(soon===null?"":" · "+planOdds(soon)+" reach it in 48 h")+(w?" · "+share(o.price)+" of weeks":"")+'</small></span>'+
    '<span>'+usd(o.amount)+'</span>'+
    '<span style="text-align:right">'+(dca?'<b style="font-size:17px">'+dca.m(v)+'</b><small class="'+(v<dca.avg?"u":"w")+'" style="display:block">'+dca.change(v-dca.avg)+'</small>':'<span class="s">—</span>')+'</span><span class="s">'+(open?"⌃":"⋯")+'</span></button>'+
    (act==="check"||act==="now"?"":'<div style="text-align:right;margin-top:6px"><button class="pill n" style="border:1px solid #2b4169;padding:6px 13px;font-size:12.5px" data-planorderdone="1" data-id="'+o.id+'">Filled, I bought</button></div>')+
@@ -146,14 +146,15 @@ function planChances(days,price,levels,now){
  return c.lows&&levels.map(l=>{const at=Math.log(l/price);return c.lows.map(v=>v.reduce((a,x)=>a+(x<=at),0)/v.length);});
 }
 const planOdds=p=>CPX.chanceText(p);
-// The next two days of one coin: the chance that the nearest order fills, and the likely low and high. Past moves, not a forecast.
+// The next two days of one coin: the chance that the price reaches the nearest order, and the likely low and high. Past moves, not a
+// forecast. Prices are Hyperliquid's: it says nothing about whether the order fills on Revolut X.
 function planNext(ui,days,price,now,order){
  const r=CPX.range24(days,price,now);if(!r)return"";
  const usd=CPX.money,p=order?CPX.chance48(days,price,order.price,now):null;
  return'<div class="ex" style="margin:10px 0 0">'+
-  (p===null?"":'<div class="pn"><span>'+usd(order.price)+' fills in 48 hours</span><b style="font-size:24px">'+planOdds(p)+'</b></div>')+
+  (p===null?"":'<div class="pn"><span>Price reaches '+usd(order.price)+' in 48 hours</span><b style="font-size:24px">'+planOdds(p)+'</b></div>')+
   '<div class="pn"><span>Next 24 hours, low to high</span><b style="font-size:17px">'+usd(r.low)+' – '+usd(r.high)+'</b></div>'+
-  '<details class="info" data-grp="plannext"'+(ui.open?.includes("plannext")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> How this is worked out</summary><p class="s">From past days, sized to how much the price moved lately (recent days count most). 9 of 10 times the price did not go under the low, and 9 of 10 times not over the high. Tested on 2021 to 2023: Bitcoin falls of 1% to 10% came about as often as said. It does not know about news and takes no direction.</p></details></div>';
+  '<details class="info" data-grp="plannext"'+(ui.open?.includes("plannext")?" open":"")+'><summary><i aria-hidden="true">ⓘ</i> How this is worked out</summary><p class="s">From past days, sized to how much the price moved lately (recent days count most). 9 of 10 times the price did not go under the low, and 9 of 10 times not over the high. Tested on 2021 to 2023: Bitcoin falls of 1% to 10% came about as often as said. It does not know about news and takes no direction. Prices are Hyperliquid prices. Revolut X has its own price and order book, so a price reached here does not mean that your order fills there.</p></details></div>';
 }
 function planLevels(m,now){
  const s=m.s,levels=CPX.levels(s);

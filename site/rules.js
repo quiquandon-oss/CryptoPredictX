@@ -163,7 +163,7 @@ function alerts({state,set,s,now,done,adv,hour,bottom,low,lows,coins=[],days}){
  const send=(kind,title,body,hours=24)=>out.push({kind,title,body,week,until:now+hours*HOUR,tag:kind+":"+now+":"+out.length});
  // A message about an open order stays due after the weekly buy is marked as done.
  const sendOrder=(kind,title,body)=>{send(kind,title,body);out.at(-1).order=true;};
- const odds=(d,price,limit)=>{const p=d?chance48(d,price,limit,now):null;return p===null?"":" Chance that it fills in 48 hours: "+chanceText(p)+".";};
+ const odds=(d,price,limit)=>{const p=d?chance48(d,price,limit,now):null;return p===null?"":" Chance that the Hyperliquid price reaches it within 48 hours: "+chanceText(p)+".";};
  if(quiet(set,now))return{out,state:st}; // nothing is marked as sent: it comes after the night if it still holds
  // The highest order of Bitcoin is the one that follows the weekly routine; lower ones only wait.
  const buy="$"+set.budget,list=ordersOf(set,"BTC"),order=list[0]?.price||0,open=set.deadline!=="none",near=order&&Math.abs(order/s.line-1)<=NEAR;

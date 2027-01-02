@@ -32,7 +32,8 @@ It shows one step: keep, move up, move down, cancel and buy now, or check Revolu
 so a short fall between two checks counts. A day later, the rest of the day of entry is read on its own (5-minute candles,
 after 16 days 1-hour candles). The candle that holds the entry time counts, so a fall up to 5 minutes before (after 16 days: up to
 an hour before) can show as reached. An earlier fall is not seen.
-**The next 48 and 24 hours (owner request, 2 Jan 2027).** Each open order shows the chance that the price falls to it within 48 hours,
+**The next 48 and 24 hours (owner request, 2 Jan 2027).** Each open order shows the chance that the Hyperliquid price falls to it within 48 hours (a price touch, not a
+fill on Revolut X: that venue has its own price, spread and order book, which are not modelled),
 and the tab shows a likely low and high of the next 24 hours. Method: how low and high the next days went after each past day,
 measured in the usual daily move of that time (weight 0.94 per day back), then sized to the move of today. A plain 30-day average
 was tried first: it scored worse on all four coins and kept the crash of 3 December 2026 at full weight. No direction, no news, not the forecast model.
