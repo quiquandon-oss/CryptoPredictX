@@ -888,14 +888,14 @@ function evolution(files,candles,live,now){
  return out;
 }
 // The last hours (24h and 1 week): one point for each full hour, and one for now. "hours" holds the price of each coin at that hour.
+// An hour without the price of a coin that was held has no point: an older price is never used in its place.
 function recent(files,hours,live,now,days){
- const count=counter(files),last={},out=[],end=Math.floor(now/HOUR)*HOUR,times=[];
+ const count=counter(files),out=[],end=Math.floor(now/HOUR)*HOUR,times=[];
  for(let t=end-days*DAY;t<=end;t+=HOUR)times.push(t);
  if(now>end)times.push(now);
  for(const t of times){
   let v=0,paid=0,ok=true;
-  for(const c of HELD){const x=t===now?live[c]?.[0]:hours[c]?.[t];if(x)last[c]=x;}
-  for(const H of count.until(second(t)))for(const[c,h]of Object.entries(H)){if(h.q>0&&!last[c])ok=false;v+=h.q*(last[c]||0);paid+=h.cost;}
+  for(const H of count.until(second(t)))for(const[c,h]of Object.entries(H)){const x=t===now?live[c]?.[0]:hours[c]?.[t];if(h.q>0&&!(x>0))ok=false;v+=h.q*(x||0);paid+=h.cost;}
   if(ok)out.push([t,v,paid]);
  }
  return out;
@@ -976,7 +976,7 @@ function dcaPage(ui,now){
 function pfGraph(files,ui,live,now){
  if(ui.range!=="1"&&ui.range!=="7")return evoChart(evolution(files,ui.px.candles||{},live,now),ui.range);
  const h=ui.hours,ok=h&&now-h.at<=LATE_MS;
- return(ok&&evoChart(recent(files,h.prices,live,now,Number(ui.range)),ui.range))||'<p class="s">'+(h===null||h&&!ok?"We cannot get the hourly prices now. The app tries again.":"Loading prices…")+'</p>';
+ return(ok&&evoChart(recent(files,h.prices,live,now,Number(ui.range)),ui.range))||'<p class="s">'+(h!==undefined?"We cannot get the hourly prices now. The app tries again.":"Loading prices…")+'</p>';
 }
 function portfolio(d,ui,now){
  const files=pfFiles(ui),head=x=>'<div class="k pk"><strong>My portfolio</strong><span class="s">'+x+'</span></div>';

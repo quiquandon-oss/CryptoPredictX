@@ -163,6 +163,9 @@ const prices={LINK:Object.fromEntries(Array.from({length:200},(_,i)=>[end-i*HOUR
 const one=recent([f],prices,live,now,1),week=recent([f],prices,live,now,7);
 assert.equal(one.length,26);assert.equal(week.length,170);assert.equal(one[0][0],end-DAY);assert.equal(one.at(-1)[0],now);near(one.at(-1)[1],30);near(one.at(-1)[2],20.16);
 assert.equal(recent([f],{},live,now,1).length,1); // no hourly price: no point is made up
+{const gap={LINK:{...prices.LINK}};delete gap.LINK[end-5*HOUR];const x=recent([f],gap,live,now,1); // a missing hour in the middle
+assert.equal(x.length,25);assert(!x.some(p=>p[0]===end-5*HOUR));
+const two=rev('LINK,Buy,2,€8.40,€16.80,€0.00,'+D+'\nHYPE,Buy,1,$40.00,$40.00,$0.00,'+D);assert.equal(recent([two],prices,{...live,HYPE:[50,40]},now,1).length,1);} // one coin without prices: only now
 const ui={h:"24h",range:"1",open:[],pf:{revolut:f},px:{at:now,live,candles:{}},hours:{at:now,prices}},h=portfolio({page:{}},ui,now);
 for(const x of['data-range="1" aria-pressed="true"',"24h","1 week",">Now<","$30"])assert(h.includes(x),x);
 assert(!/NaN|undefined/.test(h));assert(!h.includes("stroke-dasharray")); // what was paid is outside this graph
